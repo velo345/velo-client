@@ -101,7 +101,8 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     // your party stands beside you
     let lobby = if party_shown(session.is_some()) { party_lobby::wrap(ui, stage) } else { stage };
     ui.set_vgrow(lobby, Priority::Always);
-    clear_of_dock(ui, lobby);
+    clear_of_bar(ui, lobby);
+    look_around(ui, lobby);
 
     let below = match &target {
         None => {
@@ -126,11 +127,14 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.set_shown(footer, false);
     let play_column = ui.vbox(10.0, &[play_card, footer]);
     ui.set_alignment(play_column, Pos::TopLeft);
-    ui.set_padding(play_column, (0.0, 0.0, 0.0, 12.0));
-    ui.set_translate_y(play_column, -DOCK_LIFT);
+    ui.set_max_size(play_column, USE_PREF_SIZE, USE_PREF_SIZE);
+    ui.set_child_alignment(play_column, Pos::BottomLeft);
+    ui.set_margin(play_column, (0.0, 0.0, BAR_ROOM + 22.0, 64.0));
+    ui.set_pick_on_bounds(play_column, false);
 
-    let center = ui.vbox(0.0, &[top_row, lobby, play_column]);
+    let center = ui.vbox(0.0, &[top_row, lobby]);
     ui.set_min_width(center, 0.0);
+    ui.set_pick_on_bounds(center, false);
 
     let right = ui.vbox(12.0, &[]);
     #[cfg(target_os = "linux")]
@@ -138,11 +142,6 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.set_min_width(right, 300.0);
     ui.set_pref_width(right, 300.0);
     ui.set_max_width(right, 300.0);
-    if let Some(post) = app.news_feed().map(|f| news::banner_posts(&f)).and_then(|p| p.first().cloned()) {
-        let lead = news::home_lead_card(ui, &post, |ui, post| crate::app::app().show_news_post(ui, post));
-        ui.set_max_height(lead, 240.0);
-        ui.add(right, lead);
-    }
     let host = panels::RunningHost {
         show: |ui, running| show_running_window(ui, running),
         logs: |ui, running| crate::app::app().show_running_instance(ui, running),
@@ -151,12 +150,6 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     let starting = target.as_ref().map(|t| (data::name_of(&t.instance).to_string(), bar.progress(), bar.preparing_node()));
     let running = panels::running(ui, host, starting);
     ui.add(right, running);
-    let friends = panels::friends(
-        ui,
-        |ui, address| crate::app::app().join_friend_server(ui, address),
-        |ui| crate::app::app().navigate(ui, "friends"),
-    );
-    ui.add(right, friends);
     // party chat at the bottom of the column while you're in a party (hides itself otherwise)
     let chat = party_shown(session.is_some()).then(|| add_party_chat(ui, right));
 
@@ -170,23 +163,13 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.set_pref_width(right_scroll, 304.0);
     ui.set_max_width(right_scroll, 304.0);
 
-    let layout = ui.hbox(24.0, &[center, right_scroll]);
+    let columns = ui.hbox(24.0, &[center, right_scroll]);
     ui.set_hgrow(center, Priority::Always);
-    ui.set_margin(right_scroll, (0.0, 16.0, 0.0, 0.0));
-    // the player and the Play dock sit in the middle of the WHOLE window, not of what is left beside the column
-    let centre = move |ui: &mut Ui| {
-        if !ui.exists(hero) || ui.window_of(hero).is_none() || ui.window_of(lobby).is_none() {
-            return;
-        }
-        let left = ui.local_to_scene(hero, 0.0, 0.0).x;
-        let shift = ((ui.width(right_scroll) + 24.0 - left) / 2.0).clamp(0.0, 110.0);
-        ui.set_translate_x(lobby, shift);
-        ui.set_translate_x(play_column, shift);
-    };
-    ui.listen(hero, Prop::Width, move |ui, _| centre(ui));
-    ui.listen(hero, Prop::Scene, move |ui, _| ui.run_later(centre));
-    ui.run_later(centre);
-    ui.set_padding(layout, (0.0, 0.0, 4.0, 0.0));
+    ui.set_margin(right_scroll, (0.0, 16.0, BAR_ROOM, 0.0));
+    ui.set_pick_on_bounds(columns, false);
+    let layout = ui.stack(&[columns, play_column]);
+    ui.set_pick_on_bounds(layout, false);
+    ui.set_min_size(layout, 0.0, 0.0);
     ui.add_all(hero, &[fade, layout]);
     if let Some(holder) = arcade::card_holder(ui) {
         // a playing arcade (not fullscreen) rides along into the rebuilt Home
@@ -208,13 +191,29 @@ fn add_party_chat(ui: &mut Ui, right: NodeId) -> (NodeId, NodeId) {
     (push, chat)
 }
 
-/// How far the Play dock is pulled up over the bottom of the player's stage.
-const DOCK_LIFT: f64 = 22.0;
+/// The height the bar at the bottom takes.
+const BAR_ROOM: f64 = 88.0;
 
-/// The player's stage ends where the lifted dock begins: Java lets the dock cover the feet, the owner wants the player,
-/// its aura ring and shadow never cut off (2026-12-01). The 3D fit then frames the player in the box that is seen.
-fn clear_of_dock(ui: &mut Ui, lobby: NodeId) {
-    ui.set_margin(lobby, (0.0, 0.0, DOCK_LIFT, 0.0));
+/// The player's stage ends where the bar begins: the player, its aura ring and shadow are never cut off.
+fn clear_of_bar(ui: &mut Ui, lobby: NodeId) {
+    ui.set_margin(lobby, (0.0, 0.0, BAR_ROOM, 0.0));
+}
+
+/// Dragging across the stage turns the camera around you; a click ends a looping emote.
+fn look_around(ui: &mut Ui, lobby: NodeId) {
+    ui.set_pick_on_bounds(lobby, true);
+    let last = Rc::new(std::cell::Cell::new((0.0, 0.0)));
+    let from = last.clone();
+    ui.on_mouse_pressed(lobby, move |ui, e| {
+        from.set((e.scene_x, e.scene_y));
+        if let Some(idle) = crate::screens::home_player::node(ui).and_then(|n| velo_ui::skin3d::IdleControl::of(ui, n)) {
+            idle.press();
+        }
+    });
+    ui.on_mouse_dragged(lobby, move |ui, e| {
+        let (x, y) = last.replace((e.scene_x, e.scene_y));
+        crate::app::app().shell().place.orbit_by(ui, e.scene_x - x, e.scene_y - y);
+    });
 }
 
 /// Home's player: your name tag above the place of the 3D model, a soft shadow under it.
@@ -343,7 +342,8 @@ pub fn refresh_for_account(app: &Rc<App>, ui: &mut Ui, had_account: bool) -> boo
     let (stage, column) = player_stage(app, ui);
     let lobby = if party { party_lobby::wrap(ui, stage) } else { stage };
     ui.set_vgrow(lobby, Priority::Always);
-    clear_of_dock(ui, lobby);
+    clear_of_bar(ui, lobby);
+    look_around(ui, lobby);
     let at = ui.index_of(home.center, home.lobby).unwrap_or(1);
     ui.dispose(home.lobby);
     ui.insert(home.center, at, lobby);
@@ -647,7 +647,10 @@ pub fn quick_icons(app: &Rc<App>, ui: &mut Ui) -> Vec<NodeId> {
     let home = ui.stack(&[home]);
     ui.add_class(home, "v-quick-face");
     widgets::fixed(ui, home, 40.0, 40.0);
-    out.push(tile(ui, home, "Title screen", String::new()));
+    let title = tile(ui, home, "Title screen", String::new());
+    ui.toggle_class(title, "on-title", chosen.is_empty());
+    out.push(title);
+    let more = order.len().saturating_sub(5);
     for server in order.into_iter().take(5) {
         let favicon = ui.image_view(None);
         ui.set_fit_width(favicon, 40.0);
@@ -658,12 +661,14 @@ pub fn quick_icons(app: &Rc<App>, ui: &mut Ui) -> Vec<NodeId> {
         widgets::round_clip(ui, face, 40.0, 40.0, 10.0);
         out.push(tile(ui, face, server.name.as_deref().unwrap_or(&server.host), server.address()));
     }
-    let add = ui.button("");
-    let plus = icons::icon(ui, "plus", 20.0, Rgba::WHITE);
-    ui.set_graphic(add, Some(plus));
+    let add = ui.button(&if more > 0 { format!("+{more}") } else { String::new() });
+    if more == 0 {
+        let plus = icons::icon(ui, "plus", 20.0, Rgba::WHITE);
+        ui.set_graphic(add, Some(plus));
+    }
     ui.add_class(add, "v-quick");
     ui.add_class(add, "v-quick-add");
-    widgets::tooltip(ui, add, "Add a server");
+    widgets::tooltip(ui, add, if more > 0 { "All your servers" } else { "Add a server" });
     ui.on_action(add, |ui, _| crate::app::app().navigate(ui, "servers"));
     out.push(add);
     out
@@ -680,6 +685,7 @@ pub fn played(at: i64) -> String {
 
 /// A start is under way (or over): the side column and the news fade back so the progress is the one thing to look at.
 pub fn launching(ui: &mut Ui, busy: bool) {
+    crate::shell::cast::set_away(busy);
     let Some(home) = crate::app::app().home() else { return };
     if !ui.exists(home.right) {
         return;

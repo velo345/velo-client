@@ -4,6 +4,7 @@
 
 use super::{cosmetic_ui, emote_wheel, player_entrance};
 use crate::app::{app, App};
+use crate::shell::cast;
 use crate::widgets;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -98,6 +99,26 @@ fn tour_extras(ui: &mut Ui, node: NodeId) {
     });
 }
 
+/// With a place behind Home the player stands in it (arriving there, then a wave hello).
+fn stand(ui: &mut Ui, node: NodeId, tag: Option<NodeId>) -> bool {
+    if !app().shell().place.has_place() {
+        return false;
+    }
+    cast::join(ui, node, 0, tag);
+    if let Some(tag) = tag.filter(|t| ui.exists(*t)) {
+        ui.set_opacity(tag, 0.0);
+        let fade = ui.fade(320.0, tag, None, Some(1.0));
+        ui.set_delay(fade, 1500.0);
+        ui.play(fade);
+    }
+    widgets::later(ui, 2100.0, move |ui| {
+        if ui.exists(node) && ui.window_of(node).is_some() && app().active_page() == "home" {
+            player_entrance::wave(ui, node);
+        }
+    });
+    true
+}
+
 /// Takes the player out of a Home that goes away, so it stands there again next time.
 fn detach(ui: &mut Ui) {
     if let Some(node) = with(|s| s.node).filter(|n| ui.exists(*n)) {
@@ -140,6 +161,7 @@ pub fn attach(app_: &Rc<App>, ui: &mut Ui, stage: NodeId, slot: NodeId, tag: Opt
             if let Some(tag) = tag.filter(|t| ui.exists(*t)) {
                 ui.set_opacity(tag, 1.0);
             }
+            stand(ui, node, tag);
             return;
         }
         let build = move |ui: &mut Ui, skin: SkinData| {
@@ -158,7 +180,9 @@ pub fn attach(app_: &Rc<App>, ui: &mut Ui, stage: NodeId, slot: NodeId, tag: Opt
                 if let Some(old) = old.filter(|o| ui.exists(*o) && *o != node) {
                     ui.dispose(old);
                 }
-                player_entrance::play(ui, stage, node, tag);
+                if !stand(ui, node, tag) {
+                    player_entrance::play(ui, stage, node, tag);
+                }
                 tour_extras(ui, node);
             });
         };
@@ -211,6 +235,16 @@ pub fn refresh(ui: &mut Ui) {
             s.key = new_key;
             s.node.replace(node)
         });
+        if app().shell().place.has_place() {
+            // the new look takes the old one's place on the stage
+            if let Some(old) = old.filter(|o| ui.exists(*o)) {
+                ui.dispose(old);
+            }
+            ui.add(slot, node);
+            let tag = ui.parent(slot).and_then(|column| ui.children(column).first().copied()).filter(|t| *t != slot);
+            cast::join(ui, node, 0, tag);
+            return;
+        }
         ui.set_opacity(node, 0.0);
         ui.add(slot, node);
         let fade = ui.fade(320.0, node, None, Some(1.0));
@@ -272,7 +306,7 @@ pub fn install(app_: &Rc<App>, ui: &mut Ui) {
         if emote_wheel::is_open() {
             return e.consume(); // held down: key repeat keeps it open
         }
-        if ui.children(layers).len() > 2 {
+        if a.covered(ui) {
             return; // a dialog is open
         }
         e.consume();

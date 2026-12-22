@@ -33,6 +33,7 @@ fn rebuild(ui: &mut Ui) {
 /// `showThemeEditor`.
 pub fn show(app: &Rc<crate::app::App>, ui: &mut Ui) {
     app.set_current_page(show);
+    app.set_active_page(ui, "themes");
     let page = build(ui);
     app.set_content(ui, page);
 }

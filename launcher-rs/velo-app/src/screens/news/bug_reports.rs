@@ -228,7 +228,7 @@ fn export_open_reports(ui: &mut Ui, inbox: &Rc<Inbox>, button: NodeId) {
     let name = format!("velo-open-reports-{}.json", chrono::Local::now().format("%Y-%m-%d"));
     choose_file(ui, &name, move |ui, target| {
         ui.set_disable(button, true);
-        ui.set_text(button, "Exporting...");
+        ui.set_text(button, "Exporting");
         let news = crate::app::app().net.news.clone();
         kit::run(
             ui,

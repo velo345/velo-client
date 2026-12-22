@@ -1,11 +1,13 @@
-//! `ui/LauncherSplash`: covers the window while Home is built at startup, then reveals it.
+//! `ui/LauncherSplash`: covers the window while Home is built at startup, then reveals it. The mark stands alone while
+//! a row of blocks fills; then the veil lifts off the place (which builds itself up) and everything slides into its spot.
 
 use velo_core::theme::LauncherTheme;
 use velo_ui::image::Image;
 use velo_ui::prelude::*;
 use velo_ui::ui_motion;
 
-const LOGO: f64 = 120.0;
+const LOGO: f64 = 64.0;
+const BLOCKS: usize = 12;
 
 fn ease_in() -> Interpolator {
     Interpolator::Spline(0.55, 0.0, 0.75, 0.2)
@@ -13,7 +15,7 @@ fn ease_in() -> Interpolator {
 
 fn back_out() -> Interpolator {
     Interpolator::Curve(std::rc::Rc::new(|t| {
-        let c = 1.7;
+        let c = 1.5;
         let u = t - 1.0;
         1.0 + (c + 1.0) * u * u * u + c * u * u
     }))
@@ -21,21 +23,10 @@ fn back_out() -> Interpolator {
 
 pub struct Splash {
     pub node: NodeId,
-    glow: NodeId,
-    logo: NodeId,
-    rings: NodeId,
-    word: NodeId,
+    mark: NodeId,
+    blocks: NodeId,
     version: NodeId,
     idle: Vec<AnimationId>,
-}
-
-fn ring(ui: &mut Ui, radius: f64, start: f64, length: f64, color: Rgba, width: f64) -> NodeId {
-    let arc = ui.shape(Geometry::Arc { cx: 0.0, cy: 0.0, rx: radius, ry: radius, start, length, kind: ArcType::Open });
-    ui.set_shape_fill(arc, None);
-    ui.set_stroke(arc, Some(color.into()));
-    ui.set_stroke_width(arc, width);
-    ui.set_stroke_line_cap(arc, LineCap::Round);
-    arc
 }
 
 fn fade(ui: &mut Ui, node: NodeId, to: f64, millis: f64, delay: f64) -> AnimationId {
@@ -44,179 +35,161 @@ fn fade(ui: &mut Ui, node: NodeId, to: f64, millis: f64, delay: f64) -> Animatio
     f
 }
 
-fn scale(ui: &mut Ui, node: NodeId, to: f64, millis: f64, ip: Interpolator) -> AnimationId {
+fn scale(ui: &mut Ui, node: NodeId, to: f64, millis: f64, delay: f64, ip: Interpolator) -> AnimationId {
     let s = ui.scale_transition(millis, node, (None, None), (Some(to), Some(to)));
+    ui.set_delay(s, delay);
     ui.set_interpolator(s, ip);
     s
+}
+
+fn glide(ui: &mut Ui, node: NodeId, to: (f64, f64), millis: f64, delay: f64, ip: Interpolator) -> AnimationId {
+    let g = ui.translate(millis, node, (None, None), (Some(to.0), Some(to.1)));
+    ui.set_delay(g, delay);
+    ui.set_interpolator(g, ip);
+    g
+}
+
+/// `node` comes in from `from` (offset in pixels) after `delay`; it is put back exactly by the caller's cleanup.
+fn enter(ui: &mut Ui, node: NodeId, from: (f64, f64), delay: f64, all: &mut Vec<AnimationId>, moved: &mut Vec<(NodeId, f64)>) {
+    moved.push((node, ui.opacity(node)));
+    let to = ui.opacity(node);
+    ui.set_opacity(node, 0.0);
+    ui.set_translate_x(node, from.0);
+    ui.set_translate_y(node, from.1);
+    all.push(glide(ui, node, (0.0, 0.0), 620.0, delay, back_out()));
+    all.push(fade(ui, node, to, 300.0, delay));
+}
+
+/// The pieces of Home's lower left, top to bottom: the line, the name, the servers, Play.
+fn hero_pieces(ui: &Ui) -> Vec<NodeId> {
+    let Some(home) = crate::app::app().home() else { return Vec::new() };
+    let Some(column) = ui.children(home.layout).get(1).copied() else { return Vec::new() };
+    let Some(card) = ui.children(column).first().copied() else { return Vec::new() };
+    let Some(block) = ui.children(card).first().copied() else { return Vec::new() };
+    ui.children(block)
 }
 
 impl Splash {
     pub fn new(ui: &mut Ui, theme: &LauncherTheme, logo_image: Option<Image>, version_text: &str) -> Splash {
         let node = ui.stack(&[]);
         ui.add_class(node, "no-motion");
-        let accent = crate::widgets::argb(theme.accent_start);
-        let accent_end = crate::widgets::argb(theme.accent_end);
-        let bg = velo_core::theme::to_css_rgba(theme.background | 0xFF00_0000u32 as i32);
-        ui.set_style(node, &format!("-fx-background-color: {bg};"));
-
-        let glow = ui.circle(150.0);
-        ui.set_shape_fill(
-            glow,
-            Some(Paint::Radial {
-                focus_angle: 0.0,
-                focus_distance: 0.0,
-                center: (0.5, 0.5),
-                radius: 0.5,
-                proportional_center: true,
-                proportional_radius: true,
-                stops: vec![
-                    Stop { offset: 0.0, color: accent.with_alpha(accent.a * 0.42) },
-                    Stop { offset: 0.45, color: accent.with_alpha(accent.a * 0.12) },
-                    Stop { offset: 1.0, color: Rgba::TRANSPARENT },
-                ],
-            }),
-        );
-        ui.set_mouse_transparent(glow, true);
-
-        let bounds = ui.circle(110.0);
-        ui.set_shape_fill(bounds, Some(Rgba::TRANSPARENT.into()));
-        let a = ring(ui, 92.0, 0.0, 250.0, accent, 2.4);
-        let b = ring(ui, 92.0, 200.0, 70.0, accent_end.with_alpha(0.55), 2.4);
-        let c = ring(ui, 108.0, 40.0, 110.0, accent.with_alpha(0.35), 1.2);
-        let d = ring(ui, 108.0, 220.0, 60.0, accent.with_alpha(0.22), 1.2);
-        let rings = ui.group(&[bounds, a, b, c, d]);
+        let _ = theme;
+        ui.set_style(node, "-fx-background-color: #0f1011;");
 
         let logo = ui.image_view(logo_image);
         ui.set_fit_width(logo, LOGO);
         ui.set_fit_height(logo, LOGO);
         ui.set_smooth(logo, true);
-        ui.set_effect(
-            logo,
-            Some(Effect::Shadow(Shadow { inner: false, color: accent.with_alpha(0.65), radius: 28.0, spread: 0.12, dx: 0.0, dy: 0.0 })),
-        );
+        let word = ui.text("Velo");
+        ui.set_font(word, FontSpec::new("Gabarito ExtraBold", 58.0));
+        ui.set_shape_fill(word, Some(Rgba::web("#f5f3ee").into()));
+        let mark = ui.hbox(16.0, &[logo, word]);
+        ui.set_alignment(mark, Pos::Center);
 
-        let mark = ui.stack(&[glow, rings, logo]);
-        ui.set_min_size(mark, 240.0, 240.0);
-        ui.set_max_size(mark, 240.0, 240.0);
-
-        let word = ui.hbox(5.0, &[]);
-        for letter in ["V", "E", "L", "O"] {
-            let t = ui.text(letter);
-            ui.set_font(t, FontSpec::new("Audiowide", 34.0));
-            ui.set_shape_fill(t, Some(Rgba::WHITE.into()));
-            ui.add(word, t);
+        let blocks = ui.hbox(5.0, &[]);
+        ui.set_alignment(blocks, Pos::Center);
+        for _ in 0..BLOCKS {
+            let block = ui.region();
+            ui.set_style(block, "-fx-background-color: #f5f3ee; -fx-background-radius: 2;");
+            crate::widgets::fixed(ui, block, 11.0, 11.0);
+            ui.add(blocks, block);
         }
-        let client = ui.text("CLIENT");
-        ui.set_font(client, FontSpec::new("Archivo SemiExpanded", 13.0).weight(700));
-        let bright = |v: f64| (v * 1.15).min(1.0);
-        let light = Rgba { r: bright(accent.r), g: bright(accent.g), b: bright(accent.b), a: accent.a };
-        ui.set_shape_fill(client, Some(light.into()));
-        ui.set_margin(client, (17.0, 0.0, 0.0, 8.0));
-        ui.add(word, client);
-        ui.set_alignment(word, Pos::Center);
 
         let version = ui.text(version_text);
-        ui.set_font(version, FontSpec::new("Geist Mono", 11.0));
+        ui.set_font(version, FontSpec::new("Onest", 12.0));
         ui.set_shape_fill(version, Some(Rgba::WHITE.with_alpha(0.38).into()));
 
-        let column = ui.vbox(10.0, &[mark, word, version]);
+        let column = ui.vbox(26.0, &[mark, blocks, version]);
         ui.set_alignment(column, Pos::Center);
         ui.set_mouse_transparent(column, true);
         ui.add(node, column);
-        Splash { node, glow, logo, rings, word, version, idle: Vec::new() }
+        Splash { node, mark, blocks, version, idle: Vec::new() }
     }
 
     pub fn intro(&mut self, ui: &mut Ui, build: impl Fn(&mut Ui) + 'static) {
-        let (logo, rings, glow, version, word) = (self.logo, self.rings, self.glow, self.version, self.word);
-        ui.set_scale(logo, 0.78);
-        ui.set_opacity(logo, 0.0);
-        ui.set_scale(rings, 0.6);
-        ui.set_opacity(rings, 0.0);
-        ui.set_opacity(glow, 0.0);
-        ui.set_opacity(version, 0.0);
-        let mut all = vec![
-            scale(ui, logo, 1.0, 280.0, back_out()),
-            fade(ui, logo, 1.0, 180.0, 0.0),
-            scale(ui, rings, 1.0, 320.0, ui_motion::EASE_OUT),
-            fade(ui, rings, 1.0, 260.0, 0.0),
-            fade(ui, glow, 1.0, 300.0, 0.0),
-            fade(ui, version, 1.0, 220.0, 120.0),
-        ];
-        for (i, letter) in ui.children(word).into_iter().enumerate() {
-            ui.set_opacity(letter, 0.0);
-            ui.set_translate_y(letter, 10.0);
-            let delay = 30.0 + i as f64 * 28.0;
-            let rise = ui.translate(200.0, letter, (None, None), (None, Some(0.0)));
-            ui.set_delay(rise, delay);
-            ui.set_interpolator(rise, ui_motion::EASE_OUT);
-            all.push(rise);
-            all.push(fade(ui, letter, 1.0, 180.0, delay));
+        let mut all = Vec::new();
+        for (i, part) in ui.children(self.mark).into_iter().enumerate() {
+            ui.set_opacity(part, 0.0);
+            ui.set_translate_y(part, 22.0);
+            let delay = i as f64 * 90.0;
+            all.push(glide(ui, part, (0.0, 0.0), 420.0, delay, back_out()));
+            all.push(fade(ui, part, 1.0, 220.0, delay));
         }
-        self.start_idle(ui);
+        ui.set_opacity(self.version, 0.0);
+        all.push(fade(ui, self.version, 1.0, 260.0, 160.0));
+        // block by block
+        for (i, block) in ui.children(self.blocks).into_iter().enumerate() {
+            ui.set_opacity(block, 0.0);
+            ui.set_translate_y(block, -26.0);
+            let delay = 120.0 + i as f64 * 34.0;
+            all.push(glide(ui, block, (0.0, 0.0), 260.0, delay, back_out()));
+            all.push(fade(ui, block, 1.0, 120.0, delay));
+        }
         let together = ui.parallel(all);
-        let settle = ui.pause_transition(34.0);
-        let sequence = ui.sequential(vec![together, settle]);
-        ui.set_on_finished(sequence, build);
-        ui.play(sequence);
+        ui.set_on_finished(together, build);
+        ui.play(together);
+        // and they keep breathing while Home is built
+        self.idle = ui
+            .children(self.blocks)
+            .into_iter()
+            .enumerate()
+            .map(|(i, block)| {
+                let pulse = ui.scale_transition(420.0, block, (Some(1.0), Some(1.0)), (Some(0.55), Some(0.55)));
+                ui.set_delay(pulse, 620.0 + i as f64 * 60.0);
+                ui.set_auto_reverse(pulse, true);
+                ui.set_cycle_count(pulse, INDEFINITE);
+                ui.set_interpolator(pulse, Interpolator::EaseBoth);
+                ui.play(pulse);
+                pulse
+            })
+            .collect();
     }
 
-    fn start_idle(&mut self, ui: &mut Ui) {
-        let spin = ui.rotate_transition(2600.0, self.rings, None, None, Some(360.0));
-        ui.set_cycle_count(spin, INDEFINITE);
-        ui.set_interpolator(spin, Interpolator::Linear);
-        let breathe = ui.scale_transition(1400.0, self.glow, (Some(0.92), Some(0.92)), (Some(1.08), Some(1.08)));
-        ui.set_auto_reverse(breathe, true);
-        ui.set_cycle_count(breathe, INDEFINITE);
-        ui.set_interpolator(breathe, Interpolator::EaseBoth);
-        ui.play(spin);
-        ui.play(breathe);
-        self.idle = vec![spin, breathe];
-    }
-
-    /// The logo bursts away while the window's parts glide in; `done` removes the splash.
+    /// The mark flies off, the veil lifts and the window's parts arrive; `done` removes the splash.
     pub fn reveal(&self, ui: &mut Ui, content: NodeId, center: NodeId, done: impl Fn(&mut Ui) + 'static) {
         ui.set_mouse_transparent(self.node, true);
-        let word_drop = ui.translate(260.0, self.word, (None, None), (None, Some(14.0)));
-        ui.set_interpolator(word_drop, ease_in());
+        for a in &self.idle {
+            ui.stop_animation(*a);
+        }
         let mut all = vec![
-            scale(ui, self.logo, 1.5, 380.0, ease_in()),
-            fade(ui, self.logo, 0.0, 300.0, 80.0),
-            scale(ui, self.rings, 2.6, 460.0, ui_motion::EASE_OUT),
-            fade(ui, self.rings, 0.0, 380.0, 0.0),
-            scale(ui, self.glow, 3.2, 460.0, ui_motion::EASE_OUT),
-            fade(ui, self.glow, 0.0, 460.0, 0.0),
-            word_drop,
-            fade(ui, self.word, 0.0, 200.0, 0.0),
+            glide(ui, self.mark, (0.0, -60.0), 300.0, 0.0, ease_in()),
+            fade(ui, self.mark, 0.0, 240.0, 40.0),
             fade(ui, self.version, 0.0, 160.0, 0.0),
-            fade(ui, self.node, 0.0, 300.0, 200.0),
+            fade(ui, self.node, 0.0, 420.0, 180.0),
         ];
-        let mut moved = Vec::new();
+        // the blocks burst apart
+        for (i, block) in ui.children(self.blocks).into_iter().enumerate() {
+            let side = i as f64 - (BLOCKS as f64 - 1.0) / 2.0;
+            let up = if i % 2 == 0 { -70.0 - (i % 3) as f64 * 30.0 } else { 40.0 + (i % 5) as f64 * 22.0 };
+            all.push(glide(ui, block, (side * 34.0, up), 420.0, 0.0, ui_motion::EASE_OUT));
+            all.push(scale(ui, block, 0.2, 420.0, 0.0, ease_in()));
+            all.push(fade(ui, block, 0.0, 300.0, 120.0));
+        }
         ui.set_opacity(content, 1.0);
-        // the shell is a BorderPane without a top or bottom: its centre column (Java's `blocks`) slides in
-        moved.push(center);
-        ui.set_opacity(center, 0.0);
-        ui.set_translate_y(center, 30.0);
-        let glide = ui.translate(560.0, center, (None, None), (Some(0.0), Some(0.0)));
-        ui.set_interpolator(glide, back_out());
-        ui.set_delay(glide, 180.0);
-        all.push(glide);
-        all.push(fade(ui, center, 1.0, 380.0, 180.0));
+        ui.set_opacity(center, 1.0);
+        let mut moved = Vec::new();
+        let shell = crate::app::app().shell();
+        shell.place.rebuild(ui);
+        enter(ui, shell.top_bar.node, (0.0, -70.0), 320.0, &mut all, &mut moved);
+        enter(ui, shell.nav_rail.node, (0.0, 110.0), 420.0, &mut all, &mut moved);
+        let pieces = hero_pieces(ui);
+        if pieces.is_empty() {
+            enter(ui, content, (0.0, 34.0), 300.0, &mut all, &mut moved);
+        }
+        for (i, piece) in pieces.into_iter().enumerate() {
+            enter(ui, piece, (-90.0, 0.0), 480.0 + i as f64 * 110.0, &mut all, &mut moved);
+        }
         let together = ui.parallel(all);
-        let idle = self.idle.clone();
         ui.set_on_finished(together, move |ui| {
-            for a in &idle {
-                ui.stop_animation(*a);
+            for (node, opacity) in &moved {
+                if ui.exists(*node) {
+                    ui.set_translate_x(*node, 0.0);
+                    ui.set_translate_y(*node, 0.0);
+                    ui.set_opacity(*node, *opacity);
+                }
             }
-            for node in &moved {
-                ui.set_translate_x(*node, 0.0);
-                ui.set_translate_y(*node, 0.0);
-                ui.set_opacity(*node, 1.0);
-            }
-            ui.set_scale(content, 1.0);
-            ui.set_opacity(content, 1.0);
             done(ui);
         });
         ui.play(together);
     }
 }
-

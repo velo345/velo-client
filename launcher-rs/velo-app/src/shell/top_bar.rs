@@ -8,6 +8,7 @@ use velo_ui::prelude::*;
 pub struct Host {
     pub open_coins: fn(&mut Ui),
     pub open_notifications: fn(&mut Ui, NodeId),
+    pub navigate: fn(&mut Ui, &str),
 }
 
 pub struct TopBar {
@@ -27,6 +28,8 @@ pub struct TopBar {
     own_search: Cell<bool>,
     /// Search, coins, bell and the window buttons.
     right: NodeId,
+    /// Where the account chip goes.
+    account: NodeId,
 }
 
 fn icon_button(ui: &mut Ui, icon: &str, tip: &str) -> NodeId {
@@ -46,6 +49,18 @@ impl TopBar {
         let title = widgets::label(ui, "", &["v-h1"]);
         ui.set_min_width(title, USE_PREF_SIZE);
         ui.set_margin(title, (0.0, 14.0, 0.0, 0.0));
+        let logo = ui.image_view(res::resource("logo.png", 44.0, 44.0));
+        ui.set_fit_width(logo, 22.0);
+        ui.set_fit_height(logo, 22.0);
+        let word = widgets::label(ui, "Velo", &["v-brand"]);
+        let brand = ui.hbox(9.0, &[logo, word]);
+        ui.set_alignment(brand, Pos::CenterLeft);
+        ui.add_class(brand, "v-brand-chip");
+        ui.set_min_width(brand, USE_PREF_SIZE);
+        ui.set_cursor(brand, Cursor::Hand);
+        ui.set_margin(brand, (0.0, 8.0, 0.0, 0.0));
+        let go = host.navigate;
+        ui.on_mouse_clicked(brand, move |ui, _| go(ui, "home"));
         // a page's own title row (the profile page)
         let page_slot = ui.hbox(0.0, &[]);
         ui.set_alignment(page_slot, Pos::CenterLeft);
@@ -106,14 +121,23 @@ impl TopBar {
         ui.set_margin(bell_dot, (7.0, 7.0, 0.0, 0.0));
         ui.set_max_size(bell_box, USE_PREF_SIZE, USE_PREF_SIZE);
 
+        let go = host.navigate;
+        let [news, customize, settings] = [("news", "news", "News"), ("palette", "customize", "Customize"), ("gear", "settings", "Settings")].map(|(icon, page, tip)| {
+            let button = icon_button(ui, icon, tip);
+            ui.on_action(button, move |ui, _| go(ui, page));
+            button
+        });
+        let account = ui.hbox(0.0, &[]);
+        ui.set_alignment(account, Pos::Center);
+        ui.set_min_width(account, USE_PREF_SIZE);
         // everything on the right sits on one plate over a bright world
-        let right = ui.hbox(2.0, &[find, coins, bell_box]);
+        let right = ui.hbox(2.0, &[find, coins, account, news, customize, bell_box, settings]);
         ui.set_padding(right, (3.0, 4.0, 3.0, 4.0));
         ui.set_alignment(right, Pos::Center);
         ui.set_min_width(right, USE_PREF_SIZE);
         ui.add_class(right, "v-bar-right");
         ui.set_max_height(right, 40.0);
-        ui.add_all(node, &[title, page_slot, tools, promo_slot, space, search_box, right]);
+        ui.add_all(node, &[brand, title, page_slot, tools, promo_slot, space, search_box, right]);
         let bar = TopBar {
             node,
             title,
@@ -129,9 +153,14 @@ impl TopBar {
             has_promo: Cell::new(false),
             own_search: Cell::new(false),
             right,
+            account,
         };
         bar.set_coins(ui, -1);
         bar
+    }
+
+    pub fn set_account_chip(&self, ui: &mut Ui, chip: NodeId) {
+        ui.rebuild(self.account, &[chip]);
     }
 
     /// The window buttons go to the end of the right group.

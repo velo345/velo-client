@@ -24,14 +24,14 @@
 }
 
 /* ---- type ---- */
-.v-h1 { -fx-font-family: "Archivo SemiExpanded ExtraBold"; -fx-font-size: 22px; -fx-text-fill: -v-text; }
-.v-h2 { -fx-font-family: "Archivo SemiExpanded ExtraBold"; -fx-font-size: 17px; -fx-text-fill: -v-text; }
-.v-h3 { -fx-font-family: "Geist SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
-.v-text { -fx-font-family: "Geist"; -fx-font-size: 13px; -fx-text-fill: -v-text; }
-.v-strong { -fx-font-family: "Geist SemiBold"; -fx-font-size: 13px; -fx-text-fill: -v-text; }
-.v-mute { -fx-font-family: "Geist"; -fx-font-size: 13px; -fx-text-fill: -v-mute; }
-.v-small { -fx-font-family: "Geist"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
-.v-dim { -fx-font-family: "Geist"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
+.v-h1 { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 22px; -fx-text-fill: -v-text; }
+.v-h2 { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 17px; -fx-text-fill: -v-text; }
+.v-h3 { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
+.v-text { -fx-font-family: "Onest"; -fx-font-size: 13px; -fx-text-fill: -v-text; }
+.v-strong { -fx-font-family: "Onest SemiBold"; -fx-font-size: 13px; -fx-text-fill: -v-text; }
+.v-mute { -fx-font-family: "Onest"; -fx-font-size: 13px; -fx-text-fill: -v-mute; }
+.v-small { -fx-font-family: "Onest"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
+.v-dim { -fx-font-family: "Onest"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
 .v-gold { -fx-text-fill: -v-gold; }
 .v-green { -fx-text-fill: -v-green; }
 .v-red { -fx-text-fill: -v-red-ink; }
@@ -43,7 +43,7 @@
 	-fx-border-width: 0;
 	-fx-border-color: transparent;
 	-fx-text-fill: -v-text;
-	-fx-font-family: "Geist SemiBold";
+	-fx-font-family: "Onest SemiBold";
 	-fx-font-weight: normal;
 	-fx-font-size: 13px;
 	-fx-padding: 0 14 0 14;
@@ -109,7 +109,7 @@
 .v-seg-pill { -fx-background-color: -v-s3; -fx-background-radius: 6; }
 .v-seg-item {
 	-fx-background-color: transparent; -fx-background-radius: 6; -fx-border-width: 0; -fx-border-color: transparent;
-	-fx-font-family: "Geist Medium"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-text-fill: -v-mute;
+	-fx-font-family: "Onest Medium"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-text-fill: -v-mute;
 	-fx-padding: 0 13 0 13; -fx-min-height: 30; -fx-pref-height: 30; -fx-max-height: 30; -fx-effect: null; -fx-cursor: hand;
 }
 .v-seg-item:hover { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -v-text; }
@@ -128,7 +128,7 @@
 .v-search .vicon SVGPath { -fx-stroke: -v-mute; }
 .v-search .text-field, .v-search .text-field:hover, .v-search .text-field:focused {
 	-fx-background-color: transparent; -fx-border-color: transparent; -fx-border-width: 0; -fx-padding: 0; -fx-min-height: 30; -fx-pref-height: 30;
-	-fx-font-family: "Geist"; -fx-font-size: 13px; -fx-text-fill: -v-text; -fx-prompt-text-fill: -v-dim; -fx-effect: null;
+	-fx-font-family: "Onest"; -fx-font-size: 13px; -fx-text-fill: -v-text; -fx-prompt-text-fill: -v-dim; -fx-effect: null;
 }
 .v-field, .v-field:hover {
 	-fx-background-color: -v-s2; -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-color: transparent; -fx-border-width: 1.5; -fx-padding: 0 12 0 12;
@@ -139,9 +139,9 @@
 /* ---- menu ---- */
 .v-menu-item { -fx-background-color: transparent; -fx-background-radius: 6; -fx-padding: 0 10 0 10; -fx-min-height: 34; -fx-pref-height: 34; -fx-spacing: 10; -fx-alignment: center-left; -fx-cursor: hand; }
 .v-menu-item:hover { -fx-background-color: -v-s3; }
-.v-menu-item .label { -fx-font-family: "Geist Medium"; -fx-font-size: 13px; -fx-text-fill: -v-text; }
+.v-menu-item .label { -fx-font-family: "Onest Medium"; -fx-font-size: 13px; -fx-text-fill: -v-text; }
 .v-menu-item .vicon SVGPath { -fx-stroke: -v-mute; }
-.v-menu-item .v-menu-note { -fx-text-fill: -v-dim; -fx-font-family: "Geist"; }
+.v-menu-item .v-menu-note { -fx-text-fill: -v-dim; -fx-font-family: "Onest"; }
 .v-menu-bad .label { -fx-text-fill: -v-red-ink; }
 .v-menu-line { -fx-background-color: -v-line2; -fx-min-height: 1; -fx-pref-height: 1; -fx-max-height: 1; }
 
@@ -150,16 +150,16 @@
 .v-dialog { -fx-background-color: -v-s1; -fx-background-radius: 14; -fx-border-color: -v-line2; -fx-border-radius: 14; -fx-border-width: 1; -fx-padding: 22; }
 .v-dialog .v-search { -fx-background-color: -v-s2; }
 .v-toast { -fx-background-color: -v-s2; -fx-background-radius: 10; -fx-padding: 11 12 11 12; }
-.v-toast .label { -fx-font-family: "Geist Medium"; -fx-font-size: 13px; -fx-text-fill: -v-text; }
+.v-toast .label { -fx-font-family: "Onest Medium"; -fx-font-size: 13px; -fx-text-fill: -v-text; }
 .v-toast .v-btn { -fx-background-color: -v-s3; -fx-background-radius: 6; -fx-max-width: 9999; }
 .v-toast .v-btn:hover { -fx-background-color: -v-line2; }
 
 /* ---- shell: sidebar ---- */
 .v-side { -fx-background-color: -v-side; -fx-border-color: transparent -v-line transparent transparent; -fx-border-width: 0 1 0 0; -fx-padding: 14 12 12 12; }
-.v-brand { -fx-font-family: "Archivo SemiExpanded ExtraBold"; -fx-font-size: 19px; -fx-text-fill: -v-text; }
+.v-brand { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 19px; -fx-text-fill: -v-text; }
 .v-nav {
 	-fx-background-color: transparent; -fx-background-radius: 8; -fx-border-width: 0; -fx-border-color: transparent; -fx-effect: null;
-	-fx-font-family: "Geist Medium"; -fx-font-weight: normal; -fx-font-size: 14px; -fx-text-fill: -v-mute; -fx-alignment: center-left;
+	-fx-font-family: "Onest Medium"; -fx-font-weight: normal; -fx-font-size: 14px; -fx-text-fill: -v-mute; -fx-alignment: center-left;
 	-fx-padding: 0 10 0 10; -fx-graphic-text-gap: 12; -fx-min-height: 38; -fx-pref-height: 38; -fx-max-height: 38; -fx-max-width: 9999; -fx-cursor: hand;
 }
 .v-nav:hover { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -v-text; }
@@ -169,7 +169,7 @@
 .v-nav-on, .v-nav-on:hover { -fx-text-fill: -v-text; }
 .v-nav-on .vicon SVGPath, .v-nav-on:hover .vicon SVGPath { -fx-stroke: -v-red; }
 .v-nav-pill { -fx-background-color: -v-s2; -fx-background-radius: 8; }
-.v-nav-count { -fx-font-family: "Geist SemiBold"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
+.v-nav-count { -fx-font-family: "Onest SemiBold"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
 .v-nav-dot { -fx-background-color: -v-red; -fx-background-radius: 3; -fx-min-width: 6; -fx-min-height: 6; -fx-max-width: 6; -fx-max-height: 6; }
 .v-side-row { -fx-background-color: transparent; -fx-background-radius: 8; -fx-border-width: 0; -fx-border-color: transparent; -fx-effect: null; -fx-padding: 0 10 0 10; -fx-cursor: hand; -fx-alignment: center-left; -fx-max-width: 9999; }
 .v-side-row:hover { -fx-background-color: -v-s1; -fx-border-color: transparent; }
@@ -183,7 +183,7 @@
 
 /* ---- shell: top bar ---- */
 .v-bar { -fx-background-color: transparent; -fx-border-width: 0; -fx-padding: 0 14 0 28; -fx-min-height: 60; -fx-pref-height: 60; -fx-max-height: 60; -fx-spacing: 10; -fx-alignment: center-left; }
-.v-coins { -fx-background-color: transparent; -fx-background-radius: 8; -fx-border-width: 0; -fx-border-color: transparent; -fx-effect: null; -fx-min-height: 34; -fx-pref-height: 34; -fx-max-height: 34; -fx-padding: 0 10 0 10; -fx-graphic-text-gap: 7; -fx-font-family: "Geist SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-text-fill: -v-text; -fx-cursor: hand; }
+.v-coins { -fx-background-color: transparent; -fx-background-radius: 8; -fx-border-width: 0; -fx-border-color: transparent; -fx-effect: null; -fx-min-height: 34; -fx-pref-height: 34; -fx-max-height: 34; -fx-padding: 0 10 0 10; -fx-graphic-text-gap: 7; -fx-font-family: "Onest SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-text-fill: -v-text; -fx-cursor: hand; }
 .v-coins:hover { -fx-background-color: -v-s2; -fx-border-color: transparent; }
 .v-coins:focused { -fx-border-color: transparent; }
 .v-bar-plate { -fx-background-color: #110f12; -fx-background-radius: 10; }
@@ -205,16 +205,16 @@
 .popover-row { -fx-background-radius: 6; }
 .popover-row:hover { -fx-background-color: -v-s3; }
 .popover-row-active, .popover-row-active:hover { -fx-background-color: -v-s3; }
-.popover-section { -fx-font-family: "Geist SemiBold"; -fx-font-weight: normal; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
+.popover-section { -fx-font-family: "Onest SemiBold"; -fx-font-weight: normal; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
 .context-menu, .menu-button .context-menu, .combo-box-popup .list-view { -fx-background-color: -v-s2; -fx-background-radius: 10; -fx-border-radius: 10; -fx-border-color: -v-line2; -fx-padding: 5; }
 .menu-item { -fx-background-radius: 6; }
 .menu-item:focused { -fx-background-color: -v-s3; }
 .primary-button, .server-join, .button:default { -fx-background-color: -v-red; -fx-text-fill: -v-on-red; -fx-background-radius: 8; -fx-border-color: transparent; -fx-effect: null; }
 .primary-button:hover, .server-join:hover, .button:default:hover { -fx-background-color: -v-red-hover; -fx-effect: null; }
-.t-overline, .aside-title { -fx-font-family: "Geist SemiBold"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
+.t-overline, .aside-title { -fx-font-family: "Onest SemiBold"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
 .dialog-pane.velo-dialog { -fx-background-color: -v-s1; -fx-background-radius: 14; -fx-border-radius: 14; -fx-border-color: -v-line2; }
-.dialog-pane.velo-dialog > .header-panel .label { -fx-font-family: "Archivo SemiExpanded ExtraBold"; -fx-font-weight: normal; -fx-font-size: 17px; }
-.dialog-pane.velo-dialog .button-bar .button { -fx-background-color: -v-s2; -fx-background-radius: 8; -fx-text-fill: -v-text; -fx-min-height: 36; -fx-font-family: "Geist SemiBold"; -fx-font-weight: normal; }
+.dialog-pane.velo-dialog > .header-panel .label { -fx-font-family: "Gabarito ExtraBold"; -fx-font-weight: normal; -fx-font-size: 17px; }
+.dialog-pane.velo-dialog .button-bar .button { -fx-background-color: -v-s2; -fx-background-radius: 8; -fx-text-fill: -v-text; -fx-min-height: 36; -fx-font-family: "Onest SemiBold"; -fx-font-weight: normal; }
 .dialog-pane.velo-dialog .button-bar .button:hover { -fx-background-color: -v-s3; }
 .dialog-pane.velo-dialog .button-bar .button:default { -fx-background-color: -v-red; -fx-text-fill: -v-on-red; }
 .dialog-pane.velo-dialog .button-bar .button:default:hover { -fx-background-color: -v-red-hover; }
@@ -229,11 +229,11 @@
 .v-quick.on { -fx-border-color: #ffffff; }
 
 /* ---- Home's play block (launch_bar.rs): every colour from the theme tokens, so Monochrome and custom themes read ---- */
-.v-home-name { -fx-font-family: "Archivo SemiExpanded ExtraBold"; -fx-font-size: 34px; -fx-text-fill: #ffffff; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 12, 0.2, 0, 2); }
-.v-home-meta { -fx-font-family: "Geist"; -fx-font-size: 14px; -fx-text-fill: rgba(255,255,255,0.82); -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 8, 0.2, 0, 1); }
-.v-home-mods { -fx-background-color: rgba(0,0,0,0.38); -fx-background-radius: 8; -fx-text-fill: #ffffff; -fx-font-family: "Geist SemiBold"; -fx-padding: 4 10 4 10; -fx-cursor: hand; }
+.v-home-name { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 34px; -fx-text-fill: #ffffff; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 12, 0.2, 0, 2); }
+.v-home-meta { -fx-font-family: "Onest"; -fx-font-size: 14px; -fx-text-fill: rgba(255,255,255,0.82); -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 8, 0.2, 0, 1); }
+.v-home-mods { -fx-background-color: rgba(0,0,0,0.38); -fx-background-radius: 8; -fx-text-fill: #ffffff; -fx-font-family: "Onest SemiBold"; -fx-padding: 4 10 4 10; -fx-cursor: hand; }
 .v-home-mods:hover { -fx-background-color: rgba(0,0,0,0.55); }
-.v-play { -fx-background-color: -v-red; -fx-background-radius: 10; -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null; -fx-background-insets: 0; -fx-padding: 0 18 0 18; -fx-text-fill: -v-on-red; -fx-font-family: "Archivo SemiExpanded ExtraBold"; -fx-font-size: 17px; -fx-min-height: 56; -fx-pref-height: 56; -fx-max-height: 56; -fx-cursor: hand; -fx-graphic-text-gap: 10; }
+.v-play { -fx-background-color: -v-red; -fx-background-radius: 10; -fx-border-color: transparent; -fx-border-width: 0; -fx-effect: null; -fx-background-insets: 0; -fx-padding: 0 18 0 18; -fx-text-fill: -v-on-red; -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 17px; -fx-min-height: 56; -fx-pref-height: 56; -fx-max-height: 56; -fx-cursor: hand; -fx-graphic-text-gap: 10; }
 .v-play:hover { -fx-background-color: -v-red-hover; }
 .v-play:pressed { -fx-background-color: -v-red-press; }
 .v-play .vicon SVGPath { -fx-stroke: -v-on-red; -fx-fill: -v-on-red; }
@@ -241,9 +241,9 @@
 .v-play-more { -fx-background-radius: 0 10 10 0; -fx-border-radius: 0 10 10 0; -fx-padding: 0; -fx-min-width: 48; -fx-pref-width: 48; -fx-max-width: 48; }
 .v-launch { -fx-background-color: -v-s3; -fx-background-radius: 10; }
 .v-launch-fill { -fx-background-color: -v-red-press; -fx-background-radius: 10; }
-.v-launch-stage { -fx-font-family: "Geist SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
-.v-launch-detail { -fx-font-family: "Geist"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
-.v-launch-percent { -fx-font-family: "Geist SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
+.v-launch-stage { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
+.v-launch-detail { -fx-font-family: "Onest"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
+.v-launch-percent { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
 .v-launch-cancel .vicon SVGPath { -fx-stroke: -v-text; }
 .v-running { -fx-background-color: -v-s3; -fx-background-radius: 10; -fx-padding: 0 8 0 14; -fx-min-height: 56; -fx-pref-height: 56; -fx-max-height: 56; }
 .v-run-dot { -fx-background-color: -v-green; -fx-background-radius: 5; -fx-min-width: 10; -fx-min-height: 10; -fx-max-width: 10; -fx-max-height: 10; }
@@ -254,16 +254,16 @@
 .server-card { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-border-width: 0; -fx-border-color: transparent; -fx-padding: 12 14 12 12; }
 .server-card:hover { -fx-background-color: -v-s2; -fx-border-color: transparent; }
 .server-icon { -fx-background-color: -v-s3; -fx-background-radius: 10; }
-.server-name { -fx-font-family: "Geist SemiBold"; -fx-font-size: 15px; -fx-text-fill: -v-text; }
-.server-version { -fx-font-family: "Geist"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
+.server-name { -fx-font-family: "Onest SemiBold"; -fx-font-size: 15px; -fx-text-fill: -v-text; }
+.server-version { -fx-font-family: "Onest"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
 .server-via { -fx-background-color: transparent; -fx-background-radius: 6; -fx-border-color: transparent; }
-.server-via .label { -fx-font-family: "Geist Medium"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
+.server-via .label { -fx-font-family: "Onest Medium"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
 .server-via:hover { -fx-background-color: -v-s3; }
 .server-via .arrow { -fx-background-color: -v-dim; }
 .server-stat { -fx-background-color: transparent; -fx-padding: 0; }
-.server-stat-label { -fx-font-family: "Geist Medium"; -fx-font-size: 11px; -fx-text-fill: -v-dim; }
-.server-stat-value { -fx-font-family: "Geist SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
-.server-stat-max { -fx-font-family: "Geist"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
+.server-stat-label { -fx-font-family: "Onest Medium"; -fx-font-size: 11px; -fx-text-fill: -v-dim; }
+.server-stat-value { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
+.server-stat-max { -fx-font-family: "Onest"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
 .server-stat-value.server-ping-good { -fx-text-fill: -v-green; }
 .server-stat-value.server-ping-ok { -fx-text-fill: -v-amber; }
 .server-stat-value.server-ping-bad { -fx-text-fill: -v-red-ink; }
@@ -276,8 +276,8 @@
 /* ---- Friends (social/friends.rs): flat groups and rows, sentence-case headers, theme tokens only ---- */
 .v-divider-left { -fx-border-color: transparent transparent transparent -v-line; -fx-border-width: 0 0 0 1; }
 .friend-group-header { -fx-background-color: transparent; -fx-background-radius: 12 12 0 0; -fx-padding: 12 14 6 14; }
-.friend-group-title { -fx-font-family: "Geist SemiBold"; -fx-font-size: 13px; -fx-text-fill: -v-text; }
-.friend-group-count { -fx-font-family: "Geist"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
+.friend-group-title { -fx-font-family: "Onest SemiBold"; -fx-font-size: 13px; -fx-text-fill: -v-text; }
+.friend-group-count { -fx-font-family: "Onest"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
 .friend-row { -fx-background-color: transparent; -fx-background-radius: 8; -fx-padding: 8 10 8 10; -fx-cursor: hand; }
 .friend-row:hover { -fx-background-color: -v-s2; }
 .friend-row-split, .friend-row-last { -fx-border-color: transparent; -fx-border-width: 0; -fx-background-radius: 8; }
@@ -287,13 +287,13 @@
 .status-square-off { -fx-background-color: transparent; -fx-border-color: -v-dim; -fx-border-width: 1.5; -fx-border-radius: 4; }
 .status-square-request { -fx-background-color: -v-red; }
 .chat-drawer { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-border-color: transparent; -fx-effect: null; -fx-padding: 10 16 16 16; }
-.chat-bubble-mine { -fx-background-color: -v-red; -fx-text-fill: -v-on-red; -fx-background-radius: 10 10 3 10; -fx-font-family: "Geist"; }
-.chat-bubble-theirs { -fx-background-color: -v-s3; -fx-text-fill: -v-text; -fx-background-radius: 10 10 10 3; -fx-font-family: "Geist"; }
+.chat-bubble-mine { -fx-background-color: -v-red; -fx-text-fill: -v-on-red; -fx-background-radius: 10 10 3 10; -fx-font-family: "Onest"; }
+.chat-bubble-theirs { -fx-background-color: -v-s3; -fx-text-fill: -v-text; -fx-background-radius: 10 10 10 3; -fx-font-family: "Onest"; }
 
 /* ---- Profiles (screens/library.rs): flat tiles, status colours from the tokens ---- */
 .profile-card { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-cursor: hand; }
 .profile-card:hover { -fx-background-color: -v-s2; }
-.profile-card-status { -fx-font-family: "Geist Medium"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
+.profile-card-status { -fx-font-family: "Onest Medium"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
 .profile-card-status-run { -fx-text-fill: -v-green; }
 .profile-card-status-fix { -fx-text-fill: -v-amber; }
 .profile-card-dot { -fx-background-color: -v-dim; -fx-background-radius: 4; -fx-min-width: 7; -fx-min-height: 7; -fx-max-width: 7; -fx-max-height: 7; }
@@ -308,35 +308,35 @@
 .v-clip-tile:hover { -fx-background-color: -v-s2; }
 .v-clip-frame { -fx-background-color: -v-s2; -fx-background-radius: 10 10 0 0; }
 .v-clip-play { -fx-text-fill: #ffffff; -fx-font-size: 18px; -fx-background-color: rgba(0,0,0,0.55); -fx-background-radius: 30; -fx-padding: 6 11 6 13; }
-.v-clip-length { -fx-text-fill: #ffffff; -fx-font-family: "Geist SemiBold"; -fx-font-size: 12px; -fx-background-color: rgba(0,0,0,0.6); -fx-background-radius: 6; -fx-padding: 2 7 2 7; }
+.v-clip-length { -fx-text-fill: #ffffff; -fx-font-family: "Onest SemiBold"; -fx-font-size: 12px; -fx-background-color: rgba(0,0,0,0.6); -fx-background-radius: 6; -fx-padding: 2 7 2 7; }
 .v-clip-stage { -fx-background-color: -v-side; -fx-background-radius: 12; }
-.v-clips-filter, .v-clips-filter:hover { -fx-background-color: -v-s1; -fx-background-radius: 8; -fx-border-color: transparent; -fx-min-height: 36; -fx-pref-height: 36; -fx-font-family: "Geist Medium"; -fx-font-size: 13px; -fx-text-fill: -v-text; -fx-effect: null; }
+.v-clips-filter, .v-clips-filter:hover { -fx-background-color: -v-s1; -fx-background-radius: 8; -fx-border-color: transparent; -fx-min-height: 36; -fx-pref-height: 36; -fx-font-family: "Onest Medium"; -fx-font-size: 13px; -fx-text-fill: -v-text; -fx-effect: null; }
 .v-news-card { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-border-color: transparent; -fx-cursor: hand; }
 .v-news-card:hover { -fx-background-color: -v-s2; }
-.v-news-card-title { -fx-font-family: "Archivo SemiExpanded ExtraBold"; -fx-font-size: 16px; -fx-text-fill: -v-text; }
-.v-news-card-summary { -fx-font-family: "Geist"; -fx-font-size: 13px; -fx-text-fill: -v-mute; }
-.v-news-title { -fx-font-family: "Archivo SemiExpanded ExtraBold"; -fx-font-size: 34px; -fx-text-fill: -v-text; }
-.v-news-lede { -fx-font-family: "Geist"; -fx-font-size: 16px; -fx-text-fill: -v-mute; }
+.v-news-card-title { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 16px; -fx-text-fill: -v-text; }
+.v-news-card-summary { -fx-font-family: "Onest"; -fx-font-size: 13px; -fx-text-fill: -v-mute; }
+.v-news-title { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 34px; -fx-text-fill: -v-text; }
+.v-news-lede { -fx-font-family: "Onest"; -fx-font-size: 16px; -fx-text-fill: -v-mute; }
 
 /* ---- Settings (screens/settings.rs): flat cards, plain titles, hairlines from the tokens ---- */
 .settings-card { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-padding: 16 18 8 18; }
-.settings-card-title { -fx-font-family: "Archivo SemiExpanded ExtraBold"; -fx-font-size: 17px; -fx-text-fill: -v-text; -fx-padding: 0 0 8 0; }
+.settings-card-title { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 17px; -fx-text-fill: -v-text; -fx-padding: 0 0 8 0; }
 .settings-row { -fx-border-color: -v-line transparent transparent transparent; -fx-border-width: 1 0 0 0; -fx-padding: 11 0 11 0; }
-.settings-row-label { -fx-font-family: "Geist SemiBold"; -fx-font-size: 13px; -fx-text-fill: -v-text; }
-.settings-row-hint { -fx-font-family: "Geist"; -fx-font-size: 12.5px; -fx-text-fill: -v-mute; }
-.settings-subheading { -fx-font-family: "Geist SemiBold"; -fx-font-size: 13px; -fx-text-fill: -v-text; -fx-padding: 14 0 2 0; }
-.settings-value { -fx-font-family: "Geist Medium"; -fx-font-size: 13px; -fx-text-fill: -v-mute; }
+.settings-row-label { -fx-font-family: "Onest SemiBold"; -fx-font-size: 13px; -fx-text-fill: -v-text; }
+.settings-row-hint { -fx-font-family: "Onest"; -fx-font-size: 12.5px; -fx-text-fill: -v-mute; }
+.settings-subheading { -fx-font-family: "Onest SemiBold"; -fx-font-size: 13px; -fx-text-fill: -v-text; -fx-padding: 14 0 2 0; }
+.settings-value { -fx-font-family: "Onest Medium"; -fx-font-size: 13px; -fx-text-fill: -v-mute; }
 
 /* ---- Locker and Store pages (screens/locker, screens/store): theme tokens only ---- */
-.glass-button, .secondary-button { -fx-background-color: -v-s2; -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-color: transparent; -fx-border-width: 0; -fx-text-fill: -v-text; -fx-font-family: "Geist SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-padding: 0 14 0 14; -fx-min-height: 36; -fx-effect: null; }
+.glass-button, .secondary-button { -fx-background-color: -v-s2; -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-color: transparent; -fx-border-width: 0; -fx-text-fill: -v-text; -fx-font-family: "Onest SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-padding: 0 14 0 14; -fx-min-height: 36; -fx-effect: null; }
 .glass-button:hover, .secondary-button:hover { -fx-background-color: -v-s3; -fx-border-color: transparent; }
 .glass-button.icon-only { -fx-padding: 0 10 0 10; }
-.ghost-button { -fx-background-color: transparent; -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-color: transparent; -fx-text-fill: -v-mute; -fx-font-family: "Geist SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-padding: 0 14 0 14; -fx-min-height: 36; -fx-effect: null; }
+.ghost-button { -fx-background-color: transparent; -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-color: transparent; -fx-text-fill: -v-mute; -fx-font-family: "Onest SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-padding: 0 14 0 14; -fx-min-height: 36; -fx-effect: null; }
 .ghost-button:hover { -fx-background-color: -v-s2; -fx-border-color: transparent; -fx-text-fill: -v-text; }
-.danger-ghost-button { -fx-background-color: transparent; -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-color: transparent; -fx-text-fill: -v-red-ink; -fx-font-family: "Geist SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-padding: 0 14 0 14; -fx-min-height: 36; }
+.danger-ghost-button { -fx-background-color: transparent; -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-color: transparent; -fx-text-fill: -v-red-ink; -fx-font-family: "Onest SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-padding: 0 14 0 14; -fx-min-height: 36; }
 .danger-ghost-button:hover { -fx-background-color: -v-s2; }
-.primary-button { -fx-font-family: "Geist SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-padding: 0 14 0 14; -fx-min-height: 36; }
-.buy-button { -fx-background-color: -v-gold; -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-color: transparent; -fx-text-fill: #241800; -fx-font-family: "Geist SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-padding: 0 14 0 14; -fx-min-height: 36; -fx-effect: null; }
+.primary-button { -fx-font-family: "Onest SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-padding: 0 14 0 14; -fx-min-height: 36; }
+.buy-button { -fx-background-color: -v-gold; -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-color: transparent; -fx-text-fill: #241800; -fx-font-family: "Onest SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-padding: 0 14 0 14; -fx-min-height: 36; -fx-effect: null; }
 .buy-button:hover { -fx-background-color: #ffc85a; -fx-border-color: transparent; -fx-effect: null; }
 .button-lg { -fx-min-height: 44; -fx-padding: 0 20 0 20; -fx-font-size: 14.5px; -fx-background-radius: 8; -fx-border-radius: 8; }
 .button-sm { -fx-min-height: 30; -fx-padding: 0 11 0 11; -fx-font-size: 12.5px; -fx-background-radius: 8; -fx-border-radius: 8; }
@@ -349,55 +349,55 @@
 /* locker */
 .locker-kinds, .locker-catalog { -fx-background-radius: 12; }
 .v-locker .card { -fx-background-color: -v-s2; }
-.v-row .locker-tab-name, .locker-kind .locker-tab-name { -fx-text-fill: -v-mute; -fx-font-family: "Geist Medium"; -fx-font-size: 13px; }
+.v-row .locker-tab-name, .locker-kind .locker-tab-name { -fx-text-fill: -v-mute; -fx-font-family: "Onest Medium"; -fx-font-size: 13px; }
 .v-row:hover .locker-tab-name { -fx-text-fill: -v-text; }
 .v-row-on .locker-tab-name, .v-row-on:hover .locker-tab-name { -fx-text-fill: -v-text; }
-.v-synced { -fx-background-color: -v-s2; -fx-background-radius: 6; -fx-padding: 3 9 3 9; -fx-text-fill: -v-green; }
+.v-synced { -fx-background-color: -v-s2; -fx-background-radius: 6; -fx-padding: 3 9 3 9; -fx-text-fill: -v-mute; }
 .locker-cell, .locker-cell-worn { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-border-radius: 12; -fx-border-width: 0; -fx-border-color: transparent; }
 .locker-cell:hover, .locker-cell-worn:hover { -fx-border-color: transparent; }
 .v-cell-ft { -fx-background-color: -v-s2; -fx-background-radius: 0 0 12 12; }
 .locker-cell:hover .v-cell-ft { -fx-background-color: -v-s3; }
 .v-cell-ft-on { -fx-background-color: -v-red; -fx-background-radius: 0 0 12 12; }
 .v-cell-name-on, .v-cell-ft-on .locker-worn { -fx-text-fill: -v-on-red; }
-.locker-worn { -fx-font-family: "Geist SemiBold"; -fx-font-size: 10px; }
+.locker-worn { -fx-font-family: "Onest SemiBold"; -fx-font-size: 10px; }
 .badge-card { -fx-background-radius: 12; -fx-border-radius: 12; }
 .badge-card-off { -fx-background-color: -v-s2; }
 .badge-card-off:hover { -fx-background-color: -v-s3; }
 .badge-card-on, .badge-card-on:hover { -fx-background-color: -v-s3; -fx-border-color: -v-red; -fx-border-width: 1.5; -fx-border-radius: 12; }
 .badge-art, .badge-art-plus, .badge-art-og { -fx-background-color: -v-s1; -fx-background-radius: 8; }
 .badge-lock { -fx-background-color: -v-s3; -fx-background-radius: 6; }
-.badge-on { -fx-background-color: -v-red; -fx-text-fill: -v-on-red; -fx-background-radius: 6; -fx-font-family: "Geist SemiBold"; }
+.badge-on { -fx-background-color: -v-red; -fx-text-fill: -v-on-red; -fx-background-radius: 6; -fx-font-family: "Onest SemiBold"; }
 .badge-preview { -fx-background-color: -v-s2; -fx-background-radius: 12; }
 .badge-preview-line { -fx-background-color: -v-s1; -fx-background-radius: 8; }
-.badge-preview-tag { -fx-font-family: "Geist SemiBold"; -fx-text-fill: -v-dim; }
+.badge-preview-tag { -fx-font-family: "Onest SemiBold"; -fx-text-fill: -v-dim; }
 
 /* store */
 .store-cat { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-border-radius: 12; -fx-border-color: transparent; -fx-padding: 12; -fx-cursor: hand; }
 .store-cat:hover { -fx-background-color: -v-s2; -fx-border-color: transparent; }
 .store-cat-icon { -fx-background-color: -v-s2; -fx-background-radius: 8; }
-.store-cat-name { -fx-font-family: "Geist SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
-.store-cat-meta { -fx-font-family: "Geist"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
+.store-cat-name { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
+.store-cat-meta { -fx-font-family: "Onest"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
 .v-store .card-hover:hover { -fx-background-color: -v-s2; -fx-border-color: transparent; }
 
 /* clips + news: search, sort, filters and the news timeline (added with the 2026 Clips/News features) */
 .v-tl { -fx-border-color: transparent transparent transparent -v-s3; -fx-border-width: 0 0 0 2; -fx-padding: 0 0 0 12; }
 .v-tl-row:hover .v-tl-title { -fx-text-fill: -v-text; }
-.v-tl-title { -fx-font-family: "Geist SemiBold"; -fx-font-size: 13px; -fx-text-fill: -v-mute; }
+.v-tl-title { -fx-font-family: "Onest SemiBold"; -fx-font-size: 13px; -fx-text-fill: -v-mute; }
 .v-tl-dot { -fx-background-color: -v-line2; -fx-background-radius: 2; }
 .v-tl-dot-new { -fx-background-color: -v-red; -fx-background-radius: 2; }
 
 /* friends stage + settings contents (2026 redesign) */
 .fr-stage { -fx-background-color: -v-s1; -fx-background-radius: 12; }
 .fr-floor { -fx-background-color: -v-s1; -fx-border-color: -v-line2 transparent transparent transparent; -fx-border-width: 4 0 0 0; -fx-padding: 0 14 0 16; }
-.fr-floor-name { -fx-font-family: "Geist SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
-.fr-floor-room { -fx-font-family: "Geist"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
+.fr-floor-name { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
+.fr-floor-room { -fx-font-family: "Onest"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
 .fr-shadow { -fx-background-color: rgba(0,0,0,0.45); -fx-background-radius: 40; -fx-max-width: 92; -fx-max-height: 7; -fx-translate-y: -4; }
 .fr-gap { -fx-background-color: -v-s2; -fx-background-radius: 8; -fx-cursor: hand; -fx-alignment: center; }
 .fr-gap:hover { -fx-background-color: -v-line2; }
-.fr-gap-plus { -fx-font-family: "Geist SemiBold"; -fx-font-size: 24px; -fx-text-fill: -v-text; }
-.fr-gap-tag { -fx-font-family: "Geist SemiBold"; -fx-font-size: 13px; -fx-text-fill: -v-text; -fx-background-color: -v-s1; -fx-background-radius: 6; -fx-padding: 4 9 4 9; }
+.fr-gap-plus { -fx-font-family: "Onest SemiBold"; -fx-font-size: 24px; -fx-text-fill: -v-text; }
+.fr-gap-tag { -fx-font-family: "Onest SemiBold"; -fx-font-size: 13px; -fx-text-fill: -v-text; -fx-background-color: -v-s1; -fx-background-radius: 6; -fx-padding: 4 9 4 9; }
 .settings-toc { -fx-background-color: -v-ground; -fx-border-color: transparent transparent -v-line transparent; -fx-border-width: 0 0 1 0; }
-.settings-toc-btn { -fx-font-family: "Geist SemiBold"; -fx-font-size: 14.5px; -fx-text-fill: -v-mute; -fx-padding: 12 0 12 0; -fx-border-color: transparent transparent transparent transparent; -fx-border-width: 0 0 2 0; }
+.settings-toc-btn { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14.5px; -fx-text-fill: -v-mute; -fx-padding: 12 0 12 0; -fx-border-color: transparent transparent transparent transparent; -fx-border-width: 0 0 2 0; }
 .settings-toc-btn:hover { -fx-text-fill: -v-text; }
 .settings-toc-on, .settings-toc-on:hover { -fx-text-fill: -v-text; -fx-border-color: transparent transparent -v-red transparent; }
 

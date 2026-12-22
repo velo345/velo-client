@@ -409,7 +409,7 @@ fn code_row(ui: &mut Ui, repricers: Rc<RefCell<Vec<(NodeId, f64, String)>>>) -> 
 
 fn start_checkout(ui: &mut Ui, pack_id: &str, button: NodeId, status: NodeId, reload: Reload) {
     ui.set_disable(button, true);
-    ui.set_text(status, "Opening secure checkout...");
+    ui.set_text(status, "Opening secure checkout");
     let store = crate::app::app().net.store.clone();
     let id = pack_id.to_string();
     let code = partner().map(|p| p.code);

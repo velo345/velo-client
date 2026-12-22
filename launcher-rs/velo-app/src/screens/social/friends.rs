@@ -14,8 +14,7 @@ use std::rc::Rc;
 use velo_net::social::{Friend, FriendRequest, Message, State};
 use velo_ui::prelude::*;
 
-const LIST_W: f64 = 352.0;
-const LOW_H: f64 = 400.0;
+const WIDTH: f64 = 460.0;
 
 thread_local! {
     static BLOCKED_OPEN: Cell<bool> = const { Cell::new(false) };
@@ -26,12 +25,10 @@ thread_local! {
 /// `LauncherApp.showFriends`.
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
     app.set_current_page(show);
+    app.set_active_page(ui, "friends");
     let friends = build(ui);
     ui.add_class(friends, "page");
-    let scroll = kit::page_scroll(ui, friends);
-    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
-    app.set_content(ui, scroll);
-    app.set_active_page(ui, "friends");
+    parts::side_page(app, ui, friends, WIDTH);
     if PARTY_TAB.with(|p| p.replace(false)) {
         ui.run_later(|ui| party_panel(ui));
     }
@@ -163,6 +160,7 @@ fn queue_chat_refresh(ui: &mut Ui, root: NodeId) {
 
 fn replace_drawer(ui: &mut Ui, split: NodeId, drawer: NodeId) {
     let kids = ui.children(split);
+    ui.set_vgrow(drawer, Priority::Always);
     ui.set_children(split, &[kids[0], drawer]);
     ui.dispose(kids[1]);
 }
@@ -201,29 +199,27 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
         ui.rebuild(root, &[node]);
         return;
     };
-    let tools = me_and_add(ui, root, &state);
-    parts::page_tools(ui, &tools);
+    let [search, add, visibility] = me_and_add(ui, root, &state);
+    let header = parts::page_header(ui, "Friends", &[visibility]);
+    ui.set_hgrow(search, Priority::Always);
+    let add_row = ui.hbox(8.0, &[search, add]);
+    ui.set_alignment(add_row, Pos::CenterLeft);
 
+    // the list, or the open conversation in its place
     let list = build_left(ui, root, &state);
     ui.set_vgrow(list, Priority::Always);
     let list_card = ui.vbox(0.0, &[list]);
-    ui.add_class(list_card, "fr-card");
-    let low = ui.hbox(16.0, &[list_card]);
+    ui.set_vgrow(list_card, Priority::Always);
+    let low = ui.vbox(0.0, &[list_card]);
     if view.borrow().chat_open {
-        ui.set_pref_width(list_card, LIST_W);
-        ui.set_min_width(list_card, 300.0);
-        ui.set_max_width(list_card, LIST_W);
+        ui.set_shown(list_card, false);
         let chat = chat_drawer(ui, root, &state);
+        ui.set_vgrow(chat, Priority::Always);
         ui.add(low, chat);
-    } else {
-        ui.set_hgrow(list_card, Priority::Always);
-        ui.set_max_width(list_card, MAX);
     }
-    ui.set_pref_height(low, LOW_H);
-    ui.set_min_height(low, 320.0);
-    ui.set_max_height(low, LOW_H);
+    ui.set_vgrow(low, Priority::Always);
     let stage = stage::build(ui, Rc::new(party_panel));
-    let wrapper = ui.vbox(16.0, &[stage, low]);
+    let wrapper = ui.vbox(14.0, &[header, add_row, stage, low]);
     ui.set_min_width(wrapper, 0.0);
     {
         let mut v = view.borrow_mut();
@@ -234,11 +230,10 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
 
 // ---- left: me, add, list ----
 
-fn group_header(ui: &mut Ui, square_classes: &[&str], title: &str, count: &str) -> NodeId {
-    let square = widgets::region(ui, square_classes);
+fn group_header(ui: &mut Ui, title: &str, count: &str) -> NodeId {
     let title = widgets::label(ui, title, &["friend-group-title"]);
     let count = widgets::label(ui, count, &["friend-group-count"]);
-    let header = ui.hbox(9.0, &[square, title, count]);
+    let header = ui.hbox(9.0, &[title, count]);
     ui.set_alignment(header, Pos::CenterLeft);
     ui.add_class(header, "friend-group-header");
     header
@@ -277,8 +272,7 @@ fn build_left(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
         if friends.is_empty() {
             continue;
         }
-        let classes: &[&str] = if name == "Offline" { &["status-square", "status-square-off"] } else { &["status-square"] };
-        let header = group_header(ui, classes, name, &friends.len().to_string());
+        let header = group_header(ui, name, &friends.len().to_string());
         let group = ui.vbox(0.0, &[header]);
         ui.add_class(group, "friend-group");
         for (i, friend) in friends.iter().enumerate() {
@@ -303,7 +297,7 @@ fn build_left(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
 /// "Blocked" as a group you can fold open at the end of the list.
 fn blocked_group(ui: &mut Ui, root: NodeId, state: &State, spaced: bool) -> NodeId {
     let open = BLOCKED_OPEN.with(Cell::get);
-    let header = group_header(ui, &["status-square", "status-square-off"], "Blocked", &state.blocked.len().to_string());
+    let header = group_header(ui, "Blocked", &state.blocked.len().to_string());
     let push = widgets::hspacer(ui);
     let chevron = icons::icon_width(ui, if open { "chevron-up" } else { "chevron-down" }, 14.0, Rgba::web("#8A8486"), 2.2);
     ui.add_all(header, &[push, chevron]);
@@ -363,25 +357,16 @@ fn chat_drawer(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
         }
     });
     let card = ui.vbox(6.0, &[back, chat]);
-    ui.set_hgrow(card, Priority::Always);
-    ui.add_class(card, "fr-card");
-    ui.add_class(card, "fr-card-chat");
-    ui.set_padding(card, 16.0);
+    ui.set_vgrow(card, Priority::Always);
     ui.set_min_width(card, 0.0);
     card
 }
 
 /// Top bar tools: "add a friend" (search-styled field + Add) and your status switch.
-fn me_and_add(ui: &mut Ui, root: NodeId, state: &State) -> Vec<NodeId> {
+fn me_and_add(ui: &mut Ui, root: NodeId, state: &State) -> [NodeId; 3] {
     let view = state_of(ui, root).expect("view");
     let invisible = state.me.as_ref().is_some_and(|m| m.invisible);
-    let visibility = widgets::button(ui, if invisible { "Appearing offline" } else { "Online" }, &["v-btn"]);
-    let dot = widgets::region(ui, &["status-square"]);
-    if invisible {
-        ui.add_class(dot, "status-square-off");
-    }
-    ui.set_graphic(visibility, Some(dot));
-    ui.set_graphic_text_gap(visibility, 8.0);
+    let visibility = widgets::button(ui, if invisible { "Appearing offline" } else { "Online" }, &["v-btn", "v-btn-small"]);
     ui.set_min_width(visibility, USE_PREF_SIZE);
     widgets::tooltip(
         ui,
@@ -415,8 +400,7 @@ fn me_and_add(ui: &mut Ui, root: NodeId, state: &State) -> Vec<NodeId> {
             }
         });
     }
-    ui.set_pref_width(search, 260.0);
-    ui.set_min_width(search, 160.0);
+    ui.set_min_width(search, 0.0);
     let add_button = widgets::button(ui, "Add", &["v-btn", "v-primary"]);
     ui.set_min_width(add_button, USE_PREF_SIZE);
     let submit = move |ui: &mut Ui| {
@@ -444,13 +428,13 @@ fn me_and_add(ui: &mut Ui, root: NodeId, state: &State) -> Vec<NodeId> {
     };
     ui.on_action(add_button, move |ui, _| submit(ui));
     ui.on_action(add, move |ui, _| submit(ui));
-    vec![search, add_button, visibility]
+    [search, add_button, visibility]
 }
 
 /// Friend requests as their own panel on top of the list (Accept / Decline right there).
 fn requests_panel(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     let sent = if state.outgoing.is_empty() { String::new() } else { format!("  \u{b7}  {} sent", state.outgoing.len()) };
-    let header = group_header(ui, &["status-square", "status-square-request"], "Requests", &format!("{}{sent}", state.incoming.len()));
+    let header = group_header(ui, "Requests", &format!("{}{sent}", state.incoming.len()));
     let panel = ui.vbox(0.0, &[header]);
     ui.add_class(panel, "friend-group");
     let row_of = |ui: &mut Ui, request: &FriendRequest, line: String, buttons: &[NodeId]| {
@@ -528,24 +512,15 @@ fn friend_row(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
     }
     ui.set_alignment(row, Pos::CenterLeft);
     let head = widgets::head(ui, &friend.uuid, &friend.username, 34.0);
-    let head_with_dot = ui.stack(&[head]);
-    let dot = ui.rectangle(10.0, 10.0);
-    ui.set_shape_fill(dot, Some(status_color(friend).into()));
-    ui.set_arc(dot, 4.0, 4.0);
-    ui.set_style(dot, "-fx-stroke: #121010;");
-    ui.set_stroke_width(dot, 2.0);
-    ui.set_child_alignment(dot, Pos::BottomRight);
-    ui.add(head_with_dot, dot);
     let name = widgets::label(ui, &friend.username, &["v-strong"]);
     ui.set_opacity(name, if friend.online { 1.0 } else { 0.7 });
-    let green = friend.online && friend.activity.is_some();
-    let status = widgets::label(ui, &describe(friend), &[if green { "t-green" } else { "t-muted" }]);
-    ui.set_style(status, "-fx-font-size: 12px;");
+    let status = widgets::label(ui, &describe(friend), &["v-small"]);
     ui.set_wrap_text(status, true);
     ui.set_wrap_text(name, true);
     let text = ui.vbox(1.0, &[name, status]);
     ui.set_hgrow(text, Priority::Always);
-    ui.add_all(row, &[head_with_dot, text]);
+    ui.set_min_width(text, 0.0);
+    ui.add_all(row, &[head, text]);
     if !in_my_party(&friend.uuid) {
         // icon + short word, never squeezed
         let invite = widgets::button(ui, "Party", &["v-btn", "v-btn-small"]);
@@ -681,9 +656,6 @@ fn build_chat(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     ui.set_text_fill(name, text_color);
     let where_ = widgets::label(ui, &describe(&friend), &["friend-status"]);
     ui.set_text_fill(where_, text_color);
-    let dot = ui.circle(4.0);
-    ui.set_shape_fill(dot, Some(status_color(&friend).into()));
-    ui.set_graphic(where_, Some(dot));
     let who = ui.vbox(2.0, &[name, where_]);
     ui.set_hgrow(who, Priority::Always);
     let head = widgets::head(ui, &friend.uuid, &friend.username, 40.0);
@@ -766,7 +738,7 @@ fn build_chat(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
 
     // input
     let input = ui.text_field(&view.borrow().draft);
-    ui.set_prompt_text(input, &format!("Message {}...", friend.username));
+    ui.set_prompt_text(input, &format!("Message {}", friend.username));
     let v = view.clone();
     ui.listen(input, Prop::Text, move |ui, i| v.borrow_mut().draft = ui.get_text(i));
     ui.set_hgrow(input, Priority::Always);
@@ -880,14 +852,6 @@ fn act(ui: &mut Ui, root: NodeId, call: impl FnOnce(&std::sync::Arc<velo_net::so
             rebuild(ui, root);
         },
     );
-}
-
-fn status_color(friend: &Friend) -> Rgba {
-    let Some(activity) = friend.activity.as_ref().filter(|_| friend.online) else { return Rgba::web("#7a7a80") };
-    match activity.kind.as_deref().unwrap_or("") {
-        "server" | "singleplayer" | "realm" => Rgba::web("#43d17a"),
-        _ => Rgba::web("#f2c14e"),
-    }
 }
 
 /// `FriendsView.describe`.

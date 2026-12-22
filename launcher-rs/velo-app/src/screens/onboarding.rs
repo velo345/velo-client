@@ -91,13 +91,12 @@ fn open(ui: &mut Ui, view: &Rc<View>) {
     ui.set_padding(side, (28.0, 22.0, 28.0, 26.0));
     ui.set_min_width(side, 220.0);
     ui.set_pref_width(side, 220.0);
-    ui.set_style(side, "-fx-background-color: rgba(255,255,255,0.025); -fx-background-radius: 20 0 0 20;");
+    ui.set_style(side, "-fx-background-color: rgba(255,255,255,0.025); -fx-background-radius: 14 0 0 14;");
     ui.set_padding(view.stage, (36.0, 40.0, 30.0, 40.0));
     ui.set_alignment(view.stage, Pos::TopLeft);
     ui.set_hgrow(view.stage, Priority::Always);
     let card = ui.hbox(0.0, &[side, view.stage]);
-    ui.add_class(card, "card");
-    ui.set_style(card, "-fx-background-radius: 20; -fx-border-radius: 20; -fx-border-color: -velo-hairline-2; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 40, 0.2, 0, 12);");
+    ui.add_class(card, "pg-modal");
     ui.set_max_size(card, 860.0, 520.0);
     ui.set_pref_size(card, 860.0, 520.0);
     let scrim = ui.stack(&[card]);
@@ -218,7 +217,7 @@ fn sign_in_step(ui: &mut Ui, view: &Rc<View>) -> NodeId {
     let (body, next) = match account_name() {
         Some(name) => {
             let signed = widgets::label(ui, &format!("Signed in as {name}"), &["t-strong"]);
-            let check = icons::icon_width(ui, "check", 18.0, Rgba::web("#3DDC97"), 2.4);
+            let check = icons::icon_width(ui, "check", 18.0, Rgba::web("#f5f1f0"), 2.4);
             let row = ui.hbox(12.0, &[check, signed]);
             ui.set_alignment(row, Pos::CenterLeft);
             ui.add_class(row, "card-2");
@@ -538,7 +537,7 @@ fn feature(ui: &mut Ui, icon: &str, title: &str, text: &str) -> NodeId {
 fn summary(ui: &mut Ui, ok: bool, text: &str) -> NodeId {
     let label = widgets::label(ui, text, &["t-body"]);
     ui.set_wrap_text(label, true);
-    let glyph = icons::icon_width(ui, if ok { "check" } else { "info" }, 16.0, Rgba::web(if ok { "#3DDC97" } else { "#A9A9B3" }), 2.2);
+    let glyph = icons::icon_width(ui, if ok { "check" } else { "info" }, 16.0, Rgba::web(if ok { "#f5f1f0" } else { "#A9A9B3" }), 2.2);
     let row = ui.hbox(12.0, &[glyph, label]);
     ui.set_alignment(row, Pos::CenterLeft);
     row

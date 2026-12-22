@@ -44,7 +44,7 @@ enum Mode {
 impl Mode {
     fn width(self) -> f64 {
         match self {
-            Mode::Idle => 236.0,
+            Mode::Idle => 184.0,
             Mode::Busy => 480.0,
             Mode::Running => 380.0,
         }
@@ -76,6 +76,10 @@ pub struct LaunchBar {
     /// Holds the block while Home is not on screen.
     pub node: NodeId,
     block: NodeId,
+    /// "You logged out here ..." and the place's name, big.
+    where_line: NodeId,
+    place: NodeId,
+    count: NodeId,
     name: NodeId,
     meta: NodeId,
     mods: NodeId,
@@ -133,30 +137,44 @@ fn build_busy(ui: &mut Ui) -> [NodeId; 7] {
 
 impl LaunchBar {
     pub fn new(ui: &mut Ui, host: Host) -> LaunchBar {
-        let word = widgets::label(ui, "", &["v-home-name"]);
-        let down = icons::icon(ui, "down", 22.0, Rgba::web("#ffffff"));
-        let name = ui.hbox(10.0, &[word, down]);
+        let where_line = widgets::label(ui, "", &["v-where"]);
+        let place = widgets::label(ui, "", &["v-place"]);
+        ui.set_min_width(place, 0.0);
+
+        // the picked profile: icon, name, version; a click switches
+        let word = widgets::label(ui, "", &["v-profile-name"]);
+        let meta = widgets::label(ui, "", &["v-profile-meta"]);
+        let words = ui.vbox(0.0, &[word, meta]);
+        ui.set_alignment(words, Pos::CenterLeft);
+        ui.set_max_width(words, 150.0);
+        let glyph = icons::icon(ui, "layers", 20.0, Rgba::web("#f5f3ee"));
+        let face = ui.stack(&[glyph]);
+        ui.add_class(face, "v-profile-icon");
+        widgets::fixed(ui, face, 38.0, 38.0);
+        let up = icons::icon(ui, "up", 15.0, Rgba::web("#cbc8c0"));
+        let name = ui.hbox(11.0, &[face, words, up]);
         ui.set_alignment(name, Pos::CenterLeft);
-        ui.set_max_width(name, USE_PREF_SIZE);
+        ui.add_class(name, "v-profile-chip");
+        ui.set_min_width(name, USE_PREF_SIZE);
         ui.set_cursor(name, Cursor::Hand);
         widgets::tooltip(ui, name, "Switch profile");
         let f = host.open_profile_switcher;
         ui.on_mouse_clicked(name, move |ui, _| f(ui, name));
 
-        let meta = widgets::label(ui, "", &["v-home-meta"]);
-        let mods = widgets::button(ui, "", &["v-home-mods"]);
-        let glyph = icons::icon(ui, "box", 18.0, Rgba::WHITE);
-        ui.set_graphic(mods, Some(glyph));
-        ui.set_min_width(mods, USE_PREF_SIZE);
-        ui.set_min_height(mods, 50.0);
-        ui.set_pref_height(mods, 50.0);
-        ui.set_max_height(mods, 50.0);
-        widgets::tooltip(ui, mods, "This profile's mods, packs, worlds and settings");
+        // mods & packs: a cube, the number of mods on its corner
+        let tile = widgets::button(ui, "", &["v-mods-tile"]);
+        let glyph = icons::icon(ui, "box", 26.0, Rgba::web("#f5f3ee"));
+        ui.set_graphic(tile, Some(glyph));
+        widgets::tooltip(ui, tile, "Mods & packs");
         let f = host.open_profile_options;
-        ui.on_action(mods, move |ui, _| f(ui));
-        let about = ui.hbox(14.0, &[meta]);
-        ui.set_alignment(about, Pos::CenterLeft);
-        ui.set_min_height(about, 40.0);
+        ui.on_action(tile, move |ui, _| f(ui));
+        let count = widgets::label(ui, "", &["v-count"]);
+        ui.set_mouse_transparent(count, true);
+        ui.set_max_size(count, USE_PREF_SIZE, USE_PREF_SIZE);
+        let mods = ui.stack(&[tile, count]);
+        ui.set_child_alignment(count, Pos::TopRight);
+        ui.set_margin(count, (7.0, 7.0, 0.0, 0.0));
+        ui.set_max_size(mods, USE_PREF_SIZE, USE_PREF_SIZE);
 
         let play = widgets::button(ui, "", &["v-play"]);
         let glyph = icons::icon(ui, "play", 18.0, Rgba::WHITE);
@@ -193,12 +211,17 @@ impl LaunchBar {
 
         let area = ui.stack(&[split, busy, running]);
         ui.set_alignment(area, Pos::CenterLeft);
-        widgets::fixed(ui, area, Mode::Idle.width(), 56.0);
-        let quick = ui.hbox(8.0, &[]);
-        let bar_row = ui.hbox(12.0, &[area, mods, quick]);
+        widgets::fixed(ui, area, Mode::Idle.width(), 62.0);
+        ui.set_shown(play, true);
+        let quick = ui.hbox(6.0, &[]);
+        ui.add_class(quick, "v-quicks");
+        ui.set_alignment(quick, Pos::CenterLeft);
+        ui.set_max_width(quick, USE_PREF_SIZE);
+        let bar_row = ui.hbox(8.0, &[area, name, mods]);
         ui.set_alignment(bar_row, Pos::CenterLeft);
-        let block = ui.vbox(0.0, &[name, about, bar_row]);
-        ui.set_margin(about, (2.0, 0.0, 14.0, 0.0));
+        let block = ui.vbox(0.0, &[where_line, place, quick, bar_row]);
+        ui.set_margin(place, (4.0, 0.0, 14.0, -3.0));
+        ui.set_margin(quick, (0.0, 0.0, 12.0, 0.0));
         ui.set_max_size(block, 720.0, USE_PREF_SIZE);
         ui.set_pick_on_bounds(block, false);
         let node = ui.vbox(0.0, &[block]);
@@ -208,6 +231,9 @@ impl LaunchBar {
         let bar = LaunchBar {
             node,
             block,
+            where_line,
+            place,
+            count,
             name: word,
             meta,
             mods,
@@ -250,21 +276,30 @@ impl LaunchBar {
     // ---- the picked profile ----
 
     pub fn set_target(&self, ui: &mut Ui, target: Target) {
-        let changed = ui.get_text(self.name) != target.name;
         ui.set_text(self.name, &target.name);
-        ui.set_text(self.mods, "Mods & packs");
-        ui.set_text(self.meta, &if target.mods.is_empty() { target.meta } else { format!("{} · {}", target.meta, target.mods) });
-        ui.set_shown(self.mods, true);
+        ui.set_text(self.meta, if target.version.is_empty() { &target.meta } else { &target.version });
+        let count: String = target.mods.chars().take_while(char::is_ascii_digit).collect();
+        ui.set_shown(self.count, !count.is_empty() && count != "0");
+        ui.set_text(self.count, &count);
         ui.set_text(self.play, &target.play_label);
         ui.set_shown(self.more, false);
         self.state.borrow_mut().version = target.version;
         self.sync_dock(ui);
+    }
+
+    /// The headline: where Play leads and what happened there. A new place slides in.
+    pub fn set_place(&self, ui: &mut Ui, where_line: &str, title: &str) {
+        let changed = ui.get_text(self.place) != title;
+        ui.set_text(self.where_line, where_line);
+        ui.set_text(self.place, title);
+        ui.toggle_class(self.place, "v-place-long", title.chars().count() > 11);
+        widgets::tooltip(ui, self.place, title);
         if changed && ui.window_of(self.block).is_some() && !crate::app::app().tour {
-            for (node, up, delay) in [(self.name, 16.0, 0.0), (self.meta, 10.0, 50.0)] {
+            for (node, up, delay) in [(self.where_line, 14.0, 0.0), (self.place, 26.0, 60.0)] {
                 ui.set_opacity(node, 0.0);
                 ui.set_translate_y(node, up);
-                let fade = ui.fade(220.0, node, None, Some(1.0));
-                let slide = ui.translate(320.0, node, (None, None), (None, Some(0.0)));
+                let fade = ui.fade(300.0, node, None, Some(1.0));
+                let slide = ui.translate(480.0, node, (None, None), (None, Some(0.0)));
                 ui.set_interpolator(slide, EASE_OUT);
                 let both = ui.parallel(vec![fade, slide]);
                 ui.set_delay(both, delay);

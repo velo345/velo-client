@@ -30,6 +30,16 @@ const BUNDLED: &[(&[u8], &str, bool, &str)] = bundled! {
     "Monocraft-Bold.ttf" => "Monocraft", true, "Monocraft Bold";
 };
 
+/// The redesign's faces (SIL OFL, `assets/fonts`).
+const REDESIGN: &[(&[u8], &str, bool, &str)] = &[
+    (include_bytes!("../assets/fonts/Gabarito-Bold.ttf"), "Gabarito", true, "Gabarito Bold"),
+    (include_bytes!("../assets/fonts/Gabarito-ExtraBold.ttf"), "Gabarito ExtraBold", false, "Gabarito ExtraBold"),
+    (include_bytes!("../assets/fonts/Onest-Regular.ttf"), "Onest", false, "Onest Regular"),
+    (include_bytes!("../assets/fonts/Onest-Medium.ttf"), "Onest Medium", false, "Onest Medium"),
+    (include_bytes!("../assets/fonts/Onest-SemiBold.ttf"), "Onest SemiBold", false, "Onest SemiBold"),
+    (include_bytes!("../assets/fonts/Onest-SemiBold.ttf"), "Onest", true, "Onest Bold"),
+];
+
 pub struct Face {
     pub typeface: Typeface,
     pub name: String,
@@ -142,7 +152,7 @@ struct Library {
 impl Library {
     fn new() -> Library {
         let mut lib = Library { mgr: FontMgr::new(), families: HashMap::new(), full: HashMap::new(), resolved: HashMap::new(), fallback: HashMap::new() };
-        for (bytes, family, bold, full) in BUNDLED {
+        for (bytes, family, bold, full) in BUNDLED.iter().chain(REDESIGN) {
             // SAFETY: the bundled fonts are in the binary (`'static`): Skia reads them in place instead of a 1.7 MB copy
             lib.add_data(unsafe { Data::new_bytes(bytes) }, family, *bold, full);
         }

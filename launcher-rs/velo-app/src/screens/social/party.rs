@@ -270,20 +270,10 @@ fn invite_row(ui: &mut Ui, view: &Handle) -> NodeId {
 const INVITE_COLUMNS: usize = 4;
 const CHIP_W: f64 = 68.0;
 
-fn status_dot(ui: &mut Ui, online: bool) -> NodeId {
-    let dot = ui.circle(5.0);
-    ui.set_shape_fill(dot, Some(Rgba::web(if online { "#3ecf6e" } else { "#7a7a80" }).into()));
-    ui.set_stroke(dot, Some(Rgba::web("#14141a").into()));
-    ui.set_stroke_width(dot, 2.0);
-    ui.set_child_alignment(dot, Pos::BottomRight);
-    dot
-}
 
 fn invite_chip(ui: &mut Ui, view: &Handle, friend: &Friend) -> NodeId {
     let face = widgets::head(ui, &friend.uuid, &friend.username, 34.0);
     let head = ui.stack(&[face]);
-    let dot = status_dot(ui, friend.online);
-    ui.add(head, dot);
     let name = ui.label(&friend.username);
     // a real colour: without one the label fell back to JavaFX's dark default
     let color = if friend.online { "#f2eeee" } else { "#b9b3b6" };
@@ -371,8 +361,6 @@ fn member_row(ui: &mut Ui, view: &Handle, member: &Value, i_am_leader: bool, me:
         ui.add(head, ring);
     }
     if !invited {
-        let dot = status_dot(ui, online);
-        ui.add(head, dot);
     }
     ui.set_min_size(head, 34.0, 34.0);
     if is_leader {
@@ -424,7 +412,7 @@ fn voice_ring(ui: &mut Ui, view: &Handle, member: &Value) -> Option<NodeId> {
     } else if flag("noMic") {
         "#8A8486"
     } else {
-        "#3ECF6E"
+        "#f5f1f0"
     };
     let ring = widgets::region(ui, &[]);
     ui.set_min_size(ring, 38.0, 38.0);
@@ -745,7 +733,7 @@ fn chat_column(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
     ui.set_vvalue(scroll, 1.0);
     ui.run_later(move |ui| ui.set_vvalue(scroll, 1.0));
     let input = ui.text_field("");
-    ui.set_prompt_text(input, "Message your party...");
+    ui.set_prompt_text(input, "Message your party");
     ui.set_hgrow(input, Priority::Always);
     let send = widgets::button(ui, "Send", &["primary-button"]);
     let feedback = view.feedback;

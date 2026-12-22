@@ -107,7 +107,7 @@ pub fn show(ui: &mut Ui, post: Option<&Value>, overline: &str, versions: &str, f
     let top = ui.stack(&[cover, fade, close]);
     {
         let clip = ui.rectangle(0.0, 0.0);
-        ui.set_arc(clip, 32.0, 32.0);
+        ui.set_arc(clip, 28.0, 28.0);
         ui.set_clip(top, Some(clip));
         let size = move |ui: &mut Ui, t: NodeId| {
             let (w, h) = (ui.width(t), ui.height(t));
@@ -144,7 +144,7 @@ pub fn show(ui: &mut Ui, post: Option<&Value>, overline: &str, versions: &str, f
         let half = ColumnConstraints { percent_width: 50.0, ..Default::default() };
         ui.set_column_constraints(grid, vec![half; 2]);
         for (i, point) in points.iter().enumerate() {
-            let check = icons::icon_width(ui, "check", 14.0, Rgba::web("#FF6B6F"), 2.4);
+            let check = icons::icon_width(ui, "check", 14.0, Rgba::web("#a59ea3"), 2.4);
             let icon = ui.stack(&[check]);
             ui.add_class(icon, "update-point-icon");
             let text = widgets::label(ui, point, &["update-point-text"]);
@@ -157,10 +157,7 @@ pub fn show(ui: &mut Ui, post: Option<&Value>, overline: &str, versions: &str, f
         }
         ui.add(body, grid);
     }
-    let square = widgets::region(ui, &["status-square"]);
     let status = widgets::label(ui, status_text, &["update-status"]);
-    ui.set_graphic(status, Some(square));
-    ui.set_graphic_text_gap(status, 9.0);
     ui.set_wrap_text(status, true);
     ui.set_hgrow(status, Priority::Always);
     ui.set_max_width(status, MAX);

@@ -133,7 +133,7 @@ pub fn page(ui: &mut Ui, item: Option<(&str, &str)>, on_sent: Rc<dyn Fn(&mut Ui)
         }
     };
 
-    let add = window::button(ui, "Browse files...", false);
+    let add = window::button(ui, "Browse files", false);
     {
         let (files, changed) = (files.clone(), chips_changed.clone());
         ui.on_action(add, move |ui, _| {
@@ -263,7 +263,7 @@ pub fn page(ui: &mut Ui, item: Option<(&str, &str)>, on_sent: Rc<dyn Fn(&mut Ui)
             let _ = handle;
         });
     }
-    let clips = window::button(ui, "Add a Velo clip...", false);
+    let clips = window::button(ui, "Add a Velo clip", false);
     {
         let (files, changed) = (files.clone(), chips_changed.clone());
         ui.on_action(clips, move |ui, _| {

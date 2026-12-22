@@ -74,7 +74,7 @@ fn render_known(ui: &mut Ui, page: NodeId, issues: Vec<Value>) {
     let open = muted(ui, &format!("{} open", issues.len()));
     ui.rebuild(page, &[heading, open]);
     let search = ui.text_field("");
-    ui.set_prompt_text(search, "Search known issues...");
+    ui.set_prompt_text(search, "Search known issues");
     ui.add_class(search, "tw-search");
     let filters = ui.hbox(6.0, &[]);
     ui.set_alignment(filters, Pos::CenterLeft);
@@ -182,7 +182,7 @@ fn known_row(ui: &mut Ui, i: &Value) -> NodeId {
     let issue = str_of(i, "id");
     ui.on_action(me_too, move |ui, _| {
         ui.set_disable(me_too, true);
-        ui.set_text(me_too, "Sending...");
+        ui.set_text(me_too, "Sending");
         let (tester, issue) = (app().net.tester.clone(), issue.clone());
         widgets::background(
             ui,
@@ -321,7 +321,7 @@ fn mine_card(ui: &mut Ui, r: &Value, page: NodeId) -> NodeId {
         ui.add(c, thread);
     }
     let reply = ui.text_field("");
-    ui.set_prompt_text(reply, if state == "Needs Info" { "Answer the team..." } else { "Add something (more details, it happened again...)" });
+    ui.set_prompt_text(reply, if state == "Needs Info" { "Answer the team" } else { "Add something (more details, or that it happened again)" });
     ui.set_hgrow(reply, Priority::Always);
     let send = button(ui, "Reply", true);
     let status = ui.label("");

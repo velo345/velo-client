@@ -72,6 +72,12 @@ impl SubScene {
         }
     }
 
+    /// Where a point of the scene is while something else draws it ([`SubScene::stand_in`]); None when it draws itself.
+    pub fn stood_in(&self, ui: &Ui, world: [f64; 3]) -> Option<(f64, f64, f64)> {
+        let elsewhere = self.state.borrow().elsewhere.clone()?;
+        elsewhere(ui, world)
+    }
+
     /// Redraw on the next pulse (several calls draw once).
     pub fn invalidate(&self, ui: &mut Ui) {
         if self.state.borrow().elsewhere.is_some() {

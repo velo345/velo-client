@@ -161,7 +161,7 @@ pub fn stage(ui: &mut Ui, name: Option<&str>) -> NodeId {
     ui.set_min_width(stage, 320.0);
     ui.set_style(
         stage,
-        "-fx-background-color: radial-gradient(center 50% 30%, radius 60%, #ff2d3c22 0%, transparent 100%), derive(-velo-background, 3%); -fx-border-color: transparent -velo-hairline transparent -velo-hairline; -fx-border-width: 0 1 0 1;",
+        "-fx-background-color: rgba(255,255,255,0.035); -fx-border-color: transparent -velo-hairline transparent -velo-hairline; -fx-border-width: 0 1 0 1;",
     );
     stage
 }

@@ -44,6 +44,8 @@ pub enum Slot {
 const MOTIONS: [&str; 6] = ["Idle", "Walk", "Fly", "Glide", "Sneak", "Swim"];
 const MOTION_VALUES: [Motion; 6] = [Motion::Idle, Motion::Walk, Motion::Fly, Motion::Glide, Motion::Sneak, Motion::Swim];
 const NONE_TONE: &str = "#8a8a95";
+/// Two columns of items in the right panel.
+const CELL_MIN: f64 = 150.0;
 
 /// The Java class's static fields.
 struct State {
@@ -406,21 +408,24 @@ fn content(ui: &mut Ui, page: NodeId) -> NodeId {
     ui.set_min_height(loadouts, USE_PREF_SIZE);
     let left = ui.vbox(14.0, &[stage, loadouts]);
     ui.set_min_width(left, 270.0);
-    ui.set_pref_width(left, 330.0);
-    ui.set_max_width(left, 420.0);
+    ui.set_pref_width(left, 420.0);
+    ui.set_hgrow(left, Priority::Always);
     ui.set_vgrow(panel, Priority::Always);
     ui.set_max_width(panel, MAX);
     let catalog = ui.vbox(0.0, &[panel]);
-    ui.add_classes(catalog, &["locker-catalog", "v-card"]);
-    ui.set_padding(catalog, (14.0, 12.0, 14.0, 12.0));
+    ui.add_class(catalog, "locker-items");
+    ui.set_padding(catalog, (14.0, 12.0, 8.0, 14.0));
     ui.set_vgrow(panel, Priority::Always);
-    ui.set_hgrow(catalog, Priority::Always);
     let categories = ui.scroll_pane(Some(slots));
     ui.set_hbar_policy(categories, ScrollPolicy::Never);
     ui.set_fit_to_width(categories, true);
-    ui.set_min_width(categories, 154.0);
-    ui.set_pref_width(categories, 162.0);
-    ui.set_min_width(catalog, 0.0);
+    ui.add_class(categories, "shop-rail-scroll");
+    ui.set_min_width(categories, 196.0);
+    ui.set_pref_width(categories, 196.0);
+    ui.set_max_width(categories, 196.0);
+    ui.set_min_width(catalog, 380.0);
+    ui.set_pref_width(catalog, 440.0);
+    ui.set_max_width(catalog, 500.0);
     ui.set_min_width(panel, 0.0);
     let body = ui.hbox(14.0, &[categories, left, catalog]);
     ui.add_classes(body, &["page", "v-locker"]);
@@ -533,46 +538,66 @@ fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
         ui.set_max_width(cell, MAX);
         ui.add(list, cell);
     }
-    ui.add_classes(list, &["locker-kinds", "v-card"]);
-    ui.set_padding(list, (10.0, 8.0, 10.0, 8.0));
-    ui.set_min_width(list, 146.0);
-    ui.set_pref_width(list, 162.0);
-    ui.set_max_width(list, 162.0);
+    ui.add_class(list, "locker-kinds");
     list
 }
 
-/// A slim tab: small picture and the kind; what's equipped shows on hover.
-fn slot_button(ui: &mut Ui, page: NodeId, target: Slot, kind: &str, value: &str, thumb: NodeId) -> NodeId {
-    let thumb_box = ui.stack(&[thumb]);
-    widgets::fixed(ui, thumb_box, 26.0, 26.0);
-    ui.set_style(thumb_box, "-fx-background-color: -v-s2; -fx-background-radius: 6;");
-    match ui.type_name(thumb) {
-        "ImageView" => {
-            ui.set_fit_width(thumb, 26.0);
-            ui.set_fit_height(thumb, 26.0);
-            ui.set_preserve_ratio(thumb, true);
-        }
-        "Canvas" => {}
-        _ => {
-            // the explicit pref width, read before the max size caps it (`Region.prefWidth` ignores the max)
-            let pref = ui.pref_width(thumb, -1.0);
-            ui.set_max_size(thumb, 26.0, 26.0);
-            ui.set_scale(thumb, (26.0 / pref.max(26.0)).min(1.0));
-        }
+fn slot_icon(slot: Slot) -> &'static str {
+    match slot {
+        Slot::Skin => "skin",
+        Slot::Cape => "cape",
+        Slot::Wings => "wings",
+        Slot::Aura => "aura",
+        Slot::Name => "edit",
+        Slot::Emotes => "user",
+        Slot::KillFx => "sword",
+        Slot::Headwear => "hat",
+        Slot::Wear => "shirt",
+        Slot::Pets => "star",
+        Slot::Shield => "shield",
+        Slot::Badge => "badge",
     }
-    widgets::round_clip(ui, thumb_box, 26.0, 26.0, 12.0);
+}
+
+/// A slim tab: the kind and the small picture of what is worn; what's equipped shows on hover.
+fn slot_button(ui: &mut Ui, page: NodeId, target: Slot, kind: &str, value: &str, thumb: NodeId) -> NodeId {
+    // the equipped item's own picture on the right; a plain line icon stands for "none" and is left out
+    let picture = !ui.has_class(thumb, "vicon");
+    let thumb_box = ui.stack(&[]);
+    widgets::fixed(ui, thumb_box, 30.0, 30.0);
+    if picture {
+        ui.add(thumb_box, thumb);
+        match ui.type_name(thumb) {
+            "ImageView" => {
+                ui.set_fit_width(thumb, 30.0);
+                ui.set_fit_height(thumb, 30.0);
+                ui.set_preserve_ratio(thumb, true);
+            }
+            "Canvas" => {}
+            _ => {
+                // the explicit pref width, read before the max size caps it (`Region.prefWidth` ignores the max)
+                let pref = ui.pref_width(thumb, -1.0);
+                ui.set_max_size(thumb, 30.0, 30.0);
+                ui.set_scale(thumb, (30.0 / pref.max(30.0)).min(1.0));
+            }
+        }
+        widgets::round_clip(ui, thumb_box, 30.0, 30.0, 10.0);
+    } else {
+        ui.dispose(thumb);
+    }
     let mut chars = kind.chars();
     let name = chars.next().map(|c| c.to_string() + &chars.as_str().to_lowercase()).unwrap_or_default();
-    let label = widgets::label(ui, &name, &["v-strong", "locker-tab-name"]);
+    let label = widgets::label(ui, &name, &["shop-cat-name"]);
     ui.set_min_width(label, 0.0);
-    let row = ui.hbox(9.0, &[thumb_box, label]);
+    let on = slot() == target;
+    let glyph = icons::icon(ui, slot_icon(target), 17.0, Rgba::web(if on { "#161718" } else { "#cfccc5" }));
+    let spacer = widgets::hspacer(ui);
+    let row = ui.hbox(11.0, &[glyph, label, spacer, thumb_box]);
     ui.set_alignment(row, Pos::CenterLeft);
-    ui.set_padding(row, (0.0, 8.0, 0.0, 7.0));
-    ui.set_min_height(row, 42.0);
-    ui.set_pref_height(row, 42.0);
-    ui.set_max_height(row, 42.0);
     widgets::tooltip(ui, row, &format!("{name}: {value}"));
-    ui.add_classes(row, &["v-row", if slot() == target { "v-row-on" } else { "locker-kind" }]);
+    ui.add_class(row, "shop-cat");
+    ui.toggle_class(row, "shop-cat-on", on);
+    ui.set_cursor(row, Cursor::Hand);
     ui.on_mouse_clicked(row, move |ui, _| {
         if slot() == target {
             return;
@@ -732,10 +757,10 @@ fn stage(ui: &mut Ui, page: NodeId) -> NodeId {
     let session = app().session();
     let stage = ui.stack(&[]);
     ui.set_min_width(stage, 260.0);
-    ui.set_style(stage, "-fx-background-color: -v-s1; -fx-background-radius: 12;");
+    ui.set_style(stage, "-fx-background-color: rgba(255,255,255,0.035); -fx-background-radius: 12;");
     let viewer_box = ui.stack(&[]);
     ui.set_min_size(viewer_box, 260.0, 360.0);
-    ui.set_margin(viewer_box, (40.0, 0.0, 70.0, 0.0));
+    ui.set_margin(viewer_box, (96.0, 0.0, 70.0, 0.0));
     ui.add(stage, viewer_box);
     let floor = radial_floor(ui, 110.0, 14.0, "#000000", 0.5);
     ui.set_child_alignment(floor, Pos::BottomCenter);
@@ -1285,10 +1310,7 @@ fn panel_shell(ui: &mut Ui, title: &str, count: usize, actions: &[NodeId]) -> No
     ui.add(head, spacer);
     ui.add_all(head, actions);
     let panel = ui.vbox(14.0, &[head]);
-    ui.set_min_width(panel, 380.0);
-    ui.set_pref_width(panel, 520.0);
-    ui.set_max_width(panel, 560.0);
-    ui.set_padding(panel, (0.0, 0.0, 0.0, 24.0));
+
     panel
 }
 
@@ -1315,6 +1337,7 @@ fn scroll(ui: &mut Ui, content: NodeId) -> NodeId {
 type Action = Rc<dyn Fn(&mut Ui)>;
 
 struct CellSpec<'a> {
+    #[allow(dead_code)] // the flat look draws no item colour; callers still pass it
     accent: &'a str,
     name: &'a str,
     equipped: bool,
@@ -1345,7 +1368,7 @@ fn cell(ui: &mut Ui, art_node: NodeId, spec: CellSpec<'_>, on_click: Action) -> 
             }
         }
     }
-    ui.set_style(art_box, "-fx-background-color: -v-s1; -fx-background-radius: 12 12 0 0;");
+    ui.set_style(art_box, "-fx-background-color: transparent;");
     widgets::follow_clip(ui, art_box, 0.0);
     let label = widgets::label(ui, spec.name, &["v-strong", if spec.equipped { "v-cell-name-on" } else { "v-cell-name" }]);
     ui.set_style(label, "-fx-font-size: 12.5px;");
@@ -1461,7 +1484,7 @@ fn selected_cape_id() -> Option<String> {
 
 fn upload_cape(ui: &mut Ui, page: NodeId) {
     cape_import::show(ui, move |ui, result| {
-        toasts::show(ui, page, "check", "#3DDC97", "Making your cloak...");
+        toasts::show(ui, page, "check", "#3DDC97", "Making your cloak");
         let env = app().env.clone();
         let name = result.name.clone();
         widgets::background(
@@ -1660,7 +1683,7 @@ fn wear_community(ui: &mut Ui, page: NodeId, cloak: cloak_uploads::Community) {
         app().navigate(ui, "plus");
         return;
     }
-    toasts::show(ui, page, "check", "#3DDC97", &format!("Getting \"{}\"...", cloak.name));
+    toasts::show(ui, page, "check", "#3DDC97", &format!("Getting \"{}\"", cloak.name));
     let env = app().env.clone();
     let name = cloak.name.clone();
     widgets::background(
@@ -1774,7 +1797,7 @@ fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
         ui.add(filters, c);
     }
     let show = move |animated: bool| !(filter == 1 && !animated || filter == 2 && animated);
-    let grid = tiles::grid(ui, 118.0, 10.0);
+    let grid = tiles::grid(ui, CELL_MIN, 8.0);
     let mut uploads_now: Vec<cloak_uploads::Upload> = Vec::new();
     match tab {
         1 => {
@@ -1831,7 +1854,7 @@ fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             }
             if list.is_empty() {
                 let text = if loading {
-                    "Loading Community cloaks...".to_string()
+                    "Loading Community cloaks".to_string()
                 } else if let Some(e) = error_text {
                     e
                 } else if with(|s| s.community_query.trim().is_empty()) {
@@ -2056,7 +2079,7 @@ fn wings_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let selected = selected_wings_id();
     let more = store_link(ui, "Get more");
     let panel = panel_shell(ui, "Wings", owned.len(), &[more]);
-    let grid = tiles::grid(ui, 118.0, 10.0);
+    let grid = tiles::grid(ui, CELL_MIN, 8.0);
     let x = cross(ui);
     let none = cell(
         ui,
@@ -2290,7 +2313,7 @@ fn auras_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let selected = selected_aura_id();
     let more = store_link(ui, "Get more");
     let panel = panel_shell(ui, "Auras", owned.len(), &[more]);
-    let grid = tiles::grid(ui, 118.0, 10.0);
+    let grid = tiles::grid(ui, CELL_MIN, 8.0);
     let x = cross(ui);
     let none = cell(
         ui,
@@ -2389,7 +2412,9 @@ fn pet_stage(ui: &mut Ui) -> NodeId {
         Some(pet) => {
             let sheet = crate::screens::store::art::PetSheet::new(ui, &pet, 340.0, true).with_hd(pet.sheet_hd_sha.clone());
             widgets::round_clip(ui, sheet.view, 340.0, 340.0, 340.0 * 0.12);
-            sheet.view
+            let holder = ui.stack(&[sheet.view]);
+            sheet.turnable(ui, holder);
+            holder
         }
         None => pet_image(ui, &id, 340.0),
     };
@@ -2405,7 +2430,7 @@ fn pets_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let selected = selected_pet_id();
     let all = pets::all();
     let panel = panel_shell(ui, "Pets", all.len(), &[]);
-    let grid = tiles::grid(ui, 118.0, 10.0);
+    let grid = tiles::grid(ui, CELL_MIN, 8.0);
     let x = cross(ui);
     let pick = |id: String| -> Action {
         Rc::new(move |ui| {
@@ -2500,7 +2525,7 @@ fn shields_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let owner = app().net.store.is_owner();
     let all: Vec<_> = shields::all(&env).into_iter().filter(|s| s.in_store || shields::owns(&s.id) || owner).collect();
     let panel = panel_shell(ui, "Shields", all.len(), &[]);
-    let grid = tiles::grid(ui, 118.0, 10.0);
+    let grid = tiles::grid(ui, CELL_MIN, 8.0);
     let x = cross(ui);
     let pick = |id: String| -> Action {
         Rc::new(move |ui| {
@@ -2614,7 +2639,7 @@ fn kill_fx_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let owned: Vec<_> = kill_fx::all(&env).into_iter().filter(|k| kill_fx::owns(&k.id)).collect();
     let more = store_link(ui, "Get more");
     let panel = panel_shell(ui, "Kill effects", owned.len() + kill_fx::FREE.len(), &[more]);
-    let grid = tiles::grid(ui, 118.0, 10.0);
+    let grid = tiles::grid(ui, CELL_MIN, 8.0);
     let add = |ui: &mut Ui, id: &str, art_node: NodeId, picture_width: Option<f64>| {
         let env = app().env.clone();
         let accent = kill_fx::by_id(&env, id).map_or_else(|| NONE_TONE.to_string(), |k| k.accent);
@@ -2677,7 +2702,7 @@ fn kill_fx_panel(ui: &mut Ui, page: NodeId) -> NodeId {
         let colours = free_colours(ui);
         ui.add(settings, colours);
     }
-    let when = widgets::label(ui, "When it plays (only your kills, any player...) is the Kill Effects module's setting in game.", &["stage-hint"]);
+    let when = widgets::label(ui, "When it plays (only your kills or any player) is the Kill Effects module's setting in game.", &["stage-hint"]);
     ui.set_wrap_text(when, true);
     ui.add(settings, when);
     ui.add_class(settings, "card");
@@ -2767,7 +2792,7 @@ fn wear_panel(ui: &mut Ui, page: NodeId, head: bool) -> NodeId {
         }
     }
     let shown = |w: &&wear::WearType| w.slot == wear_slot && (wear_slot != "wrist" || w.is_fx() == wear_fx);
-    let grid = tiles::grid(ui, 118.0, 10.0);
+    let grid = tiles::grid(ui, CELL_MIN, 8.0);
     let add = |ui: &mut Ui, id: &str, art_node: NodeId, picture_width: Option<f64>| {
         let kind = all.iter().find(|w| w.id == id);
         let accent = kind.map_or(NONE_TONE, |k| k.accent.as_str());
@@ -2923,7 +2948,7 @@ fn emotes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
         });
         ui.add(wheel, b);
     }
-    let grid = tiles::grid(ui, 118.0, 10.0);
+    let grid = tiles::grid(ui, CELL_MIN, 8.0);
     for emote in &owned {
         let on_slot = emotes::slot_of(&env, &emote.id);
         let figure = emote_figure::create_still(ui, &env, emote, 150.0, 104.0);
@@ -2983,7 +3008,7 @@ fn skins_panel(ui: &mut Ui, page: NodeId) -> NodeId {
         if query.is_empty() {
             return;
         }
-        ui.set_text(status, &format!("Looking up {query}..."));
+        ui.set_text(status, &format!("Looking up {query}"));
         let env = app().env.clone();
         kit::run(
             ui,
@@ -3027,7 +3052,7 @@ fn skins_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let add_row = ui.hbox(8.0, &[player, add, upload, slim]);
     ui.set_alignment(add_row, Pos::CenterLeft);
 
-    let grid = tiles::grid(ui, 118.0, 10.0);
+    let grid = tiles::grid(ui, CELL_MIN, 8.0);
     let selected = with(|s| s.selected_skin.clone());
     // the account's skin is a normal entry (copied in below), marked as worn
     for skin in &skins {
@@ -3068,7 +3093,7 @@ fn skins_panel(ui: &mut Ui, page: NodeId) -> NodeId {
                 ui.set_text(status, "Sign in first.");
                 return;
             }
-            ui.set_text(status, &format!("Uploading {skin_name} to your Minecraft account..."));
+            ui.set_text(status, &format!("Uploading {skin_name} to your Minecraft account"));
             let (skin, skin_name) = (skin.clone(), skin_name.clone());
             app().require_signed_in(
                 ui,

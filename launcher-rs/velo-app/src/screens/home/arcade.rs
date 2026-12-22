@@ -146,7 +146,7 @@ fn arcade_key(ui: &mut Ui, e: &Event, kind: EventType) {
     let shell = app.shell();
     let holder = HOST.with(|h| h.borrow().holder);
     for layer in ui.children(shell.layers) {
-        if layer != shell.backdrop.node() && layer != shell.root && Some(layer) != holder && ui.is_visible(layer) && takes_clicks(ui, win, layer) {
+        if layer != shell.backdrop.node() && layer != shell.place.node && layer != shell.root && Some(layer) != holder && ui.is_visible(layer) && takes_clicks(ui, win, layer) {
             return;
         }
     }

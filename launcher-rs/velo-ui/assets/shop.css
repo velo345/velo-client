@@ -1,0 +1,38 @@
+/* shop */
+
+/* servers */
+.srv-row { -fx-background-color: rgba(255,255,255,0.045); -fx-background-radius: 12; -fx-border-width: 1.5; -fx-border-radius: 12; -fx-border-color: transparent; -fx-padding: 8 16 8 8; }
+.srv-row:hover { -fx-background-color: rgba(255,255,255,0.09); }
+.srv-row.srv-drop { -fx-border-color: rgba(255,255,255,0.75); }
+.srv-play { -fx-background-color: rgba(10,10,12,0.60); -fx-background-radius: 14; -fx-padding: 0; -fx-opacity: 0; -fx-cursor: hand; }
+.srv-play:hover, .srv-play:focused, .srv-row:hover .srv-play { -fx-opacity: 1; }
+.srv-tool { -fx-opacity: 0; }
+.srv-tool:focused, .srv-row:hover .srv-tool { -fx-opacity: 1; }
+.srv-row .server-name { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 16px; }
+.srv-ping { -fx-font-family: "Onest"; -fx-font-size: 12.5px; }
+
+/* store */
+.shop-rail-scroll { -fx-background-color: transparent; -fx-background: transparent; }
+.shop-group { -fx-font-family: "Onest Medium"; -fx-font-size: 12.5px; -fx-text-fill: -v-dim; -fx-padding: 14 11 6 11; }
+.shop-cat { -fx-background-radius: 8; -fx-padding: 0 11 0 11; -fx-min-height: 38; -fx-pref-height: 38; -fx-max-height: 38; }
+.shop-cat:hover { -fx-background-color: rgba(255,255,255,0.07); }
+.shop-cat-on, .shop-cat-on:hover { -fx-background-color: #f5f3ee; }
+.shop-cat-name { -fx-font-family: "Onest Medium"; -fx-font-size: 14.5px; -fx-text-fill: #d6d3cc; }
+.shop-cat-count { -fx-font-family: "Onest"; -fx-font-size: 12.5px; -fx-text-fill: -v-dim; }
+.shop-cat-on .shop-cat-name { -fx-font-family: "Onest SemiBold"; -fx-text-fill: #161718; }
+.shop-cat-on .shop-cat-count { -fx-text-fill: #6a6862; }
+.shop-title { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 28px; -fx-text-fill: -v-text; }
+.shop-tile { -fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 12; -fx-cursor: hand; }
+.shop-tile:hover { -fx-background-color: rgba(255,255,255,0.10); }
+.shop-name { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14.5px; -fx-text-fill: -v-text; }
+.shop-state { -fx-font-family: "Onest"; -fx-font-size: 12.5px; -fx-text-fill: -v-mute; }
+.shop-banner { -fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 12; -fx-border-width: 0; }
+
+/* locker */
+.v-locker .locker-items { -fx-background-color: rgba(255,255,255,0.035); -fx-background-radius: 12; }
+.v-locker .locker-cell, .v-locker .locker-cell-worn { -fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 12; -fx-border-radius: 12; -fx-border-width: 2; -fx-border-color: transparent; }
+.v-locker .locker-cell:hover, .v-locker .locker-cell-worn:hover { -fx-background-color: rgba(255,255,255,0.10); }
+.v-locker .locker-cell-worn, .v-locker .locker-cell-worn:hover { -fx-border-color: #f5f3ee; }
+.v-locker .v-cell-ft, .v-locker .v-cell-ft-on, .v-locker .locker-cell:hover .v-cell-ft { -fx-background-color: transparent; }
+.v-locker .v-cell-ft-on .v-cell-name-on, .v-locker .v-cell-ft-on .locker-worn { -fx-text-fill: -v-text; }
+.v-locker .v-cell-ft-on .locker-worn { -fx-text-fill: -v-mute; }

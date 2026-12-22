@@ -173,7 +173,7 @@ pub fn banner(ui: &mut Ui, sale: &Value, open: Rc<dyn Fn(&mut Ui)>, height: f64)
     ui.set_min_width(row, 0.0);
     ui.set_style(
         row,
-        "-fx-background-color: linear-gradient(to right, rgba(0,0,0,0.55), rgba(0,0,0,0.25) 60%, transparent), radial-gradient(center 100% 50%, radius 70%, -velo-accent-soft, transparent), -velo-glass-tint;-fx-background-radius: 999; -fx-border-color: -velo-accent-line; -fx-border-radius: 999; -fx-border-width: 1;",
+        "-fx-background-color: rgba(18,19,20,0.86);-fx-background-radius: 999; -fx-border-color: rgba(255,255,255,0.12); -fx-border-radius: 999; -fx-border-width: 1;",
     );
     ui.add_class(row, "sale-strip");
 
@@ -280,7 +280,7 @@ pub fn popup(ui: &mut Ui, layers: NodeId, catalog: &Value, sale: &Value) {
     let kicker = ui.label(&format!("{}  \u{b7}  LIVE NOW", s(sale, "name").to_uppercase()));
     ui.set_style(kicker, &format!("{MONO}-fx-font-size: 12px; -fx-text-fill: -velo-accent-text; -fx-padding: 6 9 6 9; -fx-border-color: -velo-accent; -fx-border-radius: 6;"));
     let num = ui.label(&format!("{percent}%"));
-    ui.set_style(num, &format!("{DISPLAY}-fx-font-size: 104px; -fx-text-fill: linear-gradient(to bottom, #FFFFFF 35%, derive(-velo-accent-text, 30%) 80%, -velo-accent 100%);"));
+    ui.set_style(num, &format!("{DISPLAY}-fx-font-size: 104px; -fx-text-fill: white;"));
     let off = ui.label("OFF");
     ui.set_style(off, &format!("{DISPLAY}-fx-font-size: 44px; -fx-text-fill: -velo-accent;"));
     ui.set_min_width(num, USE_PREF_SIZE);
@@ -368,9 +368,9 @@ pub fn popup(ui: &mut Ui, layers: NodeId, catalog: &Value, sale: &Value) {
     ui.set_max_size(card, USE_PREF_SIZE, USE_PREF_SIZE);
     ui.set_style(
         card,
-        "-fx-background-color: radial-gradient(center 90% 0%, radius 80%, -velo-accent-line, transparent), -velo-glass-tint;-fx-background-radius: 22; -fx-border-color: rgba(224,38,46,0.45); -fx-border-radius: 22; -fx-border-width: 1;",
+        "-fx-background-color: rgb(24,25,27);-fx-background-radius: 14; -fx-border-color: rgba(255,255,255,0.12); -fx-border-radius: 14; -fx-border-width: 1;",
     );
-    widgets::follow_clip(ui, card, 44.0);
+    widgets::follow_clip(ui, card, 28.0);
     ui.add_all(root, &[scrim, card]);
     ui.add(layers, root);
 

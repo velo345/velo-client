@@ -8,14 +8,13 @@ pub fn alert(ui: &mut Ui, kind: AlertType) -> Dialog {
     let (name, color) = match kind {
         AlertType::Error => ("warning", "#FF7A7E"),
         AlertType::Warning => ("warning", "#F7C04A"),
-        AlertType::Confirmation => ("info", "#A9A9B3"),
-        _ => ("info", "#5AA9FF"),
+        _ => ("info", "#A9A9B3"),
     };
     let glyph = icons::icon_width(ui, name, 20.0, Rgba::web(color), 2.2);
     let badge = ui.stack(&[glyph]);
     ui.set_min_size(badge, 40.0, 40.0);
     ui.set_max_size(badge, 40.0, 40.0);
-    ui.set_style(badge, &format!("-fx-background-color: {color}22; -fx-background-radius: 12;"));
+    ui.set_style(badge, "-fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 10;");
     dialog.graphic = Some(badge);
     dialog
 }

@@ -1,29 +1,15 @@
-//! The world stage on top of Friends (the redesign's `.stage`): your party stands in the world of your current profile.
-//! You are in the middle; the others take the places beside you, and an empty place is a silhouette that invites a friend.
+//! The party on top of Friends: five places, you in the middle; an empty place invites a friend.
 
 use crate::app::app;
 use crate::screens::parts::{self, Item};
 use crate::shell::popover::Side;
 use crate::widgets;
 use serde_json::Value;
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
-use velo_ui::image::Image;
 use velo_ui::prelude::*;
-use velo_ui::world;
 
-const HEIGHT: f64 = 292.0;
 /// The places left to right: you are in the middle, the party fills 1, 3, 0, 4 (as the mock does).
 const FILL: [usize; 4] = [1, 3, 0, 4];
-
-thread_local! {
-    static SCENES: RefCell<HashMap<&'static str, Option<Image>>> = RefCell::default();
-}
-
-fn scene(world: &'static world::World) -> Option<Image> {
-    SCENES.with(|s| s.borrow_mut().entry(world.id).or_insert_with(|| world::thumbnail(world, world::W as i32, world::H as i32, world::HOME_FOCUS)).clone())
-}
 
 struct Member {
     uuid: String,
@@ -53,54 +39,24 @@ fn others() -> Vec<Member> {
 
 pub fn build(ui: &mut Ui, open_party: Rc<dyn Fn(&mut Ui)>) -> NodeId {
     let app = app();
-    let profile = app.current_profile().map(|p| crate::data::id_of(&p).to_string()).unwrap_or_default();
-    let image = scene(app.world_for(&profile));
-    let canvas = ui.canvas(1.0, 1.0);
-    ui.set_managed(canvas, false);
-    ui.set_painter(canvas, move |c, w, h| {
-        if let Some(image) = &image {
-            world::paint_cover(c, image.skia(), w, h, world::HOME_FOCUS);
-        }
-    });
-    let places = ui.hbox(0.0, &[]);
-    ui.set_alignment(places, Pos::BottomCenter);
-    let floor_name = widgets::label(ui, "", &["fr-floor-name"]);
-    let floor_room = widgets::label(ui, "", &["fr-floor-room"]);
-    let floor_text = ui.vbox(1.0, &[floor_name, floor_room]);
-    let party_button = widgets::button(ui, "Party", &["v-btn", "v-primary"]);
-    let glyph = icons::icon(ui, "users", 15.0, Rgba::WHITE);
-    ui.set_graphic(party_button, Some(glyph));
-    ui.set_graphic_text_gap(party_button, 8.0);
-    ui.set_min_width(party_button, USE_PREF_SIZE);
+    let places = ui.hbox(4.0, &[]);
+    ui.set_alignment(places, Pos::Center);
+    let name = widgets::label(ui, "", &["v-h3"]);
+    let room = widgets::label(ui, "", &["v-small"]);
+    let words = ui.vbox(1.0, &[name, room]);
+    ui.set_min_width(words, 0.0);
+    let party_button = parts::button_small(ui, "Party", parts::Kind::Plain, move |ui| open_party(ui));
     widgets::tooltip(ui, party_button, "Members, voice chat, party chat and leaving");
-    ui.on_action(party_button, move |ui, _| open_party(ui));
-    let floor = ui.hbox(10.0, &[floor_text, party_button]);
-    ui.set_alignment(floor, Pos::CenterLeft);
-    ui.set_max_width(floor, USE_PREF_SIZE);
-    ui.set_margin(floor, 10.0);
-    ui.add_class(floor, "fr-floor");
-    ui.set_max_height(floor, 48.0);
-    ui.set_min_height(floor, 48.0);
-    let stack = ui.stack(&[canvas, places, floor]);
-    ui.set_child_alignment(places, Pos::BottomCenter);
-    ui.set_child_alignment(floor, Pos::BottomRight);
-    ui.set_min_height(stack, HEIGHT);
-    ui.set_pref_height(stack, HEIGHT);
-    ui.set_max_height(stack, HEIGHT);
-    ui.add_class(stack, "fr-stage");
-    widgets::follow_clip(ui, stack, 12.0);
-    let size = move |ui: &mut Ui, n: NodeId| {
-        let (w, h) = (ui.width(n), ui.height(n));
-        ui.set_shape_size(canvas, w, h);
-        ui.repaint(canvas);
-    };
-    ui.listen(stack, Prop::Width, size);
-    ui.listen(stack, Prop::Height, size);
-    let nodes = Rc::new((places, floor_name, floor_room));
+    let space = widgets::hspacer(ui);
+    let top = ui.hbox(10.0, &[words, space, party_button]);
+    ui.set_alignment(top, Pos::CenterLeft);
+    let strip = ui.vbox(10.0, &[top, places]);
+    ui.add_class(strip, "pg-party");
+    let nodes = Rc::new((places, name, room));
     let n = nodes.clone();
-    app.watch_party(stack, Rc::new(move |ui| fill(ui, &n)));
+    app.watch_party(strip, Rc::new(move |ui| fill(ui, &n)));
     fill(ui, &nodes);
-    stack
+    strip
 }
 
 fn fill(ui: &mut Ui, nodes: &Rc<(NodeId, NodeId, NodeId)>) {
@@ -127,31 +83,26 @@ fn fill(ui: &mut Ui, nodes: &Rc<(NodeId, NodeId, NodeId)>) {
     ui.set_text(room, &if count == 5 { "The party is full".to_string() } else { format!("Room for {} more", 5 - count) });
 }
 
-fn column(ui: &mut Ui, tag: NodeId, body: NodeId) -> NodeId {
-    let shadow = widgets::region(ui, &["fr-shadow"]);
-    let feet = ui.stack(&[shadow, body]);
-    ui.set_child_alignment(feet, Pos::BottomCenter);
-    let col = ui.vbox(6.0, &[tag, feet]);
-    ui.set_alignment(col, Pos::BottomCenter);
-    ui.set_pref_width(col, 150.0);
+fn column(ui: &mut Ui, body: NodeId, caption: &str) -> NodeId {
+    let caption = widgets::label(ui, caption, &["v-small"]);
+    ui.set_min_width(caption, 0.0);
+    let col = ui.vbox(6.0, &[body, caption]);
+    ui.set_alignment(col, Pos::TopCenter);
+    ui.set_pref_width(col, 80.0);
     ui.set_min_width(col, 0.0);
     ui.set_hgrow(col, Priority::Always);
-    ui.set_padding(col, (0.0, 0.0, 78.0, 0.0));
     col
 }
 
 fn me(ui: &mut Ui) -> NodeId {
-    let app = app();
-    let (uuid, name) = app.session().map(|s| (s.uuid, s.username)).unwrap_or_default();
-    let tag = widgets::name_tag(ui, &name, "velo");
-    let head = widgets::head(ui, &uuid, &name, 96.0);
-    column(ui, tag, head)
+    let (uuid, name) = app().session().map(|s| (s.uuid, s.username)).unwrap_or_default();
+    let head = widgets::head(ui, &uuid, &name, 44.0);
+    column(ui, head, "You")
 }
 
 fn member(ui: &mut Ui, m: &Member) -> NodeId {
-    let tag = widgets::name_tag(ui, &m.name, "velo");
-    let head = widgets::head(ui, &m.uuid, &m.name, 96.0);
-    let col = column(ui, tag, head);
+    let head = widgets::head(ui, &m.uuid, &m.name, 44.0);
+    let col = column(ui, head, &m.name);
     ui.set_opacity(col, if m.online { 1.0 } else { 0.55 });
     widgets::tooltip(ui, col, &format!("{}{}", m.name, if m.online { "" } else { " (offline)" }));
     col
@@ -159,12 +110,12 @@ fn member(ui: &mut Ui, m: &Member) -> NodeId {
 
 /// An empty place: a plus; a click lists the friends who can be invited.
 fn gap(ui: &mut Ui) -> NodeId {
-    let plus = widgets::label(ui, "+", &["fr-gap-plus"]);
+    let plus = icons::icon(ui, "plus", 16.0, Rgba::web("#a59ea3"));
     let figure = ui.stack(&[plus]);
-    ui.add_class(figure, "fr-gap");
-    widgets::fixed(ui, figure, 72.0, 96.0);
-    let tag = widgets::label(ui, "Invite", &["fr-gap-tag"]);
-    let col = column(ui, tag, figure);
+    ui.add_class(figure, "pg-gap");
+    widgets::fixed(ui, figure, 44.0, 44.0);
+    let col = column(ui, figure, "Invite");
+    ui.set_cursor(col, Cursor::Hand);
     widgets::tooltip(ui, col, "Invite a friend");
     ui.on_mouse_clicked(col, move |ui, _| invite_menu(ui, col));
     col

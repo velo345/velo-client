@@ -32,7 +32,7 @@ pub fn step(app: &Rc<App>, ui: &mut Ui, name: &str) -> bool {
         // the sale demo (-Dvelo.tourSale=true): the pop-up and the strip on Home, then the coin packs
         "41-sale-home" => crate::screens::store::sale::check(app, ui),
         "41b-sale-coins" => {
-            for child in ui.children(app.shell().layers).into_iter().skip(2) {
+            for child in ui.children(app.shell().layers).into_iter().skip(3) {
                 ui.dispose(child);
             }
             app.navigate(ui, "coins");

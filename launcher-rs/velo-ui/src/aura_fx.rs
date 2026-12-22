@@ -770,7 +770,24 @@ pub fn attach(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, shown: impl Fn() -
         let distance = -camera[2];
         let angle = viewer.yaw().to_radians();
         // the real 3D player's feet (and the camera's own height offset)
-        let (sprites, need) = project_measured(|out| e.draw(settings, 0.0, 0.0, 0.0, out), w / 2.0, h / 2.0, focal, distance, angle, VIEWER_FEET_Y - camera[1]);
+        let feet_y = VIEWER_FEET_Y - camera[1];
+        // drawn somewhere else (in a 3D place): the aura goes where the figure's feet and head are
+        // there the two layers move to the figure and get room around it
+        let (cx, cy, focal, lw, lh, lx, ly) = match (viewer.view.stood_in(ui, [0.0, VIEWER_FEET_Y, 0.0]), viewer.view.stood_in(ui, [0.0, VIEWER_FEET_Y - 32.0, 0.0])) {
+            (Some(feet), Some(head)) => {
+                let unit = (feet.1 - head.1) / 32.0;
+                let side = unit * 110.0;
+                let top = (feet.1 + head.1) / 2.0 - side / 2.0;
+                (side / 2.0, feet.1 - feet_y * unit - top, unit * distance, side, side, feet.0 - side / 2.0, top)
+            }
+            _ => (w / 2.0, h / 2.0, focal, w, h, 0.0, 0.0),
+        };
+        for node in [back_node, front_node] {
+            ui.set_shape_size(node, lw, lh);
+            ui.set_translate_x(node, lx);
+            ui.set_translate_y(node, ly);
+        }
+        let (sprites, need) = project_measured(|out| e.draw(settings, 0.0, 0.0, 0.0, out), cx, cy, focal, distance, angle, feet_y);
         // the idle viewer (Home) pulls its camera back until the ground circle's front edge is inside its box
         if h > 1.0 {
             viewer.need_distance(need + GROUND_ROOM);

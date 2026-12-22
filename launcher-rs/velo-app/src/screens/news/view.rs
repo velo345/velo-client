@@ -17,9 +17,10 @@ use velo_ui::ui_motion;
 pub fn show_news(app: &Rc<App>, ui: &mut Ui) {
     app.set_current_page(show_news);
     SEEN_AT.with(|s| s.set(data::settings(&app.env).news_seen_at));
-    let page = build(app, ui);
-    app.set_content(ui, page);
     app.set_active_page(ui, "news");
+    let page = build(app, ui);
+    parts::side_page(app, ui, page, WIDTH);
+    app.shell().top_bar.set_own_search(ui, true);
     // opening News counts as seeing what's there now - the fresh feed confirms it once it arrives
     if let Some(feed) = app.news_feed() {
         mark_seen(app, &feed);
@@ -33,10 +34,13 @@ pub fn show_news_post(app: &Rc<App>, ui: &mut Ui, post: &Value) {
     mark_seen_post(app, post);
     app.update_news_badge(ui);
     let owner = app.news_feed().is_some_and(|f| flag(&f, "owner"));
-    let page = post_page(app, ui, post, owner);
-    app.set_content(ui, page);
     app.set_active_page(ui, "news");
+    let page = post_page(app, ui, post, owner);
+    parts::side_page(app, ui, page, WIDTH);
 }
+
+/// The news panel's width.
+pub const WIDTH: f64 = 780.0;
 
 /// `NewsView.markSeen(feed)`: remembers what the player has seen, for the sidebar's unread dot.
 pub fn mark_seen(app: &Rc<App>, feed: &Value) {
@@ -170,7 +174,7 @@ fn matches(post: &Value, f: &Filter) -> bool {
 fn open_post(ui: &mut Ui, post: &Value, owner: bool) {
     let app = crate::app::app();
     let page = post_page(&app, ui, post, owner);
-    app.set_content(ui, page);
+    parts::side_page(&app, ui, page, WIDTH);
 }
 
 fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
@@ -180,7 +184,7 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
     let seen = Rc::new(Cell::new(SEEN_AT.with(Cell::get)));
     let state = Rc::new(RefCell::new(Filter { kind: "all".into(), query: String::new() }));
     let body = ui.vbox(22.0, &[]);
-    ui.set_padding(body, (0.0, 4.0, 24.0, 0.0));
+    ui.set_padding(body, (0.0, 10.0, 24.0, 0.0));
 
     let render: Rc<dyn Fn(&mut Ui)> = {
         let (app, feed, all, polls, seen, state) = (app.clone(), feed.clone(), all.clone(), polls.clone(), seen.clone(), state.clone());
@@ -192,13 +196,12 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
             let filtering = f.kind != "all" || !f.query.is_empty();
             let shown: Vec<Value> = all.iter().filter(|p| matches(p, &f)).cloned().collect();
             let main = ui.vbox(22.0, &[]);
-            ui.set_hgrow(main, Priority::Always);
             let banner = banner_posts(&feed);
             if !banner.is_empty() && !filtering {
                 let open: Rc<dyn Fn(&mut Ui, &Value)> = Rc::new(move |ui, p| open_post(ui, p, owner));
                 let carousel = carousel::build(ui, &banner, false, open);
-                ui.set_pref_height(carousel, 300.0);
-                ui.set_min_height(carousel, 240.0);
+                ui.set_pref_height(carousel, 250.0);
+                ui.set_min_height(carousel, 250.0);
                 ui.add(main, carousel);
             }
             if all.is_empty() && polls.is_empty() {
@@ -208,9 +211,10 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
             }
             if !polls.is_empty() && !filtering {
                 let label = widgets::label(ui, "Polls", &["v-h2"]);
-                let grid = ui.flow(14.0, 14.0, &[]);
+                let grid = ui.vbox(12.0, &[]);
                 for p in &polls {
                     let card = poll_card(&app, ui, p, owner);
+                    ui.set_max_width(card, MAX);
                     ui.add(grid, card);
                 }
                 ui.add_all(main, &[label, grid]);
@@ -220,27 +224,14 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
                 ui.add(main, none);
             }
             if !shown.is_empty() {
-                let grid = ui.grid();
-                ui.set_hgap(grid, 14.0);
-                ui.set_vgap(grid, 14.0);
-                ui.set_column_constraints(grid, vec![ColumnConstraints { percent_width: 100.0 / 3.0, ..Default::default() }; 3]);
-                for (i, p) in shown.iter().enumerate() {
-                    let fresh = flag(p, "published") && num(p, "publishedAt") > seen.get();
-                    let card = post_card(&app, ui, p, owner, fresh);
-                    ui.grid_add(grid, card, i % 3, i / 3, 1, 1);
-                }
-                kit::stagger(ui, grid, 9);
-                let label = widgets::label(ui, "All posts", &["v-h2"]);
-                ui.add_all(main, &[label, grid]);
+                let line = timeline(ui, &shown, &seen, owner);
+                ui.add(main, line);
             }
-            let line = timeline(ui, &shown, &seen, owner);
-            let row = ui.hbox(28.0, &[main, line]);
-            ui.set_alignment(row, Pos::TopLeft);
-            ui.rebuild(body, &[row]);
+            ui.rebuild(body, &[main]);
         })
     };
 
-    // the top bar: filter, search, the owner's actions, Mark all read
+    // the header: filter, search, the owner's actions, Mark all read
     let tabs = parts::segmented(ui, &[("all", "All"), ("update", "Updates"), ("event", "Events")], "all", {
         let (state, render) = (state.clone(), render.clone());
         move |ui, id| {
@@ -255,7 +246,7 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
             render(ui);
         }
     });
-    ui.set_pref_width(search_box, 226.0);
+    ui.set_pref_width(search_box, 260.0);
     let read_button: Rc<Cell<Option<NodeId>>> = Rc::default();
     let read = {
         let (app, feed, seen, render, slot) = (app.clone(), feed.clone(), seen.clone(), render.clone(), read_button.clone());
@@ -271,9 +262,9 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
     };
     read_button.set(Some(read));
     ui.set_disable(read, unread(feed, seen.get()) == 0);
-    let mut tools = vec![tabs, search_box];
+    let mut tools = Vec::new();
     if owner {
-        tools.push(parts::button(ui, "Bug reports", parts::Kind::Plain, |ui| {
+        tools.push(parts::button(ui, "Bug reports", parts::Kind::Ghost, |ui| {
             let app = crate::app::app();
             let page = super::bug_reports::build(&app, ui);
             app.set_content(ui, page);
@@ -286,86 +277,115 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
         }));
     }
     tools.push(read);
-    parts::page_tools(ui, &tools);
-    app.shell().top_bar.set_own_search(ui, true);
+    let header = parts::page_header(ui, "News", &tools);
+    let space = widgets::hspacer(ui);
+    let filters = ui.hbox(10.0, &[tabs, space, search_box]);
+    ui.set_alignment(filters, Pos::CenterLeft);
 
     render(ui);
-    kit::page_scroll(ui, body)
+    let scroll = kit::page_scroll(ui, body);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    ui.set_vgrow(scroll, Priority::Always);
+    let _ = app;
+    ui.vbox(14.0, &[header, filters, scroll])
 }
 
-/// The right-hand timeline: newest first, one dot per published post, red when unread.
+/// The posts as a timeline, newest first: date, a continuous line with one node per post (red while unread), the entry.
+/// A new month gets its name on the line.
 fn timeline(ui: &mut Ui, shown: &[Value], seen: &Rc<Cell<i64>>, owner: bool) -> NodeId {
-    let heading = widgets::label(ui, "Timeline", &["v-h2"]);
+    let mut sorted: Vec<&Value> = shown.iter().collect();
+    // drafts (no date yet) on top, where their owner is working
+    sorted.sort_by_key(|p| std::cmp::Reverse(if flag(p, "published") { num(p, "publishedAt") } else { i64::MAX }));
     let rail = ui.vbox(0.0, &[]);
-    ui.add_class(rail, "v-tl");
-    for p in shown.iter().filter(|p| flag(p, "published")).take(14) {
-        let fresh = num(p, "publishedAt") > seen.get();
-        let dot = widgets::region(ui, &[if fresh { "v-tl-dot-new" } else { "v-tl-dot" }]);
-        ui.set_min_size(dot, 10.0, 10.0);
-        ui.set_max_size(dot, 10.0, 10.0);
-        let title = widgets::label(ui, text(p, "title").unwrap_or(""), &["v-tl-title"]);
-        ui.set_wrap_text(title, true);
-        let when = widgets::label(ui, &news_ui::date(num(p, "publishedAt")), &["v-small"]);
-        let words = ui.vbox(2.0, &[title, when]);
-        let line = ui.region();
-        ui.set_style(line, "-fx-background-color: -v-line2;");
-        ui.set_max_width(line, 2.0);
-        ui.set_min_height(line, 22.0);
-        ui.set_vgrow(line, Priority::Always);
-        let marker = ui.vbox(3.0, &[dot, line]);
-        ui.set_alignment(marker, Pos::TopCenter);
-        ui.set_min_width(marker, 12.0);
-        ui.set_min_width(words, 0.0);
-        ui.set_padding(words, (0.0, 0.0, 18.0, 0.0));
-        let row = ui.hbox(12.0, &[marker, words]);
-        ui.set_alignment(row, Pos::TopLeft);
-        ui.set_padding(row, (3.0, 8.0, 0.0, 0.0));
-        ui.add_class(row, "v-tl-row");
-        ui.set_cursor(row, Cursor::Hand);
-        let post = p.clone();
-        ui.on_mouse_clicked(row, move |ui, _| open_post(ui, &post, owner));
+    let mut month = String::new();
+    let count = sorted.len();
+    for (i, p) in sorted.into_iter().enumerate() {
+        let published = flag(p, "published");
+        let at = if published { num(p, "publishedAt") } else { 0 };
+        let time = chrono::DateTime::from_timestamp_millis(at).filter(|_| at > 0).map(|t| t.with_timezone(&chrono::Local));
+        let this_month = time.map_or_else(|| "Drafts".to_string(), |t| t.format("%B %Y").to_string());
+        if this_month != month {
+            month = this_month;
+            let name = widgets::label(ui, &month, &["pg-tl-month"]);
+            let row = tl_row(ui, None, None, name, i > 0, true);
+            ui.add(rail, row);
+        }
+        let day = widgets::label(ui, &time.map_or_else(|| "-".to_string(), |t| t.format("%-d %b").to_string()), &["pg-tl-day"]);
+        let fresh = published && at > seen.get();
+        let card = post_card(ui, p, owner, fresh);
+        let row = tl_row(ui, Some(day), Some(if fresh { "pg-tl-dot-new" } else { "pg-tl-dot" }), card, true, i + 1 < count);
         ui.add(rail, row);
     }
-    let column = ui.vbox(10.0, &[heading, rail]);
-    ui.set_min_width(column, 232.0);
-    ui.set_pref_width(column, 232.0);
-    ui.set_max_width(column, 232.0);
-    column
+    rail
 }
 
-fn post_card(_app: &Rc<App>, ui: &mut Ui, post: &Value, owner: bool, fresh: bool) -> NodeId {
+/// One line of the timeline; `above` / `below` say whether the line goes on there.
+fn tl_row(ui: &mut Ui, date: Option<NodeId>, dot: Option<&str>, content: NodeId, above: bool, below: bool) -> NodeId {
+    let when = ui.vbox(0.0, &[]);
+    if let Some(date) = date {
+        ui.add(when, date);
+    }
+    ui.set_alignment(when, Pos::TopRight);
+    ui.set_min_width(when, 62.0);
+    ui.set_pref_width(when, 62.0);
+    ui.set_padding(when, (20.0, 0.0, 0.0, 0.0));
+    let top = widgets::region(ui, if above { &["pg-tl-line"] } else { &[] });
+    ui.set_min_height(top, 22.0);
+    ui.set_pref_height(top, 22.0);
+    ui.set_max_height(top, 22.0);
+    ui.set_max_width(top, 2.0);
+    let bottom = widgets::region(ui, if below { &["pg-tl-line"] } else { &[] });
+    ui.set_max_width(bottom, 2.0);
+    ui.set_vgrow(bottom, Priority::Always);
+    let line = ui.vbox(0.0, &[top]);
+    if let Some(dot) = dot {
+        let node = widgets::region(ui, &[dot]);
+        ui.set_min_size(node, 12.0, 12.0);
+        ui.set_max_size(node, 12.0, 12.0);
+        ui.add(line, node);
+    }
+    ui.add(line, bottom);
+    ui.set_alignment(line, Pos::TopCenter);
+    ui.set_min_width(line, 14.0);
+    ui.set_pref_width(line, 14.0);
+    ui.set_min_width(content, 0.0);
+    ui.set_hgrow(content, Priority::Always);
+    let holder = ui.vbox(0.0, &[content]);
+    ui.set_padding(holder, (6.0, 0.0, 6.0, 0.0));
+    ui.set_min_width(holder, 0.0);
+    ui.set_hgrow(holder, Priority::Always);
+    let row = ui.hbox(12.0, &[when, line, holder]);
+    ui.set_alignment(row, Pos::TopLeft);
+    row
+}
+
+fn post_card(ui: &mut Ui, post: &Value, owner: bool, fresh: bool) -> NodeId {
     let accent = text(post, "accent");
-    let cover = news_ui::cover(ui, text(post, "cover"), accent, text(post, "tag"), 14.0);
-    ui.set_min_size(cover, 0.0, 150.0);
-    ui.set_pref_size(cover, 0.0, 150.0);
-    ui.set_max_size(cover, MAX, 150.0);
+    let cover = news_ui::cover(ui, text(post, "cover"), accent, None, 8.0);
+    widgets::fixed(ui, cover, 144.0, 84.0);
+    let tag = news_ui::tag(ui, text(post, "tag"), accent);
+    let meta = ui.hbox(8.0, &[tag]);
+    ui.set_alignment(meta, Pos::CenterLeft);
     let published = flag(post, "published");
     if !published || flag(post, "pinned") || fresh {
-        let words = if !published { "DRAFT" } else if flag(post, "pinned") { "PINNED" } else { "NEW" };
-        let badge = widgets::label(ui, words, &["news-draft-badge"]);
-        ui.set_child_alignment(badge, Pos::TopLeft);
-        ui.set_margin(badge, 10.0);
-        ui.add(cover, badge);
+        let words = if !published { "Draft" } else if flag(post, "pinned") { "Pinned" } else { "New" };
+        let badge = widgets::label(ui, words, &["v-small"]);
+        ui.add(meta, badge);
     }
-    let tag = news_ui::tag(ui, text(post, "tag"), accent);
-    let when = widgets::label(ui, &news_ui::date(if published { num(post, "publishedAt") } else { 0 }), &["v-small"]);
-    let meta = ui.hbox(8.0, &[tag, when]);
-    ui.set_alignment(meta, Pos::CenterLeft);
     let title = widgets::label(ui, text(post, "title").unwrap_or(""), &["v-news-card-title"]);
     ui.set_wrap_text(title, true);
     let summary = widgets::label(ui, text(post, "summary").unwrap_or(""), &["v-news-card-summary"]);
     ui.set_wrap_text(summary, true);
-    ui.set_max_height(summary, 52.0);
-    let card = ui.vbox(10.0, &[cover, meta, title, summary]);
-    ui.add_classes(card, &["news-card", "v-news-card", "motion-card"]);
-    ui.set_min_width(card, 0.0);
-    ui.set_max_size(card, MAX, MAX);
+    ui.set_max_height(summary, 38.0);
+    let words = ui.vbox(5.0, &[meta, title, summary]);
+    ui.set_min_width(words, 0.0);
+    ui.set_hgrow(words, Priority::Always);
+    let card = ui.hbox(14.0, &[cover, words]);
+    ui.set_alignment(card, Pos::TopLeft);
+    ui.add_class(card, "pg-tl-card");
+    ui.set_cursor(card, Cursor::Hand);
     let post = post.clone();
-    ui.on_mouse_clicked(card, move |ui, _| {
-        let app = crate::app::app();
-        let page = post_page(&app, ui, &post, owner);
-        app.set_content(ui, page);
-    });
+    ui.on_mouse_clicked(card, move |ui, _| open_post(ui, &post, owner));
     card
 }
 

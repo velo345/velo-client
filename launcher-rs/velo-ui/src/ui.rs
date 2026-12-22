@@ -19,6 +19,12 @@ pub const LAUNCHER_CSS: &str = include_str!("../../../launcher/src/main/resource
 pub const REDESIGN_CSS: &str = include_str!("../assets/redesign.css");
 /// The design pass: spacing, radii and Home, loaded after `redesign.css` so it wins.
 pub const DESIGN_CSS: &str = include_str!("../assets/design.css");
+/// The redesigned screens, one sheet per area.
+pub const AREA_CSS: [(&str, &str); 3] = [
+    ("profiles.css", include_str!("../assets/profiles.css")),
+    ("shop.css", include_str!("../assets/shop.css")),
+    ("pages.css", include_str!("../assets/pages.css")),
+];
 /// JavaFX's default theme (from javafx-controls 21): the user-agent stylesheet.
 const MODENA_CSS: &str = include_str!("../assets/modena.css");
 
@@ -202,6 +208,9 @@ impl Ui {
         ui.add_stylesheet("launcher.css", LAUNCHER_CSS);
         ui.add_stylesheet("redesign.css", REDESIGN_CSS);
         ui.add_stylesheet("design.css", DESIGN_CSS);
+        for (name, css) in AREA_CSS {
+            ui.add_stylesheet(name, css);
+        }
         ui
     }
 

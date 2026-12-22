@@ -208,6 +208,9 @@ fn client_tile(ui: &mut Ui, flow: &Rc<Flow>, client: &'static str, mine: Vec<Sou
     ui.set_style(name, "-fx-font-weight: 700; -fx-text-fill: white; -fx-font-size: 12px;");
     ui.set_wrap_text(name, true);
     ui.set_alignment(name, Pos::Center);
+    ui.set_pref_width(name, 124.0);
+    ui.set_max_width(name, 124.0);
+    ui.set_min_height(name, USE_PREF_SIZE);
     let status = ui.label(if found { "Found" } else { "Not on this PC" });
     ui.set_style(status, if found {
         "-fx-background-color: rgba(70,210,120,0.18); -fx-text-fill: #6fe39a; -fx-background-radius: 8; -fx-padding: 1 8 1 8; -fx-font-size: 10px; -fx-font-weight: 800;"
@@ -409,17 +412,18 @@ fn build_where(ui: &mut Ui, flow: &Rc<Flow>, source: &Source) -> NodeId {
     let wanted = source.mc_version.as_deref().filter(|v| ids.contains(v)).unwrap_or("26.2");
     ui.select_index(version_box, ids.iter().position(|v| *v == wanted));
     let name_col = labeled(ui, "Name", name);
-    let version_col = labeled(ui, "Minecraft", version_box);
+    let version_pick = crate::screens::parts::choice(ui, "Minecraft", version_box);
+    let version_col = labeled(ui, "Minecraft", version_pick);
     let new_row = ui.hbox(10.0, &[name_col, version_col]);
     let instances = data::instances(&env);
     let labels: Vec<String> = instances.iter().map(|i| format!("{}  \u{b7}  {}", data::name_of(i), data::version_of(i))).collect();
     let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
     let profiles_box = ui.combo_box(&refs);
-    ui.set_pref_width(profiles_box, 300.0);
     if !instances.is_empty() {
         ui.select_index(profiles_box, Some(0));
     }
-    let profile_col = labeled(ui, "Profile", profiles_box);
+    let profile_pick = crate::screens::parts::choice(ui, "Profile", profiles_box);
+    let profile_col = labeled(ui, "Profile", profile_pick);
     let existing_row = ui.vbox(0.0, &[profile_col]);
     let target = ui.stack(&[new_row]);
     ui.set_alignment(target, Pos::TopLeft);
@@ -668,4 +672,5 @@ pub fn show(app: &Rc<crate::app::App>, ui: &mut Ui) {
         Rc::new(|ui, instance| crate::screens::instance::show(&crate::app::app(), ui, &instance)),
     );
     app.set_content(ui, page);
+    app.shell().top_bar.set_title(ui, "");
 }

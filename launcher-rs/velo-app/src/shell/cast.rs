@@ -1,0 +1,117 @@
+//! Who stands in the place behind Home: the viewers the Home page builds (you, your party) are not drawn in their own
+//! boxes but handed to the place, which stands them on its ground. Their idle moves, waves and emotes come along.
+
+use crate::app::app;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use velo_ui::place::{Actor, Figure, PlaceView};
+use velo_ui::prelude::*;
+use velo_ui::skin3d;
+
+/// Right and forward of the spot, and a turn towards the middle: you, then up to three of the party.
+const SPOTS: [(f32, f32, f32); 4] = [(0.0, 0.0, 0.0), (-1.75, 0.7, 0.3), (1.6, 0.5, -0.2), (-3.2, 1.3, 0.35)];
+/// A name tag's height over the feet, in blocks.
+const TAG_UP: f64 = 2.15;
+
+#[derive(Clone)]
+struct Member {
+    id: u64,
+    viewer: NodeId,
+    slot: usize,
+    tag: Option<NodeId>,
+    floor: Rc<Cell<Option<f64>>>,
+}
+
+thread_local! {
+    static CAST: RefCell<Vec<Member>> = const { RefCell::new(Vec::new()) };
+    static NEXT: Cell<u64> = const { Cell::new(1) };
+    static AWAY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// While a game starts or runs you are over there: the figures leave the place, and arrive again afterwards.
+pub fn set_away(on: bool) {
+    AWAY.set(on);
+}
+
+/// Where a model point of `member` is, from the top left of its viewer's box.
+fn on_viewer(ui: &Ui, place: &PlaceView, member: &Member, point: [f64; 3]) -> Option<(f64, f64, f64)> {
+    let floor = member.floor.get()?;
+    let (x, y, depth) = place.project_figure(ui, member.id, floor, point)?;
+    let there = ui.local_to_scene(place.node, x, y);
+    let here = ui.local_to_scene(member.viewer, 0.0, 0.0);
+    Some((there.x - here.x, there.y - here.y, depth))
+}
+
+/// Puts `viewer` (a node made by `skin3d`) on the stage as number `slot`; `tag` then floats above its head.
+pub fn join(ui: &mut Ui, viewer: NodeId, slot: usize, tag: Option<NodeId>) {
+    let Some(handle) = skin3d::viewer(ui, viewer) else { return };
+    let member = CAST.with(|cast| {
+        let mut cast = cast.borrow_mut();
+        cast.retain(|m| ui.exists(m.viewer));
+        match cast.iter_mut().find(|m| m.viewer == viewer) {
+            Some(m) => {
+                m.slot = slot;
+                m.tag = tag;
+                m.clone()
+            }
+            None => {
+                let id = NEXT.with(|n| n.replace(n.get() + 1));
+                let m = Member { id, viewer, slot, tag, floor: Rc::default() };
+                cast.push(m.clone());
+                m
+            }
+        }
+    });
+    ui.set_mouse_transparent(viewer, true);
+    let place = app().shell().place.clone();
+    let p = place.clone();
+    handle.view.stand_in(ui, Some(Rc::new(move |ui: &Ui, world| on_viewer(ui, &p, &member, world))));
+    start(ui, &place);
+}
+
+/// The place asks for its figures every frame: the viewers that are on screen right now.
+fn start(ui: &mut Ui, place: &PlaceView) {
+    let p = place.clone();
+    place.set_live(
+        ui,
+        Some(Rc::new(move |ui: &mut Ui| {
+            let members = if AWAY.get() { Vec::new() } else { CAST.with(|c| c.borrow().clone()) };
+            let mut actors = Vec::new();
+            for m in &members {
+                if !ui.exists(m.viewer) || ui.window_of(m.viewer).is_none() {
+                    continue;
+                }
+                let Some(figure): Option<Figure> = skin3d::place_figure(ui, m.viewer, &m.floor) else { continue };
+                let (right, forward, turn) = SPOTS[m.slot.min(SPOTS.len() - 1)];
+                actors.push(Actor { id: m.id, figure, right, forward, turn });
+                follow(ui, &p, m);
+            }
+            actors
+        })),
+    );
+}
+
+/// Moves the name tag over the head.
+fn follow(ui: &mut Ui, place: &PlaceView, m: &Member) {
+    let Some(tag) = m.tag.filter(|t| ui.exists(*t) && ui.window_of(*t).is_some()) else { return };
+    let Some(floor) = m.floor.get() else { return };
+    // TAG_UP blocks, in model units above the feet
+    let Some((x, y, _)) = place.project_figure(ui, m.id, floor, [0.0, floor - TAG_UP * 16.0 / 0.9375, 0.0]) else { return };
+    let there = ui.local_to_scene(place.node, x, y);
+    let now = ui.local_to_scene(tag, ui.width(tag) / 2.0, ui.height(tag) / 2.0);
+    let (dx, dy) = (there.x - now.x, there.y - now.y);
+    if dx.abs() > 0.4 || dy.abs() > 0.4 {
+        ui.set_translate_x(tag, ui.translate_x(tag) + dx);
+        ui.set_translate_y(tag, ui.translate_y(tag) + dy);
+    }
+}
+
+/// No place to stand in (no game installed): the viewers draw themselves again.
+pub fn clear(ui: &mut Ui) {
+    for m in CAST.with(|c| c.borrow_mut().split_off(0)) {
+        if let Some(handle) = skin3d::viewer(ui, m.viewer) {
+            handle.view.stand_in(ui, None);
+        }
+    }
+    app().shell().place.set_live(ui, None);
+}

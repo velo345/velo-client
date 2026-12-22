@@ -2,6 +2,7 @@
 //! doing the emotes they do on their Home. Without a skin to be had, a member shows as their face.
 
 use crate::app::app;
+use crate::shell::cast;
 use crate::screens::{cosmetic_ui, player_entrance};
 use crate::widgets;
 use serde_json::Value;
@@ -244,6 +245,7 @@ fn fill_model(ui: &mut Ui, model: NodeId, member: &Member) {
             ui.remove(old, cached);
         }
         ui.rebuild(model, &[cached]);
+        stand(ui, model, cached);
         return;
     }
     let placeholder = crate::screens::skeleton_more::player(ui);
@@ -313,6 +315,32 @@ fn build_other(
     }
 }
 
+/// In a place, a party member stands beside you; their name and state float above them.
+fn stand(ui: &mut Ui, model: NodeId, viewer: NodeId) -> bool {
+    if !app().shell().place.has_place() {
+        return false;
+    }
+    let Some(column) = ui.parent(model) else { return false };
+    let Some(holder) = ui.parent(column) else { return false };
+    let Some(behind) = ui.parent(holder) else { return false };
+    let index = ui.index_of(behind, holder).unwrap_or(0);
+    let parts = ui.children(column);
+    let header = match parts.as_slice() {
+        [tag, status, _] => {
+            let (tag, status) = (*tag, *status);
+            let header = ui.vbox(2.0, &[tag, status]);
+            ui.set_alignment(header, Pos::Center);
+            ui.set_max_size(header, USE_PREF_SIZE, USE_PREF_SIZE);
+            ui.insert(column, 0, header);
+            header
+        }
+        [header, _] => *header,
+        _ => return false,
+    };
+    cast::join(ui, viewer, index + 1, Some(header));
+    true
+}
+
 /// Puts a built player (or, without one, their face) into its slot, rising in.
 fn show_viewer(ui: &mut Ui, model: NodeId, member: &Member, viewer: Option<NodeId>) {
     if !ui.exists(model) {
@@ -334,6 +362,11 @@ fn show_viewer(ui: &mut Ui, model: NodeId, member: &Member, viewer: Option<NodeI
     }
     BUILT.with(|b| b.borrow_mut().insert(member.uuid.clone(), viewer));
     ui.rebuild(model, &[viewer]);
+    if stand(ui, model, viewer) {
+        let uuid = member.uuid.clone();
+        widgets::later(ui, 2000.0, move |ui| greet(ui, &uuid, viewer));
+        return;
+    }
     ui.set_opacity(viewer, 0.0);
     ui.set_translate_y(viewer, 24.0);
     let fade = ui.fade(360.0, viewer, None, Some(1.0));

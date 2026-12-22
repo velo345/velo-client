@@ -4130,6 +4130,7 @@ dependencies = [
  "rodio",
  "serde",
  "serde_json",
+ "sha2",
  "velo-canvas",
  "velo-core",
  "velo-doctor",

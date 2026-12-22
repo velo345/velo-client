@@ -108,6 +108,7 @@ pub fn price(ui: &mut Ui, coins: i64, full_price: Option<i64>, size: f64) -> Nod
 }
 
 pub struct TileSpec<'a> {
+    #[allow(dead_code)] // the flat look draws no item colour; callers still pass it
     pub accent: &'a str,
     pub rarity: Rarity,
     pub kind: &'a str,
@@ -122,20 +123,10 @@ pub struct TileSpec<'a> {
 pub fn tile(ui: &mut Ui, art: NodeId, spec: TileSpec<'_>, on_click: impl Fn(&mut Ui) + 'static) -> NodeId {
     let stage = ui.stack(&[]);
     ui.add_class(stage, "tile-stage");
-    ui.set_min_height(stage, 170.0);
-    ui.set_pref_height(stage, 190.0);
-    ui.set_style(
-        stage,
-        &format!("-fx-background-color: radial-gradient(center 50% 72%, radius 70%, {}55 0%, transparent 100%), -velo-surface-2; -fx-background-radius: 14 14 0 0;", spec.accent),
-    );
+    ui.set_min_height(stage, 150.0);
+    ui.set_pref_height(stage, 160.0);
     ui.add(stage, art);
     widgets::follow_clip(ui, stage, 0.0);
-    let line = ui.region();
-    ui.set_min_height(line, 3.0);
-    ui.set_max_height(line, 3.0);
-    ui.set_style(line, &format!("-fx-background-color: {};", spec.rarity.color()));
-    ui.set_child_alignment(line, Pos::BottomCenter);
-    ui.add(stage, line);
     if let Some(deal) = &spec.deal_label {
         let deal = widgets::label(ui, deal, &["badge", "badge-new"]);
         ui.set_style(deal, "-fx-font-size: 11px;");
@@ -143,21 +134,20 @@ pub fn tile(ui: &mut Ui, art: NodeId, spec: TileSpec<'_>, on_click: impl Fn(&mut
         ui.set_margin(deal, 10.0);
         ui.add(stage, deal);
     }
-    let over = ui.label(&format!("{}  \u{b7}  {}", spec.rarity.label(), spec.kind.to_uppercase()));
-    ui.set_style(over, &format!("-fx-text-fill: {}; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 10px;", spec.rarity.color()));
-    let title = widgets::label(ui, spec.name, &["t-strong"]);
-    ui.set_style(title, "-fx-font-size: 15px;");
+    let title = widgets::label(ui, spec.name, &["shop-name"]);
+    ui.set_min_width(title, 0.0);
     let footer = match spec.state {
-        State::Equipped => pill(ui, "check", "Equipped", "pill-green"),
-        State::Owned => pill(ui, "check", "Owned", "pill-green"),
-        State::Locked => pill(ui, "lock", "Not for sale", "pill-grey"),
-        State::ForSale => price(ui, spec.price, spec.full_price, 14.0),
+        State::Equipped => widgets::label(ui, "Equipped", &["shop-state"]),
+        State::Owned => widgets::label(ui, "Owned", &["shop-state"]),
+        State::Locked => widgets::label(ui, "Not for sale", &["shop-state"]),
+        State::ForSale => price(ui, spec.price, spec.full_price, 13.5),
     };
-    let text = ui.vbox(5.0, &[over, title, footer]);
-    ui.set_padding(text, (12.0, 14.0, 14.0, 14.0));
+    let text = ui.vbox(3.0, &[title, footer]);
+    ui.set_padding(text, (8.0, 11.0, 11.0, 11.0));
     let tile = ui.vbox(0.0, &[stage, text]);
-    ui.add_classes(tile, &["tile", "motion-card"]);
-    widgets::follow_clip(ui, tile, 28.0);
+    ui.add_classes(tile, &["shop-tile", "motion-card"]);
+    ui.install_tooltip(tile, Tooltip::new(&format!("{}  \u{b7}  {}", spec.rarity.label(), spec.kind)).show_delay(600));
+    widgets::follow_clip(ui, tile, 24.0);
     // the "Try on" hint is made on the first hover
     let hint: Rc<Cell<Option<NodeId>>> = Rc::default();
     let h = hint.clone();
@@ -192,14 +182,6 @@ pub fn tile(ui: &mut Ui, art: NodeId, spec: TileSpec<'_>, on_click: impl Fn(&mut
     });
     ui.on_mouse_clicked(tile, move |ui, _| on_click(ui));
     tile
-}
-
-fn pill(ui: &mut Ui, icon: &str, text: &str, style: &str) -> NodeId {
-    let pill = widgets::label(ui, text, &["pill", style]);
-    let color = Rgba::web(if style == "pill-green" { "#3DDC97" } else { "#A9A9B3" });
-    let glyph = icons::icon_width(ui, icon, 12.0, color, 2.6);
-    ui.set_graphic(pill, Some(glyph));
-    pill
 }
 
 /// `dealLabel(price, full)`.

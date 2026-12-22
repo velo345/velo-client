@@ -61,18 +61,8 @@ fn add_server_dialog(ui: &mut Ui) {
         if let Err(e) = store::add_server(&layout(), &r.name, &r.host, r.port, r.instance_id.as_deref()) {
             velo_system::log::info(format!("Couldn't save the server: {e}"));
         }
-        show(&crate::app::app(), ui);
+        reload(ui);
     });
-}
-
-/// A section label with its count ("FAVOURITES  2"), like the in-game list.
-fn section_head(ui: &mut Ui, title: &str, count: usize) -> NodeId {
-    let t = widgets::label(ui, &title.to_uppercase(), &["v-sec-title"]);
-    let n = widgets::label(ui, &count.to_string(), &["v-sec-count"]);
-    let head = ui.hbox(8.0, &[t, n]);
-    ui.set_alignment(head, Pos::CenterLeft);
-    ui.set_padding(head, (12.0, 4.0, 0.0, 4.0));
-    head
 }
 
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
@@ -80,7 +70,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
 }
 
 fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
-    app.set_current_page(show);
+    app.set_current_page(if filter == "favourites" { show_favourites } else { show });
     app.set_active_page(ui, "servers");
     let servers = data::servers(&app.env);
     let favs = favourites();
@@ -88,69 +78,47 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
     ui.set_pref_width(search_box, 260.0);
     let refresh_all = parts::icon_button(ui, "refresh", "Refresh all", |_, _| {});
     let add = parts::button_icon(ui, "plus", "Add server", parts::Kind::White, |ui| add_server_dialog(ui));
+    let tabs = parts::segmented(ui, &[("all", "All"), ("favourites", "Favourites")], filter, |ui, id| {
+        show_filter(&crate::app::app(), ui, if id == "favourites" { "favourites" } else { "all" });
+    });
+    let spacer = widgets::hspacer(ui);
+    let toolbar = ui.hbox(8.0, &[tabs, spacer, search_box, refresh_all, add]);
+    ui.set_alignment(toolbar, Pos::CenterLeft);
 
-    // filter chips: what the list shows
-    let chips = parts::segmented(
-        ui,
-        &[("all", "All servers"), ("favourites", "Favourites"), ("partners", "Discover")],
-        filter,
-        |ui, id| {
-            let f: &'static str = match id {
-                "favourites" => "favourites",
-                "partners" => "partners",
-                _ => "all",
-            };
-            show_filter(&crate::app::app(), ui, f);
-        },
-    );
-
-    let list = ui.vbox(10.0, &[]);
     let refreshers: Rc<RefCell<Vec<Rc<dyn Fn(&mut Ui)>>>> = Rc::default();
+    let grid = two_columns(ui);
+    let order: Order = Rc::default();
     let mut rows = Vec::new();
-    let is_fav = |s: &SavedServer| favs.contains(&s.address().to_lowercase());
-    let fav_servers: Vec<&SavedServer> = servers.iter().filter(|s| is_fav(s)).collect();
-    let other_servers: Vec<&SavedServer> = servers.iter().filter(|s| !is_fav(s)).collect();
-
-    // Discover: partner servers and friends' worlds (hidden under Favourites)
+    for server in &servers {
+        let pinned = favs.contains(&server.address().to_lowercase());
+        if filter == "favourites" && !pinned {
+            continue;
+        }
+        let row = server_row(app, ui, server, &refreshers, pinned);
+        drag_to_reorder(ui, row, server.id.clone().unwrap_or_default(), &order);
+        rows.push((row, format!("{} {}", name_of(server), server.address()).to_lowercase()));
+        ui.add(grid, row);
+    }
+    let list = ui.vbox(14.0, &[]);
+    if rows.is_empty() {
+        let (title, hint) = if filter == "favourites" && !servers.is_empty() {
+            ("No favourites yet", "Star a server to pin it here.")
+        } else {
+            ("No servers yet", "Add the servers you play on - you'll see who's online and can launch straight into them.")
+        };
+        let title = parts::heading(ui, title);
+        let hint = parts::mute(ui, hint);
+        let empty = ui.vbox(12.0, &[title, hint]);
+        ui.set_alignment(empty, Pos::Center);
+        ui.set_padding(empty, 40.0);
+        ui.add(list, empty);
+    } else {
+        ui.add(list, grid);
+    }
+    // partner servers and friends' worlds, under your own
     if filter != "favourites" {
         let discover = crate::screens::discover::build(ui, joiner(), false);
         ui.add(list, discover);
-    }
-    if filter != "partners" {
-        if servers.is_empty() {
-            let empty_title = parts::heading(ui, "No servers yet");
-            let hint = parts::mute(ui, "Add the servers you play on - you'll see who's online and can launch straight into them.");
-            let add_here = parts::button_icon(ui, "plus", "Add server", parts::Kind::White, |ui| add_server_dialog(ui));
-            let buttons = ui.hbox(8.0, &[add_here]);
-            ui.set_alignment(buttons, Pos::Center);
-            let empty = ui.vbox(12.0, &[empty_title, hint, buttons]);
-            ui.add_class(empty, "dashed-tile");
-            ui.set_alignment(empty, Pos::Center);
-            ui.set_padding(empty, 40.0);
-            let head = section_head(ui, "All servers", 0);
-            ui.add(list, head);
-            ui.add(list, empty);
-        } else {
-            for (title, group, pinned) in [("Favourites", &fav_servers, true), ("All servers", &other_servers, false)] {
-                if group.is_empty() && (pinned && filter != "favourites" || !pinned && filter == "favourites") {
-                    continue;
-                }
-                if !pinned && filter == "favourites" {
-                    continue;
-                }
-                let head = section_head(ui, title, group.len());
-                ui.add(list, head);
-                if group.is_empty() {
-                    let hint = parts::mute(ui, "Star a server to pin it here.");
-                    ui.add(list, hint);
-                }
-                for server in group {
-                    let row = server_row(app, ui, server, &refreshers, pinned);
-                    rows.push((row, format!("{} {}", name_of(server), server.address()).to_lowercase()));
-                    ui.add(list, row);
-                }
-            }
-        }
     }
     ui.listen(search, Prop::Text, move |ui, s| {
         let q = ui.get_text(s).trim().to_lowercase();
@@ -171,85 +139,117 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
     ui.set_fit_to_width(scroll, true);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.set_vgrow(scroll, Priority::Always);
-    let page = ui.vbox(14.0, &[chips, scroll]);
+    let page = ui.vbox(14.0, &[toolbar, scroll]);
     ui.add_class(page, "page");
     app.set_content(ui, page);
-    parts::page_tools(ui, &[search_box, refresh_all, add]);
     app.shell().top_bar.set_own_search(ui, true);
 }
 
-fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<RefCell<Vec<Rc<dyn Fn(&mut Ui)>>>>, pinned: bool) -> NodeId {
-    // crisp pixel favicon | name, version, "via <profile>" and the MOTD | PLAYERS and PING | edit, more, Join
-    let icon = ui.image_view(widgets::fallback_server_icon());
-    ui.set_fit_width(icon, 56.0);
-    ui.set_fit_height(icon, 56.0);
-    ui.set_smooth(icon, false);
-    let icon_holder = ui.stack(&[icon]);
-    ui.add_class(icon_holder, "server-icon");
-    ui.set_min_size(icon_holder, 56.0, 56.0);
-    ui.set_max_size(icon_holder, 56.0, 56.0);
-    widgets::round_clip(ui, icon_holder, 56.0, 56.0, 12.0);
+fn show_favourites(app: &Rc<App>, ui: &mut Ui) {
+    show_filter(app, ui, "favourites");
+}
 
-    let name = widgets::label(ui, &name_of(server), &["server-name"]);
-    ui.set_min_width(name, USE_PREF_SIZE);
-    let version = widgets::label(ui, "", &["server-version"]);
-    ui.set_min_width(version, 0.0);
-    let instances = data::instances(&app.env);
-    let chosen: Rc<RefCell<Option<Instance>>> =
-        Rc::new(RefCell::new(instances.iter().find(|i| i.id.is_some() && i.id == server.instance_id).cloned()));
-    let refresh_connect: Rc<RefCell<Option<Rc<dyn Fn(&mut Ui)>>>> = Rc::default();
-    let via_cell: Rc<std::cell::Cell<Option<NodeId>>> = Rc::default();
-    let show_via: Rc<dyn Fn(&mut Ui)> = {
-        let (chosen, via_cell) = (chosen.clone(), via_cell.clone());
-        Rc::new(move |ui| {
-            let Some(via) = via_cell.get() else { return };
-            let text = match chosen.borrow().as_ref() {
-                None => "Choose a profile".to_string(),
-                Some(i) => format!("via {}", data::name_of(i)),
-            };
-            // a MenuButton's words are its label
-            if let Some(words) = ui.menu_label(via) {
-                ui.set_text(words, &text);
-            }
-        })
+/// The page again, on the tab it was on.
+fn reload(ui: &mut Ui) {
+    crate::app::app().rerun_current_page(ui);
+}
+
+/// Two equal columns (one when the window is very narrow).
+fn two_columns(ui: &mut Ui) -> NodeId {
+    let gap = 8.0;
+    let grid = ui.flow(gap, gap, &[]);
+    let fit = move |ui: &mut Ui, g: NodeId| {
+        let width = ui.width(g);
+        if width <= 0.0 {
+            return;
+        }
+        let columns = if width < 780.0 { 1.0 } else { 2.0 };
+        let cell = ((width - gap * (columns - 1.0)) / columns).floor() - 0.5;
+        for child in ui.children(g) {
+            ui.set_pref_width(child, cell);
+            ui.set_min_width(child, cell);
+            ui.set_max_width(child, cell);
+        }
     };
-    let items: Vec<MenuItem> = instances
-        .iter()
-        .map(|instance| {
-            let (instance, chosen, show_via, refresh_connect, server) =
-                (instance.clone(), chosen.clone(), show_via.clone(), refresh_connect.clone(), server.clone());
-            MenuItem::new(&format!("{}  \u{b7}  {}", data::name_of(&instance), data::version_of(&instance))).action(move |ui| {
-                *chosen.borrow_mut() = Some(instance.clone());
-                let updated = SavedServer { instance_id: instance.id.clone(), ..server.clone() };
-                if let Err(e) = store::update_server(&layout(), &updated) {
-                    velo_system::log::info(format!("Couldn't save the server: {e}"));
-                }
-                show_via(ui);
-                let f = refresh_connect.borrow().clone();
-                if let Some(f) = f {
-                    f(ui);
-                }
-            })
-        })
-        .collect();
-    let via = ui.menu_button("", items);
-    ui.add_class(via, "server-via");
-    via_cell.set(Some(via));
-    show_via(ui);
-    let title_row = ui.hbox(10.0, &[name, version, via]);
-    ui.set_alignment(title_row, Pos::CenterLeft);
-    let pinging = pinging_text(ui);
-    let motd_flow = ui.text_flow(&[pinging]);
-    ui.add_class(motd_flow, "server-motd");
-    ui.set_max_width(motd_flow, MAX);
-    ui.set_max_height(motd_flow, 40.0);
-    ui.set_line_spacing(motd_flow, 1.0);
-    let info = ui.vbox(7.0, &[title_row, motd_flow]);
-    ui.set_hgrow(info, Priority::Always);
-    ui.set_min_width(info, 160.0);
+    ui.listen(grid, Prop::Width, fit);
+    ui.listen(grid, Prop::Children, fit);
+    grid
+}
 
-    let players = ui.label("\u{2026}");
-    let ping = ui.label("\u{2026}");
+/// The rows on screen with their server ids.
+type Order = Rc<RefCell<Vec<(NodeId, String)>>>;
+
+/// Dragging a row onto another one moves the saved server there.
+fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) {
+    order.borrow_mut().push((row, id.clone()));
+    let dragging = Rc::new(std::cell::Cell::new(false));
+    let under = {
+        let order = order.clone();
+        move |ui: &mut Ui, x: f64, y: f64| {
+            let rows = order.borrow().clone();
+            rows.into_iter().find(|(n, _)| {
+                let b = ui.bounds_in_scene(*n);
+                ui.is_visible(*n) && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h
+            })
+        }
+    };
+    {
+        let (dragging, order, under) = (dragging.clone(), order.clone(), under.clone());
+        ui.on_mouse_dragged(row, move |ui, e| {
+            if e.still_since_press {
+                return;
+            }
+            dragging.set(true);
+            ui.set_opacity(row, 0.55);
+            let target = under(ui, e.scene_x, e.scene_y).map(|t| t.0);
+            for (n, _) in order.borrow().iter() {
+                ui.toggle_class(*n, "srv-drop", Some(*n) == target && *n != row);
+            }
+        });
+    }
+    let order = order.clone();
+    ui.on_mouse_released(row, move |ui, e| {
+        if !dragging.replace(false) {
+            return;
+        }
+        ui.set_opacity(row, 1.0);
+        for (n, _) in order.borrow().iter() {
+            ui.remove_class(*n, "srv-drop");
+        }
+        let Some((_, target)) = under(ui, e.scene_x, e.scene_y).filter(|t| t.0 != row) else { return };
+        let mut servers = store::load_servers(&layout(), velo_core::files::uuid);
+        let at = |list: &[SavedServer], wanted: &str| list.iter().position(|s| s.id.as_deref() == Some(wanted));
+        let (Some(from), Some(to)) = (at(&servers, &id), at(&servers, &target)) else { return };
+        let moved = servers.remove(from);
+        servers.insert(to, moved);
+        if let Err(e) = store::save_servers(&layout(), &servers) {
+            velo_system::log::info(format!("Couldn't save the servers: {e}"));
+        }
+        ui.run_later(reload);
+    });
+}
+
+fn favicon(ui: &mut Ui, size: f64) -> (NodeId, NodeId) {
+    let icon = ui.image_view(widgets::fallback_server_icon());
+    ui.set_fit_width(icon, size);
+    ui.set_fit_height(icon, size);
+    ui.set_smooth(icon, false);
+    let holder = ui.stack(&[icon]);
+    ui.add_class(holder, "server-icon");
+    ui.set_min_size(holder, size, size);
+    ui.set_max_size(holder, size, size);
+    widgets::round_clip(ui, holder, size, size, size * 0.24);
+    (icon, holder)
+}
+
+/// Players over ping, right aligned; returns (box, players, ping, bars).
+fn stats_box(ui: &mut Ui) -> (NodeId, NodeId, NodeId, NodeId) {
+    let players = ui.label("");
+    ui.add_classes(players, &["server-stat-value"]);
+    ui.set_min_width(players, USE_PREF_SIZE);
+    let ping = ui.label("");
+    ui.add_classes(ping, &["server-stat-value", "srv-ping"]);
+    ui.set_min_width(ping, USE_PREF_SIZE);
     let bars = ui.hbox(2.0, &[]);
     ui.set_alignment(bars, Pos::BottomLeft);
     for h in [3.0, 5.0, 8.0, 11.0] {
@@ -258,11 +258,63 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
         ui.set_max_size(bar, 2.0, h);
         ui.add(bars, bar);
     }
-    let user = icons::icon_width(ui, "user", 11.0, Rgba::web("#8A8486"), 2.2);
-    let players_box = server_stat(ui, "Players", user, players, 104.0);
-    let ping_box = server_stat(ui, "Ping", bars, ping, 84.0);
-    let stats = ui.hbox(12.0, &[players_box, ping_box]);
-    ui.set_alignment(stats, Pos::CenterRight);
+    ui.set_max_size(bars, USE_PREF_SIZE, USE_PREF_SIZE);
+    let ping_row = ui.hbox(7.0, &[bars, ping]);
+    ui.set_alignment(ping_row, Pos::CenterRight);
+    let boxed = ui.vbox(3.0, &[players, ping_row]);
+    ui.set_alignment(boxed, Pos::CenterRight);
+    ui.set_min_width(boxed, 96.0);
+    (boxed, players, ping, bars)
+}
+
+fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<RefCell<Vec<Rc<dyn Fn(&mut Ui)>>>>, pinned: bool) -> NodeId {
+    // icon (play on hover) | name, address and MOTD | favourite, more | players and ping
+    let (icon, icon_holder) = favicon(ui, 60.0);
+    let instances = data::instances(&app.env);
+    let chosen: Option<Instance> = instances.iter().find(|i| i.id.is_some() && i.id == server.instance_id).cloned();
+
+    let connect = widgets::button(ui, "", &["srv-play"]);
+    let glyph = icons::icon(ui, "play", 20.0, Rgba::WHITE);
+    ui.set_graphic(connect, Some(glyph));
+    ui.set_min_size(connect, 60.0, 60.0);
+    ui.set_max_size(connect, 60.0, 60.0);
+    let tip = match &chosen {
+        None => "Choose which profile to launch with first.".to_string(),
+        Some(_) if app.session().is_none() => "Sign in with your Microsoft account first.".to_string(),
+        Some(i) => format!("Launch {} straight into {}", data::name_of(i), name_of(server)),
+    };
+    ui.install_tooltip(connect, Tooltip::new(&tip));
+    let lead = ui.stack(&[icon_holder, connect]);
+    ui.set_min_size(lead, 60.0, 60.0);
+    ui.set_max_size(lead, 60.0, 60.0);
+
+    let name = widgets::label(ui, &name_of(server), &["server-name"]);
+    ui.set_min_width(name, 0.0);
+    let address = widgets::label(ui, &server.address(), &["server-version"]);
+    ui.set_min_width(address, 0.0);
+    let title_row = ui.hbox(9.0, &[name, address]);
+    ui.set_alignment(title_row, Pos::CenterLeft);
+    let pinging = pinging_text(ui);
+    let motd_flow = ui.text_flow(&[pinging]);
+    ui.add_class(motd_flow, "server-motd");
+    ui.set_max_width(motd_flow, MAX);
+    ui.set_min_height(motd_flow, 34.0);
+    ui.set_max_height(motd_flow, 34.0);
+    ui.set_line_spacing(motd_flow, 1.0);
+    let info = ui.vbox(5.0, &[title_row, motd_flow]);
+    ui.set_hgrow(info, Priority::Always);
+    ui.set_min_width(info, 0.0);
+    ui.set_pref_width(info, 0.0);
+    widgets::follow_clip(ui, info, 0.0);
+
+    let (stats, players, ping, bars) = stats_box(ui);
+    let version = ui.label("");
+    ui.listen(version, Prop::Text, move |ui, v| {
+        let text = ui.get_text(v);
+        if !text.is_empty() {
+            ui.install_tooltip(stats, Tooltip::new(&text));
+        }
+    });
 
     let progress = ui.progress_bar(0.0);
     ui.set_max_width(progress, MAX);
@@ -271,39 +323,6 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
     ui.set_text_fill(status, widgets::argb(app.theme().text));
     ui.set_shown(status, false);
     ui.set_wrap_text(status, true);
-
-    let connect = parts::button(ui, "Join", parts::Kind::Plain, |_| {});
-    let refresh: Rc<dyn Fn(&mut Ui)> = {
-        let (chosen, server) = (chosen.clone(), server.clone());
-        Rc::new(move |ui| {
-            let signed_in = crate::app::app().session().is_some();
-            let (disabled, text, tip) = match chosen.borrow().as_ref() {
-                None => (true, "Join", "Choose which profile to launch with first.".to_string()),
-                Some(_) if !signed_in => (false, "Sign in", "Sign in with your Microsoft account first.".to_string()),
-                Some(i) => (false, "Join", format!("Launch {} straight into {}", data::name_of(i), name_of(&server))),
-            };
-            ui.set_disable(connect, disabled);
-            ui.set_text(connect, text);
-            ui.install_tooltip(connect, Tooltip::new(&tip));
-        })
-    };
-    *refresh_connect.borrow_mut() = Some(refresh.clone());
-    refresh(ui);
-    {
-        let (chosen, server) = (chosen.clone(), server.clone());
-        ui.on_action(connect, move |ui, _| {
-            let app = crate::app::app();
-            let Some(instance) = chosen.borrow().clone() else {
-                ui.set_showing(via, true);
-                return;
-            };
-            if app.session().is_none() {
-                app.ask_sign_in(ui, "Sign in to join servers.");
-                return;
-            }
-            crate::launch::launch(&app, ui, instance, Some(server.address()), crate::launch::Widgets { trigger: connect, progress, status });
-        });
-    }
 
     let ping_again: Rc<dyn Fn(&mut Ui)> = {
         let server = server.clone();
@@ -319,71 +338,52 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
     };
     refreshers.borrow_mut().push(ping_again.clone());
 
-    let edit_button = parts::icon_button(ui, "edit", "Edit server", |_, _| {});
-    {
-        let server = server.clone();
-        ui.on_action(edit_button, move |ui, _| {
-            let now = server.clone();
-            let server = server.clone();
-            edit_dialog(ui, "Edit Server", &name_of(&now), &now.host, now.port, now.instance_id.as_deref(), move |ui, r| {
-                let updated = SavedServer { name: Some(r.name), host: r.host, port: r.port, instance_id: r.instance_id, ..server.clone() };
-                if let Err(e) = store::update_server(&layout(), &updated) {
-                    velo_system::log::info(format!("Couldn't save the server: {e}"));
-                }
-                show(&crate::app::app(), ui);
-            });
-        });
-    }
-    let more = parts::icon_button(ui, "more", "More", |_, _| {});
-    let menu = {
-        let (address, again, server) = (server.address(), ping_again.clone(), server.clone());
-        vec![
-            MenuItem::new("Copy address").action(move |ui| ui.set_clipboard_text(&address)),
-            MenuItem::new("Refresh status").action(move |ui| again(ui)),
-            MenuItem::separator(),
-            MenuItem::new("Remove").action(move |ui| {
-                let mut dialog = crate::screens::dialogs::alert(ui, AlertType::Confirmation);
-                dialog.title = "Remove server?".into();
-                dialog.header_text = Some(format!("Remove \"{}\"?", name_of(&server)));
-                dialog.content_text = Some("It's only removed from this list - you can add it again any time.".into());
-                let server = server.clone();
-                ui.show_alert(crate::app::app().shell().win, dialog, move |ui, result| {
-                    if result.is_some_and(|b| b == ButtonType::ok()) {
-                        if let Err(e) = store::remove_server(&layout(), server.id.as_deref().unwrap_or("")) {
-                            velo_system::log::info(format!("Couldn't remove the server: {e}"));
-                        }
-                        show(&crate::app::app(), ui);
-                    }
-                });
-            }),
-        ]
-    };
-    ui.on_action(more, move |ui, _| {
-        let b = ui.bounds_in_scene(more);
-        if let Some(win) = ui.window_of(more) {
-            ui.show_context_menu(win, &menu, b.x, b.y + b.h + 4.0);
-        }
-    });
+    let more = parts::icon_button(ui, "chevron-right", "Server options", |_, _| {});
     let star = parts::icon_button(ui, "star", if pinned { "Unpin" } else { "Pin to Favourites" }, |_, _| {});
-    if pinned {
-        ui.add_class(star, "v-fav-on");
-    }
+    ui.add_class(star, if pinned { "v-fav-on" } else { "srv-tool" });
     {
         let address = server.address();
         ui.on_action(star, move |ui, _| {
             toggle_favourite(&address);
-            show(&crate::app::app(), ui);
+            reload(ui);
         });
     }
-    let actions = ui.hbox(4.0, &[star, edit_button, more, connect]);
+
+    let options: Rc<dyn Fn(&mut Ui)> = {
+        let (server, instances, again) = (server.clone(), instances.clone(), ping_again.clone());
+        Rc::new(move |ui| server_options(ui, &server, &instances, pinned, connect, again.clone()))
+    };
+    {
+        let server = server.clone();
+        let options = options.clone();
+        ui.on_action(connect, move |ui, _| {
+            let app = crate::app::app();
+            let Some(instance) = chosen.clone() else {
+                options(ui);
+                return;
+            };
+            if app.session().is_none() {
+                app.ask_sign_in(ui, "Sign in to join servers.");
+                return;
+            }
+            crate::launch::launch(&app, ui, instance, Some(server.address()), crate::launch::Widgets { trigger: connect, progress, status });
+        });
+    }
+    let actions = ui.hbox(0.0, &[star, more]);
     ui.set_alignment(actions, Pos::CenterRight);
-    ui.set_margin(connect, (0.0, 0.0, 0.0, 6.0));
-    let row = ui.hbox(16.0, &[icon_holder, info, stats, actions]);
+    ui.set_min_width(actions, USE_PREF_SIZE);
+    let row = ui.hbox(14.0, &[lead, info, actions, stats]);
     ui.set_alignment(row, Pos::CenterLeft);
     let card = ui.vbox(8.0, &[row, progress, status]);
-    ui.add_class(card, "server-card");
+    ui.add_class(card, "srv-row");
+    {
+        let options = options.clone();
+        ui.on_action(more, move |ui, _| options(ui));
+    }
     ui.on_mouse_clicked(card, move |ui, e| {
-        if e.click_count == 2 {
+        if e.button == MouseButton::Secondary {
+            options(ui);
+        } else if e.click_count == 2 {
             ui.fire(connect);
         }
     });
@@ -391,24 +391,87 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
     card
 }
 
-/// One labelled box of a server row: small icon and caption over the value.
-fn server_stat(ui: &mut Ui, caption: &str, icon: NodeId, value: NodeId, width: f64) -> NodeId {
-    let label = widgets::label(ui, caption, &["server-stat-label"]);
-    ui.set_graphic(label, Some(icon));
-    ui.set_graphic_text_gap(label, 6.0);
-    ui.add_class(value, "server-stat-value");
-    let boxed = ui.vbox(6.0, &[label, value]);
-    ui.add_class(boxed, "server-stat");
-    // at least this wide, wider when the value needs it ("2,104 / 15,000")
-    ui.set_min_width(boxed, USE_PREF_SIZE);
-    let size = move |ui: &mut Ui| {
-        let w = (ui.pref_width(value, -1.0) + 22.0).max(width);
-        ui.set_pref_width(boxed, w);
+/// Everything you can do with one server, as a list.
+fn server_options(ui: &mut Ui, server: &SavedServer, instances: &[Instance], pinned: bool, connect: NodeId, again: Rc<dyn Fn(&mut Ui)>) {
+    let list = ui.vbox(2.0, &[]);
+    let sheet: Rc<RefCell<Option<parts::Sheet>>> = Rc::default();
+    let entry = |ui: &mut Ui, icon: &str, text: &str, mark: bool, act: Rc<dyn Fn(&mut Ui)>| {
+        let lead = icons::icon(ui, icon, 17.0, Rgba::web("#cfccc5"));
+        let trailing: Vec<NodeId> = if mark { vec![icons::icon(ui, "check", 15.0, Rgba::web("#f5f3ee"))] } else { Vec::new() };
+        let sheet = sheet.clone();
+        let close_then: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
+            if let Some(s) = sheet.borrow_mut().take() {
+                s.close(ui);
+            }
+            act(ui);
+        });
+        let row = parts::row(ui, Some(lead), text, "", &trailing, Some(close_then));
+        ui.add(list, row);
     };
-    size(ui);
-    ui.listen(value, Prop::Text, move |ui, _| size(ui));
-    ui.set_max_height(boxed, USE_PREF_SIZE);
-    boxed
+    entry(ui, "play", "Join", false, Rc::new(move |ui| ui.fire(connect)));
+    let address = server.address();
+    entry(ui, "star", if pinned { "Remove from Favourites" } else { "Add to Favourites" }, false, {
+        let address = address.clone();
+        Rc::new(move |ui| {
+            toggle_favourite(&address);
+            reload(ui);
+        })
+    });
+    entry(ui, "edit", "Edit server", false, {
+        let server = server.clone();
+        Rc::new(move |ui| {
+            let now = server.clone();
+            let server = server.clone();
+            edit_dialog(ui, "Edit Server", &name_of(&now), &now.host, now.port, now.instance_id.as_deref(), move |ui, r| {
+                let updated = SavedServer { name: Some(r.name), host: r.host, port: r.port, instance_id: r.instance_id, ..server.clone() };
+                if let Err(e) = store::update_server(&layout(), &updated) {
+                    velo_system::log::info(format!("Couldn't save the server: {e}"));
+                }
+                reload(ui);
+            });
+        })
+    });
+    entry(ui, "copy", "Copy address", false, Rc::new(move |ui| ui.set_clipboard_text(&address)));
+    entry(ui, "refresh", "Refresh status", false, again);
+    entry(ui, "trash", "Remove", false, {
+        let server = server.clone();
+        Rc::new(move |ui| {
+            let mut dialog = crate::screens::dialogs::alert(ui, AlertType::Confirmation);
+            dialog.title = "Remove server?".into();
+            dialog.header_text = Some(format!("Remove \"{}\"?", name_of(&server)));
+            dialog.content_text = Some("It's only removed from this list - you can add it again any time.".into());
+            let server = server.clone();
+            ui.show_alert(crate::app::app().shell().win, dialog, move |ui, result| {
+                if result.is_some_and(|b| b == ButtonType::ok()) {
+                    if let Err(e) = store::remove_server(&layout(), server.id.as_deref().unwrap_or("")) {
+                        velo_system::log::info(format!("Couldn't remove the server: {e}"));
+                    }
+                    reload(ui);
+                }
+            });
+        })
+    });
+    if !instances.is_empty() {
+        let head = widgets::label(ui, "Launch with", &["shop-group"]);
+        ui.add(list, head);
+    }
+    for instance in instances {
+        let current = instance.id.is_some() && instance.id == server.instance_id;
+        let label = format!("{}  \u{b7}  {}", data::name_of(instance), data::version_of(instance));
+        let (id, server) = (instance.id.clone(), server.clone());
+        entry(ui, "layers", &label, current, Rc::new(move |ui| {
+            let updated = SavedServer { instance_id: id.clone(), ..server.clone() };
+            if let Err(e) = store::update_server(&layout(), &updated) {
+                velo_system::log::info(format!("Couldn't save the server: {e}"));
+            }
+            reload(ui);
+        }));
+    }
+    let scroll = ui.scroll_pane(Some(list));
+    ui.set_fit_to_width(scroll, true);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    ui.set_max_height(scroll, 460.0);
+    *sheet.borrow_mut() = Some(parts::dialog(ui, &name_of(server), scroll, 420.0));
 }
 
 #[derive(Clone, Copy)]
@@ -422,7 +485,7 @@ struct PingRow {
 }
 
 fn pinging_text(ui: &mut Ui) -> NodeId {
-    let text = ui.text("Pinging...");
+    let text = ui.text("Pinging");
     let color = widgets::argb(crate::app::app().theme().text);
     ui.set_shape_fill(text, Some(Paint::Color(color)));
     text
@@ -457,8 +520,8 @@ fn ping_failure(e: &std::io::Error) -> &'static str {
 
 /// Pings `host:port` into `row`; the answer is dropped when `current()` says it's stale by then.
 fn ping_address(ui: &mut Ui, host: String, port: u16, row: PingRow, current: impl Fn() -> bool + 'static) {
-    ui.set_text(row.players, "\u{2026}");
-    ui.set_text(row.ping, "\u{2026}");
+    ui.set_text(row.players, "");
+    ui.set_text(row.ping, "");
     for class in ["server-ping-good", "server-ping-ok", "server-ping-bad", "server-dim"] {
         ui.remove_class(row.ping, class);
     }
@@ -617,15 +680,7 @@ pub fn edit_dialog(ui: &mut Ui, title: &str, name: &str, host: &str, port: i32, 
 /// own colours, players and ping. Pinged (the normal status handshake) only once the address stopped changing for
 /// 400 ms; an answer for an address that has since changed is dropped.
 fn live_preview(ui: &mut Ui, host_field: NodeId, port_field: NodeId) -> NodeId {
-    let icon = ui.image_view(widgets::fallback_server_icon());
-    ui.set_fit_width(icon, 48.0);
-    ui.set_fit_height(icon, 48.0);
-    ui.set_smooth(icon, false);
-    let icon_holder = ui.stack(&[icon]);
-    ui.add_class(icon_holder, "server-icon");
-    ui.set_min_size(icon_holder, 48.0, 48.0);
-    ui.set_max_size(icon_holder, 48.0, 48.0);
-    widgets::round_clip(ui, icon_holder, 48.0, 48.0, 10.0);
+    let (icon, icon_holder) = favicon(ui, 48.0);
 
     let name = widgets::label(ui, "", &["server-name"]);
     ui.set_min_width(name, 0.0);
@@ -642,20 +697,7 @@ fn live_preview(ui: &mut Ui, host_field: NodeId, port_field: NodeId) -> NodeId {
     ui.set_hgrow(info, Priority::Always);
     ui.set_min_width(info, 0.0);
 
-    let players = ui.label("");
-    let ping = ui.label("");
-    let bars = ui.hbox(2.0, &[]);
-    ui.set_alignment(bars, Pos::BottomLeft);
-    for h in [3.0, 5.0, 8.0, 11.0] {
-        let bar = widgets::region(ui, &["ping-bar"]);
-        ui.set_min_size(bar, 2.0, h);
-        ui.set_max_size(bar, 2.0, h);
-        ui.add(bars, bar);
-    }
-    let user = icons::icon_width(ui, "user", 11.0, Rgba::web("#8A8486"), 2.2);
-    let players_box = server_stat(ui, "Players", user, players, 92.0);
-    let ping_box = server_stat(ui, "Ping", bars, ping, 76.0);
-    let stats = ui.hbox(6.0, &[players_box, ping_box]);
+    let (stats, players, ping, bars) = stats_box(ui);
 
     let row = ui.hbox(14.0, &[icon_holder, info, stats]);
     ui.set_alignment(row, Pos::CenterLeft);
@@ -675,7 +717,7 @@ fn live_preview(ui: &mut Ui, host_field: NodeId, port_field: NodeId) -> NodeId {
             _ => Some((typed, port)),
         }
     };
-    // what the card shows before an answer: a hint, or "Pinging..."
+    // what the card shows before an answer: a hint, or "Pinging"
     let idle = move |ui: &mut Ui, hint: Option<&str>, shown: &str| {
         ui.set_text(name, shown);
         ui.set_text(version, "");

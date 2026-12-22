@@ -110,29 +110,9 @@ pub fn show_bundles_for_tour(open_first: bool) {
 /// `LauncherApp.showStore`.
 pub fn show(app_: &Rc<App>, ui: &mut Ui) {
     app_.set_current_page(show);
-    let (page, holder, tools) = build(app_, ui);
-    app_.set_content(ui, page);
+    let page = build(ui);
     app_.set_active_page(ui, "store");
-    // the search sits in the top bar, left of the wishlist; typing swaps the list under the tabs, not the page
-    let (search_box, field) = parts::search(ui, "Search the store", move |ui, text| {
-        let q = text.trim().to_lowercase();
-        if q == query() {
-            return;
-        }
-        QUERY.with(|c| *c.borrow_mut() = q);
-        if ui.exists(holder) {
-            let list = content(ui, page_now());
-            ui.rebuild(holder, &[list]);
-        }
-    });
-    ui.set_pref_width(search_box, 280.0);
-    ui.set_hgrow(search_box, Priority::Always);
-    ui.set_max_width(search_box, 420.0);
-    ui.set_text(field, &query());
-    SEARCH.with(|c| c.set(Some(field)));
-    let mut bar = vec![search_box];
-    bar.extend(tools);
-    parts::page_tools(ui, &bar);
+    app_.set_content(ui, page);
     app_.shell().top_bar.set_own_search(ui, true);
     // the server's wings catalog (new pairs, prices, what's for sale), then the page again if it changed
     let env = app_.env.clone();
@@ -166,49 +146,136 @@ fn go(ui: &mut Ui, p: Page) {
     rebuild(ui);
 }
 
-/// A pair's own colour (`accent` in wings.json).
-pub fn accent(wing_id: &str) -> String {
-    wings::by_id(&app().env, wing_id).map_or_else(|| "#ff4d4d".into(), |w| w.accent)
-}
-
-/// The page, the box its list lives in (swapped while searching) and the buttons for the top bar.
-fn build(_app: &Rc<App>, ui: &mut Ui) -> (NodeId, NodeId, Vec<NodeId>) {
+/// Categories on the left; the open one's title, search and items on the right.
+fn build(ui: &mut Ui) -> NodeId {
     let current = page();
-    let nav = ui.vbox(2.0, &[]);
-    ui.add_class(nav, "v-card");
-    ui.set_padding(nav, 8.0);
-    for &(target, name) in PAGES.iter() {
-        let tab = widgets::label(ui, name, &["settings-toc-btn"]);
-        ui.toggle_class(tab, "settings-toc-on", target == current);
-        ui.set_cursor(tab, Cursor::Hand);
-        ui.on_mouse_clicked(tab, move |ui, _| go(ui, target));
-        ui.set_max_width(tab, MAX);
-        ui.set_alignment(tab, Pos::CenterLeft);
-        ui.add(nav, tab);
-    }
-    let strip = ui.scroll_pane(Some(nav));
+    let rail = rail(ui, current);
+    let strip = ui.scroll_pane(Some(rail));
     ui.set_fit_to_width(strip, true);
     ui.set_hbar_policy(strip, ScrollPolicy::Never);
-    ui.set_min_width(strip, 145.0);
-    ui.set_pref_width(strip, 152.0);
-    let header = ui.hbox(8.0, &[]);
-    ui.set_alignment(header, Pos::CenterLeft);
-    ui.add(nav, header);
+    ui.add_class(strip, "shop-rail-scroll");
+    ui.set_min_width(strip, 196.0);
+    ui.set_pref_width(strip, 196.0);
+    ui.set_max_width(strip, 196.0);
 
-    if app().net.store.is_owner() {
-        let owner = parts::icon_button(ui, "crown", "Owner panel", |ui, _| app().navigate(ui, "owner"));
-        ui.add(header, owner);
-    }
-
-    let tools = bar_tools(ui);
     let list = content(ui, current);
     let holder = ui.vbox(0.0, &[list]);
     ui.set_vgrow(holder, Priority::Always);
-    ui.set_hgrow(holder, Priority::Always);
-    ui.set_min_width(holder, 0.0);
-    let page = ui.hbox(18.0, &[strip, holder]);
+
+    let bundle_open = OPEN_BUNDLE.with(|b| b.borrow().is_some());
+    let name = match current {
+        Page::Featured => "Discover",
+        Page::Wishlist => "Saved",
+        p => PAGES.iter().find(|x| x.0 == p).map_or("Store", |x| x.1),
+    };
+    let title = widgets::label(ui, if bundle_open { "Bundles" } else { name }, &["shop-title"]);
+    ui.set_min_width(title, USE_PREF_SIZE);
+    let spacer = widgets::hspacer(ui);
+    // typing swaps the list under the title, not the page
+    let (search_box, field) = parts::search(ui, "Search the store", move |ui, text| {
+        let q = text.trim().to_lowercase();
+        if q == query() {
+            return;
+        }
+        QUERY.with(|c| *c.borrow_mut() = q);
+        if ui.exists(holder) {
+            let list = content(ui, page_now());
+            ui.rebuild(holder, &[list]);
+        }
+    });
+    ui.set_pref_width(search_box, 260.0);
+    ui.set_text(field, &query());
+    SEARCH.with(|c| c.set(Some(field)));
+    let free = parts::button_icon(ui, "gift", "Free coins", Kind::Plain, |ui| app().navigate(ui, "coins"));
+    let tools = ui.hbox(8.0, &[title, spacer, search_box, free]);
+    ui.set_alignment(tools, Pos::CenterLeft);
+    if app().net.store.is_owner() {
+        let owner = parts::icon_button(ui, "crown", "Owner panel", |ui, _| app().navigate(ui, "owner"));
+        ui.add(tools, owner);
+    }
+
+    let main = ui.vbox(12.0, &[tools, holder]);
+    ui.set_hgrow(main, Priority::Always);
+    ui.set_min_width(main, 0.0);
+    let page = ui.hbox(18.0, &[strip, main]);
     ui.add_classes(page, &["page", "v-store"]);
-    (page, holder, tools)
+    page
+}
+
+/// How many items a category holds; None where a count says nothing.
+fn count(p: Page) -> Option<usize> {
+    let env = app().env.clone();
+    let owner = app().net.store.is_owner();
+    Some(match p {
+        Page::Wings => wings::for_sale(&env).len(),
+        Page::Capes => store_items::all(&env).iter().filter(|i| i.in_store || store_items::owns(&i.id)).count(),
+        Page::Auras => auras::all(&env).iter().filter(|a| a.in_store || auras::owns(&a.id) || owner).count(),
+        Page::Emotes => emotes::all(&env).iter().filter(|e| e.in_store || emotes::owns(&e.id)).count(),
+        Page::KillFx => kill_fx::all(&env).iter().filter(|k| k.in_store || kill_fx::owns(&k.id) || owner).count(),
+        Page::Headwear | Page::Wear => wear::all(&env)
+            .iter()
+            .filter(|w| wear::headwear(&w.slot) == (p == Page::Headwear) && (w.in_store || wear::owns(&w.id) || owner))
+            .count(),
+        Page::Pets => pets::store_pets(&env).iter().filter(|x| x.in_store || pets::owns(x.pet.id) || owner).count(),
+        Page::Shields => shields::all(&env).iter().filter(|x| x.in_store || shields::owns(&x.id) || owner).count(),
+        Page::Bundles => bundles().len(),
+        Page::Wishlist => wished_items().len(),
+        Page::Featured | Page::Plus => return None,
+    })
+}
+
+fn rail(ui: &mut Ui, current: Page) -> NodeId {
+    const GROUPS: [(&str, &[Page]); 5] = [
+        ("", &[Page::Featured]),
+        ("On you", &[Page::Wings, Page::Capes, Page::Headwear, Page::Wear, Page::Shields]),
+        ("Effects", &[Page::Auras, Page::Emotes, Page::KillFx]),
+        ("More", &[Page::Pets, Page::Bundles, Page::Plus]),
+        ("", &[Page::Wishlist]),
+    ];
+    let nav = ui.vbox(2.0, &[]);
+    for (at, (group, pages)) in GROUPS.iter().enumerate() {
+        if !group.is_empty() {
+            let head = widgets::label(ui, group, &["shop-group"]);
+            ui.add(nav, head);
+        } else if at > 0 {
+            let line = parts::line(ui);
+            ui.set_margin(line, (10.0, 10.0, 8.0, 10.0));
+            ui.add(nav, line);
+        }
+        for &target in *pages {
+            let (name, icon) = match target {
+                Page::Featured => ("Discover", "compass"),
+                Page::Wings => ("Wings", "wings"),
+                Page::Capes => ("Cloaks", "cape"),
+                Page::Headwear => ("Headwear", "hat"),
+                Page::Wear => ("Bodywear", "shirt"),
+                Page::Shields => ("Shields", "shield"),
+                Page::Auras => ("Auras", "aura"),
+                Page::Emotes => ("Emotes", "user"),
+                Page::KillFx => ("Kill FX", "sword"),
+                Page::Pets => ("Pets", "star"),
+                Page::Bundles => ("Bundles", "box"),
+                Page::Plus => ("Velo+", "crown"),
+                Page::Wishlist => ("Saved", "heart"),
+            };
+            let on = target == current;
+            let glyph = icons::icon(ui, icon, 17.0, Rgba::web(if on { "#161718" } else { "#cfccc5" }));
+            let label = widgets::label(ui, name, &["shop-cat-name"]);
+            let spacer = widgets::hspacer(ui);
+            let row = ui.hbox(11.0, &[glyph, label, spacer]);
+            if let Some(n) = count(target).filter(|n| *n > 0) {
+                let n = widgets::label(ui, &n.to_string(), &["shop-cat-count"]);
+                ui.add(row, n);
+            }
+            ui.set_alignment(row, Pos::CenterLeft);
+            ui.add_class(row, "shop-cat");
+            ui.toggle_class(row, "shop-cat-on", on);
+            ui.set_cursor(row, Cursor::Hand);
+            ui.on_mouse_clicked(row, move |ui, _| go(ui, target));
+            ui.add(nav, row);
+        }
+    }
+    nav
 }
 
 /// The list under the tabs: the open tab's sections, or - while something is typed - only what matches.
@@ -288,19 +355,6 @@ fn nothing_found(ui: &mut Ui) -> NodeId {
     ui.set_alignment(empty, Pos::Center);
     ui.set_padding(empty, (60.0, 0.0, 0.0, 0.0));
     empty
-}
-
-/// The wishlist and free-coins buttons for the top bar.
-fn bar_tools(ui: &mut Ui) -> Vec<NodeId> {
-    let current = page();
-    // the wishlist: everything you hearted on an item page, in one place
-    let wished = wished_items().len();
-    let wishlist = parts::button_icon(ui, "heart", &if wished > 0 { wished.to_string() } else { String::new() }, if current == Page::Wishlist { Kind::White } else { Kind::Ghost }, move |ui| {
-        go(ui, if current == Page::Wishlist { Page::Featured } else { Page::Wishlist })
-    });
-    widgets::tooltip(ui, wishlist, "Wishlist");
-    let free = parts::button_icon(ui, "gift", "Free coins", Kind::Ghost, |ui| app().navigate(ui, "coins"));
-    vec![wishlist, free]
 }
 
 /// The wallet lives on the server: refresh it, and redraw when it turns out you own something new.
@@ -495,6 +549,7 @@ fn featured_hero(ui: &mut Ui, collection: Option<&wings::Collection>, list: Rc<V
     ui.set_alignment(thumbs, Pos::Center);
     ui.set_padding(thumbs, (0.0, 26.0, 0.0, 0.0));
     let banner = ui.hbox(0.0, &[text, art_box, thumbs]);
+    ui.add_class(banner, "shop-banner");
     ui.set_alignment(banner, Pos::CenterLeft);
     ui.set_min_height(banner, 360.0);
     let thumb_nodes: Rc<RefCell<Vec<NodeId>>> = Rc::default();
@@ -506,13 +561,6 @@ fn featured_hero(ui: &mut Ui, collection: Option<&wings::Collection>, list: Rc<V
                 w.show(ui, Some(&list[i].id));
             }
             let kind = &list[i];
-            ui.set_style(
-                banner,
-                &format!(
-                    "-fx-background-color: radial-gradient(center 72% 58%, radius 55%, {}55 0%, transparent 100%), -velo-surface; -fx-background-radius: 20; -fx-border-color: -velo-hairline; -fx-border-radius: 20;",
-                    accent(&kind.id)
-                ),
-            );
             for (t, node) in thumb_nodes.borrow().iter().enumerate() {
                 ui.set_style(*node, &thumb_style(t == i));
             }
@@ -690,10 +738,8 @@ fn plus_and_coins_row(ui: &mut Ui) -> NodeId {
     let plus = ui.hbox(24.0, &[badge, pitch_box, get]);
     ui.set_alignment(plus, Pos::CenterLeft);
     ui.set_padding(plus, (24.0, 28.0, 24.0, 28.0));
-    ui.set_style(
-        plus,
-        "-fx-background-color: linear-gradient(to right, derive(-velo-accent, -78%), -velo-surface 70%); -fx-background-radius: 18; -fx-border-color: -velo-accent-line; -fx-border-radius: 18; -fx-cursor: hand;",
-    );
+    ui.add_class(plus, "shop-banner");
+    ui.set_cursor(plus, Cursor::Hand);
     ui.on_mouse_clicked(plus, |ui, _| go(ui, Page::Plus));
     ui.set_hgrow(plus, Priority::Always);
 
@@ -1064,11 +1110,11 @@ fn item_art(ui: &mut Ui, item_id: &str, size: f64) -> Option<NodeId> {
     Some(framed(ui, picture, "#8a7dff", size))
 }
 
-fn framed(ui: &mut Ui, art_node: NodeId, accent: &str, size: f64) -> NodeId {
+fn framed(ui: &mut Ui, art_node: NodeId, _accent: &str, size: f64) -> NodeId {
     let boxed = ui.stack(&[art_node]);
     ui.set_style(
         boxed,
-        &format!("-fx-background-color: radial-gradient(center 50% 60%, radius 70%, {accent}44 0%, transparent 100%), -velo-surface-2; -fx-background-radius: 12;"),
+        "-fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 12;",
     );
     widgets::fixed(ui, boxed, size, size);
     widgets::round_clip(ui, boxed, size, size, 24.0);
@@ -1263,7 +1309,7 @@ fn bundle_page(ui: &mut Ui, bundle: &Bundle) -> NodeId {
 
 fn buy_bundle(ui: &mut Ui, id: &str, name: &str, buy: NodeId, status: NodeId) {
     ui.set_disable(buy, true);
-    ui.set_text(status, "Buying...");
+    ui.set_text(status, "Buying");
     let store = app().net.store.clone();
     let item = format!("bundle:{id}");
     let name = name.to_string();
@@ -1370,7 +1416,7 @@ fn plus_page(ui: &mut Ui) -> NodeId {
     let pitch = widgets::label(ui, "Host your world for friends, your setup in the cloud, pro clips, a name that moves and a monthly coin drop.", &["t-body"]);
     ui.set_style(pitch, "-fx-font-size: 15px;");
     ui.set_wrap_text(pitch, true);
-    let price = widgets::label(ui, "...", &["t-display"]);
+    let price = widgets::label(ui, "", &["t-display"]);
     ui.set_style(price, "-fx-font-size: 36px;");
     let per = widgets::label(ui, "per month \u{b7} cancel any time", &["t-body"]);
     let price_row = ui.hbox(10.0, &[price, per]);
@@ -1535,7 +1581,7 @@ fn plus_page(ui: &mut Ui) -> NodeId {
     );
     ui.on_action(yearly, move |ui, _| {
         ui.set_disable(yearly, true);
-        ui.set_text(message, "Opening the payment page...");
+        ui.set_text(message, "Opening the payment page");
         let store = app().net.store.clone();
         kit::run(
             ui,
@@ -1555,7 +1601,7 @@ fn plus_page(ui: &mut Ui) -> NodeId {
         ui.set_disable(subscribe, true);
         let store = app().net.store.clone();
         if trial.get() {
-            ui.set_text(message, "Starting your trial...");
+            ui.set_text(message, "Starting your trial");
             let (trial, days) = (trial.clone(), trial_days.get());
             kit::run(
                 ui,
@@ -1576,7 +1622,7 @@ fn plus_page(ui: &mut Ui) -> NodeId {
             );
             return;
         }
-        ui.set_text(message, "Opening the payment page...");
+        ui.set_text(message, "Opening the payment page");
         kit::run(
             ui,
             move || store.plus_checkout(false).map_err(|e| e.to_string()),
@@ -1651,7 +1697,7 @@ pub fn discord_banner(ui: &mut Ui) -> NodeId {
     ui.set_padding(boxed, (18.0, 20.0, 18.0, 18.0));
     ui.set_style(
         boxed,
-        "-fx-border-color: rgba(88,101,242,0.55); -fx-border-width: 1.5; -fx-border-radius: 14; -fx-background-color: linear-gradient(to right, rgba(88,101,242,0.20), rgba(88,101,242,0.04));",
+        "-fx-border-color: rgba(255,255,255,0.10); -fx-border-width: 1; -fx-border-radius: 12; -fx-background-radius: 12; -fx-background-color: rgba(255,255,255,0.045);",
     );
     let i = invite.clone();
     ui.on_action(join, move |_, _| kit::open_url(Some(&i.borrow())));
@@ -1691,7 +1737,7 @@ pub fn discord_banner(ui: &mut Ui) -> NodeId {
     );
     ui.on_action(get_code, move |ui, _| {
         ui.set_disable(get_code, true);
-        ui.set_text(status, "Getting a code...");
+        ui.set_text(status, "Getting a code");
         let store = app().net.store.clone();
         let invite = invite.clone();
         kit::run(

@@ -22,7 +22,7 @@ pub fn show_share(ui: &mut Ui, instance: Instance) {
     ui.set_shown(copy, false);
     ui.on_action(make, move |ui, _| {
         ui.set_disable(make, true);
-        ui.set_text(make, "Making...");
+        ui.set_text(make, "Making");
         let env = crate::app::app().env.clone();
         let instance = instance.clone();
         let with_settings = ui.is_selected(settings);

@@ -1,6 +1,7 @@
 //! The Voice Chat card of the settings page. It edits the shared voice settings the game reads live
 //! (`config/voice.json`, keys in launcher-rs/VOICE_SETTINGS.md) and the launcher's own voice (`launcher-voice.json`).
 
+use super::parts::choice;
 use super::settings::{card, row};
 use crate::voice::{self, MicTest, VoiceConfig};
 use crate::widgets;
@@ -49,10 +50,7 @@ fn number(o: &serde_json::Map<String, Value>, key: &str, default: f64) -> f64 {
 }
 
 fn switch(ui: &mut Ui, on: bool, key: &'static str) -> NodeId {
-    let check = ui.check_box("");
-    ui.set_selected(check, on);
-    ui.on_action(check, move |ui, _| set(key, json!(ui.is_selected(check))));
-    check
+    crate::screens::parts::toggle(ui, on, move |_, on| set(key, json!(on)))
 }
 
 /// A slider that saves 250 ms after the last move (the files are written once, not for every pixel).
@@ -125,8 +123,10 @@ pub fn voice_card(ui: &mut Ui) -> NodeId {
     row(ui, boxed, "Voice chat", Some("Join a party and you're in voice - in the launcher and in the game"), None, &[on]);
 
     let input = device_combo(ui, true, o.get("inputDevice").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string));
+    let input = choice(ui, "Input device", input);
     row(ui, boxed, "Input device", Some("Your microphone"), None, &[input]);
     let output = device_combo(ui, false, o.get("outputDevice").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string));
+    let output = choice(ui, "Output device", output);
     row(ui, boxed, "Output device", Some("Speakers or headphones"), None, &[output]);
 
     let (in_slider, in_number) = slider(ui, 0.0, 2.0, number(&o, "inputVolume", 1.0), percent, "inputVolume", 130.0);
@@ -143,6 +143,7 @@ pub fn voice_card(ui: &mut Ui) -> NodeId {
             set("pushToTalk", json!(&*v == "Push to talk"));
         }
     });
+    let mode = choice(ui, "Talk mode", mode);
     row(
         ui,
         boxed,
@@ -170,7 +171,7 @@ pub fn voice_card(ui: &mut Ui) -> NodeId {
     // microphone test: a level meter on the chosen device
     let meter = ui.progress_bar(0.0);
     ui.set_pref_width(meter, 150.0);
-    let test = widgets::button(ui, "Test microphone", &["ghost-button"]);
+    let test = widgets::button(ui, "Test microphone", &["v-btn", "v-btn-small"]);
     let state: Rc<RefCell<Option<(MicTest, TimerId)>>> = Rc::default();
     let stop = {
         let state = state.clone();

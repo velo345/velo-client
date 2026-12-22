@@ -118,6 +118,8 @@ struct Track {
     actor: Actor,
     born: Option<Instant>,
     gone: Option<Instant>,
+    /// where it was drawn last: the feet in the world and how it is turned
+    placed: Option<([f32; 3], f32)>,
 }
 
 struct State {
@@ -286,6 +288,12 @@ impl PlaceView {
             .ok();
     }
 
+    /// A place is up or on its way here (false without GL or an installed game: viewers then draw themselves).
+    pub fn has_place(&self) -> bool {
+        let s = self.state.borrow();
+        gl::ready() && (s.mesh.is_some() || s.loading.is_some())
+    }
+
     /// Plays the build-up again.
     pub fn rebuild(&self, ui: &mut Ui) {
         let canvas = {
@@ -385,6 +393,25 @@ impl PlaceView {
             }
         }
         None
+    }
+
+    /// Where a point of figure `id`'s own model (the viewer's units, y down, feet at `floor`) is on the node: x, y and
+    /// the distance in the same units. None while the figure is not on the stage.
+    pub fn project_figure(&self, ui: &Ui, id: u64, floor: f64, point: [f64; 3]) -> Option<(f64, f64, f64)> {
+        let s = self.state.borrow();
+        let (eye, to, fov, aspect) = s.used?;
+        let (at, angle) = s.cast.iter().find(|t| t.actor.id == id)?.placed?;
+        let k = 0.9375 / 16.0;
+        let l = [(point[0] * k) as f32, ((floor - point[1]) * k) as f32, (-point[2] * k) as f32];
+        let (sin, cos) = angle.sin_cos();
+        let p = [at[0] + l[0] * cos + l[2] * sin, at[1] + l[1], at[2] - l[0] * sin + l[2] * cos];
+        let m = gl::view_projection(eye, to, fov, aspect);
+        let c = [0, 1, 2, 3].map(|r| m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
+        (c[3] > 0.1).then(|| {
+            let x = ((c[0] / c[3] + 1.0) / 2.0) as f64 * ui.width(s.node);
+            let y = ((c[1] / c[3] + 1.0) / 2.0) as f64 * ui.height(s.node);
+            (x, y, c[3] as f64 / k)
+        })
     }
 
     /// Where a point beside the player (right, forward, up from the spot) is on the node, if it is in front of the camera.
@@ -602,7 +629,7 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                         }
                         t.actor = (*actor).clone();
                     }
-                    None => s.cast.push(Track { actor: (*actor).clone(), born: None, gone: None }),
+                    None => s.cast.push(Track { actor: (*actor).clone(), born: None, gone: None, placed: None }),
                 }
             }
             for t in s.cast.iter_mut().filter(|t| t.gone.is_none()) {
@@ -628,11 +655,16 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
             if let Some(g) = t.gone {
                 p = p.min(1.0 - g.elapsed().as_secs_f32() / LEAVE);
             }
-            let Some((right, forward, level)) = place_of(&mesh, a, &taken) else { continue };
+            let Some((right, forward, level)) = place_of(&mesh, a, &taken) else {
+                t.placed = None;
+                continue;
+            };
             taken.push((right, forward));
             let at = place_at(&mesh, right, forward, level);
             // facing back toward the first view's camera
-            let (ts, tc) = (std::f32::consts::PI - yaw + a.turn).sin_cos();
+            let angle = std::f32::consts::PI - yaw + a.turn;
+            t.placed = Some((at, angle));
+            let (ts, tc) = angle.sin_cos();
             let base = vertices.len();
             for (pos, uv, n) in &a.figure.triangles {
                 let turned = [pos[0] * tc + pos[2] * ts, pos[1], -pos[0] * ts + pos[2] * tc];

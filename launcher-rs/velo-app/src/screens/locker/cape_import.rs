@@ -363,7 +363,7 @@ fn run(ui: &mut Ui, flow: Flow, file_name: &str, done: impl FnOnce(&mut Ui, Cape
     ui.set_pref_size(preview, PREVIEW_W, PREVIEW_H);
     ui.set_style(
         preview,
-        "-fx-background-color: radial-gradient(center 50% 60%, radius 70%, #5ac8ff30 0%, transparent 100%), -velo-surface-2; -fx-background-radius: 12;",
+        "-fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 12;",
     );
     let flat = ui.image_view(None);
     ui.set_smooth(flat, false);

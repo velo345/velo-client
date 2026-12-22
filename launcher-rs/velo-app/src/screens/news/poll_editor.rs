@@ -107,7 +107,7 @@ pub fn open(ui: &mut Ui, existing: Option<&Value>) {
     });
     refresh_image(ui, &form);
 
-    let pick_image = widgets::button(ui, "Add image...", &["glass-button"]);
+    let pick_image = widgets::button(ui, "Add image", &["glass-button"]);
     let f = form.clone();
     ui.on_action(pick_image, move |ui, _| {
         let chooser = FileChooser::new("").filter("Images", &["*.png", "*.jpg", "*.jpeg", "*.gif"]);

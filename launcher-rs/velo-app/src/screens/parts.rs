@@ -691,3 +691,115 @@ pub fn page_tools(ui: &mut Ui, nodes: &[NodeId]) {
 pub fn page_title(ui: &mut Ui, title: &str) {
     app().shell().top_bar.set_title(ui, title);
 }
+
+// ---- page shells ----
+
+/// A page's own header inside its panel: the big title, then `tools` at the right end. Hides the bar's title.
+pub fn page_header(ui: &mut Ui, title: &str, tools: &[NodeId]) -> NodeId {
+    let head = widgets::label(ui, title, &["pg-title"]);
+    ui.set_min_width(head, USE_PREF_SIZE);
+    let space = widgets::hspacer(ui);
+    let row = ui.hbox(10.0, &[head, space]);
+    ui.add_all(row, tools);
+    ui.set_alignment(row, Pos::CenterLeft);
+    row
+}
+
+/// Shows `body` as a panel at the right side of the window, the place behind it free on the left.
+pub fn side_page(app: &std::rc::Rc<crate::app::App>, ui: &mut Ui, body: NodeId, width: f64) {
+    ui.add_class(body, "pg-panel");
+    ui.set_min_width(body, 0.0);
+    ui.set_pref_width(body, width);
+    ui.set_max_width(body, width);
+    let page = ui.hbox(0.0, &[body]);
+    ui.set_hgrow(body, Priority::Always);
+    ui.set_alignment(page, Pos::TopRight);
+    ui.set_pick_on_bounds(page, false);
+    app.set_content(ui, page);
+    ui.remove_class(app.content(), "v-page");
+    app.shell().top_bar.set_title(ui, "");
+}
+
+// ---- chevron row for a choice ----
+
+/// What a drop-down would do, as a row value with a chevron that opens the list: `combo` stays the holder of the
+/// value (its listeners and action fire as before) and is not shown itself.
+pub fn choice(ui: &mut Ui, title: &str, combo: NodeId) -> NodeId {
+    // with nothing picked the row shows what is asked for
+    let empty = title.to_string();
+    let value = ui.combo_value(combo).map_or_else(|| empty.clone(), |v| v.to_string());
+    let b = widgets::button(ui, &value, &["v-btn", "v-choice"]);
+    let chevron = icons::icon(ui, "chevron-right", 14.0, Rgba::web("#a59ea3"));
+    ui.set_graphic(b, Some(chevron));
+    ui.set_content_display(b, ContentDisplay::Right);
+    ui.set_min_width(b, USE_PREF_SIZE);
+    ui.listen(combo, Prop::Value, move |ui, c| {
+        let value = ui.combo_value(c).map_or_else(|| empty.clone(), |v| v.to_string());
+        if ui.exists(b) {
+            ui.set_text(b, &value);
+        }
+    });
+    let title = title.to_string();
+    ui.on_action(b, move |ui, _| choice_list(ui, &title, combo));
+    b
+}
+
+fn choice_list(ui: &mut Ui, title: &str, combo: NodeId) {
+    let items = ui.combo_value(combo).map(|v| v.to_string()).unwrap_or_default();
+    let slot: Rc<RefCell<Option<Sheet>>> = Rc::default();
+    let list = ui.vbox(2.0, &[]);
+    let mut picked = None;
+    for (i, item) in ui.items(combo).into_iter().enumerate() {
+        let name = text(ui, &item);
+        let space = widgets::hspacer(ui);
+        let line = ui.hbox(10.0, &[name, space]);
+        ui.add_class(line, "v-row");
+        ui.add_class(line, "pg-choice-row");
+        if *item == *items {
+            let tick = icons::icon(ui, "check", 15.0, Rgba::web("#f5f1f0"));
+            ui.add(line, tick);
+            ui.add_class(line, "v-row-on");
+            picked = Some(line);
+        }
+        ui.set_cursor(line, Cursor::Hand);
+        ui.set_focus_traversable(line, true);
+        let s = slot.clone();
+        let pick: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
+            let sheet = s.borrow().clone();
+            if let Some(sheet) = sheet {
+                sheet.close(ui);
+            }
+            ui.select_index(combo, Some(i));
+        });
+        let p = pick.clone();
+        ui.on_mouse_clicked(line, move |ui, e| {
+            if e.button == MouseButton::Primary {
+                p(ui);
+            }
+        });
+        ui.on_key_pressed(line, move |ui, e| {
+            if matches!(e.key, KeyCode::Space | KeyCode::Enter) {
+                e.consume();
+                pick(ui);
+            }
+        });
+        ui.add(list, line);
+    }
+    let count = ui.children(list).len();
+    let scroll = ui.scroll_pane(Some(list));
+    ui.set_fit_to_width(scroll, true);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    ui.add_class(scroll, "scroll-pane");
+    let height = (count as f64 * 42.0 + 4.0).min(420.0);
+    ui.set_pref_height(scroll, height);
+    ui.set_max_height(scroll, height);
+    let sheet = dialog(ui, title, scroll, 400.0);
+    *slot.borrow_mut() = Some(sheet);
+    if let Some(line) = picked.filter(|_| count > 10) {
+        ui.run_later(move |ui| {
+            if ui.exists(line) {
+                ui.scroll_to_node(scroll, line);
+            }
+        });
+    }
+}

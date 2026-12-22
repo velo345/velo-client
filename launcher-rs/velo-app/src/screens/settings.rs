@@ -3,8 +3,6 @@
 
 use super::backdrop_picker;
 use super::parts;
-#[path = "settings_toc.rs"]
-mod toc;
 use super::spinner::Spinner;
 use crate::app::App;
 use crate::{data, widgets};
@@ -78,49 +76,106 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     row(ui, about, "Velo Client Launcher", Some("Made by players, for players"), None, &[version]);
     let cards = [updates, appearance, sound, voice, memory, controls, ai, account, files, about];
 
-    let (search_box, _) = parts::search(ui, "Search settings", move |ui, text| {
-        let q = text.trim().to_lowercase();
-        for card in cards {
-            let mut any = false;
-            let children = ui.children(card);
-            for child in &children {
-                if ui.has_class(*child, "settings-row") {
-                    let matches = q.is_empty() || row_text(ui, *child).contains(&q);
-                    ui.set_shown(*child, matches);
-                    any |= matches;
+    // which tab each card belongs to, in the order of `cards`
+    let tab_of = ["general", "look", "sound", "sound", "memory", "controls", "controls", "account", "general", "general"];
+    let query: Rc<std::cell::RefCell<String>> = Rc::default();
+    let filter: Rc<dyn Fn(&mut Ui)> = {
+        let query = query.clone();
+        Rc::new(move |ui| {
+            let q = query.borrow().clone();
+            let tab = TAB.with(Cell::get);
+            for (i, card) in cards.into_iter().enumerate() {
+                let mut any = false;
+                let children = ui.children(card);
+                for child in &children {
+                    if ui.has_class(*child, "settings-row") {
+                        let matches = q.is_empty() || row_text(ui, *child).contains(&q);
+                        ui.set_shown(*child, matches);
+                        any |= matches;
+                    }
                 }
-            }
-            let title = children.first().filter(|c| ui.type_name(**c) == "Label").is_some_and(|c| ui.get_text(*c).to_lowercase().contains(&q));
-            if title {
-                for c in &children {
-                    ui.set_shown(*c, true);
+                let title = children.first().filter(|c| ui.type_name(**c) == "Label").is_some_and(|c| ui.get_text(*c).to_lowercase().contains(&q));
+                if title {
+                    for c in &children {
+                        ui.set_shown(*c, true);
+                    }
                 }
+                // a search looks through every tab
+                ui.set_shown(card, if q.is_empty() { tab_of[i] == tab } else { any || title });
             }
-            ui.set_shown(card, any || title || q.is_empty());
+        })
+    };
+    let (search_box, _) = parts::search(ui, "Search settings", {
+        let (query, filter) = (query.clone(), filter.clone());
+        move |ui, text| {
+            *query.borrow_mut() = text.trim().to_lowercase();
+            filter(ui);
         }
     });
-    let columns = ui.vbox(16.0, &cards);
-    ui.set_padding(columns, (0.0, 6.0, 16.0, 0.0));
+    ui.set_pref_width(search_box, 240.0);
+    let columns = ui.vbox(18.0, &cards);
+    ui.set_padding(columns, (0.0, 10.0, 16.0, 0.0));
     let column_scroll = ui.scroll_pane(Some(columns));
     ui.set_fit_to_width(column_scroll, true);
     ui.set_hbar_policy(column_scroll, ScrollPolicy::Never);
+    ui.add_class(column_scroll, "scroll-pane");
     ui.set_vgrow(column_scroll, Priority::Always);
-    ui.set_pref_width(search_box, 300.0);
-    let toc_bar = toc::bar(ui, column_scroll, &cards);
-    let sections = ui.scroll_pane(Some(toc_bar));
-    ui.set_fit_to_width(sections, true);
-    ui.set_hbar_policy(sections, ScrollPolicy::Never);
-    ui.set_min_width(sections, 185.0);
-    ui.set_pref_width(sections, 195.0);
-    ui.set_hgrow(column_scroll, Priority::Always);
-    ui.set_min_width(column_scroll, 0.0);
-    let page = ui.hbox(18.0, &[sections, column_scroll]);
+    let tabs = parts::segmented(
+        ui,
+        &[("general", "General"), ("look", "Look"), ("sound", "Sound"), ("memory", "Memory"), ("controls", "Controls"), ("account", "Account")],
+        TAB.with(Cell::get),
+        {
+            let filter = filter.clone();
+            move |ui, id| {
+                let id = ["general", "look", "sound", "memory", "controls", "account"].into_iter().find(|t| *t == id).unwrap_or("general");
+                TAB.with(|t| t.set(id));
+                ui.set_vvalue(column_scroll, 0.0);
+                filter(ui);
+            }
+        },
+    );
+    ui.add_class(tabs, "pg-tabs");
+    filter(ui);
+    let reset = reset_all_button(ui);
+    let header = parts::page_header(ui, "Settings", &[reset, search_box]);
+    let page = ui.vbox(16.0, &[header, tabs, column_scroll]);
     ui.add_class(page, "page");
-    app.set_content(ui, page);
-    let reset = toc::reset_all_button(ui);
-    parts::page_tools(ui, &[search_box, reset]);
-    app.shell().top_bar.set_own_search(ui, true);
     app.set_active_page(ui, "settings");
+    parts::side_page(app, ui, page, 760.0);
+    app.shell().top_bar.set_own_search(ui, true);
+}
+
+thread_local! {
+    /// The open tab, kept while the page is rebuilt (theme, background).
+    static TAB: Cell<&'static str> = const { Cell::new("general") };
+}
+
+/// "Reset all": asks first, then puts the launcher settings back to their defaults. Bookkeeping that isn't a setting
+/// (seen news, handled crashes, first start, the AI token and its hidden flag, silenced checks) stays.
+fn reset_all_button(ui: &mut Ui) -> NodeId {
+    parts::button(ui, "Reset all", parts::Kind::Ghost, |ui| {
+        parts::ask(ui, "Reset all settings?", "Every launcher setting goes back to its default. Your profiles, accounts and cosmetics are not touched.", "Reset all", true, |ui| {
+            let env = crate::app::app().env.clone();
+            data::update_settings(&env, |s| {
+                let keep = Settings {
+                    news_seen_at: s.news_seen_at,
+                    handled_crashes: std::mem::take(&mut s.handled_crashes),
+                    first_started_at: s.first_started_at,
+                    ai_token: std::mem::take(&mut s.ai_token),
+                    ai_hidden: s.ai_hidden,
+                    silenced_checks: std::mem::take(&mut s.silenced_checks),
+                    unknown: std::mem::take(&mut s.unknown),
+                    ..Settings::default()
+                };
+                *s = keep;
+            });
+            let app = crate::app::app();
+            app.apply_backdrop(ui);
+            app.apply_theme(ui);
+            app.rerun_current_page(ui);
+            parts::toast(ui, "Settings reset");
+        });
+    })
 }
 
 /// Every label text inside a settings row (lower case), for the settings search.
@@ -433,7 +488,7 @@ fn background_row(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
                         Ok(_) => p(ui, "custom"),
                         Err(e) => {
                             let content = crate::app::app().content();
-                            crate::shell::toasts::show(ui, content, "check", "#3DDC97", &e.to_string());
+                            crate::shell::toasts::show(ui, content, "check", "#f5f1f0", &e.to_string());
                         }
                     }
                 });
@@ -604,22 +659,24 @@ fn memory_card(ui: &mut Ui, settings: &Settings) -> NodeId {
         let r = refresh.clone();
         *cache_hook.borrow_mut() = Some(r);
     }
+    let mode_choice = parts::choice(ui, "RAM", mode);
     row(
         ui,
         boxed,
         "RAM",
         Some(&info),
         Some("Automatic sizes each profile from this PC, its mods and settings, and how much the game really used last time. A profile's own setting (the profile's settings button) always wins."),
-        &[mode],
+        &[mode_choice],
     );
     fixed_row.set(Some(row(ui, boxed, "Amount", Some("Given to every profile"), None, &[fixed, fixed_label])));
+    let gc_choice = parts::choice(ui, "Garbage collector", gc);
     row(
         ui,
         boxed,
         "Garbage collector",
         Some("Automatic picks the best for each launch"),
         Some("G1 suits most setups. ZGC has the shortest pauses but wants 8 GB+ and 8+ CPU cores."),
-        &[gc],
+        &[gc_choice],
     );
     if cfg!(target_os = "linux") {
         row(
@@ -765,13 +822,14 @@ fn controls_card(app: &Rc<App>, ui: &mut Ui) -> NodeId {
             Err(e) => ui.set_text(saved, &format!("Couldn't save: {e}")),
         }
     });
+    let key_choice = parts::choice(ui, "Open Velo menu", key);
     row(
         ui,
         boxed,
         "Open Velo menu",
         Some("In game - also changeable there"),
         Some("Default is Right Shift. Takes effect the next time the game starts."),
-        &[saved, key],
+        &[saved, key_choice],
     );
     boxed
 }
@@ -865,7 +923,7 @@ fn account_card(app: &Rc<App>, ui: &mut Ui) -> NodeId {
             let Some(code) = code.filter(|c| c.len() >= 3) else {
                 ui.set_text(web_code, "");
                 let why = result.as_ref().err().cloned().unwrap_or_else(|| "Couldn't get a code - check your connection and try again".into());
-                crate::shell::toasts::show(ui, get, "check", "#3DDC97", &why);
+                crate::shell::toasts::show(ui, get, "check", "#f5f1f0", &why);
                 return;
             };
             // the code is always visible, so typing it works even when the clipboard doesn't
@@ -876,7 +934,7 @@ fn account_card(app: &Rc<App>, ui: &mut Ui) -> NodeId {
                 ui,
                 get,
                 "check",
-                "#3DDC97",
+                "#f5f1f0",
                 if copied { "Copied - works for 5 minutes" } else { "Type the code shown - works for 5 minutes" },
             );
         });

@@ -2,7 +2,7 @@
 //! in `screens/`, the Play flow in `launch.rs`. One `App` per process, reached through [`app`].
 
 use crate::screens::{self, home, home::HomeNodes};
-use crate::shell::{home_search, launch_bar, nav_rail::NavRail, offline_banner, splash::Splash, toasts, top_bar::TopBar, world::WorldView};
+use crate::shell::{home_search, launch_bar, nav_rail::NavRail, offline_banner, place, splash::Splash, toasts, top_bar::TopBar, world::WorldView};
 use crate::{data, res, widgets};
 use serde_json::Value;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -20,13 +20,16 @@ use velo_system::running::{self, RunningInstance};
 use velo_system::update_service::{Release, Updater};
 use velo_system::{app_update, connectivity, idle, startup};
 use velo_ui::glass::{backdrop::Backdrop, glass};
+use velo_ui::place::PlaceView;
 use velo_ui::prelude::*;
 use velo_ui::window_chrome::WindowChrome;
 use velo_ui::{ui_motion, window_placement};
 
 const MIN_WIDTH: f64 = 1240.0;
 /// Around every page but Home, which fills the space itself.
-pub const CONTENT_PADDING: (f64, f64, f64, f64) = (4.0, 28.0, 28.0, 28.0);
+pub const CONTENT_PADDING: (f64, f64, f64, f64) = (14.0, 20.0, 16.0, 20.0);
+/// Around the panel a page sits on: clear of the window's edges and of the bar at the bottom.
+const PAGE_MARGIN: (f64, f64, f64, f64) = (2.0, 20.0, 94.0, 20.0);
 const MIN_HEIGHT: f64 = 790.0;
 const TAB_ORDER: [&str; 11] = ["home", "library", "servers", "locker", "store", "friends", "clips", "news", "testing", "customize", "settings"];
 
@@ -104,6 +107,8 @@ pub struct Shell {
     pub top_bar: Rc<TopBar>,
     /// The pixel world behind Home.
     pub world: WorldView,
+    /// The captured place behind everything, when the game is there to draw it.
+    pub place: PlaceView,
 }
 
 pub struct App {
@@ -295,6 +300,25 @@ impl App {
         let world = self.world_for(id);
         shell.world.set_world(ui, world);
         shell.nav_rail.set_dock_profile(ui, world, name);
+        self.refresh_place(ui, &shell);
+    }
+
+    /// The place Play leads to stands behind the launcher, and Home's headline names it.
+    fn refresh_place(&self, ui: &mut Ui, shell: &Shell) {
+        let target = self.state.borrow().home_target.clone();
+        let address = self.state.borrow().launch_override.clone().or_else(|| target.as_ref().and_then(|t| t.server_address.clone())).filter(|a| !a.trim().is_empty());
+        let version = target.as_ref().map(|t| data::version_of(&t.instance).to_string()).unwrap_or_default();
+        let about = PlaceView::available().then(|| place::show(ui, &self.env, &shell.place, address.as_deref(), &version)).flatten();
+        let Some(bar) = self.launch_bar() else { return };
+        let (line, title) = match about {
+            Some(place::About { server: Some(server), left: Some(at) }) => (format!("You logged out here {}", place::ago(at)), server),
+            Some(place::About { server: Some(server), .. }) => ("Next stop".to_string(), server),
+            _ => match &address {
+                Some(address) => ("Next stop".to_string(), data::server_name_for(&self.env, address)),
+                None => ("Opens the game without joining anything".to_string(), "Minecraft".to_string()),
+            },
+        };
+        bar.set_place(ui, &line, &title);
     }
 
     /// Home shows the world or the player's own picture; every other page the plain ground.
@@ -302,7 +326,9 @@ impl App {
         let Some(shell) = self.shell.get().cloned() else { return };
         let home = self.active_page() == "home";
         let own = home && self.own_background().is_some();
-        shell.world.set_shown(ui, home && !own);
+        let placed = shell.place.has_place() && !own;
+        shell.place.set_shown(ui, placed);
+        shell.world.set_shown(ui, home && !own && !placed);
         shell.top_bar.set_over_world(ui, home, true);
         let changed = shell.backdrop.is_plain() == own;
         shell.backdrop.set_plain(ui, !own);
@@ -423,6 +449,8 @@ impl App {
         let title = page_name(&self.active_page());
         shell.top_bar.set_title(ui, title);
         ui.set_padding(content, if home { (0.0, 0.0, 0.0, 0.0) } else { CONTENT_PADDING });
+        ui.set_margin(content, if home { (0.0, 0.0, 0.0, 0.0) } else { PAGE_MARGIN });
+        ui.toggle_class(content, "v-page", !home);
         // the same page rebuilt (`ScrollKeeper.samePage`): it keeps its scroll position and does not animate in
         let page = self.state.borrow().active_page.clone();
         if page != "home" {
@@ -492,7 +520,7 @@ impl App {
     /// invisible and takes no clicks, so it does not count here.)
     pub fn covered(&self, ui: &Ui) -> bool {
         let shell = self.shell();
-        ui.content_children(shell.layers).into_iter().any(|l| l != shell.backdrop.node() && l != shell.root && !ui.has_class(l, "warm-up-holder"))
+        ui.content_children(shell.layers).into_iter().any(|l| l != shell.backdrop.node() && l != shell.place.node && l != shell.root && !ui.has_class(l, "warm-up-holder"))
     }
 
     /// What must outlive a page that is about to be freed (the Play card's parts).
@@ -590,7 +618,7 @@ impl App {
                     name: "No profiles yet".into(),
                     meta: "Create one to start playing.".into(),
                     mods: String::new(),
-                    play_label: "Create profile".into(),
+                    play_label: "New profile".into(),
                     can_pick_server: false,
                     version: String::new(),
                 },
@@ -617,7 +645,7 @@ impl App {
                 name: data::name_of(instance).into(),
                 meta: format!("Minecraft {mc}. {played}.{place}"),
                 mods,
-                play_label: if signed_in { "Play" } else { "Sign in to play" }.into(),
+                play_label: if signed_in { "Play" } else { "Sign in" }.into(),
                 can_pick_server: signed_in,
                 version: format!("Minecraft {mc}"),
             },
@@ -1346,6 +1374,7 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
         crate::shell::top_bar::Host {
             open_coins: |ui| crate::app::app().navigate(ui, "coins"),
             open_notifications: |ui, anchor| crate::shell::menus::show_notifications(&crate::app::app(), ui, anchor),
+            navigate: |ui, page| crate::app::app().navigate(ui, page),
         },
         search,
     ));
@@ -1368,15 +1397,22 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
         app.env.dev,
     );
     let world = WorldView::new(ui);
-    let center = ui.stack(&[world.node, column]);
+    // the bar lies over the page's bottom edge, only as big as its buttons
+    ui.set_pick_on_bounds(nav_rail.node, false);
+    ui.set_max_size(nav_rail.node, USE_PREF_SIZE, USE_PREF_SIZE);
+    ui.set_child_alignment(nav_rail.node, Pos::BottomCenter);
+    ui.set_margin(nav_rail.node, (0.0, 0.0, 20.0, 0.0));
+    let center = ui.stack(&[world.node, column, nav_rail.node]);
     ui.set_min_size(center, 0.0, 0.0);
-    ui.set_left(root, Some(nav_rail.node));
     ui.set_center(root, Some(center));
 
     let backdrop = Backdrop::new(ui);
+    let place = PlaceView::new(ui);
     ui.insert(layers, 0, backdrop.node());
+    ui.add(layers, place.node);
     ui.add(layers, root);
-    let shell = Shell { win, root, layers, column, content, backdrop: backdrop.clone(), nav_rail, top_bar, world };
+    top_bar.set_account_chip(ui, nav_rail.account());
+    let shell = Shell { win, root, layers, column, content, backdrop: backdrop.clone(), nav_rail, top_bar, world, place };
     let _ = app.shell.set(shell.clone());
 
     // the Play card's parts live in a bar that is never shown itself
@@ -1440,6 +1476,8 @@ pub fn dress_window(app: &Rc<App>, ui: &mut Ui, splash: NodeId) {
     );
     velo_ui::ui_sounds::preload();
     screens::home::arcade::install(app, ui);
+    // the window's GL exists from the first frame on: only then can the place be drawn
+    ui.after_first_frame(|ui| crate::app::app().apply_backdrop(ui));
     let layers = shell.layers;
     glass::watch(ui, layers, move || Some(layers));
     let a = app.clone();

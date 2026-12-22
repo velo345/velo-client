@@ -77,8 +77,14 @@ pub fn show(app_: &Rc<App>, ui: &mut Ui) {
     app_.set_current_page(|app_, ui| show(app_, ui));
     app_.set_active_page(ui, "clips");
     let (page, tools) = build(ui);
-    app_.set_content(ui, page);
-    parts::page_tools(ui, &tools);
+    let [tabs, rest @ ..] = &tools[..] else { return };
+    let header = parts::page_header(ui, "Clips", rest);
+    let row = ui.hbox(0.0, &[*tabs]);
+    ui.set_vgrow(page, Priority::Always);
+    let column = ui.vbox(12.0, &[header, row, page]);
+    ui.set_padding(column, (8.0, 8.0, 0.0, 10.0));
+    app_.set_content(ui, column);
+    app_.shell().top_bar.set_title(ui, "");
     app_.shell().top_bar.set_own_search(ui, true);
 }
 
@@ -108,9 +114,9 @@ pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
     }
     let filter = ui.combo_box(&names.iter().map(String::as_str).collect::<Vec<_>>());
     ui.set_combo_value(filter, "All profiles");
-    ui.add_class(filter, "v-clips-filter");
     let v = view.clone();
     ui.on_action(filter, move |ui, _| v.render(ui));
+    let filter_row = parts::choice(ui, "Profile", filter);
     let refresh = {
         let v = view.clone();
         parts::button(ui, "Refresh", parts::Kind::Ghost, move |ui| v.load(ui))
@@ -154,7 +160,7 @@ pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
     ui.set_vgrow(scroll, Priority::Always);
     let gallery = ui.vbox(12.0, &[hint, scroll]);
     ui.set_children(root, &[gallery]);
-    view.n.set(Some(Nodes { root, gallery, grid, scroll, filter, hint, tools: [tabs, filter, search_box, sort, refresh] }));
+    view.n.set(Some(Nodes { root, gallery, grid, scroll, filter, hint, tools: [tabs, filter_row, search_box, sort, refresh] }));
     for (node, prop) in [(scroll, Prop::Vvalue), (scroll, Prop::Height), (grid, Prop::Height), (grid, Prop::Width)] {
         let v = view.clone();
         ui.listen(node, prop, move |ui, _| {
@@ -172,7 +178,7 @@ pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
         }
     });
     view.load(ui);
-    (root, vec![tabs, filter, search_box, sort, refresh])
+    (root, vec![tabs, filter_row, search_box, sort, refresh])
 }
 
 /// The "profile" of screenshots in the normal Minecraft folder.
@@ -577,7 +583,7 @@ impl View {
         let folder = widgets::button(ui, "Open folder", &["v-btn"]);
         let parent = item.file.parent().map(Path::to_path_buf).unwrap_or_default();
         ui.on_action(folder, move |_, _| open_folder(&parent));
-        let save = widgets::button(ui, if item.clip { "Export clip" } else { "Save as..." }, &["v-btn"]);
+        let save = widgets::button(ui, if item.clip { "Export clip" } else { "Save as" }, &["v-btn"]);
         let exported = item.clone();
         ui.on_action(save, move |ui, _| export(ui, &exported));
         let delete = self.delete_button(ui, item.clone(), if item.clip { "Delete clip?" } else { "Delete screenshot?" });
@@ -1104,9 +1110,11 @@ fn show_link(ui: &mut Ui, panel: NodeId, url: &str, expires: Option<i64>) {
     });
     let mut friends = app().net.social.snapshot().map(|s| s.friends).unwrap_or_default();
     friends.sort_by_cached_key(|f| (!f.online, f.username.to_lowercase()));
-    let names: Vec<String> = friends.iter().map(|f| format!("{}{}", if f.online { "\u{25cf} " } else { "" }, f.username)).collect();
+    let names: Vec<String> = friends.iter().map(|f| format!("{}{}", f.username, if f.online { " (online)" } else { "" })).collect();
     let combo = ui.combo_box(&names.iter().map(String::as_str).collect::<Vec<_>>());
-    ui.set_combo_prompt(combo, if friends.is_empty() { "Add friends to send it to them" } else { "Send to a friend..." });
+    ui.set_combo_prompt(combo, if friends.is_empty() { "Add friends to send it to them" } else { "Send to a friend" });
+    let friend_pick = parts::choice(ui, if friends.is_empty() { "Add friends to send it to them" } else { "Send to a friend" }, combo);
+    ui.set_disable(friend_pick, friends.is_empty());
     let send = widgets::button(ui, "Send", &["v-btn"]);
     let glyph = icons::icon(ui, "send", 14.0, Rgba::web("#E4E4E8"));
     ui.set_graphic(send, Some(glyph));
@@ -1139,7 +1147,7 @@ fn show_link(ui: &mut Ui, panel: NodeId, url: &str, expires: Option<i64>) {
     };
     let note = widgets::label(ui, &note, &["v-small"]);
     let glyph = icons::icon(ui, "link", 16.0, Rgba::web("#A9A9B3"));
-    let row = ui.hbox(10.0, &[glyph, link, copy, combo, send]);
+    let row = ui.hbox(10.0, &[glyph, link, copy, friend_pick, send]);
     ui.set_alignment(row, Pos::CenterLeft);
     ui.rebuild(panel, &[row, note]);
     ui.set_shown(panel, true);

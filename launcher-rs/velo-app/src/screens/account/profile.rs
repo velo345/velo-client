@@ -23,8 +23,8 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
         return;
     };
     let page = build(app, ui, &session);
-    app.set_content(ui, page);
     app.set_active_page(ui, "");
+    app.set_content(ui, page);
 }
 
 /// `host.reload()`: the sidebar head and the Home model show the new skin too.
@@ -40,7 +40,7 @@ fn build(_app: &Rc<App>, ui: &mut Ui, session: &MinecraftSession) -> NodeId {
     ui.set_min_height(banner, 230.0);
     ui.set_style(
         banner,
-        "-fx-background-color: radial-gradient(center 78% 40%, radius 60%, -velo-accent-glow 0%, transparent 100%), linear-gradient(to bottom, -velo-surface-2, -velo-background); -fx-background-radius: 20; -fx-border-color: -velo-hairline; -fx-border-radius: 20;",
+        "-fx-background-color: rgba(255,255,255,0.045); -fx-background-radius: 14;",
     );
     let spin = kit::spinner(ui, 30.0);
     let stage = ui.stack(&[spin]);
@@ -66,7 +66,7 @@ fn build(_app: &Rc<App>, ui: &mut Ui, session: &MinecraftSession) -> NodeId {
 
     let head = widgets::head(ui, &session.uuid, &session.username, 112.0);
     let head_box = ui.stack(&[head]);
-    ui.set_style(head_box, "-fx-border-color: -velo-accent-text; -fx-border-width: 2; -fx-border-radius: 26; -fx-background-radius: 26; -fx-padding: 4;");
+    ui.set_style(head_box, "-fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 14; -fx-padding: 6;");
     ui.set_max_size(head_box, USE_PREF_SIZE, USE_PREF_SIZE);
     let name = widgets::label(ui, &session.username, &["t-display"]);
     ui.set_style(name, "-fx-font-size: 38px;");
@@ -87,7 +87,7 @@ fn build(_app: &Rc<App>, ui: &mut Ui, session: &MinecraftSession) -> NodeId {
             let on = ui.is_selected(use_og);
             badges::og_set_use(&app().env, on);
             ui.set_opacity(og, if on { 1.0 } else { 0.45 });
-            toasts::show(ui, use_og, "check", "#3DDC97", if on { "OG badge on - others see it within a minute" } else { "Normal badge again" });
+            toasts::show(ui, use_og, "check", "#f5f1f0", if on { "OG badge on - others see it within a minute" } else { "Normal badge again" });
         });
         widgets::tooltip(ui, og, "OG - one of the first players of Velo");
         let og_box = ui.hbox(6.0, &[og, use_og]);
@@ -101,8 +101,6 @@ fn build(_app: &Rc<App>, ui: &mut Ui, session: &MinecraftSession) -> NodeId {
     let since = play.first_recorded_epoch_millis;
     let since_text = if since > 0 { format!("  \u{b7}  Velo player since {}", date_format(since, "%B %Y")) } else { String::new() };
     let line = widgets::label(ui, &format!("Online{since_text}"), &["t-body"]);
-    let dot = widgets::region(ui, &["status-dot"]);
-    ui.set_graphic(line, Some(dot));
     let locker = ui.button("Open Locker");
     let glyph = icons::icon(ui, "locker", 15.0, Rgba::web("#E4E4E8"));
     ui.set_graphic(locker, Some(glyph));
@@ -116,7 +114,7 @@ fn build(_app: &Rc<App>, ui: &mut Ui, session: &MinecraftSession) -> NodeId {
     let uuid = session.uuid.clone();
     ui.on_action(copy_uuid, move |ui, _| {
         ui.set_clipboard_text(&uuid);
-        toasts::show(ui, copy_uuid, "check", "#3DDC97", "UUID copied");
+        toasts::show(ui, copy_uuid, "check", "#f5f1f0", "UUID copied");
     });
     let actions = ui.hbox(10.0, &[locker, invite, copy_uuid]);
     let identity = ui.vbox(10.0, &[name, badge_row, line, actions]);
@@ -205,7 +203,7 @@ fn kpi(ui: &mut Ui, label: &str, value: &str, gold: bool) -> NodeId {
     ui.set_padding(boxed, 18.0);
     ui.add_class(boxed, "card");
     if gold {
-        ui.set_style(boxed, "-fx-background-color: rgba(247,192,74,0.06); -fx-border-color: rgba(247,192,74,0.22);");
+        ui.set_style(v, "-fx-text-fill: -velo-gold;");
     }
     ui.set_max_width(boxed, MAX);
     boxed
@@ -273,9 +271,9 @@ fn connections(ui: &mut Ui, session: &MinecraftSession) -> NodeId {
     let title = widgets::label(ui, "Connections", &["t-heading"]);
     let expiry = date_format(session.access_token_expires_at_epoch_millis, "%b %-d, %H:%M");
     let status = if session.is_access_token_expired() { "Refreshes on next launch".to_string() } else { format!("Session valid until {expiry}") };
-    let microsoft = connection(ui, "MS", "#2F6FD6", "Microsoft", &status, true);
+    let microsoft = connection(ui, "MS", "rgba(255,255,255,0.10)", "Microsoft", &status, true);
     let discord_status = widgets::label(ui, "Checking...", &["t-muted"]);
-    let discord = connection(ui, "D", "#5865F2", "Discord", "", false);
+    let discord = connection(ui, "D", "rgba(255,255,255,0.10)", "Discord", "", false);
     if let Some(words) = ui.children(discord).get(1).copied() {
         let kids = ui.children(words);
         if let Some(first) = kids.first().copied() {
@@ -294,7 +292,7 @@ fn connections(ui: &mut Ui, session: &MinecraftSession) -> NodeId {
             if linked {
                 let name = result.as_ref().and_then(|r| r.get("discordName")).and_then(Value::as_str).unwrap_or("");
                 ui.set_text(discord_status, &format!("Linked as {name}"));
-                ui.set_style(discord_status, "-fx-text-fill: -velo-green;");
+                ui.set_style(discord_status, "-fx-text-fill: -v-mute;");
             } else {
                 ui.set_text(discord_status, if result.is_none() { "Not available" } else { "Not linked - link it in the Store" });
             }
@@ -342,7 +340,7 @@ fn fill_staff_panel(ui: &mut Ui, boxed: NodeId, status: Option<Value>) {
         let when = if at == 0 { "never".to_string() } else { date_format(at, "%b %-d, %H:%M") };
         format!("{} \u{b7} last sign-in {when}", if signed_in { "Signed in" } else { "Set up" })
     };
-    let row = connection(ui, "ST", "#E0262E", "Staff panel", &line, enrolled);
+    let row = connection(ui, "ST", "rgba(255,255,255,0.10)", "Staff panel", &line, enrolled);
     ui.rebuild(boxed, &[row]);
     if enrolled {
         let out = widgets::button(ui, "Sign out of staff panel", &["glass-button", "button-sm"]);
@@ -383,7 +381,7 @@ fn connection(ui: &mut Ui, letters: &str, color: &str, name: &str, status: &str,
     ui.set_style(badge, &format!("-fx-background-color: {color}; -fx-background-radius: 8; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 12px;"));
     let title = widgets::label(ui, name, &["t-strong"]);
     let sub = ui.label(status);
-    ui.set_style(sub, if ok { "-fx-text-fill: -velo-green; -fx-font-size: 12px;" } else { "-fx-text-fill: -velo-text-3; -fx-font-size: 12px;" });
+    ui.set_style(sub, if ok { "-fx-text-fill: -v-mute; -fx-font-size: 12px;" } else { "-fx-text-fill: -velo-text-3; -fx-font-size: 12px;" });
     let words = ui.vbox(2.0, &[title, sub]);
     let row = ui.hbox(10.0, &[badge, words]);
     ui.set_alignment(row, Pos::CenterLeft);

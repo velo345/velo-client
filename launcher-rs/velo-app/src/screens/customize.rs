@@ -216,6 +216,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     app.set_active_page(ui, "customize");
     let page = build(app, ui);
     app.set_content(ui, page);
+    app.shell().top_bar.set_title(ui, "");
 }
 
 fn build(app: &Rc<App>, ui: &mut Ui) -> NodeId {
@@ -563,7 +564,7 @@ fn title_settings(ui: &mut Ui, p: &P) -> Vec<NodeId> {
     vec![bg, colours, font, reset_card(ui, p, S)]
 }
 
-/// Ten round swatches plus "Custom..." (a colour picker) - the chosen one ringed.
+/// Ten round swatches plus a colour picker - the chosen one ringed.
 fn swatches(ui: &mut Ui, p: &P, screen: &'static str, key: &'static str, fallback: &'static str) -> Control {
     let current = store::text(&store::section(&p.env, screen), key, "");
     let flow = ui.flow(7.0, 7.0, &[]);
@@ -915,12 +916,12 @@ fn font_box(ui: &mut Ui, p: &P, screen: &'static str, key: &'static str) -> Cont
             changed(ui, &page);
         }
     });
-    Control::Wide(combo)
+    Control::Wide(crate::screens::parts::choice(ui, "Font", combo))
 }
 
 fn picture_buttons(ui: &mut Ui, p: &P, slot: &'static str) -> Control {
     let current = store::picture(&p.env, slot);
-    let pick = widgets::button(ui, if current.is_none() { "Choose..." } else { "Change" }, &["primary-button"]);
+    let pick = widgets::button(ui, if current.is_none() { "Choose" } else { "Change" }, &["primary-button"]);
     let page = p.clone();
     ui.on_action(pick, move |ui, _| {
         let chooser = FileChooser::new("Background picture").filter("Pictures and GIFs", &["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp"]);
@@ -932,7 +933,7 @@ fn picture_buttons(ui: &mut Ui, p: &P, slot: &'static str) -> Control {
                     page.pictures.borrow_mut().remove(slot);
                     refresh(ui, &page);
                 }
-                Err(e) => crate::shell::toasts::show(ui, pick, "check", "#3DDC97", &e),
+                Err(e) => crate::shell::toasts::show(ui, pick, "check", "#f5f1f0", &e),
             }
         });
     });

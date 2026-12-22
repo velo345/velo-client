@@ -1,0 +1,85 @@
+/* Friends, News, Settings, Account, Customize, dialogs and onboarding: one calm glass look. */
+
+/* ---- page panels ---- */
+.pg-panel { -fx-background-color: rgba(18,19,20,0.88); -fx-background-radius: 14; -fx-border-color: rgba(255,255,255,0.10); -fx-border-radius: 14; -fx-border-width: 1; -fx-padding: 22 18 14 26; }
+.pg-title { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 34px; -fx-text-fill: -v-text; }
+.pg-tabs { -fx-background-color: transparent; -fx-padding: 0; }
+
+/* sections sit straight on the panel: heading, then rows with hairlines */
+.pg-panel .settings-card, .v-page .settings-card { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0 0 4 0; }
+.pg-panel .settings-row, .v-page .settings-row { -fx-border-color: rgba(255,255,255,0.08) transparent transparent transparent; -fx-padding: 12 0 12 0; }
+.pg-panel .settings-row:hover, .v-page .settings-row:hover { -fx-background-color: transparent; }
+.pg-panel .theme-tile, .v-page .theme-tile { -fx-background-color: rgba(255,255,255,0.05); }
+
+/* a choice: value and chevron, opens the list */
+.v-choice { -fx-background-color: transparent; -fx-text-fill: -v-text; -fx-padding: 0 4 0 10; -fx-graphic-text-gap: 8; }
+.v-choice:hover { -fx-background-color: rgba(255,255,255,0.08); }
+.pg-choice-row { -fx-min-height: 40; -fx-pref-height: 40; }
+
+/* ---- news timeline ---- */
+.pg-tl-month { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 16px; -fx-text-fill: -v-text; -fx-padding: 10 0 4 0; }
+.pg-tl-day { -fx-font-family: "Onest SemiBold"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
+.pg-tl-line { -fx-background-color: rgba(255,255,255,0.18); -fx-min-width: 2; }
+.pg-tl-dot { -fx-background-color: #191a1c; -fx-background-radius: 6; -fx-border-color: -v-mute; -fx-border-radius: 6; -fx-border-width: 2; }
+.pg-tl-dot-new { -fx-background-color: -v-red; -fx-background-radius: 6; }
+.pg-tl-card { -fx-background-color: rgba(255,255,255,0.045); -fx-background-radius: 12; -fx-padding: 10; }
+.pg-tl-card:hover { -fx-background-color: rgba(255,255,255,0.09); }
+.pg-panel .poll-card, .pg-panel .news-card { -fx-background-color: rgba(255,255,255,0.045); -fx-border-color: transparent; -fx-background-radius: 12; -fx-effect: null; }
+
+/* ---- dialogs ---- */
+.v-veil, .modal-scrim, .update-scrim { -fx-background-color: rgba(6,6,8,0.66); }
+.v-dialog, .dialog-pane, .dialog-pane.velo-dialog, .update-card, .pg-modal {
+	-fx-background-color: rgba(20,21,23,0.97); -fx-background-radius: 14; -fx-border-color: rgba(255,255,255,0.10); -fx-border-radius: 14; -fx-border-width: 1; -fx-effect: null;
+}
+.dialog-pane > .header-panel, .dialog-pane.velo-dialog > .header-panel { -fx-background-color: transparent; -fx-border-color: transparent; }
+.dialog-pane > .header-panel .label, .dialog-pane.velo-dialog > .header-panel .label { -fx-font-family: "Gabarito ExtraBold"; -fx-font-weight: normal; -fx-font-size: 19px; -fx-text-fill: -v-text; }
+.dialog-pane .label { -fx-text-fill: -v-text; }
+.dialog-pane .label.t-muted, .dialog-pane .label.settings-row-hint { -fx-text-fill: -v-mute; }
+.dialog-pane .button-bar .button, .dialog-pane.velo-dialog > .button-bar .button,
+.dialog-pane .ghost-button, .dialog-pane .glass-button, .dialog-pane .secondary-button, .dialog-pane .content .button,
+.pg-modal .ghost-button, .pg-modal .glass-button, .pg-modal .secondary-button, .update-card .ghost-button {
+	-fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 8; -fx-border-color: transparent; -fx-text-fill: -v-text;
+	-fx-font-family: "Onest SemiBold"; -fx-font-weight: normal; -fx-font-size: 13px; -fx-min-height: 36; -fx-effect: null;
+}
+.dialog-pane .button-bar .button:hover, .dialog-pane .ghost-button:hover, .dialog-pane .glass-button:hover, .dialog-pane .content .button:hover,
+.pg-modal .ghost-button:hover, .pg-modal .glass-button:hover, .update-card .ghost-button:hover { -fx-background-color: rgba(255,255,255,0.15); }
+.dialog-pane .button-bar .button:default, .dialog-pane.velo-dialog > .button-bar .button:default, .dialog-pane .content .primary-button, .dialog-pane .content .buy-button,
+.pg-modal .primary-button, .update-card .primary-button {
+	-fx-background-color: -v-red; -fx-background-radius: 8; -fx-border-color: transparent; -fx-text-fill: -v-on-red; -fx-font-family: "Onest SemiBold"; -fx-font-size: 13px; -fx-min-height: 36; -fx-effect: null;
+}
+.dialog-pane .button-bar .button:default:hover, .dialog-pane .content .primary-button:hover, .dialog-pane .content .buy-button:hover,
+.pg-modal .primary-button:hover, .update-card .primary-button:hover { -fx-background-color: -v-red-hover; }
+.dialog-pane .text-field, .dialog-pane .text-area, .pg-modal .text-field, .pg-modal .text-area { -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 8; -fx-border-color: transparent; -fx-text-fill: -v-text; }
+.dialog-pane .text-area .content { -fx-background-color: transparent; }
+
+.error-dialog-icon { -fx-text-fill: -v-mute; }
+.error-dialog-title { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 19px; -fx-text-fill: -v-text; }
+.error-dialog-message { -fx-font-family: "Onest"; -fx-font-size: 13px; -fx-text-fill: -v-mute; }
+
+.update-overline { -fx-font-family: "Onest SemiBold"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
+.update-title { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 30px; }
+.update-point { -fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 10; -fx-border-color: transparent; }
+.update-point-icon { -fx-background-color: transparent; }
+.update-footer { -fx-border-color: rgba(255,255,255,0.08) transparent transparent transparent; -fx-border-width: 1 0 0 0; -fx-padding: 14 0 0 0; }
+
+/* ---- friends ---- */
+.pg-party { -fx-background-color: rgba(255,255,255,0.045); -fx-background-radius: 12; -fx-padding: 12; }
+.pg-gap { -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 8; }
+.pg-gap:hover { -fx-background-color: rgba(255,255,255,0.14); }
+.pg-panel .friend-group { -fx-background-color: transparent; }
+.pg-panel .friend-group-header { -fx-padding: 8 10 4 10; }
+.pg-panel .friend-row:hover { -fx-background-color: rgba(255,255,255,0.07); }
+.pg-panel .friend-row-selected, .pg-panel .friend-row-selected:hover { -fx-background-color: rgba(255,255,255,0.11); }
+.chat-bubble-mine { -fx-background-color: rgba(255,255,255,0.15); -fx-text-fill: -v-text; -fx-background-radius: 10; -fx-padding: 8 11 8 11; }
+.chat-bubble-theirs { -fx-background-color: rgba(255,255,255,0.06); -fx-text-fill: -v-text; -fx-background-radius: 10; -fx-padding: 8 11 8 11; }
+.unread-badge { -fx-background-color: -v-red; -fx-text-fill: -v-on-red; }
+
+/* ---- clips ---- */
+.v-page .v-clip-tile { -fx-background-color: rgba(255,255,255,0.05); }
+.v-page .v-clip-tile:hover { -fx-background-color: rgba(255,255,255,0.10); }
+
+/* customize, themes, testing */
+.v-page .theme-list, .v-page .card { -fx-background-color: rgba(255,255,255,0.045); -fx-border-color: transparent; -fx-effect: null; }
+
+/* testing page: no coloured dots */
+.tester-dot, .tester-dot.good, .tester-dot.bad { -fx-background-color: -v-dim; }

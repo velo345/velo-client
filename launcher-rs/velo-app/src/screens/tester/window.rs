@@ -560,7 +560,7 @@ fn logs_page(ui: &mut Ui) -> NodeId {
     }
     ui.add_class(launcher, "segmented-button-active");
     ui.add_all(seg, &tabs);
-    let export = ui.button("Export...");
+    let export = ui.button("Export");
     {
         let (which, source) = (which.clone(), source.clone());
         ui.on_action(export, move |ui, _| {

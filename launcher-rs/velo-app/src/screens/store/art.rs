@@ -267,6 +267,22 @@ struct SheetState {
     still: Option<Image>,
     playing: bool,
     timer: Option<TimerId>,
+    /// Frames added to the running turn by dragging; `held` pins one while the button is down.
+    offset: u128,
+    held: Option<u128>,
+    /// Pointer x and frame where the drag began.
+    grab: (f64, u128),
+    /// Size of one frame of the sheet on screen (0 while the still is shown).
+    frame: (f64, f64),
+}
+
+fn clock_frame() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()) * 16 / 1000
+}
+
+fn show_frame(ui: &mut Ui, view: NodeId, frame: u128, w: f64, h: f64) {
+    let frame = (frame % FRAMES) as usize;
+    ui.set_viewport(view, Some(Bounds { x: (frame % COLUMNS) as f64 * w, y: (frame / COLUMNS) as f64 * h, w, h }));
 }
 
 thread_local! {
@@ -370,6 +386,38 @@ impl PetSheet {
         self
     }
 
+    /// Big views: dragging `area` turns the item by hand; it goes on turning from there.
+    pub fn turnable(&self, ui: &mut Ui, area: NodeId) {
+        ui.set_cursor(area, Cursor::Hand);
+        let state = self.state.clone();
+        ui.on_mouse_pressed(area, move |_, e| {
+            let mut s = state.borrow_mut();
+            let at = (clock_frame() + s.offset) % FRAMES;
+            s.grab = (e.scene_x, at);
+            s.held = Some(at);
+        });
+        let (state, view) = (self.state.clone(), self.view);
+        ui.on_mouse_dragged(area, move |ui, e| {
+            let (frame, (w, h)) = {
+                let mut s = state.borrow_mut();
+                let turned = ((e.scene_x - s.grab.0) / 8.0).round() as i128;
+                let frame = (s.grab.1 as i128 + turned).rem_euclid(FRAMES as i128) as u128;
+                s.held = Some(frame);
+                (frame, s.frame)
+            };
+            if w > 0.0 {
+                show_frame(ui, view, frame, w, h);
+            }
+        });
+        let state = self.state.clone();
+        ui.on_mouse_released(area, move |_, _| {
+            let mut s = state.borrow_mut();
+            if let Some(held) = s.held.take() {
+                s.offset = (held + FRAMES - clock_frame() % FRAMES) % FRAMES;
+            }
+        });
+    }
+
     pub fn play(&self, ui: &mut Ui, on: bool) {
         {
             let mut s = self.state.borrow_mut();
@@ -417,10 +465,14 @@ impl PetSheet {
         let (w, h) = (sheet.width() / COLUMNS as f64, sheet.height() / ROWS as f64);
         ui.set_image(self.view, Some(sheet));
         let view = self.view;
+        self.state.borrow_mut().frame = (w, h);
+        let state = self.state.clone();
         let step = move |ui: &mut Ui| {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
-            let frame = (now * 16 / 1000 % FRAMES) as usize;
-            ui.set_viewport(view, Some(Bounds { x: (frame % COLUMNS) as f64 * w, y: (frame / COLUMNS) as f64 * h, w, h }));
+            let frame = {
+                let s = state.borrow();
+                s.held.unwrap_or_else(|| clock_frame() + s.offset)
+            };
+            show_frame(ui, view, frame, w, h);
         };
         step(ui);
         if let Some(old) = self.state.borrow_mut().timer.take() {

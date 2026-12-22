@@ -53,6 +53,7 @@ struct PageSpec<'a> {
     stage: NodeId,
     stage_bottom: Option<NodeId>,
     hint: Option<&'a str>,
+    #[allow(dead_code)] // the flat look draws no item colour; callers still pass it
     accent: &'a str,
     breadcrumb: &'a str,
     rarity: Rarity,
@@ -70,14 +71,10 @@ fn back_to_store(ui: &mut Ui) {
 fn item_page(ui: &mut Ui, spec: PageSpec<'_>, purchase: Purchase) -> NodeId {
     let left = ui.stack(&[]);
     ui.set_min_width(left, 0.0);
-    ui.set_style(
-        left,
-        &format!("-fx-background-color: radial-gradient(center 50% 62%, radius 55%, {}38 0%, transparent 100%), derive(-velo-background, 3%); -fx-background-radius: 20;", spec.accent),
-    );
+    ui.set_style(left, "-fx-background-color: rgba(255,255,255,0.045); -fx-background-radius: 12;");
     widgets::follow_clip(ui, left, 40.0);
     let floor = ui.shape(Geometry::Ellipse { cx: 0.0, cy: 0.0, rx: 170.0, ry: 26.0 });
-    let accent = Rgba::web(spec.accent);
-    let stops = vec![Stop { offset: 0.0, color: accent.with_alpha(0.35) }, Stop { offset: 1.0, color: accent.with_alpha(0.0) }];
+    let stops = vec![Stop { offset: 0.0, color: Rgba::web("#000000").with_alpha(0.4) }, Stop { offset: 1.0, color: Rgba::web("#000000").with_alpha(0.0) }];
     ui.set_shape_fill(
         floor,
         Some(Paint::Radial { focus_angle: 0.0, focus_distance: 0.5, center: (0.5, 0.5), radius: 0.5, proportional_center: true, proportional_radius: true, stops }),
@@ -220,7 +217,7 @@ fn purchase_card(ui: &mut Ui, purchase: Purchase) -> NodeId {
             return;
         }
         ui.set_disable(action, true);
-        ui.set_text(status, "Buying...");
+        ui.set_text(status, "Buying");
         let buy = (p.buy)();
         let (p, again) = (p.clone(), again.clone());
         widgets::background(ui, buy, move |ui, error| {
@@ -305,7 +302,7 @@ fn gift_prompt(ui: &mut Ui, card: NodeId, row: NodeId, gift: NodeId, purchase: &
             return;
         }
         ui.set_disable(send, true);
-        ui.set_text(status, "Sending...");
+        ui.set_text(status, "Sending");
         let (store, item, who) = (app().net.store.clone(), item.clone(), to.clone());
         let (remove, refresh) = (remove.clone(), refresh.clone());
         widgets::background(
@@ -635,6 +632,7 @@ pub fn show_pet(app_: &Rc<App>, ui: &mut Ui, pet: &StorePet) {
     let stage = kit::stage(ui, 420.0, 480.0);
     let sheet = art::PetSheet::new(ui, pet, 400.0, true).with_hd(pet.sheet_hd_sha.clone());
     ui.add(stage, sheet.view);
+    sheet.turnable(ui, stage);
     let id = pet.pet.id;
     let price = price_of(&pet.item_id, pet.price);
     let purchase = Purchase {
@@ -653,7 +651,7 @@ pub fn show_pet(app_: &Rc<App>, ui: &mut Ui, pet: &StorePet) {
         PageSpec {
             stage,
             stage_bottom: None,
-            hint: Some("Follows you in every game"),
+            hint: Some("Drag to turn"),
             accent: pet.pet.accent,
             breadcrumb: "Pets",
             rarity: Rarity::of(&pet.item_id, price),

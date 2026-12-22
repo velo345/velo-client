@@ -55,7 +55,7 @@ fn root(_app: &Rc<App>, ui: &mut Ui, ed: &Rc<Editor>, is_new: bool) -> NodeId {
     });
     let heading = widgets::label(ui, if is_new { "New post" } else { "Edit post" }, &["page-title"]);
     let spacer = widgets::hspacer(ui);
-    let import_button = widgets::button(ui, "Import post...", &["glass-button"]);
+    let import_button = widgets::button(ui, "Import post", &["glass-button"]);
     let e = ed.clone();
     ui.on_action(import_button, move |ui, _| import_post(ui, &e));
     let published = flag(&ed.post.borrow(), "published");
@@ -213,7 +213,7 @@ fn rebuild_basics(ui: &mut Ui, ed: &Rc<Editor>) {
 
 fn cover_editor(ui: &mut Ui, ed: &Rc<Editor>) -> NodeId {
     refresh_cover(ui, ed);
-    let upload = widgets::button(ui, "Upload image...", &["glass-button"]);
+    let upload = widgets::button(ui, "Upload image", &["glass-button"]);
     let e = ed.clone();
     ui.on_action(upload, move |ui, _| {
         let e = e.clone();
@@ -334,7 +334,7 @@ fn block_editor(ui: &mut Ui, ed: &Rc<Editor>, block: &Value, index: usize, count
             ui.add(boxed, f);
         }
         "text" => {
-            let f = block_area(ui, ed, block, index, "text", "Write a paragraph...", 4);
+            let f = block_area(ui, ed, block, index, "text", "Write a paragraph", 4);
             ui.add(boxed, f);
         }
         "callout" => {
@@ -381,7 +381,7 @@ fn block_editor(ui: &mut Ui, ed: &Rc<Editor>, block: &Value, index: usize, count
             });
             let again = set_image.clone();
             accept_drops(ui, thumb, &e, move |ui, e, id| again(ui, e, id));
-            let pick = widgets::button(ui, if text(block, "image").is_none() { "Upload image..." } else { "Replace image..." }, &["glass-button"]);
+            let pick = widgets::button(ui, if text(block, "image").is_none() { "Upload image" } else { "Replace image" }, &["glass-button"]);
             let e = ed.clone();
             ui.on_action(pick, move |ui, _| {
                 let (e, set_image) = (e.clone(), set_image.clone());
@@ -580,7 +580,7 @@ fn save(ui: &mut Ui, ed: &Rc<Editor>, publish: bool) {
         move |ui, saved| {
             let app = crate::app::app();
             let page = view::post_page(&app, ui, &saved, true);
-            app.set_content(ui, page);
+            crate::screens::parts::side_page(&app, ui, page, view::WIDTH);
         },
         move |ui, error| ui.set_text(status, &error),
     );
