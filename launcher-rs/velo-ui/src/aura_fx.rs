@@ -84,6 +84,7 @@ impl Sprite {
 }
 
 struct Projector {
+    clearance: Cell<bool>,
     cos: f64,
     sin: f64,
     cx: f64,
@@ -97,8 +98,21 @@ struct Projector {
 }
 
 impl Projector {
+    // Keep strand endpoints and their lights on the same cylinder. The
+    // shoulders extend eight units from centre, plus sleeves and idle sway.
+    fn strand(&self, x: f32, z: f32) -> (f32, f32) {
+        if self.clearance.get() {
+            let r = x.hypot(z);
+            if r > 0.0 && r < 0.74 {
+                return (x * 0.74 / r, z * 0.74 / r);
+            }
+        }
+        (x, z)
+    }
+
     /// `[x on screen, y on screen, rz, distance]`
     fn point(&self, x: f32, y: f32, z: f32) -> Option<[f64; 4]> {
+        let (x, z) = self.strand(x, z);
         let mx = x as f64 * UNIT;
         let my = self.feet_y - y as f64 * UNIT;
         let mz = z as f64 * UNIT;
@@ -152,6 +166,7 @@ impl Out for Projector {
         if alpha <= 0.02 {
             return;
         }
+        let (x, z) = self.strand(x, z);
         let mx = x as f64 * UNIT;
         let my = self.feet_y - y as f64 * UNIT;
         let mz = z as f64 * UNIT;
@@ -226,6 +241,20 @@ impl Out for Projector {
             return;
         }
         let (Some(a), Some(b)) = (self.point(x1, y1, z1), self.point(x2, y2, z2)) else { return };
+        // Split at the depth plane so the strand changes layers exactly
+        // where it wraps around the player, even while rotating.
+        if self.clearance.get() && a[2] * b[2] < 0.0 {
+            let t = a[2] / (a[2] - b[2]);
+            let mid = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0.0, self.distance];
+            for (p, q) in [(a, mid), (mid, b)] {
+                let k = self.focal / ((p[3] + q[3]) / 2.0);
+                let mut line = Sprite::new(p[0], p[1], (p[2] + q[2]) / 2.0, width as f64 * UNIT * k, rgb, alpha, Shape::Line);
+                line.x2 = q[0];
+                line.y2 = q[1];
+                self.push(line);
+            }
+            return;
+        }
         let k = self.focal / ((a[3] + b[3]) / 2.0);
         let mut s = Sprite::new(a[0], a[1], (a[2] + b[2]) / 2.0, width as f64 * UNIT * k, rgb, alpha, Shape::Line);
         s.x2 = b[0];
@@ -263,7 +292,7 @@ fn project_measured(draw: impl FnOnce(&dyn Out), cx: f64, cy: f64, focal: f64, d
 #[allow(clippy::too_many_arguments)]
 fn project_with(draw: impl FnOnce(&Projector), cx: f64, cy: f64, focal: f64, distance: f64, angle: f64, feet_y: f64) -> (Vec<Sprite>, f64) {
     let (sin, cos) = angle.sin_cos();
-    let projector = Projector { cos, sin, cx, cy, focal, distance, feet_y, out: RefCell::new(Vec::new()), ground_need: Cell::new(0.0) };
+    let projector = Projector { clearance: Cell::new(false), cos, sin, cx, cy, focal, distance, feet_y, out: RefCell::new(Vec::new()), ground_need: Cell::new(0.0) };
     draw(&projector);
     let need = projector.ground_need.get();
     let mut out = projector.out.into_inner();
@@ -787,7 +816,10 @@ pub fn attach(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, shown: impl Fn() -
             ui.set_translate_x(node, lx);
             ui.set_translate_y(node, ly);
         }
-        let (sprites, need) = project_measured(|out| e.draw(settings, 0.0, 0.0, 0.0, out), cx, cy, focal, distance, angle, feet_y);
+        let (sprites, need) = project_with(|out| {
+            out.clearance.set(matches!(kind, aura::Kind::FESTIVE | aura::Kind::ORBIT));
+            e.draw(settings, 0.0, 0.0, 0.0, out);
+        }, cx, cy, focal, distance, angle, feet_y);
         // the idle viewer (Home) pulls its camera back until the ground circle's front edge is inside its box
         if h > 1.0 {
             viewer.need_distance(need + GROUND_ROOM);
