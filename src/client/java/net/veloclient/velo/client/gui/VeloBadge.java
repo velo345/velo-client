@@ -75,6 +75,8 @@ public final class VeloBadge {
 	public static final int OG = 2;
 	public static final int CREATOR = 3;
 	public static final int OWNER = 4;
+	/** The LuckySMP badge is the lucky block alone: square. */
+	private static final int LUCKY = OWNER + 4;
 
 	/** The kind of team level {@code level}, or -1. */
 	private static int staffKind(String level) {
@@ -256,7 +258,7 @@ public final class VeloBadge {
 
 	/** The width of badge {@code kind} ({@link #NORMAL}, {@link #PLUS}, {@link #OG}). */
 	public static int width(int kind) {
-		return kind == OG || kind >= CREATOR ? SIZE * 2 : width(kind == PLUS);
+		return kind == LUCKY ? SIZE : kind == OG || kind >= CREATOR ? SIZE * 2 : width(kind == PLUS);
 	}
 
 	/** Draws badge {@code kind}. */
@@ -266,7 +268,8 @@ public final class VeloBadge {
 			return;
 		}
 		if (kind >= OWNER) {
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, STAFF_TEXTURES[kind - OWNER], x, y, 0f, 0f, width(kind), SIZE, 256, 128, 256, 128);
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, STAFF_TEXTURES[kind - OWNER], x, y, 0f, 0f, width(kind), SIZE,
+					kind == LUCKY ? 128 : 256, 128, kind == LUCKY ? 128 : 256, 128);
 			return;
 		}
 		if (kind == CREATOR) {

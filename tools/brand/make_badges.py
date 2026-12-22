@@ -74,42 +74,52 @@ TEAL = ("#2fe3d6", "#10a9b4")
 STAFF = {"tester": (TEAL, flask), "owner": (DARK_RED, crown), "admin": (ORANGE, shield), "mod": (BLUE, shield), "helper": (GREEN, shield)}
 
 
-LUCKY = ("#ffd23f", "#f29a0c")
+# the lucky block's 16 x 16 face: o outline, y gold, l light, d shade, r rivet, w the white ?, k its shadow
+LUCKY_FACE = [
+    "oooooooooooooooo",
+    "ollllllllllllldo",
+    "olryyyyyyyyyyrdo",
+    "olyyywwwwwwyyydo",
+    "olyywwwwwwwwyydo",
+    "olyywwkkkkwwkydo",
+    "olyyykkyyywwkydo",
+    "olyyyyyywwwwkydo",
+    "olyyyyywwwkkkydo",
+    "olyyyyywwkyyyydo",
+    "olyyyyyykkyyyydo",
+    "olyyyyywwyyyyydo",
+    "olyyyyywwkyyyydo",
+    "olryyyyykkyyyrdo",
+    "oddddddddddddddo",
+    "oooooooooooooooo",
+]
+LUCKY_COLOURS = {"o": (140, 74, 0), "y": (255, 186, 24), "l": (255, 222, 82), "d": (222, 138, 0), "r": (150, 82, 0),
+                 "w": (255, 255, 255), "k": (168, 92, 0)}
 
-
-def question(w, h):
-    """A blocky ? on a 5 x 7 grid, fitted into w x h."""
-    rows = [".###.", "#...#", "....#", "..##.", "..#..", ".....", "..#.."]
-    q = Image.new("L", (w, h), 0); d = ImageDraw.Draw(q)
-    for y, row in enumerate(rows):
-        for x, c in enumerate(row):
-            if c == "#":
-                d.rectangle((x * w // 5, y * h // 7, (x + 1) * w // 5 - 1, (y + 1) * h // 7 - 1), fill=255)
-    return q
 
 def lucky(size):
-    """An isometric lucky block beside the golden mark: lit top, two sides, a white ? on each side."""
-    out = mark(size, LUCKY)
-    k = size[1] / 128 * S
-    layer = Image.new("RGBA", (size[0] * S, size[1] * S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    P = lambda *p: [tuple(c * k for c in q) for q in p]
-    cx, top, half, rise, tall = 194, 14, 50, 27, 52
-    a, b, c, e = (cx, top), (cx + half, top + rise), (cx, top + 2 * rise), (cx - half, top + rise)
-    f, g, h = (cx - half, top + rise + tall), (cx, top + 2 * rise + tall), (cx + half, top + rise + tall)
-    d.polygon(P(a, b, c, e), fill="#ffe27a")
-    d.polygon(P(e, c, g, f), fill="#ffb81f")
-    d.polygon(P(c, b, h, g), fill="#d97f00")
-    # the ? sheared onto both faces
-    for origin, slope, colour in (((cx - half + 11, top + rise + 12), rise / half, "#ffffff"), ((cx + 12, top + 2 * rise + 0), -rise / half, "#fff0c8")):
-        sign = question(int(28 * k), int(40 * k))
-        tall_box = int(40 * k + 28 * k * abs(slope))
-        shift = 0 if slope > 0 else 28 * k * abs(slope)
-        warped = sign.transform((int(28 * k), tall_box), Image.AFFINE, (1, 0, 0, -slope, 1, -shift), Image.BICUBIC)
-        y = origin[1] * k - (shift if slope < 0 else 0)
-        layer.paste(Image.new("RGBA", warped.size, colour), (int(origin[0] * k), int(y)), warped)
-    out.alpha_composite(layer.resize(size, Image.LANCZOS))
-    return out
+    """The lucky block as the game shows a block item: top, left and right face of a cube, sharp pixels."""
+    face = Image.new("RGBA", (16, 16))
+    face.putdata([(*LUCKY_COLOURS[c], 255) for row in LUCKY_FACE for c in row])
+    n, k = 256, S
+    out = Image.new("RGBA", (n * k, n * k), (0, 0, 0, 0))
+
+    def side(corner, ux, uy, light):
+        tex = face.point([min(255, round(v * light)) for v in range(256)] * 3 + list(range(256)))
+        a, b, c, d = ux[0] * k / 16, uy[0] * k / 16, ux[1] * k / 16, uy[1] * k / 16
+        det = a * d - b * c
+        ox, oy = corner[0] * k, corner[1] * k
+        inverse = (d / det, -b / det, (b * oy - d * ox) / det, -c / det, a / det, (c * ox - a * oy) / det)
+        out.alpha_composite(tex.transform(out.size, Image.AFFINE, inverse, Image.NEAREST))
+
+    side((128, 6), (116, 60), (-116, 60), 1.12)          # top
+    side((12, 66), (116, 60), (0, 124), 0.94)            # left
+    side((128, 126), (116, -60), (0, 124), 0.72)         # right
+    square = min(size)
+    canvas = Image.new("RGBA", size, (0, 0, 0, 0))
+    canvas.alpha_composite(out.resize((square, square), Image.LANCZOS), ((size[0] - square) // 2, (size[1] - square) // 2))
+    return canvas
+
 
 # partners: our mark in their colour, their picture beside it. (colours, picture, crop as fractions)
 PARTNERS = {
@@ -142,8 +152,8 @@ def main():
     for name, (scheme, paint) in STAFF.items():
         beside(mark((512, 256), scheme), scheme, paint).save(images / f"badges/{name}.png")
         beside(mark((256, 128), scheme), scheme, paint).save(glyph.parent / f"badge_{name}_glyph.png")
-    lucky((512, 256)).save(images / "badges/luckysmp.png")
-    lucky((256, 128)).save(glyph.parent / "badge_luckysmp_glyph.png")
+    lucky((256, 256)).save(images / "badges/luckysmp.png")
+    lucky((128, 128)).save(glyph.parent / "badge_luckysmp_glyph.png")
     for name, (scheme, picture, crop) in PARTNERS.items():
         partner((512, 256), scheme, picture, crop).save(images / f"badges/{name}.png")
         partner((256, 128), scheme, picture, crop).save(glyph.parent / f"badge_{name}_glyph.png")
