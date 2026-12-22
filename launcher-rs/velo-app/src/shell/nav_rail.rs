@@ -169,7 +169,6 @@ impl NavRail {
             let glyph = icons::icon(ui, icon, 21.0, Rgba::web("#cfccc5"));
             ui.set_graphic(button, Some(glyph));
             ui.set_text_overrun(button, Overrun::Clip);
-            widgets::tooltip(ui, button, name);
             ui.on_action(button, move |ui, _| go(ui, id));
             let dot = widgets::region(ui, &["v-nav-dot"]);
             ui.set_mouse_transparent(dot, true);
