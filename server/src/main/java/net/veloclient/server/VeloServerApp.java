@@ -59,6 +59,22 @@ public final class VeloServerApp {
 				.map(java.util.Map.Entry::getKey).sorted().toList();
 	}
 
+	/** The (up to two) badges of {@code wanted} this account may wear, in order; empty from a client that sends none. */
+	private static java.util.List<String> wornBadges(String uuid, java.util.List<String> wanted) {
+		if (wanted == null) {
+			return java.util.List.of();
+		}
+		String team = teamBadge.apply(uuid);
+		java.util.List<String> partners = partnerBadgesOf(uuid);
+		return wanted.stream().filter(java.util.Objects::nonNull).filter(badge -> switch (badge) {
+			case "velo" -> true;
+			case "plus" -> store.isPlus(uuid);
+			case "og" -> og != null && og.eligible(uuid);
+			case "creator" -> creators != null && creators.eligible(uuid);
+			default -> badge.equals(team) || partners.contains(badge);
+		}).distinct().limit(2).toList();
+	}
+
 	/** A website sign-in / visit by a signed-in player: counts as "web" activity (and its country) for the day. */
 	static void webActive(String uuid, String ip) {
 		StatsService s = stats;
@@ -596,7 +612,8 @@ public final class VeloServerApp {
 
 	/** {@code wear}: equipped bodywear, "id,id,..." (item ids without "wear_"). */
 	private record HeartbeatRequest(String sessionToken, String capeId, String wingsId, String auraId, Boolean idle, Boolean hidePlus, String nameStyle,
-			String emote, String wear, String pet, Boolean og, String petAct, String shield, Boolean creator, Boolean hideStaff, String partner) {
+			String emote, String wear, String pet, Boolean og, String petAct, String shield, Boolean creator, Boolean hideStaff, String partner,
+			java.util.List<String> badges) {
 	}
 
 	/** {@code ogEligible}, {@code creatorEligible}: this account may switch to that badge (see {@link OgBadge}). */
@@ -723,6 +740,7 @@ public final class VeloServerApp {
 			String partnerPick = request.partner() != null && partnerBadgesOf(refreshed.uuid()).contains(request.partner()) ? request.partner() : null;
 			registry.setStaffBadge(refreshed.uuid(), partnerPick != null ? partnerPick
 					: Boolean.TRUE.equals(request.hideStaff()) ? null : teamBadge.apply(refreshed.uuid()));
+			registry.setBadges(refreshed.uuid(), wornBadges(refreshed.uuid(), request.badges()));
 			// Emotes are store items too ("emote_<id>"): only relayed for players who bought them.
 			String emote = request.emote();
 			if (emote != null) {

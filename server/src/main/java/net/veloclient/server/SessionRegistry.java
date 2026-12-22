@@ -66,7 +66,8 @@ final class SessionRegistry {
 	/** {@code wear}: the bodywear shown, "id[:colour],..." (item ids without "wear_", colour codes 1-360 hue), or null. */
 	/** {@code og}, {@code creator}: shows the OG or creator badge (eligible and switched on, see {@link OgBadge}). */
 	record OnlineUser(String uuid, String username, String capeId, String wingsId, String auraId, boolean plus, String nameStyle, String emote,
-			String wear, String pet, boolean og, String petAct, String shield, boolean creator, String staff) {
+			String wear, String pet, boolean og, String petAct, String shield, boolean creator, String staff,
+			java.util.List<String> badges) {
 	}
 
 	/** An emote someone plays, until it expires (the client keeps sending it while it plays). */
@@ -341,6 +342,17 @@ final class SessionRegistry {
 		}
 	}
 
+	/** The badges each player picked to wear (already checked by the caller). */
+	private final Map<String, List<String>> badges = new java.util.concurrent.ConcurrentHashMap<>();
+
+	void setBadges(String uuid, List<String> worn) {
+		if (worn.isEmpty()) {
+			badges.remove(uuid);
+		} else {
+			badges.put(uuid, worn);
+		}
+	}
+
 	/** The team badge this player shows ("owner", "admin", "mod", "helper"), null for none. */
 	void setStaffBadge(String uuid, String badge) {
 		if (badge == null) {
@@ -418,7 +430,8 @@ final class SessionRegistry {
 						java.util.LinkedHashMap::new))
 				.values().stream()
 				.map(s -> new OnlineUser(s.uuid(), s.username(), s.capeId(), s.wingsId(), s.auraId(), plusLookup.test(s.uuid()) && !plusHidden.contains(s.uuid()),
-						plusLookup.test(s.uuid()) ? s.nameStyle() : null, emoteOf(s.uuid(), now), wear.get(s.uuid()), pets.get(s.uuid()), ogShown.contains(s.uuid()), petActs.get(s.uuid()), shields.get(s.uuid()), creatorShown.contains(s.uuid()), staffShown.get(s.uuid())))
+						plusLookup.test(s.uuid()) ? s.nameStyle() : null, emoteOf(s.uuid(), now), wear.get(s.uuid()), pets.get(s.uuid()), ogShown.contains(s.uuid()), petActs.get(s.uuid()), shields.get(s.uuid()), creatorShown.contains(s.uuid()), staffShown.get(s.uuid()),
+						badges.getOrDefault(s.uuid(), List.of())))
 				.toList();
 	}
 

@@ -201,12 +201,58 @@ pub fn current(env: &Env, plus: bool) -> &'static str {
     }
 }
 
+/// Every badge id there is.
+pub const ALL: [&str; 11] = ["velo", "plus", "og", "creator", "owner", "admin", "mod", "helper", "tester", "luckysmp", "mythicempire"];
+
+/// How many badges can be worn at once.
+pub const MAX_WORN: usize = 2;
+
+fn picked_file(env: &Env) -> PathBuf {
+    env.config().join("badges.json")
+}
+
+/// Whether this account may wear `badge`.
+pub fn may_wear(env: &Env, badge: &str, plus: bool) -> bool {
+    match badge {
+        "velo" => true,
+        "plus" => plus,
+        "og" => og_eligible(env),
+        "creator" => creator_eligible(env),
+        _ => staff_level(env) == Some(badge) || partner_eligible(env).contains(&badge),
+    }
+}
+
+/// The badges worn, in order (one or two): `badges.json` {"picked"}, shared with the game. Without a pick (or with
+/// nothing of it still allowed) it is the single [`current`] one.
+pub fn worn(env: &Env, plus: bool) -> Vec<&'static str> {
+    let json = read_object(&picked_file(env));
+    let mut worn: Vec<&'static str> = Vec::new();
+    for value in json.get("picked").and_then(|v| v.as_array()).into_iter().flatten() {
+        let Some(id) = ALL.into_iter().find(|id| Some(*id) == value.as_str()) else { continue };
+        if worn.len() < MAX_WORN && !worn.contains(&id) && may_wear(env, id, plus) {
+            worn.push(id);
+        }
+    }
+    if worn.is_empty() {
+        worn.push(current(env, plus));
+    }
+    worn
+}
+
+/// Saves the worn badges, at most [`MAX_WORN`] of them.
+pub fn set_worn(env: &Env, badges: &[&str]) {
+    let list = badges.iter().take(MAX_WORN).map(|b| format!("\"{b}\"")).collect::<Vec<_>>().join(", ");
+    // best effort
+    let _ = files::write_in(&picked_file(env), format!("{{\n  \"picked\": [{list}]\n}}"));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn env() -> Env {
         let dir = std::env::temp_dir().join(format!("velo-badges-{}", std::process::id()));
+        let dir = dir.join(std::thread::current().name().unwrap_or("t").replace(':', "-"));
         let _ = std::fs::remove_dir_all(&dir);
         let mut env = Env::new("1.0.0".into(), true, dir.join("res"), dir.join("nojava"));
         env.root = dir.join("root");
@@ -243,5 +289,16 @@ mod tests {
         partner_set_eligible(&env, &["luckysmp"]);
         partner_set_use(&env, Some("luckysmp"));
         assert_eq!(current(&env, true), "luckysmp");
+    }
+
+    #[test]
+    fn two_badges_can_be_worn() {
+        let mut env = env();
+        env.root = env.root.join("two");
+        assert_eq!(worn(&env, false), ["velo"]);
+        set_worn(&env, &["owner", "plus", "velo"]);
+        assert_eq!(worn(&env, true), ["plus"], "not on the team");
+        staff_set_level(&env, Some("owner"));
+        assert_eq!(worn(&env, true), ["owner", "plus"]);
     }
 }
