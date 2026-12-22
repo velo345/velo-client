@@ -10,6 +10,8 @@ import net.veloclient.velo.module.SafetyTag;
 
 import java.util.List;
 
+import net.veloclient.velo.client.network.WornBadges;
+
 /**
  * Connects to whichever Velo Client server is configured in {@code
  * network.json} (see {@code VeloNetworkConfig}, server/README.md) - Velo
@@ -41,56 +43,22 @@ public final class VeloNetworkModule extends AbstractModule implements Configura
 	@Override
 	public List<ConfigField> configFields() {
 		List<ConfigField> fields = new java.util.ArrayList<>(baseFields());
-		boolean og = net.veloclient.velo.client.network.OgBadgeSetting.eligible();
-		boolean creator = net.veloclient.velo.client.network.CreatorBadgeSetting.eligible();
-		String staff = net.veloclient.velo.client.network.StaffBadgeSetting.level();
-		if (staff != null) {
-			fields.add(1, new ConfigField.ChoiceField("Team badge", List.of("Shown", "Hidden"),
-					() -> net.veloclient.velo.client.network.StaffBadgeSetting.show() ? "Shown" : "Hidden",
-					v -> net.veloclient.velo.client.network.StaffBadgeSetting.setShow("Shown".equals(v))));
-		}
-		List<String> partners = net.veloclient.velo.client.network.PartnerBadgeSetting.eligible();
-		if (!partners.isEmpty()) {
-			List<String> choices = new java.util.ArrayList<>(List.of("none"));
-			choices.addAll(partners);
-			fields.add(1, new ConfigField.ChoiceField("Partner badge", choices,
-					() -> java.util.Objects.requireNonNullElse(net.veloclient.velo.client.network.PartnerBadgeSetting.use(), "none"),
-					v -> net.veloclient.velo.client.network.PartnerBadgeSetting.setUse("none".equals(v) ? null : v)));
-		}
-		if (og || creator) {
-			// Server-decided: opt-in OG or creator badge instead of the normal one.
-			List<String> badges = new java.util.ArrayList<>(List.of("Normal"));
-			if (og) {
-				badges.add("OG");
+		// Up to two of the badges this account may wear; the number is their order in front of your name.
+		int at = 1;
+		fields.add(at++, new ConfigField.HeaderField("Badges (pick up to " + WornBadges.MAX + ")"));
+		for (String id : WornBadges.ALL) {
+			if (WornBadges.mayWear(id)) {
+				fields.add(at++, new ConfigField.PickField(WornBadges.title(id), id,
+						() -> WornBadges.place(id), () -> WornBadges.toggle(id)));
 			}
-			if (creator) {
-				badges.add("Creator");
-			}
-			fields.add(1, new ConfigField.ChoiceField("Badge", badges,
-					() -> net.veloclient.velo.client.network.CreatorBadgeSetting.showing() ? "Creator"
-							: net.veloclient.velo.client.network.OgBadgeSetting.showing() ? "OG" : "Normal",
-					v -> {
-						net.veloclient.velo.client.network.OgBadgeSetting.setUse("OG".equals(v));
-						net.veloclient.velo.client.network.CreatorBadgeSetting.setUse("Creator".equals(v));
-						if (!"Normal".equals(v)) {
-							net.veloclient.velo.client.network.PartnerBadgeSetting.setUse(null);
-						}
-					}));
 		}
+		fields.add(at, new ConfigField.HeaderField("Name styles"));
 		return fields;
 	}
 
-	/** The badge choice lives in og-badge.json (shared with the launcher) - a profile copy would undo a launcher switch. */
-	@Override
-	public boolean persistField(String label) {
-		return !"Badge".equals(label);
-	}
-
-		private List<ConfigField> baseFields() {
+	private List<ConfigField> baseFields() {
 		return List.of(new ConfigField.ToggleField("Share Custom Cloak",
 				() -> VeloServerClient.shareCustomCapes, v -> VeloServerClient.shareCustomCapes = v),
-				new ConfigField.ToggleField("Show the + of Velo+ on my badge",
-						net.veloclient.velo.client.network.PlusBadgeSetting::show, net.veloclient.velo.client.network.PlusBadgeSetting::set),
 				// What you see of other Velo+ players' name styles (your own is set up in the Locker).
 				new ConfigField.ToggleField("Others' Name Styles", () -> NameStyles.viewer().others(), v -> {
 					var c = NameStyles.viewer();

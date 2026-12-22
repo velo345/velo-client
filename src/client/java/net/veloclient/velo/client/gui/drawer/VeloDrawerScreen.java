@@ -2225,7 +2225,25 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			return;
 		}
 		Text label = fit(f.label(), false, w * 0.6f);
-		if (f instanceof ConfigField.ToggleField t) {
+		if (f instanceof ConfigField.PickField pick) {
+			int place = pick.place().getAsInt();
+			int kind = net.veloclient.velo.client.gui.VeloBadge.kindOfId(pick.id());
+			if (kind >= 0) {
+				net.veloclient.velo.client.gui.VeloBadge.draw(c, Math.round(x), Math.round(y + 7f), kind);
+			}
+			text(c, fit(f.label(), false, w * 0.6f), x + 14f, y + 6f, place > 0 ? WHITE : TEXT_1, a);
+			float cx = x + w - 9f;
+			float cy = y + 10f;
+			if (place > 0) {
+				VeloDraw.fillCircle(c, cx, cy, 8f, alpha(acc(), a));
+				Text n = B(Integer.toString(place));
+				text(c, n, cx - tw(n) / 2f, cy - 3.5f, onAcc(), a);
+			} else {
+				VeloDraw.fillCircle(c, cx, cy, 8f, alpha(0x40FFFFFF, a));
+				VeloDraw.fillCircle(c, cx, cy, 7f, alpha(0xFF1A1A1E, a));
+			}
+			hit(live, top, height, x, y, w, 20f, () -> pick.toggle().run());
+		} else if (f instanceof ConfigField.ToggleField t) {
 			boolean on = t.get().getAsBoolean();
 			text(c, label, x, y + 6f, TEXT_1, a);
 			toggle(c, "f:" + m.id() + ":" + f.label(), x + w - 26f, y + 2.5f, on, a, false);

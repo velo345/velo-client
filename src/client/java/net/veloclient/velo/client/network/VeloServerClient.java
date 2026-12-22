@@ -385,14 +385,16 @@ public final class VeloServerClient {
 			body.addProperty("wingsId", wingsId);
 		}
 		// Whether to show the + of Velo+ on your badge to others (shared with the launcher's setting).
-		body.addProperty("hidePlus", !PlusBadgeSetting.show());
-		// The OG badge instead of the normal one (opt-in; the server only shows it for eligible accounts).
-		body.addProperty("og", OgBadgeSetting.use());
-		body.addProperty("creator", CreatorBadgeSetting.use());
-		body.addProperty("hideStaff", !StaffBadgeSetting.show());
-		if (PartnerBadgeSetting.use() != null) {
-			body.addProperty("partner", PartnerBadgeSetting.use());
-		}
+		// The worn badges (one or two); the single-badge fields after it say the same to servers that only know those.
+		java.util.List<String> worn = WornBadges.worn();
+		com.google.gson.JsonArray badges = new com.google.gson.JsonArray();
+		worn.forEach(badges::add);
+		body.add("badges", badges);
+		body.addProperty("hidePlus", !worn.contains("plus"));
+		body.addProperty("og", worn.contains("og"));
+		body.addProperty("creator", worn.contains("creator"));
+		body.addProperty("hideStaff", StaffBadgeSetting.level() == null || !worn.contains(StaffBadgeSetting.level()));
+		worn.stream().filter(PartnerBadgeSetting.eligible()::contains).findFirst().ifPresent(p -> body.addProperty("partner", p));
 		String auraId = net.veloclient.velo.client.cosmetics.aura.AuraManager.networkValue();
 		if (auraId != null) {
 			body.addProperty("auraId", auraId);
@@ -514,7 +516,7 @@ public final class VeloServerClient {
 					boolean creator = user.has("creator") && !user.get("creator").isJsonNull() && user.get("creator").getAsBoolean();
 					boolean og = user.has("og") && !user.get("og").isJsonNull() && user.get("og").getAsBoolean();
 					entries.put(uuid, new VeloUserRegistry.Entry(username, str(user, "capeId"), str(user, "wingsId"), str(user, "auraId"), plus,
-							str(user, "nameStyle"), str(user, "wear"), og, creator, str(user, "staff")));
+							str(user, "nameStyle"), str(user, "wear"), og, creator, str(user, "staff"), strings(user, "badges")));
 				}
 			}
 			VeloUserRegistry.replaceAll(entries);
@@ -566,12 +568,25 @@ public final class VeloServerClient {
 					continue;
 				}
 				found.put(uuid, new VeloUserRegistry.Entry("", str(user, "capeId"), str(user, "wingsId"), str(user, "auraId"), false, null,
-						str(user, "wear"), false, false, null));
+						str(user, "wear"), false, false, null, java.util.List.of()));
 			}
 			VeloUserRegistry.putOffline(wanted, found);
 		} catch (Exception e) {
 			// older server or a network blip: they're asked for again later
 		}
+	}
+
+	private static java.util.List<String> strings(JsonObject json, String field) {
+		if (!json.has(field) || !json.get(field).isJsonArray()) {
+			return java.util.List.of();
+		}
+		java.util.List<String> out = new java.util.ArrayList<>();
+		for (var element : json.getAsJsonArray(field)) {
+			if (element.isJsonPrimitive()) {
+				out.add(element.getAsString());
+			}
+		}
+		return java.util.List.copyOf(out);
 	}
 
 	private static String str(JsonObject json, String field) {

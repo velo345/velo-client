@@ -71,8 +71,8 @@ public abstract class PlayerNameTagBadgeMixin {
 			tag = NameStyles.tagName(original, name, NameStyles.NAME_TAG);
 		}
 		if (self || VeloUserRegistry.isOnline(player.getUuid(), name)) {
-			int kind = self ? VeloBadge.ownKind() : VeloBadge.kindOf(player.getUuid(), name);
-			tag = VeloBadge.prefixWithBadge(tag, kind);
+			int[] kinds = self ? VeloBadge.ownKinds() : VeloBadge.kindsOf(player.getUuid(), name);
+			tag = VeloBadge.prefixWithBadge(tag, kinds);
 		}
 		// Tier Tagger: PvPTiers / SubTiers tier next to the name
 		tag = net.veloclient.velo.client.tiers.TierTags.decorate(tag, player.getUuid(), false);
@@ -100,8 +100,8 @@ public abstract class PlayerNameTagBadgeMixin {
 			tag = NameStyles.tagName(original, name, NameStyles.NAME_TAG);
 		}
 		if (self || VeloUserRegistry.isOnline(player.getUUID(), name)) {
-			int kind = self ? VeloBadge.ownKind() : VeloBadge.kindOf(player.getUUID(), name);
-			tag = VeloBadge.prefixWithBadge(tag, kind);
+			int[] kinds = self ? VeloBadge.ownKinds() : VeloBadge.kindsOf(player.getUUID(), name);
+			tag = VeloBadge.prefixWithBadge(tag, kinds);
 		}
 		tag = net.veloclient.velo.client.tiers.TierTags.decorate(tag, player.getUUID(), false);
 		if (tag != original) {

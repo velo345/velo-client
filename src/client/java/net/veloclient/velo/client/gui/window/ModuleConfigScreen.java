@@ -593,6 +593,11 @@ public final class ModuleConfigScreen extends VeloWindow {
 		if (field instanceof ConfigField.HeaderField header) {
 			return new net.veloclient.velo.client.gui.widget.VeloSectionHeader(x, y + 10, width, 14, header.label().toUpperCase(java.util.Locale.ROOT));
 		}
+		if (field instanceof ConfigField.PickField pick) {
+			return new VeloValueRow(x, y + 2, width, 22, Text.literal(pick.label()), VeloValueRow.Kind.KEY,
+					() -> pick.place().getAsInt() > 0 ? Integer.toString(pick.place().getAsInt()) : "-", null,
+					b -> pick.toggle().run());
+		}
 		if (field instanceof ConfigField.ActionButtonField action) {
 			return new VeloButton(x, y + 3, width, 20, Text.literal(action.label()),
 					b -> action.action().run());

@@ -41,7 +41,7 @@ final class BridgeNpcs {
 			}
 			int entity = o.has("entity") ? o.get("entity").getAsInt() : -1;
 			out.add(new Look(entity, uuid, new VeloUserRegistry.Entry("npc", VeloBridgeClient.str(o, "cape", null), VeloBridgeClient.str(o, "wings", null),
-					VeloBridgeClient.str(o, "aura", null), false, null, VeloBridgeClient.str(o, "wear", null), false, false, null), VeloBridgeClient.str(o, "pet", null)));
+					VeloBridgeClient.str(o, "aura", null), false, null, VeloBridgeClient.str(o, "wear", null), false, false, null, java.util.List.of()), VeloBridgeClient.str(o, "pet", null)));
 		}
 		looks = List.copyOf(out);
 		ticks = 19; // resolve on the next tick

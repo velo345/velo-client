@@ -62,10 +62,10 @@ public abstract class PlayerListHudMixin {
 		}
 		// Before the name (like Lunar/NoRisk), not after it - the name is shifted right by the badge's width plus a gap
 		// (TabNames measured the column with it), vertically centered against the font height.
-		int kind = (Integer) row[2];
-		int shift = net.veloclient.velo.client.gui.TabNames.badgeShift(kind);
+		int[] kinds = (int[]) row[2];
+		int shift = net.veloclient.velo.client.gui.TabNames.badgeShift(kinds);
 		int badgeY = y + (textRenderer.fontHeight - VeloBadge.SIZE) / 2;
-		VeloBadge.draw(context, x, badgeY, kind);
+		VeloBadge.draw(context, x, badgeY, kinds);
 		velo$draw(context, textRenderer, text, x + shift, y, color, room - shift, plain);
 		net.veloclient.velo.client.voice.VoiceIndicators.tabRow(context, textRenderer, text, x + shift, y, room == Integer.MAX_VALUE ? room : room - shift);
 	}

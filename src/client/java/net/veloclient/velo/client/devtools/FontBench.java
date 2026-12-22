@@ -283,10 +283,10 @@ public final class FontBench {
 			if (i % 4 != 3) {
 				String wire = presets.get(i % presets.size()).style().encode();
 				entries.put(new java.util.UUID(0x7e10c0de00000000L, i).toString().replace("-", ""),
-						new net.veloclient.velo.client.network.VeloUserRegistry.Entry(name, null, null, null, i % 3 == 0, wire, null, false, false, null));
+						new net.veloclient.velo.client.network.VeloUserRegistry.Entry(name, null, null, null, i % 3 == 0, wire, null, false, false, null, java.util.List.of()));
 			} else if (i % 8 == 3) {
 				entries.put(new java.util.UUID(0x7e10c0de00000000L, i).toString().replace("-", ""),
-						new net.veloclient.velo.client.network.VeloUserRegistry.Entry(name, null, null, null, false, null, null, false, false, null));
+						new net.veloclient.velo.client.network.VeloUserRegistry.Entry(name, null, null, null, false, null, null, false, false, null, java.util.List.of()));
 			}
 		}
 		net.veloclient.velo.client.network.VeloUserRegistry.replaceAll(entries);

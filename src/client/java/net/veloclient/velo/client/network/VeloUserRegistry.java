@@ -19,9 +19,10 @@ public final class VeloUserRegistry {
 	 * {@code nameStyle}: a Velo+ member's name style in its wire form (see {@code NameStyle}), or null; {@code wear}: their
 	 * bodywear, "id[:colour],..." (see {@code WearManager}), or null.
 	 */
-	public record Entry(String username, String capeId, String wingsId, String auraId, boolean plus, String nameStyle, String wear, boolean og, boolean creator, String staff) {
+	public record Entry(String username, String capeId, String wingsId, String auraId, boolean plus, String nameStyle, String wear, boolean og, boolean creator, String staff,
+			java.util.List<String> badges) {
 		public Entry(String username, String capeId) {
-			this(username, capeId, null, null, false, null, null, false, false, null);
+			this(username, capeId, null, null, false, null, null, false, false, null, java.util.List.of());
 		}
 	}
 
@@ -297,6 +298,15 @@ public final class VeloUserRegistry {
 			entry = entryForName(username);
 		}
 		return entry == null ? null : entry.staff();
+	}
+
+	/** The badges this player wears as the server sends them (UUID first, then name); empty from an older server or client. */
+	public static java.util.List<String> badgesFor(UUID uuid, String username) {
+		Entry entry = uuid == null || BY_UUID.isEmpty() ? null : BY_UUID.get(dashless(uuid));
+		if (entry == null) {
+			entry = entryForName(username);
+		}
+		return entry == null || entry.badges() == null ? java.util.List.of() : entry.badges();
 	}
 
 	/** Whether the player called {@code name} is a Velo+ member. */
