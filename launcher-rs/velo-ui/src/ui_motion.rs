@@ -113,7 +113,7 @@ fn scale_to(ui: &mut Ui, node: NodeId, scale: f64, millis: f64) {
 const STAGGERED: &[&str] = &[
     "card", "card-2", "server-card", "friend-group", "partner-card", "aside-card", "store-cat", "tile", "locker-cell", "locker-cell-worn",
     "mod-table", "settings-card", "search-card", "news-card", "update-point", "skeleton-card", "locker-slot", "locker-slot-active",
-    "profile-banner", "dashed-tile",
+    "profile-banner", "dashed-tile", "srv-row", "mod-row", "mod-card", "v-clip-tile", "v-card", "st-row",
 ];
 
 /// Panels and the pieces inside them that take part in the entrance cascade.
@@ -177,7 +177,7 @@ fn cascade(ui: &mut Ui, page: NodeId) {
     }
     shown.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (i, (_, node)) in shown.into_iter().take(80).enumerate() {
-        let from_y = if is_parent(ui, node) && !is_control(ui, node) { 16.0 } else { 10.0 };
+        let from_y = if is_parent(ui, node) && !is_control(ui, node) { 28.0 } else { 16.0 };
         ui.set_opacity(node, 0.0);
         ui.set_translate_y(node, from_y);
         ui.set_scale(node, 0.985);
@@ -187,7 +187,7 @@ fn cascade(ui: &mut Ui, page: NodeId) {
         let settle = ui.scale_transition(380.0, node, (None, None), (Some(1.0), Some(1.0)));
         ui.set_interpolator(settle, EASE_OUT);
         let all = ui.parallel(vec![fade, rise, settle]);
-        ui.set_delay(all, (30.0 + i as f64 * 22.0).min(900.0));
+        ui.set_delay(all, (40.0 + i as f64 * 34.0).min(900.0));
         play_once(ui, all, vec![fade, rise, settle]);
     }
 }
@@ -249,17 +249,18 @@ fn holds_3d(ui: &Ui, node: NodeId, depth: u32) -> bool {
     depth <= 12 && ui.children(node).into_iter().any(|c| holds_3d(ui, c, depth + 1))
 }
 
-/// Page change: the new page comes from the direction of the row you picked (1 = from below, -1 = from above).
+/// Page change: the new page slides in from the side its place in the bottom row is on (1 = from the right, -1 = left).
 pub fn enter_from(ui: &mut Ui, node: NodeId, direction: i32) {
     if direction == 0 {
         enter(ui, node);
         return;
     }
     ui.set_opacity(node, 0.0);
-    ui.set_translate_y(node, 22.0 * direction as f64);
+    ui.set_translate_x(node, 64.0 * direction as f64);
+    ui.set_translate_y(node, 0.0);
     ui.set_scale(node, 0.992);
-    let fade = ui.fade(200.0, node, None, Some(1.0));
-    let slide = ui.translate(300.0, node, (None, None), (None, Some(0.0)));
+    let fade = ui.fade(220.0, node, None, Some(1.0));
+    let slide = ui.translate(380.0, node, (None, None), (Some(0.0), None));
     ui.set_interpolator(slide, EASE_OUT);
     let settle = ui.scale_transition(300.0, node, (None, None), (Some(1.0), Some(1.0)));
     ui.set_interpolator(settle, EASE_OUT);

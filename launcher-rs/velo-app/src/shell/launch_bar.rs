@@ -462,8 +462,17 @@ impl LaunchBar {
             }
         };
         self.sync_dock_as(ui, mode);
-        if self.mode.replace(mode) == mode {
+        let before = self.mode.replace(mode);
+        if before == mode {
             return;
+        }
+        // the camera pushes in while the game starts; arriving (and coming back) the place builds up again
+        if !crate::app::app().tour {
+            let place = crate::app::app().shell().place.clone();
+            place.set_dive(ui, mode == Mode::Busy);
+            if mode == Mode::Running || before == Mode::Running {
+                place.rebuild(ui);
+            }
         }
         ui.set_visible(self.split, mode == Mode::Idle);
         ui.set_visible(self.busy, mode == Mode::Busy);

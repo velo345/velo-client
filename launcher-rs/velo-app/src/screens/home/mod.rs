@@ -689,7 +689,7 @@ pub fn played(at: i64) -> String {
 
 /// A start is under way (or over): the side column and the news fade back so the progress is the one thing to look at.
 pub fn launching(ui: &mut Ui, busy: bool) {
-    crate::shell::cast::set_away(busy);
+    crate::shell::cast::set_away(ui, busy);
     let Some(home) = crate::app::app().home() else { return };
     if !ui.exists(home.right) {
         return;

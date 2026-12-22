@@ -184,6 +184,9 @@ pub fn launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
     log::info(format!("[play] {name} ({}){to}, {} game(s) running", data::version_of(&instance), running::running().len()));
     crate::screens::home::arcade::dispose(ui);
     velo_ui::ui_sounds::launch();
+    if app.env.dev && velo_system::flags::get("velo.dryLaunch").is_some() {
+        return dry_launch(app, ui, instance, server, id);
+    }
     if let (Some(policy), Some(release)) = (app.required_update(), app.available_update()) {
         app.starting.borrow_mut().remove(&id);
         crate::screens::update_dialog::show(ui, release, Some(policy.message.unwrap_or_default()));
@@ -601,6 +604,44 @@ fn follow(ui: &mut Ui, result: game::LaunchResult, start: Arc<Start>, server: Op
             );
         },
     );
+}
+
+/// Dev only (`-Dvelo.dryLaunch=true`): the Play bar goes through a start without any file check, download or process,
+/// so the launch animation can be recorded.
+fn dry_launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<String>, id: String) {
+    let start = Start::new();
+    start.show(ui, &instance, server.as_deref());
+    let steps: [(u64, &'static str, Option<f64>); 6] = [
+        (1500, "Downloading assets", Some(0.2)),
+        (500, "Downloading assets", Some(0.55)),
+        (500, "Downloading assets", Some(0.9)),
+        (500, "Starting Minecraft", None),
+        (1800, "", None),
+        (3500, "closed", None),
+    ];
+    let handle = ui.handle();
+    let _ = app;
+    std::thread::spawn(move || {
+        for (wait, stage, fraction) in steps {
+            std::thread::sleep(Duration::from_millis(wait));
+            let (start, id) = (start.clone(), id.clone());
+            handle.run_later(move |ui| {
+                let app = crate::app::app();
+                let Some(bar) = app.launch_bar() else { return };
+                match stage {
+                    "" => {
+                        app.starting.borrow_mut().remove(&id);
+                        if !start.cancelled() {
+                            bar.set_running(ui, Some(velo_net::auth::session::now_millis()), None, None, false);
+                            start.finish(ui);
+                        }
+                    }
+                    "closed" => bar.set_running(ui, None, None, None, false),
+                    _ => start.stage(ui, stage, "", fraction),
+                }
+            });
+        }
+    });
 }
 
 /// `launchFromCommandLine`: "<profile id or name>\t<AI flags>".

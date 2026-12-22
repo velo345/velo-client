@@ -54,8 +54,22 @@ pub fn set_staged(on: bool) {
 }
 
 /// While a game starts or runs you are over there: the figures leave the place, and arrive again afterwards.
-pub fn set_away(on: bool) {
-    AWAY.set(on);
+pub fn set_away(ui: &mut Ui, on: bool) {
+    if AWAY.replace(on) == on {
+        return;
+    }
+    // what floats around a figure (aura, name tag) goes and comes with it, not left hanging in the air
+    for m in CAST.with(|c| c.borrow().clone()) {
+        for node in [Some(m.viewer), m.tag].into_iter().flatten() {
+            if !ui.exists(node) {
+                continue;
+            }
+            let fade = ui.fade(if on { 260.0 } else { 420.0 }, node, None, Some(if on { 0.0 } else { 1.0 }));
+            // back only once the figure has come together
+            ui.set_delay(fade, if on { 0.0 } else { 1400.0 });
+            ui.play(fade);
+        }
+    }
 }
 
 /// Where a model point of `member` is, from the top left of its viewer's box.
