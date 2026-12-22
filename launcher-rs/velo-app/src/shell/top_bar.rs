@@ -158,7 +158,8 @@ impl TopBar {
         ui.set_min_width(right, USE_PREF_SIZE);
         ui.add_class(right, "v-bar-right");
         ui.set_max_height(right, 40.0);
-        ui.add_all(node, &[lead, title, page_slot, tools, promo_slot, space, search_box, right]);
+        let party = crate::shell::party_presence::strip(ui);
+        ui.add_all(node, &[lead, title, page_slot, tools, promo_slot, space, party, search_box, right]);
         let bar = TopBar {
             node,
             title,

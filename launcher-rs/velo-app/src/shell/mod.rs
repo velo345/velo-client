@@ -7,6 +7,7 @@ pub mod menus;
 pub mod motion;
 pub mod nav_rail;
 pub mod offline_banner;
+pub mod party_presence;
 pub mod cast;
 pub mod place;
 pub mod popover;

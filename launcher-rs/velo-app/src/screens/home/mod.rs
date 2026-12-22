@@ -220,6 +220,7 @@ fn player_stage(app: &Rc<App>, ui: &mut Ui) -> (NodeId, NodeId) {
     let tag = tag_name.map(|name| {
         let badges = widgets::worn_badges(app.net.store.is_plus_cached());
         let tag = widgets::name_tag(ui, &name, &badges);
+        let tag = crate::shell::party_presence::tag(ui, tag, "me");
         ui.add(column, tag);
         tag
     });
@@ -307,6 +308,7 @@ pub fn refresh_for_account(app: &Rc<App>, ui: &mut Ui, had_account: bool) -> boo
             TAG_NAME.with(|t| *t.borrow_mut() = Some(session.username.clone()));
             let badges = widgets::worn_badges(app.net.store.is_plus_cached());
             let tag = widgets::name_tag(ui, &session.username, &badges);
+            let tag = crate::shell::party_presence::tag(ui, tag, "me");
             let children = ui.children(home.tag_column);
             if children.len() > 1 {
                 ui.dispose(children[0]);
@@ -348,6 +350,7 @@ pub fn refresh_tag(app: &Rc<App>, ui: &mut Ui) {
     }
     let fresh = widgets::name_tag(ui, &name, &widgets::worn_badges(app.net.store.is_plus_cached()));
     ui.dispose(children[0]);
+    let fresh = crate::shell::party_presence::tag(ui, fresh, "me");
     ui.insert(home.tag_column, 0, fresh);
     fade_in(ui, fresh, 260.0);
 }

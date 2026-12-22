@@ -293,6 +293,16 @@ impl Engine {
         }
     }
 
+    /// Who is talking right now as heard here (uuids without dashes).
+    pub fn speakers(&self) -> Vec<String> {
+        lock(&self.speakers).iter().filter(|(_, s)| s.next_seq.is_some() && s.last.elapsed() < Duration::from_millis(250)).map(|(u, _)| u.clone()).collect()
+    }
+
+    /// Your own microphone is open and sending.
+    pub fn talking(&self) -> bool {
+        self.talking.load(Ordering::Relaxed)
+    }
+
     pub fn status(&self) -> String {
         lock(&self.status).clone()
     }

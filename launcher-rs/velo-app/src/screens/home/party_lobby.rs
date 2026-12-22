@@ -159,6 +159,7 @@ fn member_slot(ui: &mut Ui, member: &Member, index: usize, arriving: bool) -> No
     ui.set_min_size(model, 0.0, 0.0);
     ui.set_vgrow(model, Priority::Always);
     let tag = widgets::name_tag(ui, &member.name, &["velo"]);
+    let tag = crate::shell::party_presence::tag(ui, tag, &member.uuid);
     let words = if member.leader { "LEADER" } else if member.online { "READY" } else { "OFFLINE" };
     let status = widgets::label(ui, words, &["lobby-status"]);
     if member.leader {
@@ -271,6 +272,12 @@ fn fill_model(ui: &mut Ui, model: NodeId, member: &Member) {
             if !ui.exists(model) {
                 return;
             }
+            // dev (screenshot tour): the made-up members of `velo.tourParty` wear the tour skin
+            let skin = skin.or_else(|| {
+                velo_system::flags::get("velo.tourParty")?;
+                let tour = crate::screens::home_player::tour_skin()?;
+                Some(velo_net::sandbox::RemoteSkin { png: tour.png_bytes.into(), slim: tour.slim })
+            });
             let Some(skin) = skin else { return show_viewer(ui, model, &member, None) };
             let worn = |key: &str| look.as_ref().and_then(|l| l.get(key)).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
             build_other(ui, skin, worn("capeId"), worn("wingsId"), worn("auraId"), move |ui, viewer| show_viewer(ui, model, &member, viewer));

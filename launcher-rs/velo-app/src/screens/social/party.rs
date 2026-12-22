@@ -8,7 +8,7 @@ use crate::shell::popover::Side;
 use crate::{data, widgets};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -24,10 +24,6 @@ thread_local! {
 struct View {
     root: NodeId,
     feedback: NodeId,
-    /// Voice rings of the shown members (uuid without dashes -> ring, colour), lit while they speak.
-    rings: RefCell<HashMap<String, (NodeId, String)>>,
-    /// Who speaks right now, from `GET /v1/voice/party` (uuids without dashes).
-    speaking: RefCell<HashSet<String>>,
     /// Your own voice line ("In voice - 2 others - 38 ms"), kept across rebuilds and refreshed by the voice poll.
     voice_status: NodeId,
     /// The party as it is drawn: a heartbeat that changes nothing rebuilds nothing.
@@ -53,8 +49,6 @@ pub fn build(ui: &mut Ui) -> NodeId {
         root,
         feedback,
         voice_status,
-        rings: RefCell::new(HashMap::new()),
-        speaking: RefCell::new(HashSet::new()),
         shown: RefCell::default(),
         invite: Cell::new(None),
     });
@@ -157,7 +151,6 @@ fn rebuild(ui: &mut Ui, view: &Handle) {
     if view.shown.replace(now.clone()) == now {
         return;
     }
-    view.rings.borrow_mut().clear();
     view.invite.set(None);
     let mut kids: Vec<NodeId> = invites.iter().map(|i| invite_card(ui, view, i)).collect();
     if offline {
@@ -280,12 +273,10 @@ fn member_row(ui: &mut Ui, view: &Handle, member: &Value, i_am_leader: bool, me:
     ui.set_min_width(text, 0.0);
     ui.set_hgrow(text, Priority::Always);
     let face = widgets::head(ui, &uuid, &name, 34.0);
+    let face = crate::shell::party_presence::head(ui, face, &uuid, 34.0);
     let head = ui.stack(&[face]);
-    // room for the voice ring around the head, so nothing of it is cut off
+    // room for the voice outline around the head, so nothing of it is cut off
     widgets::fixed(ui, head, 38.0, 38.0);
-    if let Some(ring) = voice_ring(ui, view, member) {
-        ui.add(head, ring);
-    }
     let row = ui.hbox(10.0, &[head, text]);
     ui.set_alignment(row, Pos::CenterLeft);
     if i_am_leader && uuid != me {
@@ -313,51 +304,10 @@ fn member_row(ui: &mut Ui, view: &Handle, member: &Value, i_am_leader: bool, me:
     row
 }
 
-/// The voice-chat ring around a member's head, from the party's `voiceState` (absent: no voice, no ring): green when
-/// connected, glowing while they speak, red when muted / deafened, grey without a microphone.
-fn voice_ring(ui: &mut Ui, view: &Handle, member: &Value) -> Option<NodeId> {
-    let voice = member.get("voiceState").filter(|v| v.is_object())?;
-    let flag = |key: &str| voice.get(key).and_then(Value::as_bool).unwrap_or(false);
-    if !flag("connected") {
-        return None;
-    }
-    let color = if flag("muted") || flag("deafened") {
-        "#FF6B6F"
-    } else if flag("noMic") {
-        "#8A8486"
-    } else {
-        "#f5f1f0"
-    };
-    let ring = widgets::region(ui, &[]);
-    ui.set_min_size(ring, 38.0, 38.0);
-    ui.set_max_size(ring, 38.0, 38.0);
-    ui.set_style(ring, &format!("-fx-border-color: {color}; -fx-border-width: 2; -fx-border-radius: 9; -fx-background-color: transparent;"));
-    ui.set_mouse_transparent(ring, true);
-    let key = voice_key(&str_of(member, "uuid"));
-    let speaking = flag("speaking") || view.speaking.borrow().contains(&key);
-    set_glow(ui, ring, color, speaking);
-    view.rings.borrow_mut().insert(key, (ring, color.to_string()));
-    Some(ring)
-}
-
-fn set_glow(ui: &mut Ui, ring: NodeId, color: &str, on: bool) {
-    let effect = on.then(|| {
-        Effect::Shadow(velo_ui::value::Shadow { inner: false, color: Rgba::web(color), radius: 8.0, spread: 0.35, dx: 0.0, dy: 0.0 })
-    });
-    ui.set_effect(ring, effect);
-}
-
-fn voice_key(uuid: &str) -> String {
-    uuid.replace('-', "").to_lowercase()
-}
-
-/// While the party page is open: who speaks, from `GET /v1/voice/party` every 400 ms when someone in the party is in
-/// voice (the party view itself only changes when someone joins, mutes or deafens). Only the rings' glow changes.
+/// While the party page is open: your own voice line (who talks is drawn by `shell::party_presence`).
 fn poll_voice(ui: &mut Ui, root: NodeId, alive: Arc<AtomicBool>) {
     let handle = ui.handle();
-    let social = app().net.social.clone();
     let spawned = std::thread::Builder::new().name("party-voice-poll".into()).spawn(move || {
-        let mut last: Option<HashSet<String>> = None;
         let mut last_status = String::new();
         while alive.load(Ordering::Relaxed) {
             let status = voice_status_text();
@@ -370,39 +320,7 @@ fn poll_voice(ui: &mut Ui, root: NodeId, alive: Arc<AtomicBool>) {
                     }
                 });
             }
-            let anyone = social.party().is_some_and(|p| {
-                array(&p, "members").iter().any(|m| m.get("voiceState").and_then(|v| v.get("connected")).and_then(Value::as_bool) == Some(true))
-            });
-            let now: HashSet<String> = if anyone {
-                social
-                    .voice_party()
-                    .and_then(|v| v.get("speaking").and_then(Value::as_array).cloned())
-                    .unwrap_or_default()
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(voice_key)
-                    .collect()
-            } else {
-                HashSet::new()
-            };
-            if last.as_ref() != Some(&now) {
-                last = Some(now.clone());
-                handle.run_later(move |ui| {
-                    let Some(view) = ui.data::<Handle>(root) else { return };
-                    let view = (*view).clone();
-                    *view.speaking.borrow_mut() = now;
-                    let rings: Vec<(String, NodeId, String)> =
-                        view.rings.borrow().iter().map(|(k, (n, c))| (k.clone(), *n, c.clone())).collect();
-                    for (key, ring, color) in rings {
-                        if ui.exists(ring) {
-                            let on = view.speaking.borrow().contains(&key);
-                            set_glow(ui, ring, &color, on);
-                        }
-                    }
-                });
-            }
-            let fast = anyone || crate::voice::engine().is_some_and(|e| e.connected());
-            std::thread::sleep(std::time::Duration::from_millis(if fast { 400 } else { 1000 }));
+            std::thread::sleep(std::time::Duration::from_millis(500));
         }
     });
     if let Err(e) = spawned {
