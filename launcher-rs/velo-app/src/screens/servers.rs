@@ -87,13 +87,12 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
     let (search_box, search) = parts::search(ui, "Search servers", |_, _| {});
     ui.set_pref_width(search_box, 260.0);
     let refresh_all = parts::icon_button(ui, "refresh", "Refresh all", |_, _| {});
-    let direct = parts::button_small(ui, "Add server", parts::Kind::Plain, |ui| add_server_dialog(ui));
     let add = parts::button_icon(ui, "plus", "Add server", parts::Kind::Primary, |ui| add_server_dialog(ui));
 
     // filter chips: what the list shows
     let chips = parts::segmented(
         ui,
-        &[("all", "All"), ("favourites", "Favourites"), ("partners", "Partners")],
+        &[("all", "All servers"), ("favourites", "Favourites"), ("partners", "Discover")],
         filter,
         |ui, id| {
             let f: &'static str = match id {
@@ -122,8 +121,7 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
             let empty_title = parts::heading(ui, "No servers yet");
             let hint = parts::mute(ui, "Add the servers you play on - you'll see who's online and can launch straight into them.");
             let add_here = parts::button_icon(ui, "plus", "Add server", parts::Kind::Primary, |ui| add_server_dialog(ui));
-            let direct_here = parts::button(ui, "Add server", parts::Kind::Plain, |ui| add_server_dialog(ui));
-            let buttons = ui.hbox(8.0, &[add_here, direct_here]);
+            let buttons = ui.hbox(8.0, &[add_here]);
             ui.set_alignment(buttons, Pos::Center);
             let empty = ui.vbox(12.0, &[empty_title, hint, buttons]);
             ui.add_class(empty, "dashed-tile");
@@ -176,7 +174,7 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
     let page = ui.vbox(14.0, &[chips, scroll]);
     ui.add_class(page, "page");
     app.set_content(ui, page);
-    parts::page_tools(ui, &[search_box, refresh_all, direct, add]);
+    parts::page_tools(ui, &[search_box, refresh_all, add]);
     app.shell().top_bar.set_own_search(ui, true);
 }
 

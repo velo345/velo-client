@@ -148,13 +148,13 @@ impl LaunchBar {
         let glyph = icons::icon(ui, "box", 18.0, Rgba::WHITE);
         ui.set_graphic(mods, Some(glyph));
         ui.set_min_width(mods, USE_PREF_SIZE);
-        ui.set_min_height(mods, 38.0);
-        ui.set_pref_height(mods, 38.0);
-        ui.set_max_height(mods, 38.0);
+        ui.set_min_height(mods, 50.0);
+        ui.set_pref_height(mods, 50.0);
+        ui.set_max_height(mods, 50.0);
         widgets::tooltip(ui, mods, "This profile's mods, packs, worlds and settings");
         let f = host.open_profile_options;
         ui.on_action(mods, move |ui, _| f(ui));
-        let about = ui.hbox(14.0, &[meta, mods]);
+        let about = ui.hbox(14.0, &[meta]);
         ui.set_alignment(about, Pos::CenterLeft);
         ui.set_min_height(about, 40.0);
 
@@ -195,7 +195,7 @@ impl LaunchBar {
         ui.set_alignment(area, Pos::CenterLeft);
         widgets::fixed(ui, area, Mode::Idle.width(), 56.0);
         let quick = ui.hbox(8.0, &[]);
-        let bar_row = ui.hbox(22.0, &[area, quick]);
+        let bar_row = ui.hbox(12.0, &[area, mods, quick]);
         ui.set_alignment(bar_row, Pos::CenterLeft);
         let block = ui.vbox(0.0, &[name, about, bar_row]);
         ui.set_margin(about, (2.0, 0.0, 14.0, 0.0));
@@ -252,8 +252,8 @@ impl LaunchBar {
     pub fn set_target(&self, ui: &mut Ui, target: Target) {
         let changed = ui.get_text(self.name) != target.name;
         ui.set_text(self.name, &target.name);
-        ui.set_text(self.meta, &target.meta);
-        ui.set_text(self.mods, &if target.mods.is_empty() { "Mods & packs".to_string() } else { format!("Mods & packs · {}", target.mods) });
+        ui.set_text(self.mods, "Mods & packs");
+        ui.set_text(self.meta, &if target.mods.is_empty() { target.meta } else { format!("{} · {}", target.meta, target.mods) });
         ui.set_shown(self.mods, true);
         ui.set_text(self.play, &target.play_label);
         ui.set_shown(self.more, false);

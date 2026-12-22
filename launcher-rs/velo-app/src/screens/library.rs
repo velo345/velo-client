@@ -59,7 +59,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
             })
             .collect(),
     );
-    let columns_for = |w: f64| (((w + 14.0) / 270.0) as usize).clamp(2, 4);
+    let columns_for = |w: f64| if w >= 910.0 { 2 } else { 1 };
     let layout_grid: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui| {
         let query = SEARCH.with(|s| s.borrow().to_lowercase().trim().to_string());
         ui.set_children(grid, &[]);
@@ -185,7 +185,13 @@ fn profile_card(app: &Rc<App>, ui: &mut Ui, instance: &Instance, last_played: Op
     });
     let actions = ui.hbox(8.0, &[play, manage]);
 
-    let card = ui.vbox(14.0, &[top, status_line, actions]);
+    let summary = ui.vbox(8.0, &[top, status_line]);
+    ui.set_hgrow(summary, Priority::Always);
+    ui.set_min_width(summary, 0.0);
+    ui.set_alignment(actions, Pos::CenterRight);
+    ui.set_min_width(actions, USE_PREF_SIZE);
+    let card = ui.hbox(12.0, &[summary, actions]);
+    ui.set_alignment(card, Pos::CenterLeft);
     ui.add_class(card, "profile-card");
     ui.set_padding(card, 16.0);
     ui.set_min_width(card, 0.0);

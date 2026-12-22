@@ -99,27 +99,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
             ui.set_shown(card, any || title || q.is_empty());
         }
     });
-    // the sections as flat cards in two columns; the search sits in the top bar
-    // the title with search on the right, the sections as glass cards in two columns
-    let col_a = ui.vbox(18.0, &[]);
-    let col_b = ui.vbox(18.0, &[]);
-    let (mut a, mut b) = (0usize, 0usize);
-    for card in cards {
-        let weight = 2 + ui.children(card).len();
-        if a <= b {
-            ui.add(col_a, card);
-            a += weight;
-        } else {
-            ui.add(col_b, card);
-            b += weight;
-        }
-    }
-    for col in [col_a, col_b] {
-        ui.set_hgrow(col, Priority::Always);
-        ui.set_min_width(col, 0.0);
-        ui.set_pref_width(col, 1.0);
-    }
-    let columns = ui.hbox(18.0, &[col_a, col_b]);
+    let columns = ui.vbox(16.0, &cards);
     ui.set_padding(columns, (0.0, 6.0, 16.0, 0.0));
     let column_scroll = ui.scroll_pane(Some(columns));
     ui.set_fit_to_width(column_scroll, true);
@@ -127,7 +107,14 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.set_vgrow(column_scroll, Priority::Always);
     ui.set_pref_width(search_box, 300.0);
     let toc_bar = toc::bar(ui, column_scroll, &cards);
-    let page = ui.vbox(10.0, &[toc_bar, column_scroll]);
+    let sections = ui.scroll_pane(Some(toc_bar));
+    ui.set_fit_to_width(sections, true);
+    ui.set_hbar_policy(sections, ScrollPolicy::Never);
+    ui.set_min_width(sections, 185.0);
+    ui.set_pref_width(sections, 195.0);
+    ui.set_hgrow(column_scroll, Priority::Always);
+    ui.set_min_width(column_scroll, 0.0);
+    let page = ui.hbox(18.0, &[sections, column_scroll]);
     ui.add_class(page, "page");
     app.set_content(ui, page);
     let reset = toc::reset_all_button(ui);

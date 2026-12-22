@@ -9,7 +9,7 @@ use velo_ui::{render_gate, skia};
 
 /// A quiet world: the water, the stars and the snow need no more.
 const CALM_MS: f64 = 66.0;
-/// While the pointer moves the layers or one world replaces another.
+/// While one world replaces another.
 const BUSY_MS: f64 = 40.0;
 const WIPE_MS: f64 = 650.0;
 
@@ -19,7 +19,6 @@ struct State {
     from: Option<(&'static World, u64)>,
     surface: Option<skia::Surface>,
     frame: Option<skia::Image>,
-    pointer: (f64, f64),
     began: Option<u64>,
     last: u64,
 }
@@ -47,7 +46,7 @@ impl WorldView {
         ui.set_min_size(node, 0.0, 0.0);
         ui.set_mouse_transparent(node, true);
         ui.set_visible(node, false);
-        let state = State { world: &world::ALL[0], from: None, surface: None, frame: None, pointer: (0.0, 0.0), began: None, last: 0 };
+        let state = State { world: &world::ALL[0], from: None, surface: None, frame: None, began: None, last: 0 };
         let inner = Rc::new(Inner {
             canvas,
             state: RefCell::new(state),
@@ -146,22 +145,8 @@ impl Inner {
         if (now.saturating_sub(self.state.borrow().last)) as f64 / 1e6 < self.pace.get() - 8.0 || !render_gate::active() {
             return;
         }
-        let target = ui
-            .window_of(self.canvas)
-            .and_then(|win| ui.pointer_position(win))
-            .map_or((0.0, 0.0), |p| {
-                let b = ui.bounds_in_scene(self.canvas);
-                (((p.x - b.x) / b.w.max(1.0) - 0.5).clamp(-0.5, 0.5), ((p.y - b.y) / b.h.max(1.0) - 0.5).clamp(-0.5, 0.5))
-            });
-        let moving = {
-            let mut s = self.state.borrow_mut();
-            let (dx, dy) = (target.0 - s.pointer.0, target.1 - s.pointer.1);
-            s.pointer.0 += dx * 0.08;
-            s.pointer.1 += dy * 0.08;
-            dx.abs() + dy.abs() > 0.02
-        };
         self.render(ui, Some(now));
-        let busy = moving || self.state.borrow().from.is_some();
+        let busy = self.state.borrow().from.is_some();
         self.pace.set(if busy { BUSY_MS } else { CALM_MS });
     }
 
@@ -183,7 +168,8 @@ impl Inner {
             // the last frame is let go first, so the surface is not copied for it
             s.frame = None;
             let canvas = surface.canvas();
-            let (mx, my) = s.pointer;
+            // Anchor the landscape while weather and water continue moving.
+            let (mx, my) = (0.0, 0.0);
             let open = s.from.map(|(old, at)| (old, s.last.saturating_sub(at) as f64 / 1e6 / WIPE_MS));
             match open.filter(|(_, q)| *q < 1.0) {
                 Some((old, q)) => {

@@ -367,7 +367,7 @@ pub fn start_smoke(app: &Rc<App>, ui: &mut Ui, out: PathBuf) {
         let i = next.get();
         // Home may play the player's entrance (the name tag drops in ~1 s after the player is built, the sparks go at
         // 2.4 s): its picture waits two more ticks, else it caught the entrance halfway and showed no tag
-        if i > 0 && PAGES[i - 1] == "home" && held.get() < 2 {
+        if i > 0 && matches!(PAGES[i - 1], "home" | "locker" | "clips" | "friends") && held.get() < 2 {
             held.set(held.get() + 1);
             return;
         }
@@ -381,10 +381,13 @@ pub fn start_smoke(app: &Rc<App>, ui: &mut Ui, out: PathBuf) {
             return;
         }
         // a dialog page's window goes away before the next one (in the picture above it was still open)
-        if i > 0 && matches!(PAGES[i - 1], "bug-report" | "new-profile") {
+        if i > 0 && matches!(PAGES[i - 1], "party" | "bug-report" | "new-profile") {
             press(&app, ui, KeyCode::Escape);
         }
         eprintln!("smoke: {} (at {:.1} s)", PAGES[i], began.elapsed().as_secs_f64());
+        if PAGES[i] == "friends" && flags::get("velo.gateFriends").is_some() {
+            crate::gate_b::load_friends_demo(&app.net);
+        }
         app.navigate(ui, PAGES[i]);
         next.set(i + 1);
     })]);

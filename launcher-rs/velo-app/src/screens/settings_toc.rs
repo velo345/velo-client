@@ -13,13 +13,13 @@ fn title_of(ui: &Ui, card: NodeId) -> String {
     ui.children(card).first().map(|c| ui.get_text(*c)).unwrap_or_default()
 }
 
-/// A row of section names above the cards: a click scrolls to the section; scrolling highlights the section at the top.
+/// A column of section names beside the cards: a click scrolls to the section; scrolling highlights the section at the top.
 pub fn bar(ui: &mut Ui, scroll: NodeId, cards: &[NodeId]) -> NodeId {
     let mut buttons = Vec::new();
     for &card in cards {
         let name = title_of(ui, card);
         let button = widgets::label(ui, &name, &["settings-toc-btn"]);
-        ui.set_min_width(button, USE_PREF_SIZE);
+        ui.set_max_width(button, MAX);
         ui.set_cursor(button, Cursor::Hand);
         ui.on_mouse_clicked(button, move |ui, _| {
             if ui.height(card) > 0.0 {
@@ -29,11 +29,10 @@ pub fn bar(ui: &mut Ui, scroll: NodeId, cards: &[NodeId]) -> NodeId {
         buttons.push((card, button));
     }
     let nodes: Vec<NodeId> = buttons.iter().map(|(_, b)| *b).collect();
-    let bar = ui.hbox(26.0, &nodes);
-    ui.set_alignment(bar, Pos::CenterLeft);
+    let bar = ui.vbox(5.0, &nodes);
+    ui.set_alignment(bar, Pos::TopLeft);
     ui.add_class(bar, "settings-toc");
-    ui.set_min_height(bar, 46.0);
-    ui.set_max_height(bar, 46.0);
+    ui.set_padding(bar, 8.0);
     let spy = move |ui: &mut Ui| {
         let top = ui.bounds_in_scene(scroll).y + 60.0;
         let mut current = None;
