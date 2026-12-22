@@ -26,11 +26,10 @@ pub fn show(ui: &mut Ui) {
     let head = ui.hbox(8.0, &[title, grow, close]);
     ui.set_alignment(head, Pos::CenterLeft);
     let list = ui.vbox(2.0, &[]);
-    let items: [(&str, &str, &str); 4] = [
+    let items: [(&str, &str, &str); 3] = [
         ("wings", "Pick your cosmetics", "locker"),
         ("sliders", "Choose version and RAM", "library"),
         ("user-plus", "Add your friends", "friends"),
-        ("gift", "Got a friend's code?", "referrals"),
     ];
     for (icon, text, page) in items {
         let glyph = icons::icon(ui, icon, 15.0, Rgba::WHITE);

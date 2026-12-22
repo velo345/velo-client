@@ -858,9 +858,11 @@ impl Ui {
     /// The panels that float over the 3D place look through it, blurred; their own (translucent) background is painted
     /// on top. Panels inside one of these keep a plain tint: a second look through would undo the first one's.
     fn paint_place_frost(&mut self, canvas: &Canvas, id: NodeId) {
-        const FROSTED: &[&str] = &["v-page", "v-float", "v-brand-chip", "v-bar-right", "v-bar-plate", "v-dock", "v-slots", "v-profile-chip", "v-mods-tile", "popover", "name-tag", "toast", "home-card"];
+        const FROSTED: &[&str] = &["v-page", "v-float", "v-brand-chip", "v-bar-right", "v-bar-plate", "v-dock", "v-slots", "v-profile-chip", "v-mods-tile", "popover", "name-tag", "toast", "home-card", "srv-row", "frost"];
         let Some((image, place)) = self.frost_source.clone() else { return };
-        if !self.n(id).classes.iter().any(|c| FROSTED.contains(&c.as_str())) || !self.exists(place) {
+        // Servers has no page panel: only its cards and buttons are frosted
+        let classes = &self.n(id).classes;
+        if !classes.iter().any(|c| FROSTED.contains(&c.as_str())) || classes.iter().any(|c| c.as_str() == "server-page") || !self.exists(place) {
             return;
         }
         let (w, h) = (self.width(id), self.height(id));

@@ -138,6 +138,8 @@ fn build_busy(ui: &mut Ui) -> [NodeId; 7] {
 impl LaunchBar {
     pub fn new(ui: &mut Ui, host: Host) -> LaunchBar {
         let where_line = widgets::label(ui, "", &["v-where"]);
+        // no line over the server's name (owner)
+        ui.set_shown(where_line, false);
         let place = widgets::label(ui, "", &["v-place"]);
         ui.set_min_width(place, 0.0);
 

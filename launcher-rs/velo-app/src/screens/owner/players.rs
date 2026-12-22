@@ -40,7 +40,7 @@ pub fn build(ui: &mut Ui, catalog: &Value) -> NodeId {
         if target.is_empty() {
             return ui.set_text(q.status, "Enter a player name or UUID");
         }
-        perform(ui, &q, Box::new(move |s| s.admin_lookup(&target)), false);
+        perform(ui, &q, Box::new(move |s| if super::demo::on() { Ok(super::demo::player()) } else { s.admin_lookup(&target) }), false);
     });
     let q = p.clone();
     ui.on_action(name_field, move |ui, _| ui.fire(lookup));
@@ -49,11 +49,36 @@ pub fn build(ui: &mut Ui, catalog: &Value) -> NodeId {
     ui.set_alignment(search, Pos::CenterLeft);
     let find = title(ui, "Find a player");
     let search_card = ui.vbox(8.0, &[find, search, status]);
-    ui.add_class(search_card, "settings-card");
+    boxed_card(ui, search_card);
     let bulk_body = bulk_card(ui, &p);
-    let bulk = ui.titled_pane("Bulk giveaway (several players at once)", Some(bulk_body));
-    ui.set_expanded(bulk, false);
+    let bulk = fold(ui, "Bulk giveaway (several players at once)", bulk_body);
     ui.vbox(14.0, &[search_card, result, bulk])
+}
+
+fn boxed_card(ui: &mut Ui, card: NodeId) {
+    ui.add_class(card, "card");
+    ui.set_padding(card, (16.0, 18.0, 16.0, 18.0));
+}
+
+/// A card that opens on a click on its title.
+fn fold(ui: &mut Ui, text: &str, body: NodeId) -> NodeId {
+    let heading = title(ui, text);
+    let push = widgets::hspacer(ui);
+    let chevron = icons::icon(ui, "chevron-down", 14.0, Rgba::web("#A9A9B3"));
+    let head = ui.hbox(8.0, &[heading, push, chevron]);
+    ui.set_alignment(head, Pos::CenterLeft);
+    ui.set_cursor(head, Cursor::Hand);
+    ui.set_shown(body, false);
+    let open = std::cell::Cell::new(false);
+    ui.on_mouse_clicked(head, move |ui, _| {
+        open.set(!open.get());
+        ui.set_shown(body, open.get());
+        let glyph = icons::icon(ui, if open.get() { "chevron-up" } else { "chevron-down" }, 14.0, Rgba::web("#A9A9B3"));
+        ui.set_children(head, &[heading, push, glyph]);
+    });
+    let card = ui.vbox(12.0, &[head, body]);
+    boxed_card(ui, card);
+    card
 }
 
 /// Runs an API call off the UI thread and redraws the player card with the answer.
@@ -161,7 +186,7 @@ fn player_card(ui: &mut Ui, p: &Rc<Players>, view: &Value) -> NodeId {
     let cosmetics = cosmetics_card(ui, p, &uuid, &owned);
     let activity = activity_card(ui, &array(view, "ledger"));
     let card = ui.vbox(14.0, &[header, tiles, coins, plus_card, addons_card, cosmetics, activity]);
-    ui.add_class(card, "settings-card");
+    boxed_card(ui, card);
     card
 }
 
@@ -395,6 +420,11 @@ fn bulk_card(ui: &mut Ui, p: &Rc<Players>) -> NodeId {
     ui.set_editable(output, false);
     ui.set_wrap_text(output, true);
     ui.set_pref_row_count(output, 6);
+    ui.set_shown(output, false);
+    ui.listen(output, Prop::Text, |ui, o| {
+        let any = !ui.get_text(o).is_empty();
+        ui.set_shown(o, any);
+    });
     let amount = ui.text_field("");
     ui.set_prompt_text(amount, "Coins");
     ui.set_pref_width(amount, 120.0);

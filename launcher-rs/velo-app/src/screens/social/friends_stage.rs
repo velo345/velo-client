@@ -44,7 +44,6 @@ pub fn build(ui: &mut Ui, open_party: Rc<dyn Fn(&mut Ui)>, invite: Rc<dyn Fn(&mu
     let words = ui.vbox(1.0, &[name, room]);
     ui.set_min_width(words, 0.0);
     let party_button = parts::button_small(ui, "Party", parts::Kind::Plain, move |ui| open_party(ui));
-    widgets::tooltip(ui, party_button, "Members, voice chat, party chat and leaving");
     let space = widgets::hspacer(ui);
     let leave = parts::button_small(ui, "Leave", parts::Kind::Ghost, |ui| {
         let social = crate::app::app().net.social.clone();
@@ -119,7 +118,6 @@ fn gap(ui: &mut Ui, invite: Rc<dyn Fn(&mut Ui)>) -> NodeId {
     widgets::fixed(ui, figure, 44.0, 44.0);
     let col = column(ui, figure, "Invite");
     ui.set_cursor(col, Cursor::Hand);
-    widgets::tooltip(ui, col, "Invite a friend");
     ui.on_mouse_clicked(col, move |ui, _| invite(ui));
     col
 }

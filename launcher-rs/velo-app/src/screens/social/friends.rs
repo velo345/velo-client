@@ -50,7 +50,7 @@ fn open_party(ui: &mut Ui) -> NodeId {
     ui.set_padding(party, (0.0, 12.0, 0.0, 0.0));
     let scroll = kit::page_scroll(ui, party);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
-    ui.set_max_height(scroll, 560.0);
+    ui.set_max_height(scroll, 640.0);
     parts::dialog(ui, "Party", scroll, 540.0);
     party
 }
@@ -229,7 +229,7 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
         let node = centered(
             ui,
             "Sign in to use Friends",
-            Some("Friends, messages and \"join friend\" use your Minecraft account."),
+            None,
             Some(("Sign In", Rc::new(|ui: &mut Ui| crate::app::app().begin_sign_in(ui)))),
         );
         ui.rebuild(root, &[node]);
@@ -317,7 +317,7 @@ fn build_left(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
 
     let list = ui.vbox(2.0, &[]);
     if state.friends.is_empty() {
-        let empty = widgets::label(ui, "No friends yet. Add one above - they get the request in the launcher or in game.", &["t-muted"]);
+        let empty = widgets::label(ui, "No friends yet", &["t-muted"]);
         ui.set_wrap_text(empty, true);
         ui.add(list, empty);
     }
@@ -340,9 +340,11 @@ fn build_left(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
         ui.set_margin(group, (if spaced { 12.0 } else { 0.0 }, 0.0, 0.0, 0.0));
         ui.add(list, group);
     }
-    let spaced = !ui.children(list).is_empty();
-    let blocked = blocked_group(ui, root, state, spaced);
-    ui.add(list, blocked);
+    if !state.blocked.is_empty() {
+        let spaced = !ui.children(list).is_empty();
+        let blocked = blocked_group(ui, root, state, spaced);
+        ui.add(list, blocked);
+    }
     let scroll = kit::page_scroll(ui, list);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.set_vgrow(scroll, Priority::Always);
@@ -367,16 +369,6 @@ fn blocked_group(ui: &mut Ui, root: NodeId, state: &State, spaced: bool) -> Node
     let group = ui.vbox(0.0, &[header]);
     ui.add_class(group, "friend-group");
     if open {
-        if state.blocked.is_empty() {
-            let none = widgets::label(
-                ui,
-                "You haven't blocked anyone. Blocked players can't message you or send requests - they're never told.",
-                &["t-muted"],
-            );
-            ui.set_wrap_text(none, true);
-            ui.set_padding(none, (12.0, 14.0, 12.0, 14.0));
-            ui.add(group, none);
-        }
         for (i, player) in state.blocked.iter().enumerate() {
             let name = widgets::label(ui, &player.username, &["t-strong"]);
             ui.set_opacity(name, 0.75);
@@ -567,7 +559,7 @@ fn friend_row(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
     let row = ui.hbox(10.0, &[]);
     ui.add_class(row, "friend-row");
     ui.put_property(row, "velo.friend", friend.uuid.clone());
-    if view.borrow().selected.as_deref() == Some(friend.uuid.as_str()) {
+    if view.borrow().chat_open && view.borrow().selected.as_deref() == Some(friend.uuid.as_str()) {
         ui.add_class(row, "friend-row-selected");
     }
     ui.set_alignment(row, Pos::CenterLeft);
@@ -690,7 +682,7 @@ fn build_chat(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
         return centered(
             ui,
             if none { "No one to chat with yet" } else { "Pick a friend to chat" },
-            Some(if none { "Add friends on the left by their Minecraft username." } else { "Messages also pop up in game." }),
+            None,
             None,
         );
     };
@@ -746,11 +738,6 @@ fn build_chat(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     ui.set_padding(messages, (6.0, 4.0, 6.0, 4.0));
     let conversation = social.conversation(&friend.uuid);
     let me = state.me.as_ref().map(|m| m.uuid.clone()).unwrap_or_default();
-    if conversation.is_empty() {
-        let hi = widgets::label(ui, &format!("Say hi to {}!", friend.username), &["section-subtitle"]);
-        ui.set_text_fill(hi, text_color);
-        ui.add(messages, hi);
-    }
     for message in &conversation {
         let mine = message.from == me;
         let bubble = if message.is_waypoint() {
@@ -940,6 +927,7 @@ fn centered(ui: &mut Ui, title: &str, subtitle: Option<&str>, button: Option<But
     ui.set_style(badge, "-fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 16;");
     let title = widgets::label(ui, title, &["t-heading"]);
     let sub = widgets::label(ui, subtitle.unwrap_or(""), &["t-muted"]);
+    ui.set_shown(sub, subtitle.is_some());
     ui.set_wrap_text(sub, true);
     ui.set_max_width(sub, 420.0);
     ui.set_alignment(sub, Pos::Center);

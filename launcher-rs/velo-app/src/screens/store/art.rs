@@ -58,6 +58,20 @@ pub fn wing_image_view(ui: &mut Ui, id: &str, height: f64) -> NodeId {
     picture
 }
 
+/// A wide picture shrinks to its column: a stack would otherwise cut it off on the right (and the live pair, which
+/// takes the holder's size, would sit off centre).
+pub fn fit_to_column(ui: &mut Ui, holder: NodeId, picture: NodeId) {
+    ui.set_min_width(holder, 0.0);
+    ui.set_pref_width(holder, 0.0);
+    ui.set_max_width(holder, MAX);
+    ui.listen(holder, Prop::Width, move |ui, h| {
+        let w = ui.width(h);
+        if w > 16.0 {
+            ui.set_fit_width(picture, w - 16.0);
+        }
+    });
+}
+
 /// While `hover` is under the mouse, the still `picture` in `holder` (a stack) makes way for the pair itself, beating its
 /// wings in 3D; the still comes back when the mouse leaves. One live pair at a time, files read off the UI thread.
 pub fn wings_on_hover(ui: &mut Ui, holder: NodeId, picture: NodeId, hover: NodeId, id: &str) {
@@ -654,6 +668,7 @@ pub fn wings_tile(ui: &mut Ui, kind: &wings::WingType, on_click: impl Fn(&mut Ui
     let equipped = wings::equipped(&app().env).as_deref() == Some(kind.id.as_str());
     let art = wings_art(ui, kind, 170.0);
     let holder = ui.stack(&[art]);
+    fit_to_column(ui, holder, art);
     let state = state_of(equipped, owned, kind.in_store);
     let tile = make(ui, holder, Spec { accent: &kind.accent, kind: "Wings", name: &kind.name, state, item_id: &id, fallback_price: kind.price }, on_click);
     wings_on_hover(ui, holder, art, tile, &kind.id);

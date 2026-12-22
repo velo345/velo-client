@@ -103,7 +103,7 @@ fn home_entries() -> Vec<Entry> {
 
 pub fn global_entries(_ui: &mut Ui) -> Vec<Entry> {
     let mut entries = home_entries();
-    let pages: [(&str, &str, &str, &str, &str); 19] = [
+    let pages: [(&str, &str, &str, &str, &str); 18] = [
         ("Home", "Page", "start", "home", "home"),
         ("Library", "Page · all profiles", "profiles instances", "library", "library"),
         ("Servers", "Page", "multiplayer", "servers", "server"),
@@ -115,7 +115,6 @@ pub fn global_entries(_ui: &mut Ui) -> Vec<Entry> {
         ("News", "Page", "updates changelog", "news", "news"),
         ("Clips", "Page · recordings & screenshots", "media video screenshots", "clips", "clips"),
         ("Friends", "Page · friends & party", "chat party social", "friends", "friends"),
-        ("Invite friends", "Earn Velo Coins", "referral code invite", "referrals", "gift"),
         ("Settings", "Page", "options preferences memory ram", "settings", "settings"),
         ("Customize", "Page · Velo+", "title screen pause menu escape loading screen background buttons font layout customize", "customize", "palette"),
         ("Report a bug", "Send the Velo team a bug report", "bug report problem broken issue feedback", "bug-report", "bug"),

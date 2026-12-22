@@ -16,10 +16,10 @@ use velo_ui::prelude::*;
 
 /// The rendered pack pictures, smallest pack first.
 const PACK_ART: [&[u8]; 4] = [
-    include_bytes!("../../../../../design/launcher-redesign/assets/pack_pouch.webp"),
-    include_bytes!("../../../../../design/launcher-redesign/assets/pack_crate.webp"),
-    include_bytes!("../../../../../design/launcher-redesign/assets/pack_chest.webp"),
-    include_bytes!("../../../../../design/launcher-redesign/assets/pack_vault.webp"),
+    include_bytes!("../../../../../design/launcher-redesign/assets/pack_pouch_px.png"),
+    include_bytes!("../../../../../design/launcher-redesign/assets/pack_crate_px.png"),
+    include_bytes!("../../../../../design/launcher-redesign/assets/pack_chest_px.png"),
+    include_bytes!("../../../../../design/launcher-redesign/assets/pack_vault_px.png"),
 ];
 
 /// The picture of the pack at `index` (bigger packs have bigger containers).
@@ -125,8 +125,27 @@ fn show_balance(ui: &mut Ui, label: NodeId) {
     ui.set_text(label, &tiles::format(balance));
 }
 
+/// Dev (screenshot tour, nobody signed in): the signed-in page with made-up packs. Nothing is asked of the server.
+fn tour_catalog() -> Value {
+    serde_json::json!({
+        "currency": "EUR", "checkoutEnabled": true, "partnerCodePercent": 5,
+        "coinPacks": [
+            {"id": "tour1", "coins": 1000, "bonus": 0, "price": 3.99},
+            {"id": "tour2", "coins": 2500, "bonus": 250, "price": 8.99},
+            {"id": "tour3", "coins": 6000, "bonus": 1000, "price": 19.99},
+            {"id": "tour4", "coins": 13000, "bonus": 3000, "price": 39.99}
+        ]
+    })
+}
+
 fn load(ui: &mut Ui, holder: NodeId, balance: NodeId) {
     let app = crate::app::app();
+    if crate::screens::home_player::tour_skin().is_some() {
+        ui.set_text(balance, &tiles::format(1250));
+        let content = content(ui, &tour_catalog(), holder, balance);
+        ui.rebuild(holder, &[content]);
+        return;
+    }
     let store = app.net.store.clone();
     let env = app.env.clone();
     widgets::background(
@@ -226,7 +245,7 @@ fn packs(ui: &mut Ui, catalog: &Value, status: NodeId, reload: Reload) -> (NodeI
         let price = f(pack, "price");
         let full_price = live.as_ref().filter(|_| present(pack, "fullPrice")).map(|_| f(pack, "fullPrice"));
 
-        let picture = pack_art(ui, index, 190.0, 128.0);
+        let picture = pack_art(ui, index, 160.0, 128.0);
         let art = ui.stack(&[picture]);
         ui.set_pref_height(art, 136.0);
         ui.set_min_height(art, 136.0);
@@ -249,7 +268,9 @@ fn packs(ui: &mut Ui, catalog: &Value, status: NodeId, reload: Reload) -> (NodeI
             repricers.borrow_mut().push((buy, price, currency.clone()));
             reprice_one(ui, buy, price, &currency);
         }
-        let body = parts::card(ui, 10.0, &[art, amount_row, extra, buy]);
+        let extras = ui.hbox(6.0, &[extra]);
+        ui.set_alignment(extras, Pos::CenterLeft);
+        let body = parts::card(ui, 10.0, &[art, amount_row, extras, buy]);
         if let Some(full) = full_price {
             let was = sale::struck(ui, &format_price(full, &currency), 13.0);
             let percent = live.as_ref().map_or(0, |l| i(l, "percent"));
@@ -271,10 +292,9 @@ fn packs(ui: &mut Ui, catalog: &Value, status: NodeId, reload: Reload) -> (NodeI
         ui.set_padding(body, (12.0, 12.0, 14.0, 12.0));
         if index == best {
             ui.add_class(body, "v-store-best");
+            // beside the bonus, not over the chest
             let ribbon = widgets::label(ui, "BEST VALUE", &["badge", "badge-gold"]);
-            ui.set_child_alignment(ribbon, Pos::TopRight);
-            ui.set_margin(ribbon, 8.0);
-            ui.add(art, ribbon);
+            ui.add(extras, ribbon);
         }
         ui.add(grid, body);
     }

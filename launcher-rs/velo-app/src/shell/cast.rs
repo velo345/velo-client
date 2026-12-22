@@ -95,12 +95,18 @@ pub fn join(ui: &mut Ui, viewer: NodeId, slot: usize, tag: Option<NodeId>) {
             }
             None => {
                 // another viewer in the same place is the same figure: it changes, it does not leave and arrive
-                let id = match cast.iter().position(|m| m.slot == slot) {
-                    Some(at) => cast.remove(at).id,
-                    None => LAST.with(|last| last.borrow().as_ref().filter(|_| slot == 0).map(|a| a.id))
-                        .unwrap_or_else(|| NEXT.with(|n| n.replace(n.get() + 1))),
+                // and it keeps its footing: measured again with another look on, you would hop by a few pixels
+                let (id, floor) = match cast.iter().position(|m| m.slot == slot) {
+                    Some(at) => {
+                        let old = cast.remove(at);
+                        (old.id, old.floor)
+                    }
+                    None => {
+                        let id = LAST.with(|last| last.borrow().as_ref().filter(|_| slot == 0).map(|a| a.id));
+                        (id.unwrap_or_else(|| NEXT.with(|n| n.replace(n.get() + 1))), Rc::default())
+                    }
                 };
-                let m = Member { id, viewer, slot, tag, floor: Rc::default() };
+                let m = Member { id, viewer, slot, tag, floor };
                 cast.push(m.clone());
                 m
             }
@@ -195,10 +201,19 @@ pub fn player_spot(place: &PlaceView) -> (f32, f32, f32) {
 
 /// Moves the name tag over the head.
 fn follow(ui: &mut Ui, place: &PlaceView, m: &Member) {
+    // name and aura come with the figure's upper half, not before it
+    let shown = f64::from(((place.arrival(m.id) - 0.5) * 2.0).clamp(0.0, 1.0));
+    for node in [Some(m.viewer), m.tag].into_iter().flatten() {
+        if ui.exists(node) && (ui.opacity(node) - shown).abs() > 0.01 {
+            ui.set_opacity(node, shown);
+        }
+    }
     let Some(tag) = m.tag.filter(|t| ui.exists(*t) && ui.window_of(*t).is_some()) else { return };
     let Some(floor) = m.floor.get() else { return };
     // TAG_UP blocks, in model units above the feet
-    let Some((x, y, _)) = place.project_figure(ui, m.id, floor, [0.0, floor - TAG_UP * 16.0 / 0.9375, 0.0]) else { return };
+    // over the birthday hat, not across it
+    let up = if velo_ui::skin3d::party_hat_on() { TAG_UP + 0.4 } else { TAG_UP };
+    let Some((x, y, _)) = place.project_figure(ui, m.id, floor, [0.0, floor - up * 16.0 / 0.9375, 0.0]) else { return };
     let there = ui.local_to_scene(place.node, x, y);
     let now = ui.local_to_scene(tag, ui.width(tag) / 2.0, ui.height(tag) / 2.0);
     let (dx, dy) = (there.x - now.x, there.y - now.y);

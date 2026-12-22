@@ -47,24 +47,6 @@ fn christmas_home(app: &App) -> bool {
     today.month() == 12 && today.day() <= 26
 }
 
-fn advent_button(ui: &mut Ui) -> NodeId {
-    let button = ui.button("Advent calendar");
-    let gift = icons::icon(ui, "gift", 15.0, Rgba::web("#f3b73b"));
-    ui.set_graphic(button, Some(gift));
-    ui.add_class(button, "home-advent");
-    ui.set_cursor(button, Cursor::Hand);
-    ui.set_child_alignment(button, Pos::TopRight);
-    // level with the news card next to it
-    ui.set_margin(button, (2.0, 0.0, 0.0, 0.0));
-    ui.on_action(button, |ui, _| show_advent(ui));
-    button
-}
-
-/// Home's corner button: opens the calendar any time (`LauncherApp.showAdvent(true)`).
-fn show_advent(ui: &mut Ui) {
-    crate::screens::advent::show_from_home(ui, true);
-}
-
 /// `session != null || System.getProperty("velo.tourParty") != null`: the party lobby and chat belong on Home.
 fn party_shown(signed_in: bool) -> bool {
     signed_in || velo_system::flags::get("velo.tourParty").is_some()
@@ -93,10 +75,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     let top_row = ui.hbox(0.0, &[]);
     ui.set_alignment(top_row, Pos::TopRight);
     let session = app.session();
-    if christmas_home(app) && session.is_some() {
-        let advent = advent_button(ui);
-        ui.add(top_row, advent);
-    }
+    app.shell().top_bar.set_advent(ui, christmas_home(app) && session.is_some());
 
     let (stage, tag_column) = player_stage(app, ui);
     // your party stands beside you
@@ -305,10 +284,7 @@ pub fn refresh_for_account(app: &Rc<App>, ui: &mut Ui, had_account: bool) -> boo
     let now = app.session();
     ui.set_text(home.footer, &footer_text(app));
     ui.rebuild(home.top_row, &[]);
-    if christmas_home(app) && now.is_some() {
-        let advent = advent_button(ui);
-        ui.add(home.top_row, advent);
-    }
+    app.shell().top_bar.set_advent(ui, christmas_home(app) && now.is_some());
     let party = party_shown(now.is_some());
     match home.party_chat {
         None if party => {
@@ -644,14 +620,16 @@ pub fn quick_icons(app: &Rc<App>, ui: &mut Ui) -> Vec<NodeId> {
     let slots = crate::screens::servers::Order::default();
     for server in order.into_iter().take(5) {
         let favicon = ui.image_view(None);
-        ui.set_fit_width(favicon, 40.0);
-        ui.set_fit_height(favicon, 40.0);
+        ui.set_fit_width(favicon, 46.0);
+        ui.set_fit_height(favicon, 46.0);
         widgets::load_favicon(ui, favicon, &server.host, server.port);
         let face = ui.stack(&[favicon]);
-        widgets::fixed(ui, face, 40.0, 40.0);
-        widgets::round_clip(ui, face, 40.0, 40.0, 10.0);
-        let button = tile(ui, face, server.name.as_deref().unwrap_or(&server.host), server.address());
-        let dragged = crate::screens::servers::drag_to_reorder(ui, button, server.id.clone().unwrap_or_default(), &slots);
+        widgets::fixed(ui, face, 46.0, 46.0);
+        widgets::round_clip(ui, face, 46.0, 46.0, 20.0);
+        let label = server.name.as_deref().unwrap_or(&server.host);
+        let button = tile(ui, face, label, server.address());
+        ui.add_class(button, "v-quick-server");
+        let dragged = crate::screens::servers::drag_to_reorder(ui, button, server.id.clone().unwrap_or_default(), label, &slots);
         // a drop is not a pick
         let address = server.address();
         ui.on_action(button, move |ui, _| {

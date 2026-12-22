@@ -215,6 +215,11 @@ pub(crate) fn act(ui: &mut Ui, win: WindowId, action: &str) {
         ui.key_event(win, KeyCode::Enter, false, Modifiers::default());
         return;
     }
+    // the world and the figures build up again, to look at the arrival
+    if action == "rebuild" {
+        crate::app::app().shell().place.clone().rebuild(ui);
+        return;
+    }
     // gate/flows: the calendar's door and present (the same hooks Java's FlowDump calls)
     if action == "advent-door" || action == "advent-gift" {
         if action == "advent-door" { crate::screens::advent::tour_open_today(ui) } else { crate::screens::advent::tour_click_gift(ui) }
@@ -238,6 +243,24 @@ pub(crate) fn act(ui: &mut Ui, win: WindowId, action: &str) {
         ui.pointer_moved(win, Some((b.x + b.w * 0.44, b.y + b.h * 0.6)));
         return;
     }
+    // scroll:x,y,dy - the wheel over a point
+    if kind == "scroll" {
+        let v: Vec<f64> = want.split(',').filter_map(|n| n.parse().ok()).collect();
+        let [x, y, dy] = v[..] else { return };
+        ui.pointer_moved(win, Some((x, y)));
+        ui.pointer_scroll(win, 0.0, dy, Modifiers::default());
+        return;
+    }
+    // drag:x1,y1,x2,y2 - press, move, release (turning a 3D view)
+    if kind == "drag" {
+        let v: Vec<f64> = want.split(',').filter_map(|n| n.parse().ok()).collect();
+        let [x1, y1, x2, y2] = v[..] else { return };
+        ui.pointer_moved(win, Some((x1, y1)));
+        ui.pointer_button(win, MouseButton::Primary, true, Modifiers::default());
+        ui.pointer_moved(win, Some((x2, y2)));
+        ui.pointer_button(win, MouseButton::Primary, false, Modifiers::default());
+        return;
+    }
     // nav:page - open a page; click:x,y - press at a scene point (read it off a picture); hover:x,y
     // demo:friends / demo:party - the social demo data in the real window loop (party: a fake party of three)
     if kind == "demo" {
@@ -256,6 +279,11 @@ pub(crate) fn act(ui: &mut Ui, win: WindowId, action: &str) {
                 ]
             })));
         }
+        return;
+    }
+    // item:<store item id> - that item on the figure in the Store
+    if kind == "item" {
+        crate::screens::store::view::tour_item(ui, want);
         return;
     }
     if kind == "nav" {

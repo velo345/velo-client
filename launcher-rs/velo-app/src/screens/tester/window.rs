@@ -99,8 +99,14 @@ pub fn open(app_: &Rc<App>, ui: &mut Ui) {
         s.nav = buttons;
     });
     velo_core::log::info("[tester] Tester window opened");
-    // the launcher's own window comes back to the front
-    ui.window_request(app_.shell().win, WindowRequest::RequestFocus);
+    // the launcher's own window comes back to the front: only after the new one is on screen, which is when it takes
+    // the focus (a request made now comes too early)
+    let main = app_.shell().win;
+    for delay in [250.0, 900.0] {
+        let later = ui.pause_transition(delay);
+        ui.set_on_finished(later, move |ui| ui.window_request(main, WindowRequest::RequestFocus));
+        ui.play(later);
+    }
     show(ui, "plan");
     let tester = app().net.tester.clone();
     widgets::background(

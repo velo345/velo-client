@@ -210,6 +210,11 @@ pub fn sync_active_loadout() {
 
 pub fn show(app_: &Rc<App>, ui: &mut Ui) {
     app_.set_current_page(show);
+    // already on show: update what changed instead of building the page (and the figure) again
+    if let Some(kept) = staged(ui).filter(|_| stage::world()) {
+        app_.set_active_page(ui, "locker");
+        return update(ui, kept);
+    }
     let page = build(ui);
     app_.set_active_page(ui, "locker");
     app_.set_content(ui, page);
@@ -290,10 +295,50 @@ pub fn build(ui: &mut Ui) -> NodeId {
     page
 }
 
+/// The parts of the page in the place that stay while it updates: the figure and the glass panels are never built
+/// again, so nothing flickers and you do not jump when something is picked or worn.
+#[derive(Clone)]
+struct Staged {
+    page: NodeId,
+    /// holds the category list
+    rail: NodeId,
+    /// what the list shows now (see `rail_key`)
+    rail_key: String,
+    catalog: NodeId,
+    slot: Slot,
+    middle: NodeId,
+    holder: NodeId,
+    /// Full look / only
+    bottom: NodeId,
+    /// the name over your head; true = the Name style one
+    tag: Option<(NodeId, bool)>,
+}
+
+thread_local! {
+    static STAGED: RefCell<Option<Staged>> = const { RefCell::new(None) };
+}
+
+/// The Locker page in the place, while it is the page on show.
+fn staged(ui: &Ui) -> Option<Staged> {
+    let content = app().content();
+    STAGED.with(|s| s.borrow().clone()).filter(|s| ui.exists(s.page) && ui.parent(s.page) == Some(content) && ui.children(content).first() == Some(&s.page))
+}
+
+/// The list's next build starts at the top.
+fn to_top(ui: &mut Ui, page: NodeId) {
+    scroll_keeper::reset(ui, page);
+    if let Some(s) = staged(ui) {
+        scroll_keeper::reset(ui, s.catalog);
+    }
+}
+
 /// `refresh`: the page built again in place, keeping its scroll positions.
 fn refresh(ui: &mut Ui, page: NodeId) {
     if !ui.exists(page) {
         return;
+    }
+    if let Some(kept) = staged(ui).filter(|s| s.page == page) {
+        return update(ui, kept);
     }
     release_viewers(ui);
     let next = content(ui, page);
@@ -383,7 +428,8 @@ fn wings_model() -> Option<Wings3D> {
     }
 }
 
-fn content(ui: &mut Ui, page: NodeId) -> NodeId {
+/// What a build starts from: the clicks it has to act on, and the tab.
+fn begin() -> Slot {
     let current = with(|s| {
         s.equip_now = s.equip_requested;
         s.menu_now = s.menu_requested.take();
@@ -395,14 +441,17 @@ fn content(ui: &mut Ui, page: NodeId) -> NodeId {
         // the try-on of headwear and bodywear only lives in their own tabs
         wear::clear_preview();
     }
-    let slots = slots_grid(ui, page);
-    let player = app().session().map(|s| s.username);
+    current
+}
+
+/// The open tab's items.
+fn panel_for(ui: &mut Ui, page: NodeId, current: Slot, player: Option<&str>) -> NodeId {
     let panel = match current {
         Slot::Skin => skins_panel(ui, page),
         Slot::Cape => capes_panel(ui, page),
         Slot::Wings => wings_panel(ui, page),
         Slot::Aura => auras_panel(ui, page),
-        Slot::Name => name_style_editor::panel(ui, player.as_deref()),
+        Slot::Name => name_style_editor::panel(ui, player),
         Slot::Emotes => emotes_panel(ui, page),
         Slot::KillFx => kill_fx_panel(ui, page),
         Slot::Headwear => wear_panel(ui, page, true),
@@ -415,6 +464,14 @@ fn content(ui: &mut Ui, page: NodeId) -> NodeId {
     if slide != 0 {
         slide_in(ui, panel, slide);
     }
+    panel
+}
+
+fn content(ui: &mut Ui, page: NodeId) -> NodeId {
+    let current = begin();
+    let slots = slots_grid(ui, page);
+    let player = app().session().map(|s| s.username);
+    let panel = panel_for(ui, page, current, player.as_deref());
     if stage::world() {
         return world_page(ui, page, slots, panel, player.as_deref());
     }
@@ -452,17 +509,59 @@ fn content(ui: &mut Ui, page: NodeId) -> NodeId {
     body
 }
 
-/// The kinds and the items float over the place; you stand between them wearing the selection.
-fn world_page(ui: &mut Ui, page: NodeId, slots: NodeId, panel: NodeId, player: Option<&str>) -> NodeId {
-    let current = slot();
+/// Everything the category list shows: it is only built again when this changes.
+fn rail_key() -> String {
+    let env = app().env.clone();
+    let worn: Vec<Option<String>> = wear::SLOTS.iter().map(|s| wear::equipped(&env, s)).collect();
+    let wheel: Vec<Option<String>> = (0..emotes::SLOTS).map(|i| emotes::slot(&env, i)).collect();
+    format!(
+        "{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{:?}|{worn:?}|{:?}|{:?}|{:?}|{wheel:?}|{:?}",
+        slot(),
+        cape_library::equipped_cape_id(&env),
+        wings::equipped(&env),
+        auras::equipped(&env),
+        app().session().map(|s| s.username),
+        name_style_setting::enabled(&env),
+        name_style_setting::style(&env).effect.label(),
+        kill_fx::equipped(&env),
+        pets::equipped(&env),
+        shields::equipped(&env),
+        widgets::worn_badges(app().net.store.is_plus_cached()),
+        kill_fx::equipped(&env).map(|id| kill_fx::color(&env, &id)),
+    )
+}
+
+fn categories(ui: &mut Ui, slots: NodeId) -> NodeId {
     let categories = ui.scroll_pane(Some(slots));
     ui.set_hbar_policy(categories, ScrollPolicy::Never);
     ui.set_fit_to_width(categories, true);
     ui.add_class(categories, "shop-rail-scroll");
     ui.set_min_height(categories, 0.0);
     ui.set_max_height(categories, USE_PREF_SIZE);
-    let panel_box = ui.vbox(0.0, &[categories]);
-    ui.set_padding(panel_box, 6.0);
+    categories
+}
+
+/// The panel's content: the items, under the name lines on the Name style tab.
+fn catalog_inner(ui: &mut Ui, panel: NodeId, current: Slot, player: Option<&str>) -> NodeId {
+    ui.set_max_width(panel, MAX);
+    ui.set_min_width(panel, 0.0);
+    let inner = if current == Slot::Name {
+        let lines = name_style_editor::lines(ui, player);
+        ui.set_vgrow(panel, Priority::Always);
+        ui.vbox(14.0, &[lines, panel])
+    } else {
+        panel
+    };
+    ui.set_vgrow(inner, Priority::Always);
+    inner
+}
+
+/// The kinds and the items float over the place; you stand between them wearing the selection.
+fn world_page(ui: &mut Ui, page: NodeId, slots: NodeId, panel: NodeId, player: Option<&str>) -> NodeId {
+    let current = slot();
+    let list = categories(ui, slots);
+    let panel_box = ui.vbox(0.0, &[list]);
+    ui.set_padding(panel_box, 8.0);
     ui.add_class(panel_box, "v-float");
     ui.set_min_height(panel_box, 0.0);
     ui.set_max_height(panel_box, USE_PREF_SIZE);
@@ -473,49 +572,85 @@ fn world_page(ui: &mut Ui, page: NodeId, slots: NodeId, panel: NodeId, player: O
     ui.set_pick_on_bounds(rail, false);
 
     let (middle, holder) = stage::new(ui, stage::Kind::Locker);
-    world_stage(ui, page, middle, holder, player);
-
-    let inner = if current == Slot::Name {
-        let lines = name_style_editor::lines(ui, player);
-        ui.set_vgrow(panel, Priority::Always);
-        ui.vbox(14.0, &[lines, panel])
-    } else {
-        panel
-    };
-    ui.set_vgrow(inner, Priority::Always);
-    ui.set_max_width(panel, MAX);
-    ui.set_min_width(panel, 0.0);
-    let catalog = ui.vbox(0.0, &[inner]);
-    ui.add_classes(catalog, &["locker-items", "v-float"]);
-    ui.set_padding(catalog, (14.0, 12.0, 8.0, 14.0));
-    ui.set_min_width(catalog, 360.0);
-    ui.set_pref_width(catalog, 420.0);
-    ui.set_max_width(catalog, 420.0);
-    let body = ui.hbox(14.0, &[rail, middle, catalog]);
-    ui.add_classes(body, &["page", "v-locker", "v-staged"]);
-    ui.set_vgrow(body, Priority::Always);
-    body
-}
-
-/// Over the middle: your name tag, what you're looking at, and the few controls.
-fn world_stage(ui: &mut Ui, page: NodeId, middle: NodeId, holder: NodeId, player: Option<&str>) {
-    let current = slot();
-    let tag = if current == Slot::Name {
-        let tag = name_style_editor::head_tag(ui, player);
-        ui.set_child_alignment(tag, Pos::TopCenter);
-        ui.set_margin(tag, (64.0, 0.0, 0.0, 0.0));
-        ui.add(middle, tag);
-        Some(tag)
-    } else {
-        stage::tag(ui, middle)
-    };
-
     let bottom = ui.vbox(10.0, &[]);
     ui.set_alignment(bottom, Pos::BottomCenter);
     ui.set_pick_on_bounds(bottom, false);
     ui.set_max_height(bottom, USE_PREF_SIZE);
     ui.set_child_alignment(bottom, Pos::BottomCenter);
     ui.add(middle, bottom);
+
+    let inner = catalog_inner(ui, panel, current, player);
+    let catalog = ui.vbox(0.0, &[inner]);
+    ui.add_classes(catalog, &["locker-items", "v-float"]);
+    ui.set_padding(catalog, 14.0);
+    ui.set_min_width(catalog, 360.0);
+    ui.set_pref_width(catalog, 420.0);
+    ui.set_max_width(catalog, 420.0);
+    let body = ui.hbox(14.0, &[rail, middle, catalog]);
+    ui.add_classes(body, &["page", "v-locker", "v-staged"]);
+    ui.set_vgrow(body, Priority::Always);
+
+    let mut kept = Staged { page, rail: panel_box, rail_key: rail_key(), catalog, slot: current, middle, holder, bottom, tag: None };
+    world_stage(ui, &mut kept, player);
+    STAGED.with(|s| *s.borrow_mut() = Some(kept));
+    body
+}
+
+/// The same page after a click: only the list, the items and the few controls change.
+fn update(ui: &mut Ui, mut kept: Staged) {
+    let current = begin();
+    let player = app().session().map(|s| s.username);
+    let key = rail_key();
+    if key != kept.rail_key {
+        let slots = slots_grid(ui, kept.page);
+        let list = categories(ui, slots);
+        kit::keep_scroll_set(ui, kept.rail, list);
+        kept.rail_key = key;
+    }
+    let panel = panel_for(ui, kept.page, current, player.as_deref());
+    let inner = catalog_inner(ui, panel, current, player.as_deref());
+    if current == kept.slot {
+        kit::keep_scroll_set(ui, kept.catalog, inner);
+    } else {
+        ui.rebuild(kept.catalog, &[inner]);
+        velo_ui::glass::glass::apply_now(ui, inner);
+    }
+    kept.slot = current;
+    world_stage(ui, &mut kept, player.as_deref());
+    STAGED.with(|s| *s.borrow_mut() = Some(kept));
+}
+
+/// Over the middle: your name tag, what you're looking at, and the few controls.
+fn world_stage(ui: &mut Ui, kept: &mut Staged, player: Option<&str>) {
+    let current = slot();
+    let (page, middle, holder, bottom) = (kept.page, kept.middle, kept.holder, kept.bottom);
+    let named = current == Slot::Name;
+    // the tag stays where it floats; only the Name style one is drawn again (it shows the style)
+    let tag = match kept.tag {
+        Some((tag, false)) if !named && ui.exists(tag) => Some(tag),
+        old => {
+            let tag = if named {
+                let tag = name_style_editor::head_tag(ui, player);
+                ui.set_child_alignment(tag, Pos::TopCenter);
+                ui.set_margin(tag, (64.0, 0.0, 0.0, 0.0));
+                ui.add(middle, tag);
+                Some(tag)
+            } else {
+                stage::tag(ui, middle)
+            };
+            if let Some((old, _)) = old.filter(|o| ui.exists(o.0)) {
+                if let Some(tag) = tag {
+                    let (x, y) = (ui.translate_x(old), ui.translate_y(old));
+                    ui.set_translate_x(tag, x);
+                    ui.set_translate_y(tag, y);
+                }
+                ui.remove(middle, old);
+                ui.dispose(old);
+            }
+            tag
+        }
+    };
+    kept.tag = tag.map(|t| (t, named));
     // the right-click menus take their window from here
     with(|s| s.live = Some((holder, bottom)));
 
@@ -528,7 +663,7 @@ fn world_stage(ui: &mut Ui, page: NodeId, middle: NodeId, holder: NodeId, player
         Slot::Wear => Some("Bodywear"),
         Slot::Emotes | Slot::KillFx | Slot::Pets | Slot::Shield => None,
     };
-    if let Some(only) = only.filter(|_| stage::signed_in()) {
+    let toggle = only.filter(|_| stage::signed_in()).map(|only| {
         let full = with(|s| s.full_look);
         let toggle = parts::segmented(ui, &[("full", "Full look"), ("only", only)], if full { "full" } else { "only" }, move |ui, id| {
             let full = id == "full";
@@ -537,26 +672,25 @@ fn world_stage(ui: &mut Ui, page: NodeId, middle: NodeId, holder: NodeId, player
             }
         });
         ui.set_max_size(toggle, USE_PREF_SIZE, USE_PREF_SIZE);
-        ui.set_child_alignment(toggle, Pos::TopCenter);
-        ui.add(middle, toggle);
-    }
+        toggle
+    });
 
     let look = world_look();
+    // under the figure: at the top it would sit beneath the name tag
+    let mut under: Vec<NodeId> = toggle.into_iter().collect();
     if look.wings.is_some() {
         let chips = motion_chips(ui);
         ui.set_max_width(chips, USE_PREF_SIZE);
-        ui.add(bottom, chips);
+        under.push(chips);
     }
     if let Some(id) = look.emote.clone() {
-        let again = parts::button_small(ui, "Play again", Kind::Plain, move |ui| stage::play_emote(ui, holder, &id));
-        ui.add(bottom, again);
+        under.push(parts::button_small(ui, "Play again", Kind::Plain, move |ui| stage::play_emote(ui, holder, &id)));
     }
     if !stage::signed_in() {
-        let hint = muted(ui, "Sign in to see everything on your own skin");
-        ui.add(bottom, hint);
+        under.push(muted(ui, "Sign in to see everything on your own skin"));
     }
-    let loadouts = loadouts_card(ui, page, true);
-    ui.add(bottom, loadouts);
+    under.push(loadouts_card(ui, page, true));
+    ui.rebuild(bottom, &under);
     stage::wear(ui, holder, tag, look);
 }
 
@@ -695,6 +829,9 @@ fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
     let list = ui.vbox(2.0, &[]);
     for (group, rows) in groups {
         let head = widgets::label(ui, group, &["shop-group"]);
+        if ui.children(list).is_empty() {
+            ui.add_class(head, "shop-group-first");
+        }
         ui.add(list, head);
         for &row in rows {
             ui.set_max_width(column[row], MAX);
@@ -772,7 +909,7 @@ fn slot_button(ui: &mut Ui, page: NodeId, target: Slot, kind: &str, value: &str,
         });
         ui_sounds::tab();
         // another kind: its list starts at the top
-        scroll_keeper::reset(ui, page);
+        to_top(ui, page);
         refresh(ui, page);
     });
     row
@@ -2357,6 +2494,7 @@ fn wings_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     for kind in &owned {
         let still = art::wing_image_view(ui, &kind.id, 92.0);
         let picture = ui.stack(&[still]);
+        art::fit_to_column(ui, picture, still);
         let click = kind.id.clone();
         let node = cell(
             ui,
@@ -3056,7 +3194,7 @@ fn wear_panel(ui: &mut Ui, page: NodeId, head: bool) -> NodeId {
                     s.selected_wear = None;
                 });
                 // another category: its list starts at the top
-                scroll_keeper::reset(ui, page);
+                to_top(ui, page);
                 refresh(ui, page);
             });
             ui.add(chips, chip);

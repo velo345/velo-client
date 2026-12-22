@@ -211,6 +211,7 @@ fn world_item(ui: &mut Ui, info: Info<'_>, purchase: Purchase, look: stage::Look
     let block = ui.vbox(8.0, &[sheet, crumb, name, card]);
     ui.set_alignment(block, Pos::Center);
     ui.set_padding(block, 12.0);
+    ui.add_class(block, "shop-item");
     ui.set_style(block, "-fx-background-color: rgba(15,16,20,0.87); -fx-background-radius: 14;");
     let foot = ui.hbox(8.0, &[more]);
     ui.set_alignment(foot, Pos::Center);
@@ -240,8 +241,13 @@ fn purchase_card(ui: &mut Ui, purchase: Purchase, compact: bool) -> NodeId {
     let balance = parts::small(ui, "");
     let action = parts::button(ui, "", Kind::Primary, |_| {});
     ui.set_max_width(action, MAX);
-    let status = parts::small(ui, "");
+    let status = widgets::label(ui, "", &["shop-status"]);
     ui.set_wrap_text(status, true);
+    ui.set_shown(status, false);
+    ui.listen(status, Prop::Text, |ui, n| {
+        let some = !ui.get_text(n).is_empty();
+        ui.set_shown(n, some);
+    });
     let p = purchase.clone();
     let refresh: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui: &mut Ui| {
         let store = app().net.store.clone();
@@ -328,21 +334,30 @@ fn purchase_card(ui: &mut Ui, purchase: Purchase, compact: bool) -> NodeId {
     let wish_label: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui: &mut Ui| {
         let on = app().net.store.wishlisted(&item);
         ui.set_text(wish, if compact { "" } else if on { "On your wishlist" } else { "Wishlist" });
-        let heart = icons::icon(ui, "heart", 15.0, Rgba::web(if on { "#FF7A7E" } else { "#E4E4E8" }));
+        let heart = icons::icon(ui, "heart", 17.0, Rgba::web(if on { "#FF5A68" } else { "#E4E4E8" }));
+        if let Some(path) = icons::path_of(ui, heart).filter(|_| on) {
+            ui.set_shape_fill(path, Some(Rgba::web("#FF5A68").into()));
+        }
         ui.set_graphic(wish, Some(heart));
+        ui.toggle_class(wish, "shop-liked", on);
     });
     wish_label(ui);
     let item = purchase.item_id.clone();
     ui.on_action(wish, move |ui, _| {
         let on = app().net.store.toggle_wishlist(&item);
         wish_label(ui);
-        let pulse = ui.fade(145.0, wish, Some(0.52), Some(1.0));
-        ui.play(pulse);
+        // the heart jumps the moment it is pressed
+        if let Some(heart) = ui.graphic(wish) {
+            ui.set_scale(heart, if on { 0.3 } else { 1.35 });
+            let pop = ui.scale_transition(340.0, heart, (None, None), (Some(1.0), Some(1.0)));
+            ui.set_interpolator(pop, Interpolator::Spline(0.2, 1.8, 0.4, 1.0));
+            ui.play(pop);
+        }
         if on {
             toasts::show(ui, wish, "heart", "#FF7A7E", "Added to your wishlist");
         }
     });
-    let (secondary, card) = if compact {
+    let card = if compact {
         for (button, tip, grow) in [(gift, "Gift", Priority::Never), (wish, "Wishlist", Priority::Never)] {
             widgets::tooltip(ui, button, tip);
             ui.set_hgrow(button, grow);
@@ -355,82 +370,139 @@ fn purchase_card(ui: &mut Ui, purchase: Purchase, compact: bool) -> NodeId {
         ui.set_alignment(row, Pos::Center);
         let card = ui.vbox(6.0, &[row, status]);
         ui.set_alignment(card, Pos::Center);
-        (row, card)
+        card
     } else {
         let secondary = ui.hbox(10.0, &[gift, wish]);
         let card = parts::card(ui, 14.0, &[price_row, action, secondary, status]);
         ui.set_padding(card, 20.0);
-        (secondary, card)
+        card
     };
-    let open = Rc::new(Cell::new(false));
-    ui.on_action(gift, move |ui, _| gift_prompt(ui, card, secondary, gift, &purchase, status, refresh.clone(), open.clone()));
+    ui.on_action(gift, move |ui, _| gift_dialog(ui, gift, &purchase, refresh.clone()));
     card
 }
 
-/// Asks for the friend's name inline (under the buttons), then buys the item for them.
-#[allow(clippy::too_many_arguments)]
-fn gift_prompt(ui: &mut Ui, card: NodeId, row: NodeId, gift: NodeId, purchase: &Purchase, status: NodeId, refresh: Rc<dyn Fn(&mut Ui)>, open: Rc<Cell<bool>>) {
-    if open.replace(true) {
-        return;
-    }
-    let name = parts::field(ui, "", "Friend's Minecraft name");
-    ui.set_hgrow(name, Priority::Always);
-    let send = parts::button(ui, "Send gift", Kind::Primary, |_| {});
-    let cancel = parts::icon_button(ui, "close", "Cancel", |_, _| {});
-    let form = ui.hbox(8.0, &[name, send, cancel]);
-    ui.set_alignment(form, Pos::CenterLeft);
-    let note = parts::small(ui, &format!("Gift price · {} coins", tiles::format(purchase.price)));
-    ui.set_wrap_text(note, true);
-    let at = ui.index_of(card, row).map_or(0, |i| i + 1);
-    ui.insert(card, at, form);
-    ui.insert(card, at + 1, note);
-    for node in [form, note] {
-        let fade = ui.fade(170.0, node, Some(0.0), Some(1.0));
-        ui.play(fade);
-    }
-    ui.request_focus(name);
-    let remove: Rc<dyn Fn(&mut Ui)> = {
-        let open = open.clone();
-        Rc::new(move |ui| {
-            open.set(false);
-            ui.remove(card, form);
-            ui.remove(card, note);
-            ui.dispose(form);
-            ui.dispose(note);
-        })
-    };
-    let r = remove.clone();
-    ui.on_action(cancel, move |ui, _| r(ui));
+/// The gift dialog: what you give, who gets it (a friend or any Minecraft name), and one button.
+fn gift_dialog(ui: &mut Ui, gift: NodeId, purchase: &Purchase, refresh: Rc<dyn Fn(&mut Ui)>) {
     let item = purchase.item_id.clone();
-    let send_gift = Rc::new(move |ui: &mut Ui| {
+    let price = purchase.price;
+
+    let picture = view::item_art(ui, &item, 96.0);
+    let title = parts::heading(ui, &view::item_name(&item));
+    ui.set_wrap_text(title, true);
+    let cost = tiles::price(ui, price, None, 18.0);
+    let coins = i64::from(app().net.store.balance());
+    let have = widgets::label(ui, &if coins >= 0 { format!("You have {}", tiles::format(coins)) } else { String::new() }, &["gift-have"]);
+    let facts = ui.vbox(6.0, &[title, cost, have]);
+    ui.set_alignment(facts, Pos::CenterLeft);
+    ui.set_hgrow(facts, Priority::Always);
+    let preview = ui.hbox(16.0, picture.as_slice());
+    ui.add(preview, facts);
+    ui.set_alignment(preview, Pos::CenterLeft);
+    ui.add_class(preview, "gift-preview");
+
+    let to = widgets::label(ui, "Who is it for?", &["gift-label"]);
+    let name = parts::field(ui, "", "Minecraft name");
+    let who = ui.vbox(8.0, &[to, name]);
+
+    // friends as one click picks, the ones online first
+    let mut friends = app().net.social.snapshot().map(|s| s.friends).unwrap_or_default();
+    friends.sort_by_key(|f| (!f.online, f.username.to_lowercase()));
+    let chips = ui.flow(6.0, 6.0, &[]);
+    let picks: Rc<RefCell<Vec<(NodeId, String)>>> = Rc::default();
+    for friend in friends.iter().take(8) {
+        let head = widgets::head(ui, &friend.uuid, &friend.username, 20.0);
+        let chip = widgets::button(ui, &friend.username, &["gift-friend"]);
+        ui.set_graphic(chip, Some(head));
+        ui.set_graphic_text_gap(chip, 8.0);
+        let username = friend.username.clone();
+        ui.on_action(chip, move |ui, _| ui.set_text(name, &username));
+        picks.borrow_mut().push((chip, friend.username.clone()));
+        ui.add(chips, chip);
+    }
+    if !friends.is_empty() {
+        ui.add(who, chips);
+    }
+
+    let error = widgets::label(ui, "", &["gift-error"]);
+    ui.set_wrap_text(error, true);
+    ui.set_shown(error, false);
+    let send = parts::button_icon(ui, "gift", "Send gift", Kind::Primary, |_| {});
+    ui.set_max_width(send, MAX);
+    ui.set_min_height(send, 44.0);
+    ui.set_pref_height(send, 44.0);
+    ui.set_max_height(send, 44.0);
+    ui.set_disable(send, true);
+    ui.listen(name, Prop::Text, move |ui, f| {
+        let typed = ui.get_text(f).trim().to_string();
+        ui.set_disable(send, typed.is_empty());
+        for (chip, username) in picks.borrow().iter() {
+            ui.toggle_class(*chip, "gift-friend-on", username.eq_ignore_ascii_case(&typed));
+        }
+    });
+    let body = ui.vbox(18.0, &[preview, who, error, send]);
+    let sheet = parts::dialog(ui, "Send a gift", body, 440.0);
+
+    let send_gift: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui: &mut Ui| {
         let to = ui.get_text(name).trim().to_string();
-        if to.is_empty() {
+        if to.is_empty() || ui.is_disabled(send) {
             return;
         }
         ui.set_disable(send, true);
-        ui.set_text(status, "Sending");
-        let (store, item, who) = (app().net.store.clone(), item.clone(), to.clone());
-        let (remove, refresh) = (remove.clone(), refresh.clone());
-        widgets::background(
-            ui,
-            move || store.gift(&item, &who, None).err().map(|e| e.to_string()),
-            move |ui, error| {
-                ui.set_disable(send, false);
-                match error {
-                    None => {
-                        remove(ui);
-                        ui.set_text(status, "");
-                        toasts::show(ui, gift, "gift", "#F7C04A", &format!("Gift sent to {to}"));
-                        refresh(ui);
-                    }
-                    Some(error) => ui.set_text(status, &error),
+        ui.set_text(send, "Sending");
+        ui.set_shown(error, false);
+        let (sheet, refresh) = (sheet.clone(), refresh.clone());
+        let done = move |ui: &mut Ui, failed: Option<String>, to: String| {
+            if !ui.exists(body) {
+                return;
+            }
+            match failed {
+                None => {
+                    gift_sent(ui, body, &sheet, &to);
+                    toasts::show(ui, gift, "gift", "#F7C04A", &format!("Gift sent to {to}"));
+                    refresh(ui);
                 }
-            },
-        );
+                Some(message) => {
+                    ui.set_text(error, &message);
+                    ui.set_shown(error, true);
+                    ui.set_text(send, "Send gift");
+                    ui.set_disable(send, false);
+                }
+            }
+        };
+        // a screenshot tour only plays the answer: no gift is ever sent from it
+        if crate::screens::home_player::tour_skin().is_some() {
+            return done(ui, None, to);
+        }
+        let (store, item, who) = (app().net.store.clone(), item.clone(), to.clone());
+        widgets::background(ui, move || store.gift(&item, &who, None).err().map(|e| e.to_string()), move |ui, failed| done(ui, failed, to));
     });
     let s = send_gift.clone();
     ui.on_action(send, move |ui, _| s(ui));
     ui.on_action(name, move |ui, _| send_gift(ui));
+    ui.request_focus(name);
+}
+
+/// The dialog's last moment: the present pops up, then it closes by itself.
+fn gift_sent(ui: &mut Ui, body: NodeId, sheet: &parts::Sheet, to: &str) {
+    let glyph = icons::icon(ui, "gift", 56.0, Rgba::web("#F7C04A"));
+    let chip = ui.stack(&[glyph]);
+    ui.add_class(chip, "gift-done-chip");
+    widgets::fixed(ui, chip, 112.0, 112.0);
+    let title = parts::heading(ui, "Gift sent");
+    let line = widgets::label(ui, &format!("{to} gets it in their Locker."), &["gift-label"]);
+    let done = ui.vbox(12.0, &[chip, title, line]);
+    ui.set_alignment(done, Pos::Center);
+    ui.set_padding(done, (12.0, 0.0, 20.0, 0.0));
+    ui.set_min_height(done, ui.height(body));
+    ui.rebuild(body, &[done]);
+    ui.set_scale(chip, 0.4);
+    let pop = ui.scale_transition(420.0, chip, (None, None), (Some(1.0), Some(1.0)));
+    ui.set_interpolator(pop, Interpolator::Spline(0.2, 1.6, 0.4, 1.0));
+    let fade = ui.fade(260.0, done, Some(0.0), Some(1.0));
+    let both = ui.parallel(vec![pop, fade]);
+    ui.play(both);
+    let sheet = sheet.clone();
+    widgets::later(ui, 1800.0, move |ui| sheet.close(ui));
 }
 
 /// A detail page replaces the content; Store stays lit. `rebuild` shows it again.

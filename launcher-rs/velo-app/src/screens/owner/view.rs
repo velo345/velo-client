@@ -1,7 +1,7 @@
 //! `ui/OwnerView`: the owner's panel. A side nav like Settings: Cosmetics (status, price, last day in the store,
 //! collection, which collection the store features), Bundles, Collections, Players, Partner servers, Reports.
 
-use super::{array, flag, int_of, partners, players, previews, reports, str_or};
+use super::{demo, array, flag, int_of, partners, players, previews, reports, str_or};
 use crate::app::{app, App};
 use crate::screens::{kit, store::tiles};
 use crate::shell::toasts;
@@ -24,7 +24,10 @@ enum Tab {
     Reports,
 }
 
-const TABS: [Tab; 6] = [Tab::Cosmetics, Tab::Bundles, Tab::Collections, Tab::Players, Tab::Partners, Tab::Reports];
+const TABS: [Tab; 6] = [Tab::Players, Tab::Cosmetics, Tab::Bundles, Tab::Collections, Tab::Partners, Tab::Reports];
+
+/// Cosmetic rows are built this many at a time: each carries a picture and five controls.
+const PAGE: usize = 24;
 
 struct State {
     tab: Tab,
@@ -35,7 +38,11 @@ struct State {
 }
 
 thread_local! {
-    static STATE: RefCell<State> = RefCell::new(State { tab: Tab::Cosmetics, filter: "all".into(), query: String::new(), editing: None });
+    /// The last catalogue from the server, and whether the next build may show it instead of asking again (a tab or
+    /// filter switch changes nothing on the server).
+    static CACHE: RefCell<Option<Rc<Value>>> = const { RefCell::new(None) };
+    static REUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static STATE: RefCell<State> = RefCell::new(State { tab: Tab::Players, filter: "all".into(), query: String::new(), editing: None });
 }
 
 fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
@@ -61,9 +68,10 @@ pub fn show_bundles_tab(new: bool) {
 /// `LauncherApp.showOwner`.
 pub fn show(app_: &Rc<App>, ui: &mut Ui) {
     app_.set_current_page(show);
+    // page state first: set up the other way round (coming from Home) the page had no panel behind it
+    app_.set_active_page(ui, "store");
     let page = build(ui, Rc::new(|ui| show(&app(), ui)));
     app_.set_content(ui, page);
-    app_.set_active_page(ui, "store");
 }
 
 type Rebuild = Rc<dyn Fn(&mut Ui)>;
@@ -84,40 +92,52 @@ fn build(ui: &mut Ui, rebuild: Rebuild) -> NodeId {
     ui.add(body, skeleton);
     fill_nav(ui, nav, None, &rebuild);
 
-    let store = app().net.store.clone();
     let r = rebuild.clone();
-    kit::run(
-        ui,
-        move || store.admin_cosmetics().map_err(|e| e.message),
-        move |ui, data| {
-            if !ui.exists(body) {
-                return;
-            }
-            fill_nav(ui, nav, Some(&data), &r);
-            let items = items(&data);
-            let count = |s: &str| items.iter().filter(|i| status(i) == s).count() as i64;
-            let live = bundles(&data).iter().filter(|b| flag(b, "active")).count() as i64;
-            let cards = [kpi(ui, "Released", count("released"), "#3DDC97"), kpi(ui, "Testing", count("testing"), "#5AA9FF"), kpi(ui, "Hidden", count("hidden"), "#A9A9B3"), kpi(ui, "Bundles live", live, "#F7C04A")];
-            ui.rebuild(kpis, &cards);
-            let page = match tab() {
-                Tab::Cosmetics => cosmetics(ui, &data, &r),
-                Tab::Bundles => bundles_tab(ui, &data, &r),
-                Tab::Collections => collections(ui, &data, &r),
-                Tab::Players => players::build(ui, &data),
-                Tab::Partners => partners::build(ui),
-                Tab::Reports => reports::build(ui),
-            };
-            ui.rebuild(body, &[page]);
-        },
-        move |ui, error| {
-            if !ui.exists(body) {
-                return;
-            }
-            let failed = widgets::label(ui, &error, &["t-muted"]);
-            ui.set_wrap_text(failed, true);
-            ui.rebuild(body, &[failed]);
-        },
-    );
+    let render: Rc<dyn Fn(&mut Ui, &Value)> = Rc::new(move |ui, data| {
+        if !ui.exists(body) {
+            return;
+        }
+        fill_nav(ui, nav, Some(data), &r);
+        let items = items(data);
+        let count = |s: &str| items.iter().filter(|i| status(i) == s).count() as i64;
+        let live = bundles(data).iter().filter(|b| flag(b, "active")).count() as i64;
+        let cards = [kpi(ui, "Released", count("released"), "#3DDC97"), kpi(ui, "Testing", count("testing"), "#5AA9FF"), kpi(ui, "Hidden", count("hidden"), "#A9A9B3"), kpi(ui, "Bundles live", live, "#F7C04A")];
+        ui.rebuild(kpis, &cards);
+        let page = match tab() {
+            Tab::Cosmetics => cosmetics(ui, data, &r),
+            Tab::Bundles => bundles_tab(ui, data, &r),
+            Tab::Collections => collections(ui, data, &r),
+            Tab::Players => players::build(ui, data),
+            Tab::Partners => partners::build(ui),
+            Tab::Reports => reports::build(ui),
+        };
+        ui.rebuild(body, &[page]);
+    });
+    match CACHE.with(|c| c.borrow().clone()).filter(|_| REUSE.replace(false)) {
+        Some(data) => render(ui, &data),
+        None => {
+            let store = app().net.store.clone();
+            // `-Dvelo.gateOwner`: a made-up catalogue for pictures of this page without a server
+            let demo = demo::on();
+            kit::run(
+                ui,
+                move || if demo { Ok(demo::catalogue()) } else { store.admin_cosmetics().map_err(|e| e.message) },
+                move |ui, data| {
+                    let data = Rc::new(data);
+                    CACHE.with(|c| *c.borrow_mut() = Some(data.clone()));
+                    render(ui, &data);
+                },
+                move |ui, error| {
+                    if !ui.exists(body) {
+                        return;
+                    }
+                    let failed = widgets::label(ui, &error, &["t-muted"]);
+                    ui.set_wrap_text(failed, true);
+                    ui.rebuild(body, &[failed]);
+                },
+            );
+        }
+    }
 
     let columns = ui.hbox(28.0, &[nav, body]);
     let root = ui.vbox(20.0, &[head, kpis, columns]);
@@ -173,6 +193,7 @@ fn fill_nav(ui: &mut Ui, nav: NodeId, data: Option<&Value>, rebuild: &Rebuild) {
         let r = rebuild.clone();
         ui.on_action(entry, move |ui, _| {
             with(|s| s.tab = t);
+            REUSE.set(true);
             r(ui);
         });
         entries.push(entry);
@@ -188,9 +209,9 @@ fn kpi(ui: &mut Ui, label: &str, value: i64, color: &str) -> NodeId {
     let name = widgets::label(ui, label, &["t-muted"]);
     let top = ui.hbox(8.0, &[dot, name]);
     ui.set_alignment(top, Pos::CenterLeft);
-    let card = ui.vbox(6.0, &[top, number]);
+    let card = ui.vbox(4.0, &[top, number]);
     ui.add_class(card, "card");
-    ui.set_padding(card, (14.0, 18.0, 14.0, 18.0));
+    ui.set_padding(card, (10.0, 16.0, 10.0, 16.0));
     ui.set_min_width(card, 150.0);
     ui.set_hgrow(card, Priority::Always);
     ui.set_max_width(card, f64::MAX);
@@ -234,6 +255,19 @@ fn field_label(ui: &mut Ui, text: &str) -> NodeId {
 fn labeled(ui: &mut Ui, text: &str, control: NodeId) -> NodeId {
     let l = field_label(ui, text);
     ui.vbox(5.0, &[l, control])
+}
+
+/// A saved item, put into the cached catalogue too, so a later tab switch shows it.
+fn remember(saved: &Value) {
+    CACHE.with(|c| {
+        let mut slot = c.borrow_mut();
+        let Some(data) = slot.as_ref() else { return };
+        let mut data = (**data).clone();
+        if let Some(item) = data.get_mut("items").and_then(Value::as_array_mut).and_then(|l| l.iter_mut().find(|i| i.get("id") == saved.get("id"))) {
+            *item = saved.clone();
+        }
+        *slot = Some(Rc::new(data));
+    });
 }
 
 /// The call on its own thread, the answer on the UI thread.
@@ -287,6 +321,7 @@ fn cosmetics(ui: &mut Ui, data: &Value, rebuild: &Rebuild) -> NodeId {
         let r = rebuild.clone();
         ui.on_action(b, move |ui, _| {
             with(|s| s.filter = f.into());
+            REUSE.set(true);
             r(ui);
         });
         ui.add(filters, b);
@@ -334,57 +369,107 @@ fn cosmetics(ui: &mut Ui, data: &Value, rebuild: &Rebuild) -> NodeId {
         };
         rank(a).cmp(&rank(b)).then_with(|| str_or(a, "name", "").cmp(&str_or(b, "name", "")))
     });
-    let mut rows = Vec::new();
-    let mut keys = Vec::new();
     let filter = with(|s| s.filter.clone());
-    for it in &sorted {
-        if filter == "all" || status(it) == filter {
-            rows.push(item_row(ui, it, &collection_ids));
-            keys.push(format!("{} {}", str_or(it, "name", ""), str_or(it, "id", "")).to_lowercase());
-        }
-    }
-    ui.set_children(list, &rows);
-    let apply: Rc<dyn Fn(&mut Ui)> = Rc::new(move |ui: &mut Ui| {
-        let q = with(|s| s.query.trim().to_lowercase());
-        for (row, key) in rows.iter().zip(&keys) {
-            ui.set_shown(*row, q.is_empty() || key.contains(&q));
-        }
-    });
-    let a = apply.clone();
+    let wanted: Rc<Vec<(String, Value)>> = Rc::new(
+        sorted
+            .into_iter()
+            .filter(|it| filter == "all" || status(it) == filter)
+            .map(|it| (format!("{} {}", str_or(&it, "name", ""), str_or(&it, "id", "")).to_lowercase(), it))
+            .collect(),
+    );
+    let more = widgets::button(ui, "Show more", &["ghost-button"]);
+    ui.set_max_width(more, MAX);
+    // how many matching rows are on screen; more are built as asked for
+    let shown: Rc<std::cell::Cell<usize>> = Rc::default();
+    let collections = Rc::new(collection_ids);
+    let fill: Rc<dyn Fn(&mut Ui, bool)> = {
+        let shown = shown.clone();
+        Rc::new(move |ui: &mut Ui, restart: bool| {
+            let q = with(|s| s.query.trim().to_lowercase());
+            let matching: Vec<&Value> = wanted.iter().filter(|(key, _)| q.is_empty() || key.contains(&q)).map(|(_, it)| it).collect();
+            if restart {
+                ui.rebuild(list, &[]);
+                shown.set(0);
+            }
+            for it in matching.iter().skip(shown.get()).take(PAGE) {
+                let row = item_row(ui, it, &collections);
+                ui.add(list, row);
+            }
+            shown.set((shown.get() + PAGE).min(matching.len()));
+            let left = matching.len() - shown.get();
+            ui.set_shown(more, left > 0);
+            ui.set_text(more, &format!("Show more ({left})"));
+        })
+    };
+    let f = fill.clone();
+    ui.on_action(more, move |ui, _| f(ui, false));
+    let f = fill.clone();
     ui.listen(search, Prop::Text, move |ui, n| {
         let text = ui.get_text(n);
         with(|s| s.query = text);
-        a(ui);
+        f(ui, true);
     });
-    apply(ui);
+    fill(ui, true);
     let help = hint(
         ui,
         "Released = in the store (inside its window). Testing = only you hand it out, and everyone sees it on whoever has it. Hidden = out of the store, but owners keep it.",
     );
-    ui.vbox(14.0, &[toolbar, help, list])
+    let columns = column_header(ui);
+    let table = ui.vbox(6.0, &[columns, list]);
+    ui.vbox(14.0, &[toolbar, help, table, more])
+}
+
+/// The cosmetics table's columns after the picture and the name: status, price, last day, collection, save.
+const COLUMNS: [f64; 5] = [112.0, 76.0, 160.0, 134.0, 60.0];
+
+/// Gives a cell its column's width, so header and rows line up.
+fn cell(ui: &mut Ui, node: NodeId, width: f64) -> NodeId {
+    let boxed = ui.hbox(2.0, &[node]);
+    ui.set_alignment(boxed, Pos::CenterLeft);
+    ui.set_min_width(boxed, width);
+    ui.set_pref_width(boxed, width);
+    ui.set_max_width(boxed, width);
+    boxed
+}
+
+fn column_header(ui: &mut Ui) -> NodeId {
+    let art = ui.region();
+    widgets::fixed(ui, art, 56.0, 1.0);
+    let item = field_label(ui, "ITEM");
+    ui.set_hgrow(item, Priority::Always);
+    ui.set_max_width(item, MAX);
+    ui.set_min_width(item, 0.0);
+    let row = ui.hbox(10.0, &[art, item]);
+    for (text, width) in ["STATUS", "PRICE", "LAST DAY", "COLLECTION", ""].into_iter().zip(COLUMNS) {
+        let label = field_label(ui, text);
+        let boxed = cell(ui, label, width);
+        ui.add(row, boxed);
+    }
+    ui.set_padding(row, (0.0, 12.0, 0.0, 12.0));
+    row
 }
 
 fn item_row(ui: &mut Ui, it: &Value, collection_ids: &[String]) -> NodeId {
     let id = str_or(it, "id", "");
-    let art = previews::thumb(ui, it, 96.0, 72.0);
+    let art = previews::thumb(ui, it, 56.0, 44.0);
     let name = widgets::label(ui, &str_or(it, "name", &id), &["t-strong"]);
     let id_label = widgets::label(ui, &id, &["t-mono"]);
     let first_pill = pill(ui, &status(it));
     let title_row = ui.hbox(8.0, &[name, first_pill]);
     ui.set_alignment(title_row, Pos::CenterLeft);
-    let names = ui.vbox(3.0, &[title_row, id_label]);
-    ui.set_min_width(names, 210.0);
-    ui.set_pref_width(names, 230.0);
+    let names = ui.vbox(2.0, &[title_row, id_label]);
+    ui.set_min_width(names, 0.0);
+    ui.set_hgrow(names, Priority::Always);
 
     let status_box = ui.combo_box(&["released", "testing", "hidden"]);
     ui.set_combo_value(status_box, &status(it));
-    ui.set_pref_width(status_box, 120.0);
+    ui.set_pref_width(status_box, COLUMNS[0]);
     let price = ui.text_field(&int_of(it, "price").to_string());
-    ui.set_pref_width(price, 84.0);
+    ui.set_pref_width(price, COLUMNS[1]);
     ui.set_prompt_text(price, "Price");
     let until = ui.date_picker();
     ui.set_date_prompt(until, "No end");
-    ui.set_pref_width(until, 140.0);
+    ui.set_pref_width(until, 134.0);
     if it.get("availableUntil").is_some_and(|v| !v.is_null()) {
         ui.set_date_value(until, Some(last_day(int_of(it, "availableUntil"))));
     }
@@ -403,8 +488,14 @@ fn item_row(ui: &mut Ui, it: &Value, collection_ids: &[String]) -> NodeId {
     let collection = ui.combo_box(&names_list);
     let current = str_or(it, "collection", "");
     ui.set_combo_value(collection, if current.is_empty() { "None" } else { &current });
-    ui.set_pref_width(collection, 140.0);
+    ui.set_pref_width(collection, COLUMNS[3]);
     let result = hint(ui, "");
+    ui.set_shown(result, false);
+    ui.listen(result, Prop::Text, |ui, r| {
+        let any = !ui.get_text(r).is_empty();
+        ui.set_shown(r, any);
+    });
+    ui.add(names, result);
     let save = widgets::button(ui, "Save", &["primary-button", "button-sm"]);
     ui.set_min_width(save, USE_PREF_SIZE);
     let (it_name, it_id) = (str_or(it, "name", &id), id.clone());
@@ -431,6 +522,7 @@ fn item_row(ui: &mut Ui, it: &Value, collection_ids: &[String]) -> NodeId {
                     return;
                 }
                 ui.set_text(result, "");
+                remember(&saved);
                 let new_pill = pill(ui, &str_or(&saved, "status", "testing"));
                 let old = ui.children(title_row);
                 ui.set_children(title_row, &[old[0], new_pill]);
@@ -444,16 +536,14 @@ fn item_row(ui: &mut Ui, it: &Value, collection_ids: &[String]) -> NodeId {
     });
     let until_box = ui.hbox(2.0, &[until, clear]);
     ui.set_alignment(until_box, Pos::CenterLeft);
-    let blank = field_label(ui, " ");
-    let save_col = ui.vbox(5.0, &[blank, save]);
-    let (a, b, c, d) = (labeled(ui, "STATUS", status_box), labeled(ui, "PRICE", price), labeled(ui, "LAST DAY", until_box), labeled(ui, "COLLECTION", collection));
-    let controls = ui.flow(10.0, 8.0, &[a, b, c, d, save_col, result]);
-    ui.set_alignment(controls, Pos::BottomLeft);
-    ui.set_hgrow(controls, Priority::Always);
-    let row = ui.hbox(16.0, &[art, names, controls]);
+    let row = ui.hbox(10.0, &[art, names]);
+    for (node, width) in [status_box, price, until_box, collection, save].into_iter().zip(COLUMNS) {
+        let boxed = cell(ui, node, width);
+        ui.add(row, boxed);
+    }
     ui.set_alignment(row, Pos::CenterLeft);
     ui.add_class(row, "card");
-    ui.set_padding(row, (12.0, 16.0, 12.0, 12.0));
+    ui.set_padding(row, (8.0, 12.0, 8.0, 12.0));
     row
 }
 

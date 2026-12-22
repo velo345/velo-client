@@ -302,13 +302,14 @@ uniform sampler2D uMap; uniform sampler2DShadow uDepth;
 uniform vec3 uSun, uSunColour, uAmbient, uGround, uFog, uEye;
 uniform float uAlpha, uScroll, uFrames;
 out vec4 frag;
+float blockStart(vec3 at) {
+  vec3 blockPos = floor(at * 4.0);
+  float order = fract(dot(blockPos, vec3(0.37, 0.13, 0.61)));
+  return clamp(blockPos.y / 8.0, 0.0, 1.0) * 0.72 + order * 0.14;
+}
 void main() {
   if (vReveal.w >= 0.0) {
-    vec3 blockPos = floor(vReveal.xyz * 4.0);
-    float order = fract(dot(blockPos, vec3(0.37, 0.13, 0.61)));
-    float start = clamp(blockPos.y / 8.0, 0.0, 1.0) * 0.68 + order * 0.18;
-    float coverage = smoothstep(start, start + 0.14, vReveal.w);
-    if (coverage <= fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.3125)))) discard;
+    if (vReveal.w < 1.0 && vReveal.w < blockStart(vReveal.xyz - normalize(vNormal) * 0.02)) discard;
   }
   vec2 uv = vUv;
   if (uFrames > 0.0) uv = vec2(fract(vUv.x), fract(fract(vUv.y + uScroll) / uFrames));
@@ -331,6 +332,7 @@ void main() {
   vec3 lit = albedo * (hemi + uSunColour * max(dot(n, uSun), 0.0) * shade);
   lit += albedo * vec3(1.0, 0.66, 0.34) * vColor.a * vColor.a * 0.95;
   lit += albedo * vNew * vNew * 0.6;
+  if (vReveal.w >= 0.0 && vReveal.w < 1.0) lit += albedo * (1.0 - smoothstep(0.0, 0.12, vReveal.w - blockStart(vReveal.xyz - normalize(vNormal) * 0.02))) * 0.9;
   float f = smoothstep(62.0, 195.0, distance(vPos.xz, uEye.xz));
   lit = mix(lit, uFog, f);
   frag = vec4(pow(lit, vec3(1.0 / 2.2)), 1.0) * uAlpha;
@@ -340,12 +342,13 @@ const DEPTH_FRAG: &str = "
 in vec2 vUv; in vec4 vColor; in vec3 vNormal; in vec3 vPos; in vec4 vShadow; in float vNew; in vec4 vReveal;
 uniform sampler2D uMap;
 out vec4 frag;
+float blockStart(vec3 at) {
+  vec3 blockPos = floor(at * 4.0);
+  float order = fract(dot(blockPos, vec3(0.37, 0.13, 0.61)));
+  return clamp(blockPos.y / 8.0, 0.0, 1.0) * 0.72 + order * 0.14;
+}
 void main() { if (vReveal.w >= 0.0) {
-    vec3 blockPos = floor(vReveal.xyz * 4.0);
-    float order = fract(dot(blockPos, vec3(0.37, 0.13, 0.61)));
-    float start = clamp(blockPos.y / 8.0, 0.0, 1.0) * 0.68 + order * 0.18;
-    float coverage = smoothstep(start, start + 0.14, vReveal.w);
-    if (coverage <= fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.3125)))) discard;
+    if (vReveal.w < 1.0 && vReveal.w < blockStart(vReveal.xyz - normalize(vNormal) * 0.02)) discard;
   }
   if (texture(uMap, vUv).a < 0.5) discard; frag = vec4(1.0); }";
 

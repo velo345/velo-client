@@ -193,6 +193,10 @@ fn show_mine(ui: &mut Ui, tab: &Rc<Tab>) {
         }
         let (card, picture) = tile(ui, &title, &format!("{kind}  \u{b7}  {}", size_of(&file)), &[remove]);
         ui.add(flow, card);
+        {
+            let (tab, file, title) = (tab.clone(), file.clone(), title.clone());
+            super::project_detail::opens_page(ui, card, Rc::new(move |ui| file_page(ui, &tab, &file, &title, kind)));
+        }
         draw_into(ui, picture, file);
     }
 }
@@ -214,6 +218,117 @@ fn draw_into(ui: &mut Ui, picture: NodeId, file: PathBuf) {
             }
         },
     );
+}
+
+// ---- one build in 3D ----
+
+/// "< place" over the view.
+fn back_link(ui: &mut Ui, tab: &Rc<Tab>, place: &str) -> NodeId {
+    let glyph = icons::icon(ui, "chevron-left", 14.0, Rgba::web("#d8d5d0"));
+    let back = ui.button(place);
+    ui.set_graphic(back, Some(glyph));
+    ui.set_graphic_text_gap(back, 8.0);
+    ui.set_classes(back, &["button", "v-btn", "v-btn-small", "v-ghost", "no-motion"]);
+    ui.set_min_width(back, USE_PREF_SIZE);
+    let tab = tab.clone();
+    ui.on_action(back, move |ui, _| {
+        // the toolbar comes back with the list
+        set_toolbar(ui, &tab, true);
+        show(ui, &tab);
+    });
+    back
+}
+
+fn set_toolbar(ui: &mut Ui, tab: &Tab, on: bool) {
+    if let Some(toolbar) = ui.parent(tab.search) {
+        ui.set_shown(toolbar, on);
+    }
+}
+
+fn fact(ui: &mut Ui, name: &str, value: &str) -> NodeId {
+    let name = widgets::label(ui, name, &["mod-stat"]);
+    ui.set_min_width(name, 0.0);
+    let push = widgets::hspacer(ui);
+    let value = widgets::label(ui, value, &["st-name"]);
+    ui.set_min_width(value, USE_PREF_SIZE);
+    let row = ui.hbox(8.0, &[name, push, value]);
+    ui.add_class(row, "st-line");
+    row
+}
+
+/// The page of one build: the 3D view with the way back on it, and what is known about the build beside it.
+/// `head` is the column's top (title, author, the add button); returns the holder the view goes into.
+fn build_page(ui: &mut Ui, tab: &Rc<Tab>, place: &str, head: &[NodeId]) -> (NodeId, NodeId) {
+    // stop a late answer from the list replacing the page
+    tab.generation.set(tab.generation.get() + 1);
+    set_toolbar(ui, tab, false);
+    ui.rebuild(tab.note, &[]);
+    let back = back_link(ui, tab, place);
+    let holder = ui.stack(&[]);
+    ui.set_vgrow(holder, Priority::Always);
+    ui.set_min_height(holder, 0.0);
+    let frame = ui.vbox(4.0, &[back, holder]);
+    ui.add_class(frame, "schem-picture");
+    ui.set_style(frame, "-fx-padding: 10;");
+    ui.set_min_height(frame, 540.0);
+    ui.set_min_width(frame, 0.0);
+    ui.set_hgrow(frame, Priority::Always);
+    let info = ui.vbox(10.0, head);
+    let facts = ui.vbox(0.0, &[]);
+    ui.add(info, facts);
+    ui.set_min_width(info, 280.0);
+    ui.set_pref_width(info, 280.0);
+    ui.set_max_width(info, 280.0);
+    let page = ui.hbox(22.0, &[frame, info]);
+    ui.rebuild(tab.list, &[page]);
+    (holder, facts)
+}
+
+/// Reads `file` in the background and puts its 3D view and facts on the page; `temporary` files are removed after.
+fn show_model(ui: &mut Ui, holder: NodeId, facts: NodeId, format: &'static str, load: impl FnOnce() -> Option<schem_preview::Model> + Send + 'static) {
+    let loading = widgets::label(ui, "Loading...", &["mod-stat"]);
+    ui.add(holder, loading);
+    widgets::background(ui, load, move |ui, model| {
+        if !ui.exists(holder) {
+            return;
+        }
+        let Some(model) = model else {
+            ui.set_text(loading, "No 3D view for this file.");
+            return;
+        };
+        let (x, y, z) = model.size;
+        let mut rows = vec![fact(ui, "Size", &format!("{x} x {y} x {z}")), fact(ui, "Blocks", &format_count(model.blocks as i64)), fact(ui, "Format", format)];
+        let materials = widgets::label(ui, "Materials", &["mod-card-title"]);
+        ui.set_margin(materials, (10.0, 0.0, 0.0, 10.0));
+        rows.push(materials);
+        for (name, count) in model.materials.iter().take(8) {
+            rows.push(fact(ui, name, &count.to_string()));
+        }
+        ui.rebuild(facts, &rows);
+        let view = schem_preview::viewer(ui, model);
+        ui.rebuild(holder, &[view]);
+    });
+}
+
+fn file_page(ui: &mut Ui, tab: &Rc<Tab>, file: &Path, title: &str, kind: &'static str) {
+    let name = widgets::label(ui, title, &["md-title"]);
+    ui.set_wrap_text(name, true);
+    let size = widgets::label(ui, &size_of(file), &["mod-stat"]);
+    let (holder, facts) = build_page(ui, tab, "My schematics", &[name, size]);
+    let file = file.to_path_buf();
+    show_model(ui, holder, facts, kind, move || schem_preview::model(&file));
+}
+
+/// A shared build's file, fetched into a folder of its own just long enough to read it.
+fn shared_model(base: &str, item: &Shared) -> Option<schem_preview::Model> {
+    let folder = std::env::temp_dir().join(format!("velo-schem-view-{}-{:?}", std::process::id(), std::thread::current().id()));
+    std::fs::create_dir_all(&folder).ok()?;
+    let model = schematic::community_download(base, item, &folder)
+        .ok()
+        .and_then(|()| std::fs::read_dir(&folder).ok()?.flatten().next())
+        .and_then(|f| schem_preview::model(&f.path()));
+    let _ = std::fs::remove_dir_all(&folder);
+    model
 }
 
 fn confirm_delete(ui: &mut Ui, tab: &Rc<Tab>, file: &Path, title: &str) {
@@ -397,28 +512,8 @@ fn shared_card(ui: &mut Ui, tab: &Rc<Tab>, base: &str, item: Shared) -> NodeId {
     card
 }
 
-/// One shared build: a big picture, what its author wrote, and Add.
+/// One shared build: turn it around, read what its author wrote, and Add.
 fn shared_page(ui: &mut Ui, tab: &Rc<Tab>, base: &str, item: &Shared) {
-    // stop a late answer from the list replacing the page
-    tab.generation.set(tab.generation.get() + 1);
-    ui.rebuild(tab.note, &[]);
-    let back = {
-        let tab = tab.clone();
-        kit::back_button(ui, "community", Some(Rc::new(move |ui| show(ui, &tab))))
-    };
-    let picture = ui.image_view(None);
-    ui.set_preserve_ratio(picture, true);
-    ui.set_fit_width(picture, 520.0);
-    ui.set_fit_height(picture, 340.0);
-    ui.set_alignment(back, Pos::CenterLeft);
-    let stage = ui.stack(&[picture]);
-    ui.set_vgrow(stage, Priority::Always);
-    let frame = ui.vbox(4.0, &[back, stage]);
-    ui.add_class(frame, "schem-picture");
-    ui.set_style(frame, "-fx-padding: 10;");
-    ui.set_min_height(frame, 420.0);
-    ui.set_min_width(frame, 0.0);
-    ui.set_hgrow(frame, Priority::Always);
     let title = widgets::label(ui, &item.title, &["md-title"]);
     ui.set_wrap_text(title, true);
     let by = widgets::label(ui, &format!("by {}  \u{b7}  {} downloads", item.author, format_count(item.downloads)), &["mod-stat"]);
@@ -430,11 +525,6 @@ fn shared_page(ui: &mut Ui, tab: &Rc<Tab>, base: &str, item: &Shared) {
     let about = widgets::label(ui, &item.description, &["md-text"]);
     ui.set_wrap_text(about, true);
     let add = parts::button(ui, "Add to this profile", Button::White, |_| {});
-    let format_name = widgets::label(ui, "Format", &["st-hint"]);
-    let push = widgets::hspacer(ui);
-    let format_value = widgets::label(ui, if item.format.ends_with("litematic") { "Litematica" } else { "Velo" }, &["st-name"]);
-    let format_row = ui.hbox(8.0, &[format_name, push, format_value]);
-    ui.add_class(format_row, "st-line");
     let folder = folders(&tab.instance).into_iter().find(|(_, extension, _)| extension.ends_with(&item.format)).map(|f| f.0);
     {
         let (base, item) = (base.to_string(), item.clone());
@@ -463,22 +553,10 @@ fn shared_page(ui: &mut Ui, tab: &Rc<Tab>, base: &str, item: &Shared) {
             );
         });
     }
-    let info = ui.vbox(12.0, &[title, by, about, tags, add, format_row]);
-    ui.set_min_width(info, 280.0);
-    ui.set_pref_width(info, 280.0);
-    ui.set_max_width(info, 280.0);
-    let page = ui.hbox(22.0, &[frame, info]);
-    ui.rebuild(tab.list, &[page]);
-    let (base, id) = (base.to_string(), item.id.clone());
-    widgets::background(
-        ui,
-        move || schematic::community_preview(&base, &id).and_then(|b| Image::from_bytes(&b)),
-        move |ui, image| {
-            if ui.exists(picture) {
-                ui.set_image(picture, image);
-            }
-        },
-    );
+    let format = if item.format.ends_with("litematic") { "Litematica" } else { "Velo" };
+    let (holder, facts) = build_page(ui, tab, "Community", &[title, by, about, tags, add]);
+    let (base, item) = (base.to_string(), item.clone());
+    show_model(ui, holder, facts, format, move || shared_model(&base, &item));
 }
 
 // ---- PhantomMarket ----

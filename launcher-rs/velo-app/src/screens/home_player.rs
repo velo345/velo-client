@@ -137,7 +137,8 @@ fn detach(ui: &mut Ui) {
 /// Fills Home's player slot (the name tag sits above it): fetches the skin and builds the player.
 pub fn attach(app_: &Rc<App>, ui: &mut Ui, stage: NodeId, slot: NodeId, tag: Option<NodeId>) {
     let session = app_.session();
-    let tour = if session.is_none() { tour_skin() } else { None };
+    // (dev tour flag: it wins over the account's skin, which a test run cannot fetch)
+    let tour = tour_skin();
     if session.is_none() && tour.is_none() {
         return;
     }

@@ -295,6 +295,43 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
                 if i.air {
                     continue;
                 }
+                let lava_here = i.name == "lava";
+                // where a liquid's side shows: next to air or a partly filled cell that can be seen into
+                let shows_side = |dx: i32, dz: i32| {
+                    let (nx, nz) = (x + dx, z + dz);
+                    if nx < 0 || nz < 0 || nx >= n || nz >= n {
+                        return false;
+                    }
+                    let o = &info[scene.blocks[index(nx, y, nz)] as usize];
+                    open[index(nx, y, nz)] && !o.full && !o.water && o.name != "lava"
+                };
+                if i.water && !i.full {
+                    let above = y + 1 < h && info[scene.block(x, y + 1, z) as usize].water;
+                    let c = rgb(scene.tint(3, x, z));
+                    let (fx, fy, fz) = (x as f32, y as f32, z as f32);
+                    let centre = [fx + 0.5, fy + 0.5, fz + 0.5];
+                    let delay = out.arrival(centre);
+                    for (dx, dz, v) in sides(fx, fy, fz, fy + if above { 1.0 } else { 0.885 }) {
+                        if !shows_side(dx, dz) {
+                            continue;
+                        }
+                        let (sky, _) = scene.light_at(x + dx, y, z + dz);
+                        let l = (0.35 + 0.65 * sky as f32 / 15.0) * 0.85;
+                        for p in v {
+                            water.push(Vertex { pos: p, uv: [if dx == 0 { p[0] } else { p[2] }, -p[1]], color: [byte(c[0] * l), byte(c[1] * l), byte(c[2] * l), 0], normal: [(dx * 127) as i8, 0, (dz * 127) as i8, 0], cell: [(centre[0] * 2.0) as i16, (centre[1] * 2.0) as i16, (centre[2] * 2.0) as i16, delay] });
+                        }
+                    }
+                }
+                if lava_here {
+                    let above = y + 1 < h && info[scene.block(x, y + 1, z) as usize].name == "lava";
+                    let tall = if above { 1.0 } else { 0.88 };
+                    let (fx, fy, fz) = (x as f32, y as f32, z as f32);
+                    for (dx, dz, v) in sides(fx, fy, fz, fy + tall) {
+                        if shows_side(dx, dz) {
+                            out.quad(&v, &[[0.0, 1.0], [1.0, 1.0], [1.0, 1.0 - tall], [0.0, 1.0 - tall]], lava, [dx as f32, 0.0, dz as f32], &[[255, 255, 255, 255]; 4], [fx + 0.5, fy + 0.5, fz + 0.5]);
+                        }
+                    }
+                }
                 if i.water && !info[scene.block(x, y + 1, z) as usize].water && y + 1 < h && open[index(x, y + 1, z)] {
                     let c = rgb(scene.tint(3, x, z));
                     let (sky, _) = scene.light_at(x, y + 1, z);
@@ -340,6 +377,13 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
                 let before = out.solid.len();
                 let mut hidden = Vec::new();
                 for q in quads {
+                    // a flat piece (petals, plant crosses) comes with both sides in the very same spot: the two fight over
+                    // every pixel and flicker, and with no back-face culling one of them shows from both sides
+                    let negative = q.normal.iter().sum::<f32>() < 0.0;
+                    let twin = |o: &super::assets::Quad| o.normal.iter().zip(q.normal).all(|(a, b)| (a + b).abs() < 0.01) && q.v.iter().all(|v| o.v.iter().any(|w| (0..3).all(|a| (v[a] - w[a]).abs() < 0.001)));
+                    if negative && quads.iter().any(twin) {
+                        continue;
+                    }
                     let (cx, cy, cz) = match q.cull {
                         Some(c) => {
                             let (cx, cy, cz) = (x + c[0], y + c[1], z + c[2]);
@@ -446,6 +490,17 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
         time: scene.time,
         dimension: scene.dimension,
     }
+}
+
+/// The four upright faces of a cell up to `top`, each with the neighbour it looks at; counter-clockwise from outside.
+fn sides(x: f32, y: f32, z: f32, top: f32) -> [(i32, i32, [[f32; 3]; 4]); 4] {
+    let (x1, z1) = (x + 1.0, z + 1.0);
+    [
+        (1, 0, [[x1, y, z1], [x1, y, z], [x1, top, z], [x1, top, z1]]),
+        (-1, 0, [[x, y, z], [x, y, z1], [x, top, z1], [x, top, z]]),
+        (0, 1, [[x, y, z1], [x1, y, z1], [x1, top, z1], [x, top, z1]]),
+        (0, -1, [[x1, y, z], [x, y, z], [x, top, z], [x1, top, z]]),
+    ]
 }
 
 /// The ring around the detailed area: a column of 2x2 blocks per cell.

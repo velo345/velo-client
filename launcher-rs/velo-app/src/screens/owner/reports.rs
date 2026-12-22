@@ -27,7 +27,7 @@ fn load(ui: &mut Ui, list: NodeId) {
     let store = app().net.store.clone();
     widgets::background(
         ui,
-        move || store.staff_reports("open").map_err(|e| e.message),
+        move || if super::demo::on() { Ok(super::demo::reports()) } else { store.staff_reports("open").map_err(|e| e.message) },
         move |ui, result| {
             if !ui.exists(list) {
                 return;
@@ -105,7 +105,8 @@ fn card(ui: &mut Ui, r: &Value, list: NodeId) -> NodeId {
     ui.add(card, actions);
     let note = hint(ui, &format!("A ban stops their friends system and parties (in game: /velostaff {target} for more)."));
     ui.add(card, note);
-    ui.add_class(card, "settings-card");
+    ui.add_class(card, "card");
+    ui.set_padding(card, (16.0, 18.0, 16.0, 18.0));
     card
 }
 

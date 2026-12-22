@@ -33,7 +33,7 @@ impl Kind {
     fn camera(self) -> (f32, f32, f32) {
         match self {
             Kind::Locker => (5.3, 1.0, 0.88),
-            Kind::Store => (5.8, 0.78, 0.55),
+            Kind::Store => (6.6, 0.72, 0.1),
         }
     }
 }
@@ -188,6 +188,41 @@ fn frame(ui: &mut Ui, stage: NodeId, kind: Kind) {
     place.set_shot(ui, Shot { eye: [aside + 0.18, -far, eye], to: [aside, 0.0, to], fov: 42.0 });
 }
 
+/// A page whose panel stands on the right (Settings, Friends): you move over into what it leaves free, instead of
+/// standing behind it. Home, and pages over the whole width, keep the first view.
+pub fn beside(ui: &mut Ui, panel: Option<NodeId>) {
+    widgets::later(ui, 30.0, move |ui| {
+        if with(|s| s.kind).is_some() {
+            return;
+        }
+        let place = app().shell().place.clone();
+        let (w, h) = (ui.width(place.node), ui.height(place.node));
+        // the page's own panel sits somewhere inside: tall, not too wide, against the right edge
+        let edge = ui.local_to_scene(place.node, 0.0, 0.0).x;
+        let mut open: Vec<NodeId> = panel.filter(|p| ui.exists(*p) && ui.window_of(*p).is_some()).into_iter().collect();
+        let mut left = None;
+        let mut at = 0;
+        while at < open.len() && left.is_none() && w > 2.0 && h > 2.0 {
+            let node = open[at];
+            at += 1;
+            if !ui.is_visible(node) {
+                continue;
+            }
+            let (x, width) = (ui.local_to_scene(node, 0.0, 0.0).x - edge, ui.width(node));
+            if x > w * 0.3 && x + width > w * 0.9 && width > 280.0 && ui.height(node) > h * 0.5 {
+                left = Some(x);
+            }
+            open.extend(ui.children(node));
+        }
+        let shot = left.map_or(HOME, |left| {
+            let (far, eye, to) = (-HOME.eye[1], HOME.eye[2], HOME.to[2]);
+            let aside = -((left / w - 1.0) as f32) * far * 21f32.to_radians().tan() * (w / h) as f32;
+            Shot { eye: [aside + 0.18, -far, eye], to: [aside, 0.0, to], fov: 42.0 }
+        });
+        place.set_shot(ui, shot);
+    });
+}
+
 /// Another page took over: the camera goes home.
 pub fn leave(ui: &mut Ui) {
     if with(|s| s.kind.take()).is_none() {
@@ -251,7 +286,7 @@ pub fn wear(ui: &mut Ui, holder: NodeId, tag: Option<NodeId>, look: Look) {
         }
         build(ui, png, slim, key, holder, tag, look.clone(), wanted);
     };
-    let tour = home_player::tour_skin().filter(|_| app().session().is_none());
+    let tour = home_player::tour_skin();
     match own.or_else(|| tour.map(|t| (t.png_bytes, t.slim))) {
         Some((png, slim)) => go(ui, png, slim),
         None => cosmetic_ui::skin(ui, app().session(), move |ui, data| {

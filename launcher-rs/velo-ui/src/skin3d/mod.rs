@@ -18,7 +18,7 @@ pub(crate) use idle::{elbow, LeftArm, HOLD_PITCH};
 pub(crate) use idle::{apply_idle, blend_emote, idle_pose, idle_scene};
 #[cfg(test)]
 pub(crate) use model::Skin;
-pub use idle::{create_idle_viewer, set_party_hat, IdleControl};
+pub use idle::{create_idle_viewer, party_hat_on, set_party_hat, IdleControl};
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

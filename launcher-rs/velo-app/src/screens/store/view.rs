@@ -113,6 +113,12 @@ pub fn show_bundles_for_tour(open_first: bool) {
 /// `LauncherApp.showStore`.
 pub fn show(app_: &Rc<App>, ui: &mut Ui) {
     app_.set_current_page(show);
+    // already on show: the figure and the glass stay, only the lists change
+    if let Some(kept) = staged(ui) {
+        app_.set_active_page(ui, "store");
+        update(ui, kept);
+        return stage_up(ui);
+    }
     let page = build(ui);
     app_.set_active_page(ui, "store");
     app_.set_content(ui, page);
@@ -147,8 +153,10 @@ fn rebuild(ui: &mut Ui) {
 
 fn go(ui: &mut Ui, p: Page) {
     set_page(p);
-    // another tab: its list starts at the top
-    app().scroll_from_top_once();
+    // another tab: its list starts at the top (in place, `update` does that itself)
+    if staged(ui).is_none() {
+        app().scroll_from_top_once();
+    }
     rebuild(ui);
 }
 
@@ -222,6 +230,12 @@ fn default_item() -> Option<String> {
     }
 }
 
+/// Dev (screenshot tour): the item's page, listed in the shop or not.
+pub fn tour_item(ui: &mut Ui, item_id: &str) {
+    set_selected(item_id);
+    open_by_id(ui, item_id);
+}
+
 /// Opens whatever item carries `item_id`; false if it's unknown here.
 fn open_by_id(ui: &mut Ui, item_id: &str) -> bool {
     let env = app().env.clone();
@@ -248,12 +262,54 @@ fn open_by_id(ui: &mut Ui, item_id: &str) -> bool {
     true
 }
 
+/// The parts of the Store in the place that are swapped while the figure and the glass stay.
+#[derive(Clone)]
+struct Staged {
+    body: NodeId,
+    /// holds the category list
+    rail: NodeId,
+    /// holds the title and the items
+    main: NodeId,
+    /// the tab and bundle on show
+    view: (Page, Option<String>),
+}
+
+thread_local! {
+    static STAGED: RefCell<Option<Staged>> = const { RefCell::new(None) };
+}
+
+fn view_now() -> (Page, Option<String>) {
+    (page(), OPEN_BUNDLE.with(|b| b.borrow().clone()))
+}
+
+/// The Store in the place, while it is the page on show.
+fn staged(ui: &Ui) -> Option<Staged> {
+    let content = app().content();
+    STAGED.with(|s| s.borrow().clone()).filter(|s| ui.exists(s.body) && ui.parent(s.body) == Some(content) && ui.children(content).first() == Some(&s.body))
+}
+
+fn update(ui: &mut Ui, mut kept: Staged) {
+    let (strip, main) = parts_of(ui);
+    let view = view_now();
+    if view == kept.view {
+        kit::keep_scroll_set(ui, kept.rail, strip);
+        kit::keep_scroll_set(ui, kept.main, main);
+    } else {
+        // the list of categories keeps its place, the items start at the top
+        kit::keep_scroll_set(ui, kept.rail, strip);
+        ui.rebuild(kept.main, &[main]);
+        velo_ui::glass::glass::apply_now(ui, main);
+        kept.view = view;
+    }
+    STAGED.with(|s| *s.borrow_mut() = Some(kept));
+}
+
 /// The categories and the items float over the place; you stand between them wearing what you picked.
 fn world_page(ui: &mut Ui, strip: NodeId, main: NodeId) -> NodeId {
     ui.set_min_height(strip, 0.0);
     ui.set_max_height(strip, USE_PREF_SIZE);
     let panel_box = ui.vbox(0.0, &[strip]);
-    ui.set_padding(panel_box, 6.0);
+    ui.set_padding(panel_box, 8.0);
     ui.add_class(panel_box, "v-float");
     ui.set_min_height(panel_box, 0.0);
     ui.set_max_height(panel_box, USE_PREF_SIZE);
@@ -270,28 +326,44 @@ fn world_page(ui: &mut Ui, strip: NodeId, main: NodeId) -> NodeId {
     ui.set_child_alignment(info, Pos::BottomCenter);
     ui.add(middle, info);
     WORLD.with(|w| w.set(Some(World { holder, info, tag })));
+    let inner = main;
+    let main = ui.vbox(0.0, &[inner]);
     ui.add_class(main, "v-float");
-    ui.set_padding(main, (14.0, 14.0, 0.0, 16.0));
+    ui.set_padding(main, (14.0, 14.0, 0.0, 14.0));
     ui.set_hgrow(main, Priority::Never);
     ui.set_min_width(main, 420.0);
     ui.set_pref_width(main, 520.0);
     ui.set_max_width(main, 540.0);
     let body = ui.hbox(14.0, &[rail, middle, main]);
     ui.add_classes(body, &["page", "v-store", "v-staged"]);
+    STAGED.with(|s| *s.borrow_mut() = Some(Staged { body, rail: panel_box, main, view: view_now() }));
     body
 }
 
 /// Categories on the left; the open one's title, search and items on the right.
 fn build(ui: &mut Ui) -> NodeId {
+    let (strip, main) = parts_of(ui);
+    if stage::world() {
+        return world_page(ui, strip, main);
+    }
+    ui.set_hgrow(main, Priority::Always);
+    ui.set_min_width(main, 0.0);
+    let page = ui.hbox(18.0, &[strip, main]);
+    ui.add_classes(page, &["page", "v-store"]);
+    page
+}
+
+/// The category list, and the title, search and items.
+fn parts_of(ui: &mut Ui) -> (NodeId, NodeId) {
     let current = page();
     let rail = rail(ui, current);
     let strip = ui.scroll_pane(Some(rail));
     ui.set_fit_to_width(strip, true);
     ui.set_hbar_policy(strip, ScrollPolicy::Never);
     ui.add_class(strip, "shop-rail-scroll");
-    ui.set_min_width(strip, 184.0);
-    ui.set_pref_width(strip, 184.0);
-    ui.set_max_width(strip, 184.0);
+    ui.set_min_width(strip, 180.0);
+    ui.set_pref_width(strip, 180.0);
+    ui.set_max_width(strip, 180.0);
 
     let list = content(ui, current);
     let holder = ui.vbox(0.0, &[list]);
@@ -330,14 +402,8 @@ fn build(ui: &mut Ui) -> NodeId {
     }
 
     let main = ui.vbox(12.0, &[tools, holder]);
-    if stage::world() {
-        return world_page(ui, strip, main);
-    }
-    ui.set_hgrow(main, Priority::Always);
-    ui.set_min_width(main, 0.0);
-    let page = ui.hbox(18.0, &[strip, main]);
-    ui.add_classes(page, &["page", "v-store"]);
-    page
+    ui.set_vgrow(main, Priority::Always);
+    (strip, main)
 }
 
 /// How many items a category holds; None where a count says nothing.
@@ -1003,7 +1069,7 @@ fn fill_packs(ui: &mut Ui, packs: NodeId, catalog: Option<&Value>) {
         let amount = ui.label(&tiles::format(total));
         ui.set_style(amount, "-fx-text-fill: -velo-gold; -fx-font-family: 'Geist'; -fx-font-weight: bold; -fx-font-size: 15px;");
         let price = muted(ui, &format!("{} {symbol}", velo_core::files::java_fixed(pack.get("price").and_then(Value::as_f64).unwrap_or(0.0), 2)));
-        let picture = super::coins::pack_art(ui, shown, 84.0, 58.0);
+        let picture = super::coins::pack_art(ui, shown, 80.0, 64.0);
         let content = ui.vbox(3.0, &[picture, amount, price]);
         ui.set_alignment(content, Pos::Center);
         ui.set_padding(content, (10.0, 4.0, 10.0, 4.0));
@@ -1418,8 +1484,22 @@ fn item_price(item_id: &str) -> i64 {
     store_items::by_id(&env, item_id).map_or(0, |i| price(i.price_coins))
 }
 
+/// The name of any store item id.
+pub fn item_name(item_id: &str) -> String {
+    let env = app().env.clone();
+    wings::all(&env).iter().find(|w| w.item_id() == item_id).map(|w| w.name.clone())
+        .or_else(|| auras::all(&env).into_iter().find(|a| a.item_id() == item_id).map(|a| a.name))
+        .or_else(|| emotes::all(&env).into_iter().find(|e| e.item_id() == item_id).map(|e| e.name))
+        .or_else(|| kill_fx::all(&env).into_iter().find(|k| k.item_id() == item_id).map(|k| k.name))
+        .or_else(|| shields::all(&env).into_iter().find(|s| s.item_id() == item_id).map(|s| s.name))
+        .or_else(|| wear::all(&env).into_iter().find(|w| w.item_id() == item_id).map(|w| w.name))
+        .or_else(|| pets::store_pets(&env).into_iter().find(|p| p.item_id == item_id).map(|p| p.pet.name.to_string()))
+        .or_else(|| store_items::by_id(&env, item_id).map(|i| i.name))
+        .unwrap_or_default()
+}
+
 /// A small square picture of any store item (wings, cape or aura), or None if it's unknown here.
-fn item_art(ui: &mut Ui, item_id: &str, size: f64) -> Option<NodeId> {
+pub fn item_art(ui: &mut Ui, item_id: &str, size: f64) -> Option<NodeId> {
     let env = app().env.clone();
     if let Some(w) = wings::all(&env).iter().find(|w| w.item_id() == item_id).cloned() {
         let picture = art::wings_art(ui, &w, size * 0.78);

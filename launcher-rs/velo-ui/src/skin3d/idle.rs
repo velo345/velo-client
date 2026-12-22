@@ -30,6 +30,10 @@ pub fn set_party_hat(on: bool) {
     PARTY_HAT.with(|p| p.set(on));
 }
 
+pub fn party_hat_on() -> bool {
+    PARTY_HAT.with(Cell::get)
+}
+
 /// A striped party hat on the head (`top` is the head's top in head space), slightly tilted, with a pom-pom.
 fn party_hat(s: &mut Scene3D, top: f64) -> N3 {
     const SEGMENTS: usize = 24;
@@ -83,7 +87,8 @@ pub(crate) fn idle_scene(skin: &Skin, slim: bool, hat: bool) -> IdleScene {
     let mut scene = Scene3D::new();
     let (model, joints, limbs) = jointed_model(&mut scene, skin, slim, |s, i, group, local| {
         if i == 0 && hat {
-            let h = party_hat(s, local.cy - local.h / 2.0 - 0.02);
+            // a part's `cy` is its top; the tilted rim sinks into the hair
+            let h = party_hat(s, local.cy + 0.55);
             s.add_child(group, h);
         }
     });

@@ -137,13 +137,19 @@ fn refresh(ui: &mut Ui, field: NodeId, state: &Rc<RefCell<State>>, entries: fn(&
     }
     ui.rebuild(list, &rows);
     let count = found.len().clamp(1, MAX_ROWS) as f64;
-    let width = ui.width(field).max(280.0);
-    ui.set_pref_viewport(scroll, width, count * 46.0 + 12.0);
+    // the list sits under the whole search box (icon and all), not under the text part of it
+    let anchor = ui.parent(field).filter(|p| ui.has_class(*p, "v-search")).unwrap_or(field);
+    // rows of 46 with 2 between them, 6 around and the border: one pixel short and it scrolls, cutting the padding
+    // with more than fit, the view ends with the last whole row: no half row peeking
+    let height = if found.len() > MAX_ROWS { count * 48.0 + 5.0 } else { count * 48.0 + 14.0 };
     if open.is_none() {
         // Ctrl+K shows the field and focuses it in one go: it has no place on screen until the next layout
         ui.layout();
+    }
+    ui.set_pref_viewport(scroll, ui.width(anchor).max(280.0), height);
+    if open.is_none() {
         if let Some(win) = ui.window_of(field) {
-            let b = ui.bounds_in_scene(field);
+            let b = ui.bounds_in_scene(anchor);
             let options = PopupOptions { auto_hide: true, hide_on_escape: true, keep_inside: true, ..Default::default() };
             let popup = ui.show_popup(win, scroll, b.x, b.y + b.h + 4.0, options);
             let mut s = state.borrow_mut();
@@ -160,13 +166,18 @@ fn row(ui: &mut Ui, entry: &Entry, highlighted: bool, field: NodeId, state: &Rc<
     ui.add(badge, icon);
     widgets::round_clip(ui, badge, 32.0, 32.0, 10.0);
     let title = ui.label(&entry.title);
-    ui.set_style(title, "-fx-font-weight: 700; -fx-text-fill: white;");
-    let subtitle = widgets::label(ui, &entry.subtitle, &["settings-row-hint"]);
+    ui.set_style(title, "-fx-font-family: 'Onest SemiBold'; -fx-font-size: 14px; -fx-text-fill: white;");
+    let subtitle = ui.label(&entry.subtitle);
+    // the popup has no `.root`: the theme's colours can't be looked up here
+    ui.set_style(subtitle, "-fx-font-family: 'Onest'; -fx-font-size: 12px; -fx-text-fill: #a59ea3;");
     let text = ui.vbox(1.0, &[title, subtitle]);
+    ui.set_alignment(text, Pos::CenterLeft);
     let grow = widgets::hspacer(ui);
     let row = ui.hbox(10.0, &[badge, text, grow]);
     ui.set_alignment(row, Pos::CenterLeft);
-    ui.set_padding(row, (6.0, 10.0, 6.0, 8.0));
+    ui.set_min_height(row, 46.0);
+    ui.set_max_height(row, 46.0);
+    ui.set_padding(row, (0.0, 10.0, 0.0, 8.0));
     let base = if highlighted { "rgba(255,255,255,0.12)" } else { "transparent" };
     let resting = format!("-fx-background-radius: 8; -fx-background-color: {base};");
     ui.set_style(row, &resting);

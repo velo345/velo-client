@@ -22,6 +22,8 @@ pub struct TopBar {
     page_slot: NodeId,
     bell: NodeId,
     bell_dot: NodeId,
+    /// The Advent calendar's present, in December.
+    advent: NodeId,
     coins: NodeId,
     has_promo: Cell<bool>,
     /// The page brings its own search field: no second one beside it.
@@ -127,11 +129,16 @@ impl TopBar {
             ui.on_action(button, move |ui, _| go(ui, page));
             button
         });
+        let advent = icon_button(ui, "gift", "Advent calendar");
+        let present = icons::icon(ui, "gift", 18.0, Rgba::web("#f3b73b"));
+        ui.set_graphic(advent, Some(present));
+        ui.on_action(advent, |ui, _| crate::screens::advent::show_from_home(ui, true));
+        ui.set_shown(advent, false);
         let account = ui.hbox(0.0, &[]);
         ui.set_alignment(account, Pos::Center);
         ui.set_min_width(account, USE_PREF_SIZE);
         // everything on the right sits on one plate over a bright world
-        let right = ui.hbox(2.0, &[find, coins, account, news, customize, bell_box, settings]);
+        let right = ui.hbox(2.0, &[find, coins, account, advent, news, customize, bell_box, settings]);
         ui.set_padding(right, (3.0, 4.0, 3.0, 4.0));
         ui.set_alignment(right, Pos::Center);
         ui.set_min_width(right, USE_PREF_SIZE);
@@ -149,6 +156,7 @@ impl TopBar {
             page_slot,
             bell,
             bell_dot,
+            advent,
             coins,
             has_promo: Cell::new(false),
             own_search: Cell::new(false),
@@ -184,6 +192,10 @@ impl TopBar {
         let text = if balance >= 0 { grouped(balance) } else { String::new() };
         ui.set_text(self.coins, &text);
         ui.toggle_class(self.coins, "v-coins-bare", balance < 0);
+    }
+
+    pub fn set_advent(&self, ui: &mut Ui, shown: bool) {
+        ui.set_shown(self.advent, shown);
     }
 
     pub fn set_notification_dot(&self, ui: &mut Ui, show: bool) {

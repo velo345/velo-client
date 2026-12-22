@@ -208,6 +208,12 @@ impl Client {
             Some(ca) => config.tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::new_with_certs(&[ca])).build()),
             None => config,
         };
+        // test runs stay off the internet: everything goes to a closed local port
+        #[cfg(debug_assertions)]
+        let config = match std::env::var_os("VELO_GATE_OFFLINE").and_then(|_| ureq::Proxy::new("http://127.0.0.1:9").ok()) {
+            Some(closed) => config.proxy(Some(closed)),
+            None => config,
+        };
         Client { agent: config.build().into(), redirect, reused: Default::default() }
     }
 

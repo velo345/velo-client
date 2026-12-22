@@ -79,6 +79,8 @@ pub fn build(ui: &mut Ui, joiner: Rc<Joiner>) -> NodeId {
     let scroll = ui.scroll_pane(Some(content));
     ui.set_fit_to_width(scroll, true);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    // no bar beside the cards: they keep the toolbar's right edge
+    ui.set_vbar_policy(scroll, ScrollPolicy::Never);
     let heroes: Rc<RefCell<Vec<NodeId>>> = Rc::default();
     // a partner card is as tall as the page
     let size = {
@@ -133,7 +135,8 @@ pub fn build(ui: &mut Ui, joiner: Rc<Joiner>) -> NodeId {
             }
         }
         if !ui.children(worlds).is_empty() {
-            let title = widgets::label(ui, "Worlds", &["t-title-sm"]);
+            let title = widgets::label(ui, "Worlds", &["t-title-sm", "frost", "disc-head"]);
+            ui.set_max_width(title, USE_PREF_SIZE);
             ui.add(content, title);
             ui.add(content, worlds);
         }
@@ -247,7 +250,6 @@ fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
     match shipped {
         Some(image) => set_icon(ui, image),
         None => {
-            ui.set_style(icon_box, "-fx-background-color: rgba(0,0,0,0.55);");
             let letter: String = s(p, "name").chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
             let letter = ui.label(&letter);
             ui.set_style(letter, &format!("-fx-text-fill: {accent}; -fx-font-size: 36px; -fx-font-weight: 900;"));
@@ -309,7 +311,7 @@ fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
     if let Some(first) = p.get("codes").and_then(Value::as_array).and_then(|c| c.first()) {
         let off = n(first, "percent");
         let line = if off > 0 { format!("{}  \u{b7}  {off}% off coins", s(first, "code")) } else { s(first, "code").to_string() };
-        let c = chip(ui, "tag", &line, "#f6c94c");
+        let c = chip(ui, "ticket", &line, "#f6c94c");
         ui.add(perks, c);
     }
     let left = ui.vbox(14.0, &[who]);
@@ -495,7 +497,7 @@ fn card(ui: &mut Ui, kind: &str, accent: &str, name: &str, line: &str, meta: &st
     let bottom = ui.hbox(0.0, &[info, spacer, action]);
     ui.set_alignment(bottom, Pos::CenterLeft);
     let card = ui.vbox(8.0, &[tag, title, description, grow, bottom]);
-    ui.add_class(card, "partner-card");
+    ui.add_classes(card, &["partner-card", "frost"]);
     ui.set_padding(card, 14.0);
     ui.set_pref_size(card, 300.0, 150.0);
     ui.set_min_width(card, 280.0);

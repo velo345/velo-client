@@ -1,11 +1,15 @@
 //! Preview pictures of schematic files, drawn from their blocks: Velo's `.veloschem`, Litematica's `.litematic` (its own
 //! saved picture first, when it has one) and WorldEdit's `.schem`. An isometric view with a flat colour per block.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
+use std::rc::Rc;
 use velo_core::world::nbt::{self, Compound, Tag};
-use velo_ui::prelude::Image;
+use velo_ui::prelude::*;
+use velo_ui::scene3d::view::sub_scene;
+use velo_ui::scene3d::{Material, Mesh, Scene3D, Texture, Transform};
 
 pub const WIDTH: usize = 480;
 pub const HEIGHT: usize = 300;
@@ -23,9 +27,38 @@ struct Voxels {
     sy: usize,
     sz: usize,
     cells: Vec<Option<Color>>,
+    /// the build's real size, block count and materials (the cells above may only be every n-th block)
+    size: (usize, usize, usize),
+    blocks: usize,
+    materials: Vec<(String, usize)>,
 }
 
 impl Voxels {
+    /// Counts what a build is made of: `get` gives the palette index of a block, `names` the palette.
+    fn counted(mut self, names: &[String], get: impl Fn(usize, usize, usize) -> Option<usize>) -> Voxels {
+        let (sx, sy, sz) = self.size;
+        let mut counts = vec![0usize; names.len()];
+        for y in 0..sy {
+            for z in 0..sz {
+                for x in 0..sx {
+                    if let Some(n) = get(x, y, z).and_then(|i| counts.get_mut(i)) {
+                        *n += 1;
+                    }
+                }
+            }
+        }
+        let mut materials: HashMap<String, usize> = HashMap::new();
+        for (name, count) in names.iter().zip(counts) {
+            if count > 0 && color_of(name).is_some() {
+                *materials.entry(pretty(name)).or_default() += count;
+            }
+        }
+        self.blocks = materials.values().sum();
+        self.materials = materials.into_iter().collect();
+        self.materials.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        self
+    }
+
     fn sampled(sx: usize, sy: usize, sz: usize, get: impl Fn(usize, usize, usize) -> Option<Color>) -> Option<Voxels> {
         if sx == 0 || sy == 0 || sz == 0 {
             return None;
@@ -40,7 +73,7 @@ impl Voxels {
                 }
             }
         }
-        Some(Voxels { sx: w, sy: h, sz: d, cells })
+        Some(Voxels { sx: w, sy: h, sz: d, cells, size: (sx, sy, sz), blocks: 0, materials: Vec::new() })
     }
 
     fn at(&self, x: usize, y: usize, z: usize) -> Option<Color> {
@@ -57,15 +90,157 @@ pub fn of(file: &Path) -> Option<Image> {
         return None;
     }
     let name = file.file_name()?.to_string_lossy().to_lowercase();
+    if name.ends_with(".litematic") {
+        let root = nbt::read_gzip_compound(std::fs::File::open(file).ok()?).ok()?;
+        return litematic_picture(&root).or_else(|| draw(&litematic(&root)?));
+    }
+    draw(&read(file)?)
+}
+
+fn read(file: &Path) -> Option<Voxels> {
+    if std::fs::metadata(file).ok()?.len() > MAX_FILE {
+        return None;
+    }
+    let name = file.file_name()?.to_string_lossy().to_lowercase();
     if name.ends_with(".veloschem") {
-        return draw(&velo(file)?);
+        return velo(file);
     }
     let root = nbt::read_gzip_compound(std::fs::File::open(file).ok()?).ok()?;
     if name.ends_with(".litematic") {
-        litematic_picture(&root).or_else(|| draw(&litematic(&root)?))
+        litematic(&root)
     } else {
-        draw(&sponge(&root)?)
+        sponge(&root)
     }
+}
+
+// ---- the 3D view ----
+
+/// A build ready to be turned around: its surface as a mesh, and what it is made of.
+pub struct Model {
+    mesh: Mesh,
+    colors: Vec<Color>,
+    radius: f64,
+    pub size: (usize, usize, usize),
+    pub blocks: usize,
+    /// (block name, how many), most used first
+    pub materials: Vec<(String, usize)>,
+}
+
+/// Reads a schematic for the 3D view (slow for big builds: call off the interface thread).
+pub fn model(file: &Path) -> Option<Model> {
+    let v = read(file)?;
+    let mut colors: Vec<Color> = Vec::new();
+    // one corner list per face: the corners of a unit cube going round, seen from outside
+    const CORNERS: [[f32; 3]; 8] = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+    // (corners, step to the neighbour in blocks, shade): front, back, left, right, top, bottom in mesh space (y down, z flipped)
+    const FACES: [([usize; 4], [isize; 3], f64); 6] = [
+        ([3, 2, 1, 0], [0, 0, 1], 0.84),
+        ([6, 7, 4, 5], [0, 0, -1], 0.72),
+        ([7, 3, 0, 4], [-1, 0, 0], 0.62),
+        ([2, 6, 5, 1], [1, 0, 0], 0.68),
+        ([0, 1, 5, 4], [0, 1, 0], 1.0),
+        ([7, 6, 2, 3], [0, -1, 0], 0.5),
+    ];
+    let mut quads: Vec<(usize, [usize; 3], usize)> = Vec::new();
+    for y in 0..v.sy {
+        for z in 0..v.sz {
+            for x in 0..v.sx {
+                let Some(color) = v.at(x, y, z) else { continue };
+                let index = colors.iter().position(|c| *c == color).unwrap_or_else(|| {
+                    colors.push(color);
+                    colors.len() - 1
+                });
+                for (face, (_, step, _)) in FACES.iter().enumerate() {
+                    let next = v.at(x.wrapping_add_signed(step[0]), y.wrapping_add_signed(step[1]), z.wrapping_add_signed(step[2]));
+                    // see-through blocks don't hide what is behind them
+                    if !next.is_some_and(|n| n[3] == 255 || n == color) {
+                        quads.push((face, [x, y, z], index));
+                    }
+                }
+            }
+        }
+    }
+    if quads.is_empty() {
+        return None;
+    }
+    let mut mesh = Mesh::new();
+    let n = colors.len() as f32;
+    for i in 0..colors.len() {
+        for face in 0..FACES.len() {
+            mesh.tex_coords.extend([(i as f32 + 0.5) / n, (face as f32 + 0.5) / FACES.len() as f32]);
+        }
+    }
+    let half = [v.sx as f32 / 2.0, v.sy as f32 / 2.0, v.sz as f32 / 2.0];
+    for (face, [x, y, z], color) in quads {
+        let first = (mesh.points.len() / 3) as i32;
+        let at = [x as f32 - half[0], half[1] - y as f32 - 1.0, half[2] - z as f32 - 1.0];
+        for corner in FACES[face].0 {
+            mesh.points.extend((0..3).map(|k| at[k] + CORNERS[corner][k]));
+        }
+        let tex = (color * FACES.len() + face) as i32;
+        for p in [0, 1, 2, 0, 2, 3] {
+            mesh.faces.extend([first + p, tex]);
+        }
+        mesh.smoothing.extend([0, 0]);
+    }
+    let shaded: Vec<Color> = FACES
+        .iter()
+        .flat_map(|(_, _, shade)| colors.iter().map(move |c| {
+            let lit = |k: usize| (f64::from(c[k]) * shade * 1.08).min(255.0) as u8;
+            [lit(0), lit(1), lit(2), 255]
+        }))
+        .collect();
+    let radius = 0.5 * ((v.sx * v.sx + v.sy * v.sy + v.sz * v.sz) as f64).sqrt();
+    Some(Model { mesh, colors: shaded, radius, size: v.size, blocks: v.blocks, materials: v.materials })
+}
+
+/// The build in the middle of its box: drag to turn it, scroll to come closer.
+pub fn viewer(ui: &mut Ui, model: Model) -> NodeId {
+    let mut scene = Scene3D::new();
+    let width = model.colors.len() / 6;
+    let pixels: Vec<u32> = model.colors.iter().map(|c| u32::from_be_bytes([c[3], c[0], c[1], c[2]])).collect();
+    let palette = Texture::from_argb(width, 6, &pixels);
+    let mesh = scene.add_mesh(model.mesh);
+    let material = scene.add_material(Material { diffuse_map: Some(palette), ..Default::default() });
+    let build = scene.mesh_view(mesh, material);
+    let rig = scene.group();
+    scene.add_child(rig, build);
+    let turn = |angle: f64, axis: [f64; 3]| Transform::Rotate { angle, pivot: [0.0; 3], axis };
+    let (start_yaw, start_pitch) = (-38.0, 28.0);
+    let pitch = scene.add_transform(rig, turn(start_pitch, [1.0, 0.0, 0.0]));
+    let yaw = scene.add_transform(rig, turn(start_yaw, [0.0, 1.0, 0.0]));
+    let home = model.radius.max(2.0) * 4.1;
+    let camera = scene.camera(30.0, 0.1, home * 6.0);
+    scene.set_translate_z(camera, -home);
+    let light = scene.ambient_light(Rgba::WHITE);
+    let root = scene.group();
+    scene.add_children(root, &[rig, camera, light]);
+    let view = sub_scene(ui, scene, root, camera);
+    let wrapper = view.wrapper();
+    ui.set_pick_on_bounds(wrapper, true);
+    ui.set_cursor(wrapper, Cursor::Hand);
+    let angles = Rc::new(Cell::new((start_yaw, start_pitch)));
+    let last = Rc::new(Cell::new((0.0, 0.0)));
+    let l = last.clone();
+    ui.on_mouse_pressed(wrapper, move |_, e| l.set((e.scene_x, e.scene_y)));
+    let v = view.clone();
+    ui.on_mouse_dragged(wrapper, move |ui, e| {
+        let (x, y) = last.replace((e.scene_x, e.scene_y));
+        let (a, b) = angles.get();
+        let now = (a + (e.scene_x - x) * 0.5, (b + (e.scene_y - y) * 0.4).clamp(-10.0, 89.0));
+        angles.set(now);
+        v.update(ui, |s| {
+            s.set_transform(yaw, turn(now.0, [0.0, 1.0, 0.0]));
+            s.set_transform(pitch, turn(now.1, [1.0, 0.0, 0.0]));
+        });
+    });
+    let distance = Rc::new(Cell::new(home));
+    ui.add_event_handler(wrapper, EventType::Scroll, move |ui, e| {
+        distance.set((distance.get() - e.delta_y.signum() * home * 0.08).clamp(home * 0.35, home * 1.8));
+        view.update(ui, |s| s.set_translate_z(camera, -distance.get()));
+        e.consume();
+    });
+    wrapper
 }
 
 // ---- reading ----
@@ -93,14 +268,16 @@ fn velo(file: &Path) -> Option<Voxels> {
     if entries > 100_000 {
         return None;
     }
-    let mut palette = Vec::with_capacity(entries);
+    let mut names = Vec::with_capacity(entries);
     for _ in 0..entries {
         let length = int(&mut input)?.min(65536);
-        palette.push(color_of(&String::from_utf8_lossy(&bytes(&mut input, length)?)));
+        names.push(String::from_utf8_lossy(&bytes(&mut input, length)?).into_owned());
     }
+    let palette: Vec<Option<Color>> = names.iter().map(|n| color_of(n)).collect();
     let raw = bytes(&mut input, total.checked_mul(4)?)?;
     let indices: Vec<u32> = raw.chunks_exact(4).map(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]])).collect();
-    Voxels::sampled(sx, sy, sz, |x, y, z| palette.get(indices[(x * sy + y) * sz + z] as usize).copied().flatten())
+    let index = |x: usize, y: usize, z: usize| indices[(x * sy + y) * sz + z] as usize;
+    Some(Voxels::sampled(sx, sy, sz, |x, y, z| palette.get(index(x, y, z)).copied().flatten())?.counted(&names, |x, y, z| Some(index(x, y, z))))
 }
 
 fn compound<'a>(of: &'a Compound, key: &str) -> Option<&'a Compound> {
@@ -147,16 +324,17 @@ fn litematic(root: &Compound) -> Option<Voxels> {
     }
     let (total, region, (sx, sy, sz)) = best?;
     let Some(Tag::List(states)) = region.get("BlockStatePalette") else { return None };
-    let palette: Vec<Option<Color>> = states
+    let names: Vec<String> = states
         .iter()
         .map(|s| match s {
             Tag::Compound(c) => match c.get("Name") {
-                Some(Tag::String(name)) => color_of(name),
-                _ => None,
+                Some(Tag::String(name)) => name.to_string(),
+                _ => "air".into(),
             },
-            _ => None,
+            _ => "air".into(),
         })
         .collect();
+    let palette: Vec<Option<Color>> = names.iter().map(|n| color_of(n)).collect();
     let Some(Tag::LongArray(longs)) = region.get("BlockStates") else { return None };
     // tightly packed, entries may cross from one long into the next
     let bits = (usize::BITS - (palette.len().max(1) - 1).leading_zeros()).max(2) as usize;
@@ -173,7 +351,8 @@ fn litematic(root: &Compound) -> Option<Voxels> {
         }
         (value & mask) as usize
     };
-    Voxels::sampled(sx, sy, sz, |x, y, z| palette.get(index((y * sz + z) * sx + x)).copied().flatten())
+    let at = |x: usize, y: usize, z: usize| index((y * sz + z) * sx + x);
+    Some(Voxels::sampled(sx, sy, sz, |x, y, z| palette.get(at(x, y, z)).copied().flatten())?.counted(&names, |x, y, z| Some(at(x, y, z))))
 }
 
 /// Sponge schematics (WorldEdit), versions 2 and 3.
@@ -206,10 +385,24 @@ fn sponge(root: &Compound) -> Option<Voxels> {
     if indices.len() < total {
         return None;
     }
-    Voxels::sampled(sx, sy, sz, |x, y, z| palette.get(&indices[x + z * sx + y * sx * sz]).copied().flatten())
+    let ids: HashMap<u32, usize> = names.iter().enumerate().filter_map(|(i, (_, id))| match id {
+        Tag::Int(id) => Some((*id as u32, i)),
+        _ => None,
+    }).collect();
+    let words: Vec<String> = names.iter().map(|(name, _)| name.to_string()).collect();
+    let at = |x: usize, y: usize, z: usize| indices[x + z * sx + y * sx * sz];
+    Some(Voxels::sampled(sx, sy, sz, |x, y, z| palette.get(&at(x, y, z)).copied().flatten())?.counted(&words, |x, y, z| ids.get(&at(x, y, z)).copied()))
 }
 
 // ---- colours ----
+
+/// "minecraft:red_concrete[..]" as "Red concrete".
+fn pretty(state: &str) -> String {
+    let name = state.split('[').next().unwrap_or(state);
+    let name = name.split_once(':').map_or(name, |(_, n)| n).replace('_', " ");
+    let mut chars = name.chars();
+    chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+}
 
 fn color_of(state: &str) -> Option<Color> {
     let name = state.split('[').next().unwrap_or(state);

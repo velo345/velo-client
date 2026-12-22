@@ -462,6 +462,7 @@ impl App {
         shell.top_bar.set_over_world(ui, bare, true);
         if !staged {
             stage::leave(ui);
+            stage::beside(ui, (!home).then_some(content));
         }
         if !home && from_home && !self.tour {
             // the panel itself rises out of the place

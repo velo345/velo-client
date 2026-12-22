@@ -102,19 +102,10 @@ fn import_menu(ui: &mut Ui, anchor: NodeId) {
     let items = vec![
         Item::new("From a profile code").on(|ui| crate::app::app().navigate(ui, "join-code")),
         Item::new("From another client").on(|ui| crate::app::app().navigate(ui, "client-import")),
+        Item::new("From a modpack").on(|ui| show_start(&crate::app::app(), ui)),
         Item::new("From a profile .zip").on(profiles::import),
     ];
     parts::menu(ui, anchor, Side::BelowRight, items);
-}
-
-fn side_action(ui: &mut Ui, icon: &str, text: &str) -> NodeId {
-    let glyph = icons::icon(ui, icon, 17.0, Rgba::web("#b4b1aa"));
-    let button = ui.button(text);
-    ui.set_graphic(button, Some(glyph));
-    ui.set_graphic_text_gap(button, 12.0);
-    ui.set_classes(button, &["button", "pl-action", "no-motion"]);
-    ui.set_max_width(button, MAX);
-    button
 }
 
 fn side(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>) -> NodeId {
@@ -154,14 +145,14 @@ fn side(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>) -> NodeId {
     ui.add_class(scroll, "scroll-pane");
     ui.set_vgrow(scroll, Priority::Always);
 
-    let create = side_action(ui, "plus", "New profile");
-    ui.on_action(create, |ui, _| crate::app::app().navigate(ui, "new-profile"));
-    let import = side_action(ui, "download", "Import");
+    let create = parts::button_icon(ui, "plus", "New profile", Kind::White, |ui| crate::app::app().navigate(ui, "new-profile"));
+    let import = parts::button_icon(ui, "download", "Import", Kind::Plain, |_| {});
     ui.on_action(import, move |ui, _| import_menu(ui, import));
-    let packs = side_action(ui, "package", "Modpacks");
-    ui.on_action(packs, |ui, _| show_start(&crate::app::app(), ui));
-    ui.toggle_class(packs, "pl-action-on", selected.is_none());
-    let side = ui.vbox(6.0, &[heading, search_box, scroll, create, import, packs]);
+    ui.set_hgrow(create, Priority::Always);
+    ui.set_max_width(create, MAX);
+    ui.set_min_width(import, USE_PREF_SIZE);
+    let add = ui.hbox(8.0, &[create, import]);
+    let side = ui.vbox(8.0, &[heading, add, search_box, scroll]);
     ui.add_class(side, "pl-side");
     ui.set_min_width(side, 246.0);
     ui.set_pref_width(side, 246.0);

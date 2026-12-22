@@ -325,6 +325,11 @@ impl Ui {
 
     /// Called every pulse: shows a tooltip whose delay has passed.
     pub(crate) fn tooltip_tick(&mut self) {
+        // no tips over a press or a drag
+        if self.input.press_target.is_some() {
+            self.hide_tooltip();
+            return;
+        }
         let Some((owner, since)) = self.popups.tooltip.pending else { return };
         if self.popups.tooltip.shown.is_some() || !self.exists(owner) {
             return;

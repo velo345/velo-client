@@ -288,7 +288,7 @@ pub fn show_account_menu(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
             ui.set_alignment(header, Pos::CenterLeft);
             ui.set_padding(header, (6.0, 8.0, 10.0, 8.0));
             ui.add(list, header);
-            for (icon, text, page) in [("user", "My profile", "account"), ("gift", "Invite friends · earn coins", "referrals"), ("skin", "Skins", "skins")] {
+            for (icon, text, page) in [("user", "My profile", "account"), ("skin", "Skins", "skins")] {
                 let (row, _) = menu_row(ui, icon, text, goto(app, page));
                 ui.add(list, row);
             }

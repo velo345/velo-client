@@ -116,6 +116,7 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
         };
         show_filter(&crate::app::app(), ui, filter);
     });
+    ui.add_class(tabs, "frost");
     if filter == "discover" {
         let spacer = widgets::hspacer(ui);
         let toolbar = ui.hbox(8.0, &[tabs, spacer]);
@@ -132,6 +133,7 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
     let servers = data::servers(&app.env);
     let favs = favourites();
     let (search_box, search) = parts::search(ui, "Search by name or address", |_, _| {});
+    ui.add_class(search_box, "frost");
     ui.set_pref_width(search_box, 340.0);
     let clear = widgets::button(ui, "", &["srv-clear"]);
     let x = icons::icon(ui, "x", 14.0, Rgba::web("#a59ea3"));
@@ -143,6 +145,7 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
         ui.request_focus(search);
     });
     let refresh_all = parts::icon_button(ui, "refresh", "Refresh all", |_, _| {});
+    ui.add_classes(refresh_all, &["frost", "srv-refresh"]);
     let add = parts::button_icon(ui, "plus", "Add server", parts::Kind::White, |ui| add_server_dialog(ui, ""));
     let spacer = widgets::hspacer(ui);
     let toolbar = ui.hbox(8.0, &[tabs, spacer, search_box, refresh_all, add]);
@@ -159,7 +162,7 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
             continue;
         }
         let row = server_row(app, ui, server, &refreshers, pinned, &searching);
-        drag_to_reorder(ui, row.card, server.id.clone().unwrap_or_default(), &order);
+        drag_to_reorder(ui, row.card, server.id.clone().unwrap_or_default(), "", &order);
         ui.add(grid, row.card);
         rows.push((row, format!("{} {}", name_of(server), server.address()).to_lowercase()));
     }
@@ -173,9 +176,7 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
         };
         let title = parts::heading(ui, title);
         let hint = parts::mute(ui, hint);
-        let empty = ui.vbox(12.0, &[title, hint]);
-        ui.set_alignment(empty, Pos::Center);
-        ui.set_padding(empty, 40.0);
+        let empty = note(ui, &[title, hint]);
         ui.add(list, empty);
     } else {
         ui.add(list, grid);
@@ -186,9 +187,7 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
         let typed = ui.get_text(search).trim().to_string();
         add_server_dialog(ui, &typed);
     });
-    let nothing = ui.vbox(12.0, &[none, offer]);
-    ui.set_alignment(nothing, Pos::Center);
-    ui.set_padding(nothing, 40.0);
+    let nothing = note(ui, &[none, offer]);
     ui.set_shown(nothing, false);
     ui.add(list, nothing);
     {
@@ -237,14 +236,31 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
             }
         });
     }
+    // room around the cards inside the pane, so a lifted one and its shadow are never cut off; the pane reaches
+    // out by the same amount and the cards stay in line with the toolbar
+    ui.set_padding(list, ROOM);
     let scroll = ui.scroll_pane(Some(list));
     ui.set_fit_to_width(scroll, true);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    ui.set_vbar_policy(scroll, ScrollPolicy::Never);
     ui.set_vgrow(scroll, Priority::Always);
+    ui.set_margin(scroll, (-ROOM, -ROOM, -ROOM, -ROOM));
     let page = ui.vbox(14.0, &[toolbar, scroll]);
     ui.add_class(page, "page");
     app.set_content(ui, page);
     app.shell().top_bar.set_own_search(ui, true);
+}
+
+/// A message in the middle of an empty list, on its own glass so it stays readable over the place.
+fn note(ui: &mut Ui, children: &[NodeId]) -> NodeId {
+    let card = ui.vbox(12.0, children);
+    ui.set_alignment(card, Pos::Center);
+    ui.add_classes(card, &["frost", "srv-note"]);
+    ui.set_max_width(card, USE_PREF_SIZE);
+    let holder = ui.vbox(0.0, &[card]);
+    ui.set_alignment(holder, Pos::TopCenter);
+    ui.set_padding(holder, (24.0, 0.0, 0.0, 0.0));
+    holder
 }
 
 fn show_favourites(app: &Rc<App>, ui: &mut Ui) {
@@ -259,6 +275,9 @@ fn show_discover(app: &Rc<App>, ui: &mut Ui) {
 fn reload(ui: &mut Ui) {
     crate::app::app().rerun_current_page(ui);
 }
+
+/// Space inside the list's scroll pane for a lifted card.
+const ROOM: f64 = 14.0;
 
 /// Two equal columns (one when the window is very narrow).
 fn two_columns(ui: &mut Ui) -> NodeId {
@@ -282,37 +301,68 @@ fn two_columns(ui: &mut Ui) -> NodeId {
     grid
 }
 
-/// The rows on screen with their server ids.
-pub type Order = Rc<RefCell<Vec<(NodeId, String)>>>;
+/// The rows on screen: node, server id, hover tooltip ("" = none).
+pub type Order = Rc<RefCell<Vec<(NodeId, String, String)>>>;
 
-/// Rows on their way somewhere: the running glide and where it ends.
-type Glides = Rc<RefCell<HashMap<NodeId, (AnimationId, f64, f64)>>>;
+// Rows on their way somewhere: the running glide and where it ends (shared, so a new drag can stop an old one).
+thread_local! {
+    static GLIDES: RefCell<HashMap<NodeId, (AnimationId, f64, f64)>> = RefCell::default();
+}
 
-fn glide(ui: &mut Ui, glides: &Glides, node: NodeId, x: f64, y: f64) {
-    let old = glides.borrow().get(&node).copied();
-    if let Some((animation, to_x, to_y)) = old {
-        if (to_x, to_y) == (x, y) {
-            return;
-        }
+/// How long a row takes to slide into a place.
+const SLIDE_MS: f64 = 240.0;
+
+fn stop_glide(ui: &mut Ui, node: NodeId) {
+    if let Some((animation, _, _)) = GLIDES.with(|g| g.borrow_mut().remove(&node)) {
         ui.dispose_animation(animation);
-    } else if (ui.translate_x(node), ui.translate_y(node)) == (x, y) {
-        return;
     }
-    let animation = ui.translate(180.0, node, (None, None), (Some(x), Some(y)));
-    glides.borrow_mut().insert(node, (animation, x, y));
+}
+
+/// Eases `node` from where it is to (x, y); returns the animation when one was started.
+fn glide(ui: &mut Ui, node: NodeId, x: f64, y: f64) -> Option<AnimationId> {
+    let old = GLIDES.with(|g| g.borrow().get(&node).copied());
+    match old {
+        Some((_, to_x, to_y)) if (to_x, to_y) == (x, y) => return None,
+        Some(_) => stop_glide(ui, node),
+        None if (ui.translate_x(node), ui.translate_y(node)) == (x, y) => return None,
+        None => {}
+    }
+    let animation = ui.translate(SLIDE_MS, node, (None, None), (Some(x), Some(y)));
+    ui.set_interpolator(animation, EASE_OUT_VELO);
+    GLIDES.with(|g| g.borrow_mut().insert(node, (animation, x, y)));
     ui.play(animation);
+    Some(animation)
+}
+
+/// How much a held row grows: a few pixels, more noticeable on a small tile.
+fn held_scale(width: f64) -> f64 {
+    1.0 + (6.0 / width.max(1.0)).max(0.012)
+}
+
+/// Grows or shrinks a picked-up row.
+fn lift(ui: &mut Ui, node: NodeId, ms: f64, to: f64) {
+    let animation = ui.scale_transition(ms, node, (None, None), (Some(to), Some(to)));
+    ui.set_interpolator(animation, EASE_OUT_VELO);
+    ui.play(animation);
+}
+
+/// Back among the others.
+fn set_down(ui: &mut Ui, row: NodeId) {
+    if ui.exists(row) {
+        ui.set_view_order(row, 0.0);
+        ui.remove_class(row, "srv-drop");
+    }
 }
 
 /// Any server list (cards, menu rows, quick tiles): the picked one follows the mouse, the others move out of its way,
 /// and the drop saves the new order. The flag says the last press became a drag (buttons must not act on it then).
-pub fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) -> Rc<Cell<bool>> {
-    order.borrow_mut().push((row, id.clone()));
+pub fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, tip: &str, order: &Order) -> Rc<Cell<bool>> {
+    order.borrow_mut().push((row, id.clone(), tip.to_string()));
     // Freeze the visible slots on pickup. Moving cards must never change
     // hit testing, especially between columns or while searching.
     let slots = Rc::new(RefCell::new(Vec::new()));
     let dragged: Rc<Cell<bool>> = Rc::default();
     let dragging: Rc<Cell<bool>> = Rc::default();
-    let glides: Glides = Rc::default();
     {
         let (slots, order, dragged) = (slots.clone(), order.clone(), dragged.clone());
         ui.on_mouse_pressed(row, move |ui, e| {
@@ -321,24 +371,30 @@ pub fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) -> R
             if e.button != MouseButton::Primary {
                 return;
             }
-            for (node, _) in order.borrow().iter() {
+            for (node, _, _) in order.borrow().iter() {
                 if ui.is_visible(*node) {
+                    // anything still sliding from the last drop is put in its place first
+                    stop_glide(ui, *node);
+                    ui.set_translate_x(*node, 0.0);
+                    ui.set_translate_y(*node, 0.0);
+                    set_down(ui, *node);
                     let b = ui.bounds_in_scene(*node);
                     slots.borrow_mut().push((*node, b, e.scene_x, e.scene_y));
                 }
             }
         });
     }
+    // the slot under the pointer, else the nearest one: what the held row shows is where it goes
     let under = {
         let slots = slots.clone();
         move |x: f64, y: f64| {
-            slots.borrow().iter().position(|(_, b, _, _)| {
-                x >= b.x - 4.0 && x < b.x + b.w + 4.0 && y >= b.y - 4.0 && y < b.y + b.h + 4.0
-            })
+            let away = |b: &Bounds| (b.x - x).max(x - b.x - b.w).max(0.0).hypot((b.y - y).max(y - b.y - b.h).max(0.0));
+            slots.borrow().iter().enumerate().min_by(|a, b| away(&(a.1).1).total_cmp(&away(&(b.1).1))).map(|(i, _)| i)
         }
     };
     {
-        let (dragging, dragged, slots, under, glides) = (dragging.clone(), dragged.clone(), slots.clone(), under.clone(), glides.clone());
+        let (dragging, dragged, slots, under) = (dragging.clone(), dragged.clone(), slots.clone(), under.clone());
+        let order = order.clone();
         ui.on_mouse_dragged(row, move |ui, e| {
             if e.still_since_press {
                 return;
@@ -351,19 +407,34 @@ pub fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) -> R
                 ui.set_view_order(row, -1.0);
                 ui.add_class(row, "srv-drop");
                 ui.set_cursor(row, Cursor::Hand);
-                ui.set_scale_x(row, 1.03);
-                ui.set_scale_y(row, 1.03);
+                lift(ui, row, 140.0, held_scale(slots[from].1.w));
+                // nothing else reacts to the pointer passing over it
+                for (node, _, tip) in order.borrow().iter() {
+                    if *node != row {
+                        ui.add_class(*node, "srv-still");
+                    }
+                    if !tip.is_empty() {
+                        ui.uninstall_tooltip(*node);
+                    }
+                }
             }
             for (i, &(node, b, x, y)) in slots.iter().enumerate() {
                 if node == row {
-                    ui.set_translate_x(node, e.scene_x - x);
-                    ui.set_translate_y(node, e.scene_y - y);
+                    // under the mouse, but only along the list and never past it: a one-column list keeps x, a row of
+                    // tiles keeps y
+                    let along = |shift: f64, start: f64, size: f64, spans: &mut dyn Iterator<Item = (f64, f64)>| {
+                        let (lo, hi) = spans.fold((f64::MAX, f64::MIN), |(lo, hi), (at, len)| (lo.min(at), hi.max(at + len)));
+                        let (min, max) = (lo - start, hi - size - start);
+                        if max - min < 1.0 { 0.0 } else { shift.clamp(min, max) }
+                    };
+                    ui.set_translate_x(node, along(e.scene_x - x, b.x, b.w, &mut slots.iter().map(|s| (s.1.x, s.1.w))));
+                    ui.set_translate_y(node, along(e.scene_y - y, b.y, b.h, &mut slots.iter().map(|s| (s.1.y, s.1.h))));
                     continue;
                 }
                 let dest = if from < i && i <= to { i - 1 }
                     else if to <= i && i < from { i + 1 }
                     else { i };
-                glide(ui, &glides, node, slots[dest].1.x - b.x, slots[dest].1.y - b.y);
+                glide(ui, node, slots[dest].1.x - b.x, slots[dest].1.y - b.y);
             }
         });
     }
@@ -373,17 +444,22 @@ pub fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) -> R
             return;
         }
         let target = under(e.scene_x, e.scene_y).map(|i| slots.borrow()[i].0);
-        ui.set_view_order(row, 0.0);
-        ui.remove_class(row, "srv-drop");
-        ui.set_scale_x(row, 1.0);
-        ui.set_scale_y(row, 1.0);
-        // where everything is right now: after the move each one glides from there into its place
-        let nodes: Vec<NodeId> = slots.borrow_mut().drain(..).map(|s| s.0).collect();
-        let seen: Vec<(NodeId, Bounds)> = nodes.iter().map(|&n| (n, ui.bounds_in_scene(n))).collect();
-        for (_, (animation, _, _)) in glides.borrow_mut().drain() {
-            ui.dispose_animation(animation);
+        for (node, _, tip) in order.borrow().iter() {
+            ui.remove_class(*node, "srv-still");
+            if !tip.is_empty() {
+                widgets::tooltip(ui, *node, tip);
+            }
         }
+        // where everything is right now: after the move each one glides from there into its place
+        // (centres: the held one is still a little bigger)
+        let nodes: Vec<NodeId> = slots.borrow_mut().drain(..).map(|s| s.0).collect();
+        let centre = |ui: &mut Ui, n: NodeId| {
+            let b = ui.bounds_in_scene(n);
+            (b.x + b.w / 2.0, b.y + b.h / 2.0)
+        };
+        let seen: Vec<(NodeId, (f64, f64))> = nodes.iter().map(|&n| (n, centre(ui, n))).collect();
         for &node in &nodes {
+            stop_glide(ui, node);
             ui.set_translate_x(node, 0.0);
             ui.set_translate_y(node, 0.0);
         }
@@ -391,11 +467,21 @@ pub fn drag_to_reorder(ui: &mut Ui, row: NodeId, id: String, order: &Order) -> R
             move_saved(ui, &order, row, &id, target);
         }
         ui.layout();
+        lift(ui, row, SLIDE_MS, 1.0);
+        let mut landing = false;
         for (node, was) in seen {
-            let now = ui.bounds_in_scene(node);
-            ui.set_translate_x(node, was.x - now.x);
-            ui.set_translate_y(node, was.y - now.y);
-            glide(ui, &glides, node, 0.0, 0.0);
+            let now = centre(ui, node);
+            ui.set_translate_x(node, was.0 - now.0);
+            ui.set_translate_y(node, was.1 - now.1);
+            let animation = glide(ui, node, 0.0, 0.0);
+            // it stays on top until it has arrived
+            if let (true, Some(animation)) = (node == row, animation) {
+                ui.set_on_finished(animation, move |ui| set_down(ui, row));
+                landing = true;
+            }
+        }
+        if !landing {
+            set_down(ui, row);
         }
     });
     dragged
@@ -803,7 +889,6 @@ fn ping_address(ui: &mut Ui, host: String, port: u16, row: PingRow, current: imp
                 ui.add_class(row.players, "server-dim");
                 ui.set_text(row.ping, "\u{2013}");
                 ui.add_class(row.ping, "server-dim");
-                ui.set_opacity(row.icon, 0.45);
             }
         }
     });
@@ -970,7 +1055,6 @@ fn live_preview(ui: &mut Ui, host_field: NodeId, port_field: NodeId) -> NodeId {
         ui.set_text(ping, "\u{2013}");
         paint_ping_bars(ui, bars, 0, "");
         ui.set_image(icon, widgets::fallback_server_icon());
-        ui.set_opacity(icon, 0.45);
     };
     let generation: Rc<std::cell::Cell<u64>> = Rc::default();
     let pause = ui.pause_transition(400.0);

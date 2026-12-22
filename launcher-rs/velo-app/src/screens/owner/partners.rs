@@ -114,7 +114,7 @@ pub fn build(ui: &mut Ui) -> NodeId {
         let list = list.clone();
         widgets::background(
             ui,
-            move || store.admin_partners().ok(),
+            move || if super::demo::on() { Some(super::demo::partners()) } else { store.admin_partners().ok() },
             move |ui, json| {
                 if !ui.exists(status) {
                     return;
@@ -146,7 +146,8 @@ pub fn build(ui: &mut Ui) -> NodeId {
     ui.set_wrap_text(hint, true);
     let actions = ui.hbox(8.0, &[add, save]);
     let card = ui.vbox(12.0, &[title, hint, rows, actions, status]);
-    ui.add_class(card, "settings-card");
+    ui.add_class(card, "card");
+    ui.set_padding(card, (16.0, 18.0, 16.0, 18.0));
     card
 }
 

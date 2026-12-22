@@ -106,18 +106,13 @@ fn build(_app: &Rc<App>, ui: &mut Ui, session: &MinecraftSession) -> NodeId {
     let glyph = icons::icon(ui, "locker", 15.0, Rgba::web("#E4E4E8"));
     ui.set_graphic(locker, Some(glyph));
     ui.on_action(locker, |ui, _| app().navigate(ui, "skins"));
-    let invite = ui.button("Invite friends");
-    let glyph = icons::icon(ui, "gift", 15.0, Rgba::web("#2A1E02"));
-    ui.set_graphic(invite, Some(glyph));
-    ui.add_class(invite, "buy-button");
-    ui.on_action(invite, |ui, _| app().navigate(ui, "referrals"));
     let copy_uuid = widgets::button(ui, "Copy UUID", &["ghost-button"]);
     let uuid = session.uuid.clone();
     ui.on_action(copy_uuid, move |ui, _| {
         ui.set_clipboard_text(&uuid);
         toasts::show(ui, copy_uuid, "check", "#f5f1f0", "UUID copied");
     });
-    let actions = ui.hbox(10.0, &[locker, invite, copy_uuid]);
+    let actions = ui.hbox(10.0, &[locker, copy_uuid]);
     let identity = ui.vbox(10.0, &[name, badge_row, line, actions]);
     ui.set_alignment(identity, Pos::CenterLeft);
     let id_row = ui.hbox(24.0, &[head_box, identity]);

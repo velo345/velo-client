@@ -243,6 +243,14 @@ impl LauncherSocial {
         self.lock().party = party;
     }
 
+    /// The server can't be reached: nothing to show (the dev demo never came from it, so it stays).
+    fn drop_state(&self) {
+        let mut inner = self.lock();
+        if !inner.demo {
+            inner.state = None;
+        }
+    }
+
     pub fn snapshot(&self) -> Option<State> {
         self.lock().state.clone()
     }
@@ -398,7 +406,7 @@ impl LauncherSocial {
                         } else {
                             format!("Velo server error (HTTP {code})")
                         });
-                        self.lock().state = None;
+                        self.drop_state();
                         self.publish(Event::of("state"));
                         self.sleep(generation, if code >= 500 { 15_000 } else { 5_000 });
                     } else {
@@ -407,7 +415,7 @@ impl LauncherSocial {
                         }
                         self.set_status("Can't reach the Velo server - retrying");
                         log::info(format!("Velo social: {failure}"));
-                        self.lock().state = None;
+                        self.drop_state();
                         self.publish(Event::of("state"));
                         self.sleep(generation, 15_000);
                     }

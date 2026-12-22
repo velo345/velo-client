@@ -153,6 +153,10 @@ struct Track {
 struct State {
     node: NodeId,
     canvas: NodeId,
+    /// the last picture of the place before this one, fading out over it
+    ghost: NodeId,
+    /// another place replaced the one on screen: its next frame is the first of the new one
+    swapped: bool,
     mesh: Option<Arc<PlaceMesh>>,
     surface: Option<skia_safe::Surface>,
     /// half size, quarter size and blurred quarter of the last frame, for the frosted panels
@@ -205,7 +209,10 @@ impl PlaceView {
     pub fn new(ui: &mut Ui) -> PlaceView {
         let canvas = ui.canvas(1.0, 1.0);
         ui.set_managed(canvas, false);
-        let node = ui.pane(&[canvas]);
+        let ghost = ui.canvas(1.0, 1.0);
+        ui.set_managed(ghost, false);
+        ui.set_visible(ghost, false);
+        let node = ui.pane(&[canvas, ghost]);
         ui.set_min_size(node, 0.0, 0.0);
         ui.set_mouse_transparent(node, true);
         ui.set_visible(node, false);
@@ -213,6 +220,8 @@ impl PlaceView {
         let state = Rc::new(RefCell::new(State {
             node,
             canvas,
+            ghost,
+            swapped: false,
             mesh: None,
             surface: None,
             frost: Vec::new(),
@@ -241,6 +250,7 @@ impl PlaceView {
             ui.listen(node, prop, move |ui, n| {
                 let (w, h) = (ui.width(n), ui.height(n));
                 ui.set_shape_size(canvas, w, h);
+                ui.set_shape_size(ghost, w, h);
                 s.borrow_mut().dirty = true;
                 ui.repaint(canvas);
             });
@@ -313,9 +323,14 @@ impl PlaceView {
                         s.key = key;
                         match mesh {
                             Ok(mesh) => {
+                                // a first place builds up; another one fades over the old, already standing
+                                s.swapped = s.mesh.is_some() && s.surface.is_some();
+                                let standing = if s.swapped { mesh.built_after + 2.0 } else { 0.0 };
                                 s.mesh = Some(Arc::new(mesh));
-                                s.since = Instant::now();
-                                s.cast.clear();
+                                s.since = Instant::now().checked_sub(std::time::Duration::from_secs_f32(standing)).unwrap_or_else(Instant::now);
+                                if !s.swapped {
+                                    s.cast.clear();
+                                }
                                 s.orbit = (0.0, 0.0);
                                 s.orbit_goal = (0.0, 0.0);
                                 s.pull = (1.0, 0.0);
@@ -342,6 +357,7 @@ impl PlaceView {
         let canvas = {
             let mut s = self.state.borrow_mut();
             s.since = Instant::now();
+            s.cast.clear();
             s.dirty = true;
             s.canvas
         };
@@ -465,6 +481,13 @@ impl PlaceView {
             }
         }
         None
+    }
+
+    /// How far figure `id` has come together (0 = not there yet, 1 = all of it): what floats around it fades along.
+    pub fn arrival(&self, id: u64) -> f32 {
+        let s = self.state.borrow();
+        let Some(t) = s.cast.iter().find(|t| t.actor.id == id && t.gone.is_none()) else { return 0.0 };
+        t.born.map_or(0.0, |b| (b.elapsed().as_secs_f32() / ARRIVE).min(1.0))
     }
 
     /// Where a point of figure `id`'s own model (the viewer's units, y down, feet at `floor`) is on the node: x, y and
@@ -665,10 +688,16 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
             v[2] = spot[2] - x * sin + z * cos;
         }
         eye[1] += s.orbit.1;
-        let head = [spot[0], spot[1] + 1.5, spot[2]];
+        // the whole figure must be seen (feet, body, head, both sides), not only its head
+        let you = s.cast.iter().find(|t| t.gone.is_none()).and_then(|t| t.placed).map_or(spot, |p| p.0);
+        let (dx, dz) = (eye[0] - you[0], eye[2] - you[2]);
+        let across = dx.hypot(dz).max(0.01);
+        let (sx, sz) = (-dz / across * 0.38, dx / across * 0.38);
+        let body = [(0.0, 0.2, 0.0), (0.0, 1.0, 0.0), (0.0, 1.75, 0.0), (sx, 0.55, sz), (-sx, 0.55, -sz), (sx, 1.3, sz), (-sx, 1.3, -sz)]
+            .map(|(x, y, z)| [you[0] + x, you[1] + y, you[2] + z]);
         let (mut best, mut lift) = (-1.0f32, 0.0);
         for l in [0.0, 0.5, 1.1, 1.9, 2.9] {
-            let k = free(&mesh, head, [eye[0], eye[1] + l, eye[2]]);
+            let k = body.iter().map(|&p| free(&mesh, p, [eye[0], eye[1] + l, eye[2]])).fold(1.0, f32::min);
             if k >= 0.95 {
                 (best, lift) = (k, l);
                 break;
@@ -680,7 +709,8 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
         let ease = (dt * 7.0).min(1.0);
         let want = best.max(0.3);
         // the first frame of a place starts where it belongs
-        if s.since.elapsed().as_millis() < 80 {
+        let swapped = std::mem::take(&mut s.swapped);
+        if swapped || s.since.elapsed().as_millis() < 80 {
             s.pull = (want, lift);
         } else {
             s.pull.0 += (want - s.pull.0) * ease;
@@ -769,6 +799,9 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
             }
         }
 
+        // the old picture keeps its texture (the new frame gets a surface of its own) and fades out on top
+        let old = swapped.then(|| s.surface.take()).flatten().map(|mut x| x.image_snapshot());
+        let ghost = s.ghost;
         let info = skia_safe::ImageInfo::new((pw, ph), skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul, None);
         if !s.surface.as_ref().is_some_and(|x| (x.width(), x.height()) == (pw, ph)) {
             s.surface = gpu::surfaces::render_target(ctx, gpu::Budgeted::Yes, &info, 0, gpu::SurfaceOrigin::TopLeft, None, false, false);
@@ -796,6 +829,17 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                 drop(s);
                 ui.frost_source = frost.map(|f| (f, node));
                 ui.set_canvas_image(canvas, Some(crate::image::Image::from_skia(image)));
+                if let Some(old) = old {
+                    ui.set_shape_size(ghost, w, h);
+                    ui.set_canvas_image(ghost, Some(crate::image::Image::from_skia(old)));
+                    ui.set_visible(ghost, true);
+                    let fade = ui.fade(550.0, ghost, Some(1.0), Some(0.0));
+                    ui.set_on_finished(fade, move |ui| {
+                        ui.set_visible(ghost, false);
+                        ui.set_canvas_image(ghost, None);
+                    });
+                    ui.play(fade);
+                }
             }
             Err(e) => {
                 eprintln!("[ui] no 3D place from now on: {e}");

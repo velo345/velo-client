@@ -158,3 +158,13 @@
 .v-page .settings-card { -fx-background-color: transparent; }
 .popover { -fx-background-color: rgba(24,25,28,0.88); }
 .toast { -fx-background-color: rgba(24,25,28,0.86); }
+
+/* Servers: no page panel, the cards and buttons float over the place as frosted glass */
+.v-page.server-page { -fx-background-color: transparent; -fx-border-color: transparent; }
+.server-page .srv-row.server-glass { -fx-background-color: rgba(16,18,24,0.46); }
+.server-page .v-seg.frost, .server-page .frost { -fx-background-color: rgba(16,18,24,0.46); }
+/* A date field is one box, as tall as the fields beside it. */
+.date-picker { -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; }
+.date-picker .text-field, .date-picker .text-field:hover, .date-picker .text-field:focused { -fx-background-color: transparent; -fx-border-color: transparent; }
+.date-picker { -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 8; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 8; }
+.date-picker > .arrow-button { -fx-background-color: transparent; }

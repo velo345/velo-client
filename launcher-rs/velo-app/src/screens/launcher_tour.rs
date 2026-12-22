@@ -278,7 +278,7 @@ fn steps(app: &Rc<App>) -> Vec<Step> {
         step("Play", "Starts your profile. The chips under it pick where you land: the title screen or straight onto a server.", play),
         step("Profiles", "Your Minecraft versions, modpacks and mods. Velo keeps every profile fast and tuned.", nav("library")),
         step("Locker", "Cloaks, wings, auras, emotes and your skin - everything you own, equipped with one click.", nav("locker")),
-        step("Store", "Cloaks, wings, auras, pets and emotes. Velo Coins come free from playing, daily rewards and quests.", nav("store")),
+        step("Store", "Cloaks, wings, auras, pets and emotes.", nav("store")),
         step("Friends & party", "Add friends, chat, and start a party - your party stands next to you on Home and joins your server with you.", nav("friends")),
         step("Clips", "Your clips and screenshots from the game (F8 saves the last moments). Share them with a link.", nav("clips")),
         step("Customize", "Velo+: backgrounds, colours and fonts for your title screen, pause menu and loading screen.", nav("customize")),

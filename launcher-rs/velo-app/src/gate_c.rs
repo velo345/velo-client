@@ -295,6 +295,10 @@ pub fn start_window_script(app: &Rc<App>, ui: &mut Ui, file: &str, out: PathBuf)
         for action in actions.split(';') {
             if let Some(ms) = action.strip_prefix("wait:") {
                 steps.push_back(Step::Wait(ms.parse().unwrap_or(0)));
+            } else if let Some(shot) = action.strip_prefix("snap:") {
+                steps.push_back(Step::Shot(shot.to_string()));
+            } else if let Some(quick) = action.strip_prefix("quick:") {
+                steps.push_back(Step::Act(quick.to_string()));
             } else {
                 steps.push_back(Step::Act(action.to_string()));
                 steps.push_back(Step::Wait(900));

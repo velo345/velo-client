@@ -6,6 +6,7 @@ use serde_json::Value;
 
 pub mod partners;
 pub mod players;
+mod demo;
 pub mod previews;
 pub mod reports;
 pub mod view;

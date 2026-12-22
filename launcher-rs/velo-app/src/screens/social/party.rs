@@ -16,6 +16,11 @@ use velo_core::instance::Instance;
 use velo_net::social::Friend;
 use velo_ui::prelude::*;
 
+thread_local! {
+    /// The leader / member switches at the bottom of the sheet, folded away until asked for.
+    static TOOLS_OPEN: Cell<bool> = const { Cell::new(false) };
+}
+
 struct View {
     root: NodeId,
     feedback: NodeId,
@@ -199,14 +204,11 @@ fn top_row(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
 }
 
 fn empty_state(ui: &mut Ui, view: &Handle) -> NodeId {
-    let text = widgets::label(ui, "Invite a friend and the party starts by itself.", &["settings-row-hint"]);
-    ui.set_wrap_text(text, true);
     let invite = invite_button(ui, view, "Invite a friend");
     let start = widgets::button(ui, "Start alone", &["v-btn", "v-ghost"]);
     let v = view.clone();
     ui.on_action(start, move |ui, _| act(ui, &v, |s| s.party_create(), "Party started".into()));
-    let buttons = ui.hbox(8.0, &[invite, start]);
-    ui.vbox(12.0, &[text, buttons])
+    ui.hbox(8.0, &[invite, start])
 }
 
 fn invite_card(ui: &mut Ui, view: &Handle, invite: &Value) -> NodeId {
@@ -517,20 +519,34 @@ fn activity_text(kind: Option<&str>, detail: Option<&str>) -> String {
 fn leader_tools(ui: &mut Ui, view: &Handle, party: &Value, leader: bool) -> NodeId {
     let card = ui.vbox(8.0, &[]);
     ui.add_class(card, "py-block");
+    let open = TOOLS_OPEN.with(Cell::get);
     let heading = widgets::label(ui, if leader { "Leader tools" } else { "Party settings" }, &["v-strong"]);
-    ui.add(card, heading);
+    let push = widgets::hspacer(ui);
+    let chevron = icons::icon_width(ui, if open { "chevron-up" } else { "chevron-down" }, 14.0, Rgba::web("#8A8486"), 2.2);
+    let head_row = ui.hbox(8.0, &[heading, push, chevron]);
+    ui.set_alignment(head_row, Pos::CenterLeft);
+    ui.set_cursor(head_row, Cursor::Hand);
+    let v = view.clone();
+    ui.on_mouse_clicked(head_row, move |ui, _| {
+        TOOLS_OPEN.with(|o| o.set(!o.get()));
+        v.shown.borrow_mut().clear();
+        let v = v.clone();
+        ui.run_later(move |ui| rebuild(ui, &v));
+    });
+    ui.add(card, head_row);
+    if !open {
+        return card;
+    }
     let sync = party.get("sync").filter(|s| s.is_object()).cloned();
     let settings = data::settings(&app().env);
     let feedback = view.feedback;
     if leader {
         let share = ui.check_box("Everyone uses my mods");
         ui.set_selected(share, sync.is_some());
-        let hint_text = match &sync {
-            Some(s) => format!("Sharing \"{}\" ({} mods, {})", str_of(s, "profile"), array(s, "mods").len(), str_of(s, "mcVersion")),
-            None => "Members get asked to switch their profile to your mods until the party ends.".into(),
-        };
-        let share_hint = widgets::label(ui, &hint_text, &["settings-row-hint"]);
+        let hint_text = sync.as_ref().map(|s| format!("Sharing \"{}\" ({} mods, {})", str_of(s, "profile"), array(s, "mods").len(), str_of(s, "mcVersion")));
+        let share_hint = widgets::label(ui, hint_text.as_deref().unwrap_or(""), &["settings-row-hint"]);
         ui.set_wrap_text(share_hint, true);
+        ui.set_shown(share_hint, hint_text.is_some());
         let v = view.clone();
         ui.on_action(share, move |ui, _| {
             if !ui.is_selected(share) {
@@ -546,7 +562,7 @@ fn leader_tools(ui: &mut Ui, view: &Handle, party: &Value, leader: bool) -> Node
             ui.set_text(feedback, "Preparing your mod list...");
             build_sync(ui, &v, share, profile);
         });
-        let together = ui.check_box("Launch together - when I press Play, everyone launches");
+        let together = ui.check_box("Launch together");
         ui.set_selected(together, settings.party_launch_together);
         ui.on_action(together, move |ui, _| {
             let on = ui.is_selected(together);
@@ -554,13 +570,11 @@ fn leader_tools(ui: &mut Ui, view: &Handle, party: &Value, leader: bool) -> Node
         });
         ui.add_all(card, &[share, share_hint, together]);
     } else {
-        let info_text = match &sync {
-            Some(s) => format!("The leader shares \"{}\" - your launcher asks before switching your mods.", str_of(s, "profile")),
-            None => "The leader isn't sharing their mods.".into(),
-        };
-        let info = widgets::label(ui, &info_text, &["settings-row-hint"]);
-        ui.set_wrap_text(info, true);
-        ui.add(card, info);
+        if let Some(s) = &sync {
+            let info = widgets::label(ui, &format!("Leader shares \"{}\"", str_of(s, "profile")), &["settings-row-hint"]);
+            ui.set_wrap_text(info, true);
+            ui.add(card, info);
+        }
         let profile = app().current_profile();
         if let Some(profile) = profile.filter(|p| app().net.mod_sync.is_synced(p)) {
             let restore = widgets::button(ui, "Restore my own mods", &["glass-button"]);
@@ -633,7 +647,7 @@ pub fn compose(ui: &mut Ui, draft: &str, prompt: &str) -> (NodeId, NodeId, NodeI
     ui.set_hgrow(input, Priority::Always);
     ui.set_min_width(input, 0.0);
     let send = ui.button("");
-    let glyph = icons::icon(ui, "arrow-right", 15.0, Rgba::web("#f5f1f0"));
+    let glyph = icons::icon(ui, "send", 14.0, Rgba::web("#f5f1f0"));
     ui.set_graphic(send, Some(glyph));
     ui.add_classes(send, &["v-ib", "fr-send"]);
     widgets::tooltip(ui, send, "Send");
@@ -651,8 +665,8 @@ fn chat(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
         ui.add(list, node);
     }
     let scroll = kit::page_scroll(ui, list);
-    ui.set_pref_height(scroll, 110.0);
-    ui.set_max_height(scroll, 110.0);
+    ui.set_pref_height(scroll, 96.0);
+    ui.set_max_height(scroll, 96.0);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.set_vvalue(scroll, 1.0);
     ui.run_later(move |ui| ui.set_vvalue(scroll, 1.0));

@@ -16,6 +16,11 @@
 .srv-clear:hover { -fx-background-color: -v-s3; -fx-background-radius: 6; }
 .popover-row.srv-drop { -fx-background-color: -v-s3; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 14, 0, 0, 5); }
 
+/* the category lists: the same inset to the panel's edge on all four sides */
+.v-locker .v-float .locker-kinds { -fx-padding: 0; }
+.v-locker .v-float .locker-kinds .shop-group { -fx-padding: 12 11 6 11; }
+.v-locker .v-float .locker-kinds .shop-group.shop-group-first { -fx-padding: 8 11 6 11; }
+
 /* store */
 .shop-rail-scroll { -fx-background-color: transparent; -fx-background: transparent; }
 .shop-group { -fx-font-family: "Onest Medium"; -fx-font-size: 12.5px; -fx-text-fill: -v-dim; -fx-padding: 14 11 6 11; }
@@ -32,6 +37,23 @@
 .shop-name { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14.5px; -fx-text-fill: -v-text; }
 .shop-state { -fx-font-family: "Onest"; -fx-font-size: 12.5px; -fx-text-fill: -v-mute; }
 .shop-banner { -fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 12; -fx-border-width: 0; }
+
+/* the block under the figure: readable words */
+.shop-item .segmented-button { -fx-text-fill: #e4e2dc; }
+.shop-item .segmented-button-active { -fx-text-fill: white; }
+.shop-item .stage-crumb { -fx-text-fill: #e4e2dc; }
+.shop-status { -fx-font-family: "Onest Medium"; -fx-font-size: 13.5px; -fx-text-fill: #f5f3ee; }
+.v-btn.shop-liked, .v-btn.shop-liked:hover { -fx-background-color: rgba(255,90,104,0.20); -fx-border-color: rgba(255,90,104,0.65); }
+
+/* gift dialog */
+.gift-preview { -fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 12; -fx-padding: 14; }
+.gift-label { -fx-font-family: "Onest Medium"; -fx-font-size: 14px; -fx-text-fill: #e4e2dc; }
+.gift-have { -fx-font-family: "Onest"; -fx-font-size: 13px; -fx-text-fill: #b9b6ae; }
+.gift-error { -fx-font-family: "Onest Medium"; -fx-font-size: 13.5px; -fx-text-fill: #ff8a90; }
+.gift-friend { -fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-width: 1.5; -fx-border-color: transparent; -fx-padding: 5 11 5 6; -fx-font-family: "Onest Medium"; -fx-font-size: 13px; -fx-text-fill: #f5f3ee; -fx-cursor: hand; }
+.gift-friend:hover { -fx-background-color: rgba(255,255,255,0.12); }
+.gift-friend-on, .gift-friend-on:hover { -fx-border-color: #f5f3ee; -fx-background-color: rgba(255,255,255,0.14); }
+.gift-done-chip { -fx-background-color: rgba(247,192,74,0.14); -fx-background-radius: 56; }
 
 /* locker */
 .v-locker .locker-items { -fx-background-color: rgba(255,255,255,0.035); -fx-background-radius: 12; }
@@ -57,3 +79,23 @@
 .disc-thumb { -fx-border-color: rgba(255,255,255,0.22); -fx-border-width: 2; -fx-border-radius: 9; -fx-padding: 2; }
 .disc-thumb:hover { -fx-border-color: rgba(255,255,255,0.6); }
 .disc-thumb-on, .disc-thumb-on:hover { -fx-border-color: white; }
+
+/* dragging a server: the held one is solid and lifted, the others stay quiet */
+.srv-row.server-glass.srv-drop, .srv-row.server-glass.srv-drop:hover { -fx-background-color: #2c2a30; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 12, 0, 0, 3); }
+.v-quicks .v-quick.v-quick-server, .v-quicks .v-quick.v-quick-server:hover { -fx-background-color: transparent; }
+.v-quicks .v-quick.srv-drop { -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 14, 0, 0, 5); }
+.srv-row.srv-still .srv-play, .srv-row.srv-still .srv-tool { -fx-opacity: 0; }
+.srv-first .srv-tool { -fx-opacity: 1; }
+
+/* Servers: the small floating controls on the glass */
+.server-page .srv-refresh.frost { -fx-min-width: 36; -fx-pref-width: 36; -fx-max-width: 36; -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; -fx-padding: 0; -fx-background-radius: 10; }
+.server-page .srv-refresh.frost:hover { -fx-background-color: rgba(70,74,86,0.60); }
+.server-page .srv-note.frost { -fx-background-radius: 14; -fx-padding: 22 36 22 36; }
+.server-page .srv-note .label { -fx-text-fill: #f5f3ee; }
+.server-page .disc-head.frost { -fx-background-radius: 10; -fx-padding: 7 14 7 14; -fx-text-fill: #f5f3ee; }
+.server-page .partner-card.frost { -fx-background-radius: 14; }
+/* text on glass over a bright world */
+.server-page .v-search.frost .text-field { -fx-prompt-text-fill: #d6d2d5; }
+.server-page .v-seg.frost .v-seg-item { -fx-text-fill: #e4e1e3; }
+.server-page .v-seg.frost .v-seg-item.v-seg-item-on { -fx-text-fill: #ffffff; }
+.server-page .partner-card.frost .label { -fx-text-fill: #d6d2d5; }

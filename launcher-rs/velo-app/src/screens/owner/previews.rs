@@ -5,6 +5,8 @@ use super::str_or;
 use crate::app::app;
 use crate::widgets;
 use serde_json::Value;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use velo_core::data::wings;
 use velo_ui::image::Image;
 use velo_ui::prelude::*;
@@ -34,7 +36,18 @@ pub fn placeholder(ui: &mut Ui, id: &str, width: f64, height: f64) -> NodeId {
     thumb(ui, &serde_json::json!({ "id": id }), width, height)
 }
 
+thread_local! {
+    /// Decoded thumbnails by id, file and size: a tab or filter switch shows them at once.
+    static DONE: RefCell<HashMap<String, Image>> = RefCell::default();
+}
+
 fn load(ui: &mut Ui, item: &Value, id: &str, width: f64, height: f64, view: NodeId) {
+    let sha_of = |k: &str| item.get("files").and_then(|f| f.get(k)).and_then(Value::as_str).unwrap_or("");
+    let key = format!("{id}|{}|{}|{width}x{height}", sha_of("gif"), sha_of("preview"));
+    if let Some(known) = DONE.with(|d| d.borrow().get(&key).cloned()) {
+        ui.set_image(view, Some(known));
+        return;
+    }
     // aura / kill-effect stills are drawn here, one at a time as the thumbnails come up
     let env = app().env.clone();
     let still = if let Some(kind) = id.strip_prefix("aura_").and_then(velo_ui::effects::aura::kind) {
@@ -44,6 +57,7 @@ fn load(ui: &mut Ui, item: &Value, id: &str, width: f64, height: f64, view: Node
     };
     if let Some(picture) = still {
         if let Some(image) = picture {
+            DONE.with(|d| d.borrow_mut().insert(key, image.clone()));
             ui.set_image(view, Some(image));
         }
         return;
@@ -74,6 +88,9 @@ fn load(ui: &mut Ui, item: &Value, id: &str, width: f64, height: f64, view: Node
             }
         },
         move |ui, image| {
+            if let Some(image) = &image {
+                DONE.with(|d| d.borrow_mut().insert(key, image.clone()));
+            }
             if let Some(image) = image.filter(|_| ui.exists(view)) {
                 ui.set_image(view, Some(image));
             }

@@ -253,7 +253,7 @@
 /* ---- Servers (screens/servers.rs): flat rows, ping coloured by value, every colour from the theme tokens ---- */
 .server-card { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-border-width: 0; -fx-border-color: transparent; -fx-padding: 12 14 12 12; }
 .server-card:hover { -fx-background-color: -v-s2; -fx-border-color: transparent; }
-.server-icon { -fx-background-color: -v-s3; -fx-background-radius: 10; }
+.server-icon { -fx-background-color: transparent; }
 .server-name { -fx-font-family: "Onest SemiBold"; -fx-font-size: 15px; -fx-text-fill: -v-text; }
 .server-version { -fx-font-family: "Onest"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
 .server-via { -fx-background-color: transparent; -fx-background-radius: 6; -fx-border-color: transparent; }
@@ -268,7 +268,7 @@
 .server-stat-value.server-ping-ok { -fx-text-fill: -v-amber; }
 .server-stat-value.server-ping-bad { -fx-text-fill: -v-red-ink; }
 .server-stat-value.server-dim { -fx-text-fill: -v-dim; }
-.ping-bar { -fx-background-color: -v-line2; -fx-background-radius: 1; }
+.ping-bar { -fx-background-color: rgba(255,255,255,0.18); -fx-background-radius: 1; }
 .ping-bar.v-pbar-good { -fx-background-color: -v-green; }
 .ping-bar.v-pbar-ok { -fx-background-color: -v-amber; }
 .ping-bar.v-pbar-bad { -fx-background-color: -v-red-ink; }
