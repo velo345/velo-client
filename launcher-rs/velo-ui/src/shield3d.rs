@@ -294,7 +294,7 @@ mod tests {
             let skin = Skin::from_png(&std::fs::read(dir.join(if slim { "steve-slim.png" } else { "steve-wide.png" })).unwrap()).unwrap();
             let mut i = idle_scene(&skin, slim, false);
             let art = load(&model, &seed.join("shields/lionheart.png"), None).unwrap();
-            let elbow = attach(&mut i.scene, i.bones[3], if slim { 7.0 } else { 8.0 }, art);
+            let (elbow, ..) = attach(&mut i.scene, i.bones[3], if slim { 7.0 } else { 8.0 }, art);
             let mut pose = idle_pose(1.0, 0.0, 0.0, 0.0);
             pose.angles[3][2] = HOLD_PITCH + pose.angles[3][2] * 0.2;
             if let Some((name, at)) = emote {
