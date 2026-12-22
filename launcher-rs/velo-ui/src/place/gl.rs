@@ -199,6 +199,18 @@ fn look_at(eye: [f32; 3], to: [f32; 3]) -> Mat {
     [r[0], u[0], -f[0], 0.0, r[1], u[1], -f[1], 0.0, r[2], u[2], -f[2], 0.0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1.0]
 }
 
+const IDENTITY: Mat = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+
+/// Lays place `from` onto place `onto` so that their blocks share one grid: turned by quarter turns to look about the
+/// same way, then moved by whole blocks until the two player spots (nearly) meet.
+pub fn grid_fit(from: &PlaceMesh, onto: &PlaceMesh) -> Mat {
+    let (c, s) = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][((onto.yaw - from.yaw) / 90.0).round().rem_euclid(4.0) as usize % 4];
+    let p = from.spot;
+    let turned = [p[0] * c - p[2] * s, p[1], p[0] * s + p[2] * c];
+    let [x, y, z] = [0, 1, 2].map(|i| (onto.spot[i] - turned[i]).round());
+    [c, 0.0, s, 0.0, 0.0, 1.0, 0.0, 0.0, -s, 0.0, c, 0.0, x, y, z, 1.0]
+}
+
 /// The camera's matrix; y is flipped so that row 0 of the texture is the top of the picture.
 pub fn view_projection(eye: [f32; 3], to: [f32; 3], fov: f32, aspect: f32) -> Mat {
     let (near, far) = (0.15, 420.0);
@@ -302,13 +314,15 @@ in vec3 aPos; in vec2 aUv; in vec4 aColor; in vec4 aNormal; in vec4 aCell;
 uniform mat4 uViewProj; uniform mat4 uShadow; uniform float uTime; uniform float uBuild;
 // another place taking over: seconds since it began, 1 = the coming place, -1 = the leaving one, its player's spot
 uniform float uSwap; uniform float uSide; uniform vec3 uSpot;
+// lays the leaving place onto the coming one's block grid
+uniform mat4 uModel;
 centroid out vec2 vUv; centroid out vec4 vColor; out vec3 vNormal; centroid out vec3 vPos; centroid out vec4 vShadow; out float vNew; out vec4 vReveal;
 void main() {
   vec3 pos = aPos; vNew = 0.0;
   vReveal = vec4(pos - aCell.xyz * 0.5, (-aCell.w - 1.0) * 0.001);
   if (uBuild > 0.5 && uSide != 0.0) {
     // a ring from the player outwards, every block at its own moment: it is either the old one or the new one
-    vec3 at = aCell.xyz * 0.5 - uSpot;
+    vec3 at = (uModel * vec4(aCell.xyz * 0.5, 1.0)).xyz - uSpot;
     float d = length(at.xz);
     float order = fract(sin(dot(floor(at), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     float since = uSwap - (min(d, 40.0) * 0.02 + max(d - 40.0, 0.0) * 0.003 + clamp(at.y, -4.0, 20.0) * 0.008 + order * 0.22);
@@ -325,7 +339,8 @@ void main() {
     pos = c + (aPos - c) * back + vec3(0.0, -fall * 3.5, 0.0);
     vNew = max(vNew, 1.0 - p);
   }
-  vUv = aUv; vColor = aColor; vNormal = aNormal.xyz; vPos = pos;
+  pos = (uModel * vec4(pos, 1.0)).xyz;
+  vUv = aUv; vColor = aColor; vNormal = mat3(uModel) * aNormal.xyz; vPos = pos;
   vShadow = uShadow * vec4(pos, 1.0);
   gl_Position = uViewProj * vec4(pos, 1.0);
 }";
@@ -599,7 +614,7 @@ impl Renderer {
                     (f.glGetProgramInfoLog)(id, 1024, std::ptr::null_mut(), log.as_mut_ptr());
                     return Err(CStr::from_ptr(log.as_ptr()).to_string_lossy().into_owned());
                 }
-                let names = ["uViewProj", "uShadow", "uTime", "uBuild", "uMap", "uDepth", "uSun", "uSunColour", "uAmbient", "uGround", "uFog", "uEye", "uAlpha", "uScroll", "uFrames", "uSwap", "uSide", "uSpot", "uGlass", "uRight", "uUp", "uForward", "uTop", "uLow", "uCentre", "uColour"];
+                let names = ["uViewProj", "uShadow", "uTime", "uBuild", "uMap", "uDepth", "uSun", "uSunColour", "uAmbient", "uGround", "uFog", "uEye", "uAlpha", "uScroll", "uFrames", "uSwap", "uSide", "uSpot", "uModel", "uGlass", "uRight", "uUp", "uForward", "uTop", "uLow", "uCentre", "uColour"];
                 let at = names
                     .iter()
                     .map(|&n| {
@@ -824,16 +839,8 @@ impl Renderer {
         let shadow = ortho_from([spot[0] + fwd[0] * 8.0, spot[1], spot[2] + fwd[1] * 8.0], sun, 40.0);
         let view = view_projection(p.eye, p.to, p.fov, w as f32 / h as f32);
         let m = self.mesh.as_ref().ok_or("no mesh")?;
-        // the leaving place, seen by its own camera and lit by the same sun, so both cast into one shadow map
-        let old = p.swap.as_ref().and_then(|s| {
-            let o = self.old.as_ref().filter(|o| o.key == s.from.id)?;
-            let yaw = s.from.yaw.to_radians();
-            let (fwd, right) = ([-yaw.sin(), yaw.cos()], [-yaw.cos(), -yaw.sin()]);
-            let sun = norm([right[0] * look.sun[0] + fwd[0] * look.sun[2], look.sun[1], right[1] * look.sun[0] + fwd[1] * look.sun[2]]);
-            let spot = s.from.spot;
-            let shadow = ortho_from([spot[0] + fwd[0] * 8.0, spot[1], spot[2] + fwd[1] * 8.0], sun, 40.0);
-            Some((o, s, view_projection(s.eye, s.to, s.fov, w as f32 / h as f32), shadow))
-        });
+        // the leaving place, laid onto the coming one's grid and seen through the same camera and sun
+        let old = p.swap.as_ref().and_then(|s| Some((self.old.as_ref().filter(|o| o.key == s.from.id)?, s, grid_fit(&s.from, mesh))));
         let swap_time = p.swap.as_ref().map_or(0.0, |s| s.time);
         let side = if old.is_some() { 1.0f32 } else { 0.0 };
         // sky and light turn into the new place's while the blocks change
@@ -871,6 +878,7 @@ impl Renderer {
             (f.glUniform1f)(d.at["uSwap"], swap_time);
             (f.glUniform1f)(d.at["uSide"], side);
             (f.glUniform3f)(d.at["uSpot"], spot[0], spot[1], spot[2]);
+            (f.glUniformMatrix4fv)(d.at["uModel"], 1, 0, IDENTITY.as_ptr());
             (f.glActiveTexture)(TEXTURE0);
             (f.glBindTexture)(TEXTURE_2D, m.atlas);
             let built = p.time >= mesh.built_after && old.is_none();
@@ -889,14 +897,13 @@ impl Renderer {
                 elements(f, &m.solid, self.index, m.solid_quads);
                 elements(f, &m.inner, self.index, m.inner_quads);
             }
-            if let Some((o, s, _, old_shadow)) = &old {
-                (f.glUniformMatrix4fv)(d.at["uViewProj"], 1, 0, old_shadow.as_ptr());
+            if let Some((o, _, fit)) = &old {
+                (f.glUniformMatrix4fv)(d.at["uModel"], 1, 0, fit.as_ptr());
                 (f.glUniform1f)(d.at["uSide"], -1.0);
-                (f.glUniform3f)(d.at["uSpot"], s.from.spot[0], s.from.spot[1], s.from.spot[2]);
                 (f.glBindTexture)(TEXTURE_2D, o.atlas);
                 elements(f, &o.solid, self.index, o.solid_quads);
                 elements(f, &o.inner, self.index, o.inner_quads);
-                (f.glUniformMatrix4fv)(d.at["uViewProj"], 1, 0, shadow.as_ptr());
+                (f.glUniformMatrix4fv)(d.at["uModel"], 1, 0, IDENTITY.as_ptr());
             }
             (f.glUniform1f)(d.at["uSide"], 0.0);
             (f.glUniform1f)(d.at["uBuild"], 0.0);
@@ -956,6 +963,7 @@ impl Renderer {
             (f.glUniform1f)(l.at["uSwap"], swap_time);
             (f.glUniform1f)(l.at["uSide"], side);
             (f.glUniform3f)(l.at["uSpot"], spot[0], spot[1], spot[2]);
+            (f.glUniformMatrix4fv)(l.at["uModel"], 1, 0, IDENTITY.as_ptr());
             (f.glActiveTexture)(TEXTURE0 + 1);
             (f.glBindTexture)(TEXTURE_2D, self.shadow_tex);
             (f.glActiveTexture)(TEXTURE0);
@@ -981,25 +989,19 @@ impl Renderer {
                 }
             };
             glass_solid(m);
-            // draws of the leaving place: its camera, its spot, its textures; then back to the new one
-            let leaving = |o: &Uploaded, s: &Swap, old_view: &Mat, old_shadow: &Mat| {
-                (f.glUniformMatrix4fv)(l.at["uViewProj"], 1, 0, old_view.as_ptr());
-                (f.glUniformMatrix4fv)(l.at["uShadow"], 1, 0, old_shadow.as_ptr());
-                (f.glUniform3f)(l.at["uEye"], s.eye[0], s.eye[1], s.eye[2]);
+            // draws of the leaving place: moved onto the new grid, its own textures; then back to the new one
+            let leaving = |o: &Uploaded, fit: &Mat| {
+                (f.glUniformMatrix4fv)(l.at["uModel"], 1, 0, fit.as_ptr());
                 (f.glUniform1f)(l.at["uSide"], -1.0);
-                (f.glUniform3f)(l.at["uSpot"], s.from.spot[0], s.from.spot[1], s.from.spot[2]);
                 (f.glBindTexture)(TEXTURE_2D, o.atlas);
             };
             let coming = || {
-                (f.glUniformMatrix4fv)(l.at["uViewProj"], 1, 0, view.as_ptr());
-                (f.glUniformMatrix4fv)(l.at["uShadow"], 1, 0, shadow.as_ptr());
-                (f.glUniform3f)(l.at["uEye"], p.eye[0], p.eye[1], p.eye[2]);
+                (f.glUniformMatrix4fv)(l.at["uModel"], 1, 0, IDENTITY.as_ptr());
                 (f.glUniform1f)(l.at["uSide"], side);
-                (f.glUniform3f)(l.at["uSpot"], spot[0], spot[1], spot[2]);
                 (f.glBindTexture)(TEXTURE_2D, m.atlas);
             };
-            if let Some((o, s, old_view, old_shadow)) = &old {
-                leaving(o, s, old_view, old_shadow);
+            if let Some((o, _, fit)) = &old {
+                leaving(o, fit);
                 elements(f, &o.solid, self.index, o.solid_quads);
                 elements(f, &o.inner, self.index, o.inner_quads);
                 glass_solid(o);
@@ -1036,8 +1038,8 @@ impl Renderer {
                     (f.glUniform1f)(l.at["uGlass"], 0.0);
                 }
             };
-            if let Some((o, s, old_view, old_shadow)) = &old {
-                leaving(o, s, old_view, old_shadow);
+            if let Some((o, _, fit)) = &old {
+                leaving(o, fit);
                 through(o);
                 coming();
             } else {

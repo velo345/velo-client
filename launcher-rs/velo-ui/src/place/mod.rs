@@ -827,7 +827,19 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                 v[i] = mid[i] + (v[i] - mid[i]) * s.pull.0;
             }
         }
-        s.used = Some((eye, to, shot.fov, pw as f32 / ph as f32));
+        // while a place change runs, the one camera glides from where the leaving place was seen to where the coming one is
+        let mut fov = shot.fov;
+        if let Some((w, began)) = s.swap.as_ref() {
+            let t = if swapped { 0.0 } else { (began.elapsed().as_secs_f32() / SWAP).min(1.0) };
+            let a = t * t * (3.0 - 2.0 * t);
+            let fit = gl::grid_fit(&w.from, &mesh);
+            let moved = |p: [f32; 3]| [0, 1, 2].map(|r| fit[r] * p[0] + fit[4 + r] * p[1] + fit[8 + r] * p[2] + fit[12 + r]);
+            let (was_eye, was_to) = (moved(w.eye), moved(w.to));
+            eye = [0, 1, 2].map(|i| was_eye[i] + (eye[i] - was_eye[i]) * a);
+            to = [0, 1, 2].map(|i| was_to[i] + (to[i] - was_to[i]) * a);
+            fov = w.fov + (fov - w.fov) * a;
+        }
+        s.used = Some((eye, to, fov, pw as f32 / ph as f32));
 
         let time = s.since.elapsed().as_secs_f32();
         let yaw = mesh.yaw.to_radians();
@@ -924,7 +936,7 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
         ctx.flush_and_submit();
         touched = true;
         let began = crate::perf::enabled().then(Instant::now);
-        let params = gl::FrameParams { swap, eye, to, fov: shot.fov, time, actors: &vertices, draws: &draws };
+        let params = gl::FrameParams { swap, eye, to, fov, time, actors: &vertices, draws: &draws };
         let drawn = gl::draw(&mesh, &params, texture.id, pw, ph);
         if let Some(began) = began {
             crate::perf::mark(format!("place {}", began.elapsed().as_micros()));
