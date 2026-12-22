@@ -1,4 +1,4 @@
-//! The party on top of Friends: five places, you in the middle; an empty place invites a friend.
+//! Compact party roster and invitation picker on the Friends page.
 
 use crate::app::app;
 use crate::screens::parts::{self, Item};
@@ -8,8 +8,7 @@ use serde_json::Value;
 use std::rc::Rc;
 use velo_ui::prelude::*;
 
-/// The places left to right: you are in the middle, the party fills 1, 3, 0, 4 (as the mock does).
-const FILL: [usize; 4] = [1, 3, 0, 4];
+const CAPACITY: usize = 8;
 
 struct Member {
     uuid: String,
@@ -72,22 +71,19 @@ fn fill(ui: &mut Ui, nodes: &Rc<(NodeId, NodeId, NodeId, NodeId)>) {
     }
     ui.set_shown(leave, app().net.social.party().is_some());
     let others = others();
-    let mut slots: [Option<Member>; 5] = Default::default();
-    let count = others.len().min(FILL.len()) + 1;
-    for (i, m) in others.into_iter().take(FILL.len()).enumerate() {
-        slots[FILL[i]] = Some(m);
+    let count = others.len() + 1;
+    let pending = app().net.social.party().and_then(|p| p.get("invited")?.as_array().map(Vec::len)).unwrap_or(0);
+    let remaining = CAPACITY.saturating_sub(count + pending);
+    let mut kids = vec![me(ui)];
+    for m in others.iter().take(3) {
+        kids.push(member(ui, m));
     }
-    let mut kids = Vec::new();
-    for (i, slot) in slots.iter().enumerate() {
-        kids.push(match (i, slot) {
-            (2, _) => me(ui),
-            (_, Some(m)) => member(ui, m),
-            _ => gap(ui),
-        });
+    if remaining > 0 {
+        kids.push(gap(ui));
     }
     ui.rebuild(places, &kids);
     ui.set_text(name, &if count > 1 { format!("Party of {count}") } else { "Just you".to_string() });
-    ui.set_text(room, &if count == 5 { "The party is full".to_string() } else { format!("Room for {} more", 5 - count) });
+    ui.set_text(room, &if pending > 0 { format!("{pending} invited") } else if remaining == 0 { "Party full".into() } else { format!("{remaining} open spots") });
 }
 
 fn column(ui: &mut Ui, body: NodeId, caption: &str) -> NodeId {

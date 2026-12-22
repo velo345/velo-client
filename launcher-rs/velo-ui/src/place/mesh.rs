@@ -324,7 +324,9 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
                 if PLANTS.contains(&i.name.as_str()) {
                     let (ax, az) = (x as f32 + 0.5 - spot[0], z as f32 + 0.5 - spot[2]);
                     let (along, side) = (ax * dir.0 + az * dir.1, (ax * dir.1 - az * dir.0).abs());
-                    if along > -8.0 && along < 1.5 && side < 3.2 {
+                    // The store orbits all the way around the player for wings and cloaks.
+                    let orbit = ax * ax + az * az < 6.5 * 6.5 && (centre[1] - spot[1]).abs() < 3.0;
+                    if orbit || (along > -8.0 && along < 1.5 && side < 3.2) {
                         continue;
                     }
                 }
