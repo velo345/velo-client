@@ -457,6 +457,7 @@ impl App {
         ui.set_margin(content, if home { (0.0, 0.0, 0.0, 0.0) } else if staged { STAGE_MARGIN } else { PAGE_MARGIN });
         let from_home = !ui.has_class(content, "v-page") && !ui.has_class(content, "v-open");
         ui.toggle_class(content, "v-page", !bare);
+        ui.toggle_class(content, "server-page", self.active_page() == "servers");
         ui.toggle_class(content, "v-open", staged);
         shell.top_bar.set_over_world(ui, bare, true);
         if !staged {
