@@ -51,6 +51,38 @@ impl Shot {
     }
 }
 
+/// The two halves of a picture whose glow is a second one, and the two added up.
+type Lit = (std::sync::Weak<Texture>, std::sync::Weak<Texture>, Arc<Texture>);
+
+thread_local! {
+    static LIT: RefCell<Vec<Lit>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `base` with `glow` added, as the viewers light it; made once per pair (the frames of an animation come round again).
+fn lit(base: &Arc<Texture>, glow: &Arc<Texture>) -> Arc<Texture> {
+    LIT.with(|held| {
+        let mut held = held.borrow_mut();
+        if let Some((.., t)) = held.iter().find(|(b, g, _)| b.as_ptr() == Arc::as_ptr(base) && g.as_ptr() == Arc::as_ptr(glow)) {
+            return t.clone();
+        }
+        held.retain(|(b, g, _)| b.strong_count() > 0 && g.strong_count() > 0);
+        let (w, h) = (base.width().max(glow.width()), base.height().max(glow.height()));
+        let at = |t: &Texture, x: usize, y: usize| t.levels[0].px[(y * t.height() / h) * t.width() + x * t.width() / w];
+        let px: Vec<u32> = (0..w * h)
+            .map(|i| {
+                let (b, g) = (at(base, i % w, i / w), at(glow, i % w, i / w));
+                // both premultiplied; the glow only shows where the picture itself is there, as in the viewers
+                let a = b[3];
+                let c = |k: usize| if a == 0 { 0 } else { ((u32::from(b[k]) + u32::from(g[k])) * 255 / u32::from(a)).min(255) };
+                u32::from(a) << 24 | c(0) << 16 | c(1) << 8 | c(2)
+            })
+            .collect();
+        let made = Texture::from_argb(w, h, &px);
+        held.push((Arc::downgrade(base), Arc::downgrade(glow), made.clone()));
+        made
+    })
+}
+
 /// A figure standing in the place: its triangles, around the feet, facing +z, in blocks.
 #[derive(Clone, Default)]
 pub struct Figure {
@@ -89,8 +121,13 @@ impl Figure {
     pub fn standing(scene: &Scene3D, root: N3, floor: &Cell<Option<f64>>) -> Figure {
         let mut tris: Vec<(Arc<Texture>, [[f64; 3]; 3], [[f32; 2]; 3])> = Vec::new();
         scene.triangles(root, |material, pos, uv| {
-            if let Some(t) = &material.diffuse_map {
-                tris.push((t.clone(), pos, uv));
+            // the glow of a cosmetic is where much of it (and its whole animation) lives
+            let picture = match (&material.diffuse_map, &material.self_illum_map) {
+                (Some(d), Some(g)) if !Arc::ptr_eq(d, g) => Some(lit(d, g)),
+                (d, g) => d.clone().or_else(|| g.clone()),
+            };
+            if let Some(t) = picture {
+                tris.push((t, pos, uv));
             }
         });
         // the feet: the lowest point near the middle (y points down)

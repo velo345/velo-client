@@ -99,12 +99,8 @@ struct Built {
 fn build(art: Art, start: f64) -> Built {
     let mut scene = Scene3D::new();
     let (lo, hi) = art.mesh.bounds().unwrap_or(([-6.0, -11.0, -5.0], [6.0, 11.0, 2.0]));
+    let materials = materials_of(&mut scene, &art);
     let mesh = scene.add_mesh(art.mesh);
-    let materials: Vec<_> = if art.glow.is_empty() {
-        vec![scene.add_material(Material { diffuse_map: Some(art.base.clone()), ..Default::default() })]
-    } else {
-        art.glow.iter().map(|g| scene.add_material(Material { diffuse_map: Some(art.base.clone()), self_illum_map: Some(g.clone()), ..Default::default() })).collect()
-    };
     let shield = scene.mesh_view(mesh, materials[0]);
     scene.set_cull_face(shield, CullFace::None);
     // turns around the plate's middle, not the handle's
@@ -125,7 +121,23 @@ fn build(art: Art, start: f64) -> Built {
 /// hand: the handle in the fist, the plate just outside the arm, upright with its front outwards and a little ahead.
 pub fn hold(ui: &mut Ui, viewer: NodeId, art: Art) -> bool {
     let Some(arm) = ui.data::<crate::skin3d::LeftArm>(viewer).map(|a| (*a).clone()) else { return false };
-    arm.view.update(ui, |s| arm.shield.set(Some(attach(s, arm.bone, arm.outer, art))));
+    let frame_ms = art.frame_ms;
+    let (shield, materials) = arm.view.update(ui, |s| {
+        let (elbow, shield, materials) = attach(s, arm.bone, arm.outer, art);
+        arm.shield.set(Some(elbow));
+        (shield, materials)
+    });
+    if materials.len() > 1 {
+        let view = arm.view.clone();
+        let mut shown = 0;
+        while_shown_paced(ui, viewer, Some(view.pace()), move |ui, now| {
+            let frame = (now / 1_000_000 / frame_ms) as usize % materials.len();
+            if frame != shown {
+                shown = frame;
+                view.update(ui, |s| s.set_material(shield, materials[frame]));
+            }
+        });
+    }
     true
 }
 
@@ -133,16 +145,16 @@ pub fn hold(ui: &mut Ui, viewer: NodeId, art: Art) -> bool {
 const HANDLE_END: f32 = -2.5;
 
 /// Hangs the shield on the left arm's `bone` (`outer`: model x of the arm's outer face) and returns the two elbow
-/// transforms.
-fn attach(s: &mut Scene3D, bone: N3, outer: f64, mut art: Art) -> [TransformId; 2] {
+/// transforms, the plate and its material per animation frame.
+fn attach(s: &mut Scene3D, bone: N3, outer: f64, mut art: Art) -> ([TransformId; 2], N3, Vec<MaterialId>) {
     let (lo, hi) = art.mesh.bounds().unwrap_or(([-6.0, -11.0, -5.0], [6.0, 11.0, 2.0]));
     // the game's handle is deeper than an arm is wide: end it inside the fist, not in front of the body
     for p in art.mesh.points.chunks_exact_mut(3) {
         p[2] = p[2].max(HANDLE_END);
     }
+    let materials = materials_of(s, &art);
     let mesh = s.add_mesh(art.mesh);
-    let material = s.add_material(Material { diffuse_map: Some(art.base.clone()), ..Default::default() });
-    let shield = s.mesh_view(mesh, material);
+    let shield = s.mesh_view(mesh, materials[0]);
     s.set_cull_face(shield, CullFace::None);
     s.add_transform(shield, Transform::Translate([-(lo[0] + hi[0]) / 2.0, -(lo[1] + hi[1]) / 2.0, 0.0]));
     // turned to face outwards, and stood upright against the arm's forward reach
@@ -157,7 +169,16 @@ fn attach(s: &mut Scene3D, bone: N3, outer: f64, mut art: Art) -> [TransformId; 
     // clear of the sleeve's outer layer; the handle ends above the hand's underside
     s.add_transform(held, Transform::Translate([outer + 0.35, 0.75, 0.0]));
     s.add_child(bone, held);
-    elbow
+    (elbow, shield, materials)
+}
+
+/// One material per glow frame (one in all when nothing glows).
+fn materials_of(s: &mut Scene3D, art: &Art) -> Vec<MaterialId> {
+    if art.glow.is_empty() {
+        vec![s.add_material(Material { diffuse_map: Some(art.base.clone()), ..Default::default() })]
+    } else {
+        art.glow.iter().map(|g| s.add_material(Material { diffuse_map: Some(art.base.clone()), self_illum_map: Some(g.clone()), ..Default::default() })).collect()
+    }
 }
 
 /// The viewer: front at a three-quarter angle first, then a slow spin; `interactive` = drag to turn, wheel to zoom.
