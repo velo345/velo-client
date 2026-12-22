@@ -219,7 +219,10 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
     }
     ui.set_vgrow(low, Priority::Always);
     let stage = stage::build(ui, Rc::new(party_panel));
-    let wrapper = ui.vbox(14.0, &[header, add_row, stage, low]);
+    let listing = !view.borrow().chat_open;
+    ui.set_shown(stage, listing);
+    ui.set_shown(add_row, listing);
+    let wrapper = ui.vbox(12.0, &[header, add_row, stage, low]);
     ui.set_min_width(wrapper, 0.0);
     {
         let mut v = view.borrow_mut();
@@ -356,6 +359,8 @@ fn chat_drawer(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
             rebuild(ui, root);
         }
     });
+    ui.set_min_height(back, USE_PREF_SIZE);
+    ui.set_min_height(chat, 0.0);
     let card = ui.vbox(6.0, &[back, chat]);
     ui.set_vgrow(card, Priority::Always);
     ui.set_min_width(card, 0.0);
@@ -494,14 +499,6 @@ fn joinable(friend: &Friend) -> Option<String> {
     activity.detail.clone().filter(|d| !d.trim().is_empty())
 }
 
-fn in_my_party(uuid: &str) -> bool {
-    app().net.social.party().is_some_and(|p| {
-        p.get("members")
-            .and_then(serde_json::Value::as_array)
-            .is_some_and(|m| m.iter().any(|m| m.get("uuid").and_then(serde_json::Value::as_str) == Some(uuid)))
-    })
-}
-
 fn friend_row(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
     let view = state_of(ui, root).expect("view");
     let row = ui.hbox(10.0, &[]);
@@ -521,27 +518,6 @@ fn friend_row(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
     ui.set_hgrow(text, Priority::Always);
     ui.set_min_width(text, 0.0);
     ui.add_all(row, &[head, text]);
-    if !in_my_party(&friend.uuid) {
-        // icon + short word, never squeezed
-        let invite = widgets::button(ui, "Party", &["v-btn", "v-btn-small"]);
-        let glyph = icons::icon(ui, "user-plus", 13.0, Rgba::web("#E4E4E8"));
-        ui.set_graphic(invite, Some(glyph));
-        ui.set_min_width(invite, USE_PREF_SIZE);
-        ui.set_graphic_text_gap(invite, 6.0);
-        widgets::tooltip(ui, invite, &format!("Invite {} to your party", friend.username));
-        ui.set_shown(invite, false);
-        ui.listen(row, Prop::Hover, move |ui, r| {
-            let hover = ui.is_hover(r);
-            ui.set_shown(invite, hover);
-        });
-        let (uuid, username) = (friend.uuid.clone(), friend.username.clone());
-        ui.on_action(invite, move |ui, e| {
-            e.consume();
-            let uuid = uuid.clone();
-            act(ui, root, move |s| s.party_invite(&uuid), format!("Invited {username} to your party"));
-        });
-        ui.add(row, invite);
-    }
     if let Some(address) = joinable(friend) {
         let join = widgets::button(ui, "Join", &["v-btn", "v-btn-small"]);
         ui.set_min_width(join, USE_PREF_SIZE);
@@ -571,12 +547,17 @@ fn friend_row(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
         e.consume();
         again(ui);
     });
-    ui.add(row, message);
+    let chat_icon = ui.stack(&[message]);
+    widgets::fixed(ui, chat_icon, 34.0, 34.0);
     if friend.unread > 0 {
-        let words = if friend.unread > 99 { "99+".to_string() } else { friend.unread.to_string() };
-        let badge = widgets::label(ui, &words, &["unread-badge"]);
-        ui.add(row, badge);
+        let dot = ui.stack(&[]);
+        widgets::fixed(ui, dot, 8.0, 8.0);
+        ui.set_style(dot, "-fx-background-color: #ff4657; -fx-background-radius: 4;");
+        ui.set_mouse_transparent(dot, true);
+        ui.set_child_alignment(dot, Pos::TopRight);
+        ui.add(chat_icon, dot);
     }
+    ui.add(row, chat_icon);
     ui.on_mouse_clicked(row, move |ui, _| open(ui));
     row
 }
@@ -737,7 +718,10 @@ fn build_chat(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     }
 
     // input
-    let input = ui.text_field(&view.borrow().draft);
+    let input = parts::field(ui, &view.borrow().draft, "");
+    ui.set_min_width(input, 0.0);
+    ui.set_max_height(input, 34.0);
+    ui.set_style(input, "-fx-padding: 6 10; -fx-font-size: 13px;");
     ui.set_prompt_text(input, &format!("Message {}", friend.username));
     let v = view.clone();
     ui.listen(input, Prop::Text, move |ui, i| v.borrow_mut().draft = ui.get_text(i));

@@ -2,7 +2,7 @@
 //! coins, auras, emotes, cloaks), a tab per kind, Bundles, Velo+ and the Wishlist. The collection banner shows the
 //! pair's picture (the 3D showcase needs `Wings3D`, not ported).
 
-use super::{art, item_pages, rewards_strip, sale, tiles, web_code};
+use super::{art, item_pages, sale, tiles, web_code};
 use crate::app::{app, App};
 use crate::screens::parts::{self, Kind};
 use crate::screens::kit;
@@ -253,7 +253,7 @@ fn world_page(ui: &mut Ui, strip: NodeId, main: NodeId) -> NodeId {
     ui.set_min_height(strip, 0.0);
     ui.set_max_height(strip, USE_PREF_SIZE);
     let panel_box = ui.vbox(0.0, &[strip]);
-    ui.set_padding(panel_box, (6.0, 0.0, 6.0, 0.0));
+    ui.set_padding(panel_box, 6.0);
     ui.add_class(panel_box, "v-float");
     ui.set_min_height(panel_box, 0.0);
     ui.set_max_height(panel_box, USE_PREF_SIZE);
@@ -289,9 +289,9 @@ fn build(ui: &mut Ui) -> NodeId {
     ui.set_fit_to_width(strip, true);
     ui.set_hbar_policy(strip, ScrollPolicy::Never);
     ui.add_class(strip, "shop-rail-scroll");
-    ui.set_min_width(strip, 196.0);
-    ui.set_pref_width(strip, 196.0);
-    ui.set_max_width(strip, 196.0);
+    ui.set_min_width(strip, 184.0);
+    ui.set_pref_width(strip, 184.0);
+    ui.set_max_width(strip, 184.0);
 
     let list = content(ui, current);
     let holder = ui.vbox(0.0, &[list]);
@@ -473,11 +473,6 @@ fn content(ui: &mut Ui, current: Page) -> NodeId {
     }
     refresh_wallet(ui, body);
 
-    if !find {
-        // free coins right where people shop - part of the scrolling page
-        let strip_node = rewards_strip::build(ui, Rc::new(|ui| app().navigate(ui, "coins")));
-        ui.insert(body, 0, strip_node);
-    }
     let scroll = kit::page_scroll(ui, body);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
     ui.set_vgrow(scroll, Priority::Always);

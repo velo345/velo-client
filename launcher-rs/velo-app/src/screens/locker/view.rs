@@ -462,7 +462,7 @@ fn world_page(ui: &mut Ui, page: NodeId, slots: NodeId, panel: NodeId, player: O
     ui.set_min_height(categories, 0.0);
     ui.set_max_height(categories, USE_PREF_SIZE);
     let panel_box = ui.vbox(0.0, &[categories]);
-    ui.set_padding(panel_box, (6.0, 0.0, 6.0, 0.0));
+    ui.set_padding(panel_box, 6.0);
     ui.add_class(panel_box, "v-float");
     ui.set_min_height(panel_box, 0.0);
     ui.set_max_height(panel_box, USE_PREF_SIZE);

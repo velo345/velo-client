@@ -210,7 +210,8 @@ fn world_item(ui: &mut Ui, info: Info<'_>, purchase: Purchase, look: stage::Look
     });
     let block = ui.vbox(8.0, &[sheet, crumb, name, card]);
     ui.set_alignment(block, Pos::Center);
-    ui.set_pick_on_bounds(block, false);
+    ui.set_padding(block, 12.0);
+    ui.set_style(block, "-fx-background-color: rgba(15,16,20,0.87); -fx-background-radius: 14;");
     let foot = ui.hbox(8.0, &[more]);
     ui.set_alignment(foot, Pos::Center);
     if let Some(controls) = info.controls {
@@ -335,6 +336,8 @@ fn purchase_card(ui: &mut Ui, purchase: Purchase, compact: bool) -> NodeId {
     ui.on_action(wish, move |ui, _| {
         let on = app().net.store.toggle_wishlist(&item);
         wish_label(ui);
+        let pulse = ui.fade(145.0, wish, Some(0.52), Some(1.0));
+        ui.play(pulse);
         if on {
             toasts::show(ui, wish, "heart", "#FF7A7E", "Added to your wishlist");
         }
@@ -376,11 +379,15 @@ fn gift_prompt(ui: &mut Ui, card: NodeId, row: NodeId, gift: NodeId, purchase: &
     let cancel = parts::icon_button(ui, "close", "Cancel", |_, _| {});
     let form = ui.hbox(8.0, &[name, send, cancel]);
     ui.set_alignment(form, Pos::CenterLeft);
-    let note = parts::small(ui, &format!("Costs {} coins. They get it straight away, with a message from you.", tiles::format(purchase.price)));
+    let note = parts::small(ui, &format!("Gift price · {} coins", tiles::format(purchase.price)));
     ui.set_wrap_text(note, true);
     let at = ui.index_of(card, row).map_or(0, |i| i + 1);
     ui.insert(card, at, form);
     ui.insert(card, at + 1, note);
+    for node in [form, note] {
+        let fade = ui.fade(170.0, node, Some(0.0), Some(1.0));
+        ui.play(fade);
+    }
     ui.request_focus(name);
     let remove: Rc<dyn Fn(&mut Ui)> = {
         let open = open.clone();

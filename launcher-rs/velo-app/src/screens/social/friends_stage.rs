@@ -48,22 +48,29 @@ pub fn build(ui: &mut Ui, open_party: Rc<dyn Fn(&mut Ui)>) -> NodeId {
     let party_button = parts::button_small(ui, "Party", parts::Kind::Plain, move |ui| open_party(ui));
     widgets::tooltip(ui, party_button, "Members, voice chat, party chat and leaving");
     let space = widgets::hspacer(ui);
-    let top = ui.hbox(10.0, &[words, space, party_button]);
+    let leave = parts::button_small(ui, "Leave", parts::Kind::Ghost, |ui| {
+        let social = crate::app::app().net.social.clone();
+        widgets::background(ui, move || social.party_leave(), |ui, error| {
+            parts::toast(ui, &error.unwrap_or_else(|| "You left the party".into()));
+        });
+    });
+    let top = ui.hbox(8.0, &[words, space, leave, party_button]);
     ui.set_alignment(top, Pos::CenterLeft);
     let strip = ui.vbox(10.0, &[top, places]);
     ui.add_class(strip, "pg-party");
-    let nodes = Rc::new((places, name, room));
+    let nodes = Rc::new((places, name, room, leave));
     let n = nodes.clone();
     app.watch_party(strip, Rc::new(move |ui| fill(ui, &n)));
     fill(ui, &nodes);
     strip
 }
 
-fn fill(ui: &mut Ui, nodes: &Rc<(NodeId, NodeId, NodeId)>) {
-    let (places, name, room) = **nodes;
+fn fill(ui: &mut Ui, nodes: &Rc<(NodeId, NodeId, NodeId, NodeId)>) {
+    let (places, name, room, leave) = **nodes;
     if !ui.exists(places) {
         return;
     }
+    ui.set_shown(leave, app().net.social.party().is_some());
     let others = others();
     let mut slots: [Option<Member>; 5] = Default::default();
     let count = others.len().min(FILL.len()) + 1;
@@ -124,14 +131,6 @@ fn gap(ui: &mut Ui) -> NodeId {
 fn invite_menu(ui: &mut Ui, anchor: NodeId) {
     let social = app().net.social.clone();
     let Some(state) = social.snapshot() else { return };
-    if social.party().is_none() {
-        // inviting needs a party: start one first
-        let s = social.clone();
-        widgets::background(ui, move || s.party_create(), |ui, error| {
-            parts::toast(ui, &error.unwrap_or_else(|| "Party started. Pick a friend to invite.".into()));
-        });
-        return;
-    }
     let in_party: Vec<String> = social
         .party()
         .map(|p| ["members", "invited"].iter().flat_map(|k| p.get(*k).and_then(Value::as_array).cloned().unwrap_or_default()).filter_map(|m| m.get("uuid")?.as_str().map(str::to_string)).collect())
@@ -145,7 +144,14 @@ fn invite_menu(ui: &mut Ui, anchor: NodeId) {
             let lead = widgets::head(ui, &f.uuid, &f.username, 20.0);
             Item::new(&f.username).lead(lead).on(move |ui| {
                 let (uuid, s, name) = (uuid.clone(), s.clone(), name.clone());
-                widgets::background(ui, move || s.party_invite(&uuid), move |ui, error| {
+                widgets::background(ui, move || {
+                    if s.party().is_none() {
+                        if let Some(error) = s.party_create() {
+                            return Some(error);
+                        }
+                    }
+                    s.party_invite(&uuid)
+                }, move |ui, error| {
                     parts::toast(ui, &error.unwrap_or_else(|| format!("Invited {name}")));
                 });
             })
