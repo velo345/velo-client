@@ -57,40 +57,117 @@ final class SoftView {
 		return d.name;
 	}
 
-	/** One picture. {@code shift}: -1..1, moves the subject sideways to make room for the menu. */
-	int[] render(int style, float seconds, float shift) {
+	/** The player's skin, 64 x 64 ARGB. */
+	record Skin(int[] argb, boolean slim) {
+	}
+
+	/** One picture. {@code skin} may be null; {@code presence}: how much of the player is there. {@code shift}: -1..1, moves the subject sideways to make room for the menu. */
+	int[] render(int style, float seconds, float shift, Skin skin, float presence) {
 		final Look look = look(style, d.dimension);
 		final int[] out = new int[W * H];
-		final double yaw = Math.toRadians(d.yaw) + Math.sin(seconds * 0.11) * 0.16;
-		final double fx = -Math.sin(yaw), fz = Math.cos(yaw);
-		final double rx = -Math.cos(yaw), rz = -Math.sin(yaw);
-		final double pitch = -0.07 + Math.sin(seconds * 0.17) * 0.015;
-		final double cp = Math.cos(pitch), sp = Math.sin(pitch);
-		// the camera stands a few blocks behind the player and a little to the side
-		double side = Math.sin(seconds * 0.09) * 1.6;
-		double cx = d.x - fx * 4.8 + rx * side, cz = d.z - fz * 4.8 + rz * side, cy = d.y + 1.95;
-		cx = Math.max(1.2, Math.min(S - 1.2, cx));
-		cz = Math.max(1.2, Math.min(S - 1.2, cz));
-		for (int i = 0; i < 8 && solidAt((int) Math.floor(cx), (int) Math.floor(cy), (int) Math.floor(cz)); i++) {
-			cy += 1;
-		}
-		final double ox = cx, oy = Math.min(cy, HT - 1.5), oz = cz;
-		final double tanX = Math.tan(Math.toRadians(34)), tanY = tanX * H / W;
+		final float[] eye = new float[3], to = new float[3];
+		LobbyPlayer.shot(d, this::fullAt, seconds, eye, to);
+		final double ox = eye[0], oy = Math.min(eye[1], HT - 1.5), oz = eye[2];
+		double ax = to[0] - eye[0], ay = to[1] - eye[1], az = to[2] - eye[2], al = Math.sqrt(ax * ax + ay * ay + az * az), flat = Math.sqrt(ax * ax + az * az);
+		final double[] f = {ax / al, ay / al, az / al}, r = {-az / flat, 0, ax / flat};
+		final double[] up = {r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]};
+		final double tanY = 0.404, tanX = tanY * W / H;
 		final float[] sun = sunDirection(look, d.yaw);
+		final float[] depth = new float[W * H];
 		IntStream.range(0, H).parallel().forEach(py -> {
+			double[] hit = new double[1];
 			for (int px = 0; px < W; px++) {
-				double u = ((px + 0.5) / W * 2 - 1) * tanX + shift * 0.28 * tanX;
+				double u = ((px + 0.5) / W * 2 - 1 - shift) * tanX;
 				double v = (1 - (py + 0.5) / H * 2) * tanY;
-				// forward tilted by the pitch, plus right and up
-				double dx = fx * cp + rx * u, dz = fz * cp + rz * u;
-				double dy = sp + cp * v;
-				dx += -fx * sp * v;
-				dz += -fz * sp * v;
+				double dx = f[0] + r[0] * u + up[0] * v, dy = f[1] + up[1] * v, dz = f[2] + r[2] * u + up[2] * v;
 				double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-				out[py * W + px] = trace(look, sun, ox, oy, oz, dx / len, dy / len, dz / len, seconds);
+				hit[0] = Double.MAX_VALUE;
+				out[py * W + px] = trace(look, sun, ox, oy, oz, dx / len, dy / len, dz / len, seconds, hit);
+				depth[py * W + px] = (float) hit[0];
 			}
 		});
+		if (skin != null && presence > 0) {
+			player(look, sun, out, depth, new double[] {ox, oy, oz}, f, r, up, tanX, tanY, shift, LobbyPlayer.placed(d, skin.slim(), seconds, presence), skin.argb());
+		}
 		return out;
+	}
+
+	private boolean fullAt(int x, int y, int z) {
+		if (!SceneData.inside(x, y, z)) {
+			return false;
+		}
+		return palette.solid()[d.blocks[SceneData.index(x, y, z)]];
+	}
+
+	// the figure's quads, each pixel inside one's outline met by its ray, in front of the blocks
+	private void player(Look look, float[] sun, int[] out, float[] depth, double[] o, double[] f, double[] r, double[] up, double tanX, double tanY,
+			float shift, float[] v, int[] skin) {
+		int hx = Math.max(0, Math.min(S - 1, (int) d.x)), hy = Math.max(0, Math.min(HT - 1, (int) (d.y + 1.5f))), hz = Math.max(0, Math.min(S - 1, (int) d.z));
+		int light = d.light[SceneData.index(hx, hy, hz)] & 255;
+		float skyF = (light & 15) / 15f, blockF = (light >> 4) / 15f;
+		float glow = blockF * blockF * look.lampStrength();
+		for (int q = 0; q < LobbyPlayer.QUADS; q++) {
+			int a = q * 4 * LobbyPlayer.FLOATS, b = a + LobbyPlayer.FLOATS, c = a + 3 * LobbyPlayer.FLOATS;
+			double[] e1 = {v[b] - v[a], v[b + 1] - v[a + 1], v[b + 2] - v[a + 2]}, e2 = {v[c] - v[a], v[c + 1] - v[a + 1], v[c + 2] - v[a + 2]};
+			double[] n = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+			if (n[0] * n[0] + n[1] * n[1] + n[2] * n[2] < 1e-10) {
+				continue; // not there yet
+			}
+			double minX = W, maxX = 0, minY = H, maxY = 0;
+			for (int k = 0; k < 4; k++) {
+				int at = a + k * LobbyPlayer.FLOATS;
+				double px = v[at] - o[0], py = v[at + 1] - o[1];
+				double pz = v[at + 2] - o[2];
+				double zc = Math.max(0.05, px * f[0] + py * f[1] + pz * f[2]);
+				double sx = ((px * r[0] + pz * r[2]) / zc / tanX + shift + 1) / 2 * W;
+				double sy = (1 - (px * up[0] + py * up[1] + pz * up[2]) / zc / tanY) / 2 * H;
+				minX = Math.min(minX, sx);
+				maxX = Math.max(maxX, sx);
+				minY = Math.min(minY, sy);
+				maxY = Math.max(maxY, sy);
+			}
+			float nx = v[a + 5], ny = v[a + 6], nz = v[a + 7];
+			float direct = look.sun() * Math.max(0, nx * sun[0] + ny * sun[1] + nz * sun[2]) * skyF * skyF;
+			float ambient = Math.max(look.ambientMin(), skyF) * (0.82f + 0.18f * ny);
+			float lr = look.ambient()[0] * ambient + look.sunColor()[0] * direct + look.lamp()[0] * glow;
+			float lg = look.ambient()[1] * ambient + look.sunColor()[1] * direct + look.lamp()[1] * glow;
+			float lb = look.ambient()[2] * ambient + look.sunColor()[2] * direct + look.lamp()[2] * glow;
+			double e11 = e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2], e22 = e2[0] * e2[0] + e2[1] * e2[1] + e2[2] * e2[2];
+			double[] w = {v[a] - o[0], v[a + 1] - o[1], v[a + 2] - o[2]};
+			double wn = w[0] * n[0] + w[1] * n[1] + w[2] * n[2];
+			for (int py = Math.max(0, (int) minY); py <= Math.min(H - 1, (int) maxY); py++) {
+				for (int px = Math.max(0, (int) minX); px <= Math.min(W - 1, (int) maxX); px++) {
+					double u = ((px + 0.5) / W * 2 - 1 - shift) * tanX, vv = (1 - (py + 0.5) / H * 2) * tanY;
+					double dx = f[0] + r[0] * u + up[0] * vv, dy = f[1] + up[1] * vv, dz = f[2] + r[2] * u + up[2] * vv;
+					double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+					dx /= len;
+					dy /= len;
+					dz /= len;
+					double dn = dx * n[0] + dy * n[1] + dz * n[2];
+					if (Math.abs(dn) < 1e-9) {
+						continue;
+					}
+					double t = wn / dn;
+					int i = py * W + px;
+					if (t <= 0 || t >= depth[i]) {
+						continue;
+					}
+					double qx = dx * t - w[0], qy = dy * t - w[1], qz = dz * t - w[2];
+					double s1 = (qx * e1[0] + qy * e1[1] + qz * e1[2]) / e11, s2 = (qx * e2[0] + qy * e2[1] + qz * e2[2]) / e22;
+					if (s1 < 0 || s1 > 1 || s2 < 0 || s2 > 1) {
+						continue;
+					}
+					int tx = Math.max(0, Math.min(63, (int) ((v[a + 3] + (v[b + 3] - v[a + 3]) * s1) * 64)));
+					int ty = Math.max(0, Math.min(63, (int) ((v[a + 4] + (v[c + 4] - v[a + 4]) * s2) * 64)));
+					int rgb = skin[ty * 64 + tx];
+					if (rgb >>> 24 < 128) {
+						continue;
+					}
+					depth[i] = (float) t;
+					out[i] = pack((rgb >> 16 & 255) / 255f * lr, (rgb >> 8 & 255) / 255f * lg, (rgb & 255) / 255f * lb);
+				}
+			}
+		}
 	}
 
 	static float[] sunDirection(Look look, float yaw) {
@@ -109,7 +186,7 @@ final class SoftView {
 
 	// ---- one ray ----
 
-	private int trace(Look look, float[] sun, double ox, double oy, double oz, double dx, double dy, double dz, float seconds) {
+	private int trace(Look look, float[] sun, double ox, double oy, double oz, double dx, double dy, double dz, float seconds, double[] hit) {
 		// near area: voxel walk
 		int x = (int) Math.floor(ox), y = (int) Math.floor(oy), z = (int) Math.floor(oz);
 		int sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
@@ -144,6 +221,7 @@ final class SoftView {
 				int nx = x - (axis == 0 ? sx : 0), ny = y - (axis == 1 ? sy : 0), nz = z - (axis == 2 ? sz : 0);
 				int light = SceneData.inside(nx, ny, nz) ? d.light[SceneData.index(nx, ny, nz)] & 255 : 0xF;
 				float[] n = {axis == 0 ? -sx : 0, axis == 1 ? -sy : 0, axis == 2 ? -sz : 0};
+				hit[0] = t;
 				double hx = ox + dx * t, hy = oy + dy * t, hz = oz + dz * t;
 				int h = x * 73856093 ^ y * 19349663 ^ z * 83492791;
 				h ^= h >>> 15;

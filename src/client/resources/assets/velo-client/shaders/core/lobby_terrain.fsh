@@ -129,7 +129,11 @@ void main() {
     vec3 toEye = Camera.xyz - worldPos;
     float dist = length(toEye);
     float skyLight = baked.y * baked.y * (3.0 - 2.0 * baked.y);
+#ifdef FIGURE
+    vec2 a = vec2(1.0); // a player doesn't stand in their own shade
+#else
     vec2 a = personShade(Person0, worldPos) * personShade(Person1, worldPos) * personShade(Person2, worldPos) * personShade(Person3, worldPos);
+#endif
 
     float facing = clamp(dot(n, Light.xyz), 0.0, 1.0);
     float sun = facing * smoothstep(0.35, 0.8, baked.y);

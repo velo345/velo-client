@@ -4,10 +4,12 @@ package net.veloclient.velo.client.mixin;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 //?} else {
 /*import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.ConnectScreen;
 *///?}
 import net.veloclient.velo.client.gui.title.TitleScreenTheme;
 import org.spongepowered.asm.mixin.Mixin;
@@ -43,9 +45,11 @@ public abstract class TitlePanoramaMixin {
 		if (!net.veloclient.velo.client.gui.VeloScreens.title()) {
 			return; // the player picked vanilla's screen (Settings > Screens)
 		}
-		if (!(((Object) this) instanceof TitleScreen self)) {
+		// the connecting screen keeps the place too: your figure leaves it there
+		if (!(((Object) this) instanceof TitleScreen || ((Object) this) instanceof ConnectScreen)) {
 			return;
 		}
+		Screen self = (Screen) (Object) this;
 		if (TitleScreenTheme.tryDrawPanorama(context, self.width, self.height)) {
 			ci.cancel();
 		}
@@ -60,9 +64,11 @@ public abstract class TitlePanoramaMixin {
 		if (!net.veloclient.velo.client.gui.VeloScreens.title()) {
 			return; // the player picked vanilla's screen (Settings > Screens)
 		}
-		if (!(((Object) this) instanceof TitleScreen self)) {
+		// the connecting screen keeps the place too: your figure leaves it there
+		if (!(((Object) this) instanceof TitleScreen || ((Object) this) instanceof ConnectScreen)) {
 			return;
 		}
+		Screen self = (Screen) (Object) this;
 		if (TitleScreenTheme.tryDrawPanorama(context, self.width, self.height)) {
 			ci.cancel();
 		}

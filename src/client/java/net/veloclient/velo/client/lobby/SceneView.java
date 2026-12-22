@@ -54,7 +54,7 @@ final class SceneView {
 	private static final int UNIFORM_BYTES = 64 + 19 * 16;
 	private static final float NEAR = 0.1f, FAR = 2000f;
 
-	private static com.mojang.blaze3d.pipeline.RenderPipeline sky, solid, cutout, translucent;
+	private static com.mojang.blaze3d.pipeline.RenderPipeline sky, solid, cutout, translucent, figurePipeline;
 
 	private static void pipelines() {
 		if (sky != null) {
@@ -65,6 +65,7 @@ final class SceneView {
 		solid = all[1];
 		cutout = all[2];
 		translucent = all[3];
+		figurePipeline = all[4];
 	}
 
 	// One mesh on the card.
@@ -78,6 +79,7 @@ final class SceneView {
 	// The style the shadow map was baked for (0: none yet).
 	int shadowStyle = -1;
 	private final Part[] parts = new Part[3];
+	private final com.mojang.blaze3d.buffers.GpuBuffer person;
 	private final com.mojang.blaze3d.buffers.GpuBuffer uniforms, skyVertices;
 	private final com.mojang.blaze3d.textures.GpuSampler shadowSampler;
 	private com.mojang.blaze3d.textures.GpuTexture shadowTexture;
@@ -110,6 +112,8 @@ final class SceneView {
 		}
 		shadowSampler = device.createSampler(com.mojang.blaze3d.textures.AddressMode.CLAMP_TO_EDGE, com.mojang.blaze3d.textures.AddressMode.CLAMP_TO_EDGE,
 				com.mojang.blaze3d.textures.FilterMode.NEAREST, com.mojang.blaze3d.textures.FilterMode.NEAREST, 1, java.util.OptionalDouble.empty());
+		person = device.createBuffer(() -> "Velo lobby player", com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX | com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST,
+				(long) LobbyPlayer.QUADS * 4 * SceneMesher.STRIDE);
 		shadow(null, 0);
 	}
 
@@ -167,6 +171,30 @@ final class SceneView {
 		return a[0] * x + a[1] * y + a[2] * z;
 	}
 
+	private void figure(float[] v) {
+		int sky = data.light[light()] & 15, block = data.light[light()] >> 4 & 15;
+		ByteBuffer bytes = MemoryUtil.memAlloc(LobbyPlayer.QUADS * 4 * SceneMesher.STRIDE);
+		try {
+			for (int o = 0; o < v.length; o += LobbyPlayer.FLOATS) {
+				bytes.putFloat(v[o]).putFloat(v[o + 1]).putFloat(v[o + 2]);
+				bytes.put((byte) -1).put((byte) -1).put((byte) -1).put((byte) -1);
+				bytes.putFloat(v[o + 3]).putFloat(v[o + 4]);
+				bytes.put((byte) (block * 17)).put((byte) (sky * 17)).put((byte) 0).put((byte) 0);
+				bytes.put((byte) Math.round(v[o + 5] * 127)).put((byte) Math.round(v[o + 6] * 127)).put((byte) Math.round(v[o + 7] * 127)).put((byte) 0);
+			}
+			bytes.flip();
+			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(person.slice(), bytes);
+		} finally {
+			MemoryUtil.memFree(bytes);
+		}
+	}
+
+	// the light where your head is
+	private int light() {
+		int x = Math.max(0, Math.min(SceneData.SIZE - 1, (int) data.x)), y = Math.max(0, Math.min(SceneData.HEIGHT - 1, (int) (data.y + 1.5f)));
+		return SceneData.index(x, y, Math.max(0, Math.min(SceneData.SIZE - 1, (int) data.z)));
+	}
+
 	// Draws over the whole main picture. {@code seconds}: time since the screen opened; {@code shift}: lens shift, -1..1.
 	void draw(int style, float seconds, float shift) {
 		if (closed) {
@@ -180,21 +208,20 @@ final class SceneView {
 		}
 		Look look = look(style, data.dimension);
 
-		// the camera drifts slowly: a few degrees of turn, a hand's width of sway
-		float yaw = data.yaw + 4.5f * (float) Math.sin(seconds * 0.11) + 1.5f * (float) Math.sin(seconds * 0.043 + 2);
-		float rise = -3f + 1.6f * (float) Math.sin(seconds * 0.083 + 1);
-		float cx = data.x, cy = data.y + 1.62f, cz = data.z;
-		double ry = Math.toRadians(yaw), rp = Math.toRadians(rise);
-		float[] f = {(float) (-Math.sin(ry) * Math.cos(rp)), (float) Math.sin(rp), (float) (Math.cos(ry) * Math.cos(rp))};
-		float[] r = {(float) -Math.cos(ry), 0, (float) -Math.sin(ry)};
+		float[] eye = new float[3], to = new float[3];
+		LobbyPlayer.shot(data, (x, y, z) -> SceneData.inside(x, y, z) && shapes[data.blocks[SceneData.index(x, y, z)]] != null
+				&& shapes[data.blocks[SceneData.index(x, y, z)]].length == 0, seconds, eye, to);
+		float cx = eye[0], cy = eye[1], cz = eye[2];
+		float[] f = {to[0] - cx, to[1] - cy, to[2] - cz};
+		float far = (float) Math.sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]), flat = (float) Math.sqrt(f[0] * f[0] + f[2] * f[2]);
+		float[] r = {-f[2] / flat, 0, f[0] / flat};
+		f[0] /= far;
+		f[1] /= far;
+		f[2] /= far;
 		float[] u = cross(r, f);
-		float sway = 0.35f * (float) Math.sin(seconds * 0.067);
-		cx += r[0] * sway;
-		cz += r[2] * sway;
-		cy += 0.12f * (float) Math.sin(seconds * 0.05 + 0.5);
 
 		float aspect = width / (float) height;
-		float tanX = Math.min(0.5774f * aspect, 1.4f), tanY = tanX / aspect;
+		float tanX = Math.min(0.404f * aspect, 1.1f), tanY = tanX / aspect;
 		float[] light = lightDirection(look, data.yaw);
 
 		ByteBuffer ubo = MemoryUtil.memAlloc(UNIFORM_BYTES);
@@ -234,14 +261,23 @@ final class SceneView {
 			put(ubo, u[0] * tanY, u[1] * tanY, u[2] * tanY, 0);
 			put(ubo, f[0], f[1], f[2], look.stars());
 			put(ubo, data.dimension, 2, 1, -1);
-			put(ubo, new float[16]);
+			float presence = Lobby.presence(this);
+			put(ubo, data.x, data.y, data.z, presence > 0.5f ? 1 : 0);
+			put(ubo, new float[12]);
 			ubo.flip();
 
 			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
 			var encoder = device.createCommandEncoder();
 			encoder.writeToBuffer(uniforms.slice(), ubo);
+			boolean slim = net.veloclient.velo.client.gui.widget.SkinModelPreview.currentSlim();
+			var skin = net.veloclient.velo.client.gui.widget.SkinModelPreview.currentTexture();
+			mc.getTextureManager().getTexture(skin); // loads it now: an upload is not allowed inside the render pass
+			if (presence > 0) {
+				figure(LobbyPlayer.placed(data, slim, seconds, presence));
+			}
 			
 			int most = Math.max(1, Math.max(parts[0] == null ? 0 : parts[0].quads(), Math.max(parts[1] == null ? 0 : parts[1].quads(), parts[2] == null ? 0 : parts[2].quads())));
+			most = Math.max(most, LobbyPlayer.QUADS);
 			var indices = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.blaze3d.PrimitiveTopology.QUADS);
 			var indexBuffer = indices.getBuffer(Math.max(6, most * 6));
 			try (var pass = LobbyGpu.pass(encoder, target)) {
@@ -252,6 +288,14 @@ final class SceneView {
 				pass.drawIndexed(6, 1, 0, 0, 0);
 				com.mojang.blaze3d.pipeline.RenderPipeline[] pipelines = {solid, cutout, translucent};
 				for (int i = 0; i < 3; i++) {
+					if (i == 2 && presence > 0) {
+						LobbyGpu.setPipeline(pass, figurePipeline);
+						pass.setUniform("VeloLobby", uniforms);
+						LobbyGpu.bindSkin(pass, skin);
+						LobbyGpu.bindTexture(pass, "ShadowMap", shadowView, shadowSampler);
+						pass.setVertexBuffer(0, person.slice());
+						pass.drawIndexed(LobbyPlayer.QUADS * 6, 1, 0, 0, 0);
+					}
 					if (parts[i] == null) {
 						continue;
 					}
@@ -280,6 +324,7 @@ final class SceneView {
 			}
 		}
 		uniforms.close();
+		person.close();
 		skyVertices.close();
 		shadowView.close();
 		shadowTexture.close();
@@ -362,7 +407,7 @@ final class SceneView {
 		throw new IllegalStateException("no free vertex element id");
 	}
 
-	private static com.mojang.blaze3d.pipeline.RenderPipeline sky, solid, cutout, translucent;
+	private static com.mojang.blaze3d.pipeline.RenderPipeline sky, solid, cutout, translucent, figurePipeline;
 
 	private static com.mojang.blaze3d.pipeline.RenderPipeline.Builder terrain(String name) {
 		var id = net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "core/lobby_terrain");
@@ -393,6 +438,7 @@ final class SceneView {
 		var depth = new com.mojang.blaze3d.pipeline.DepthStencilState(com.mojang.blaze3d.platform.CompareOp.LESS_THAN_OR_EQUAL, true);
 		solid = terrain("solid").withDepthStencilState(depth).build();
 		cutout = terrain("cutout").withShaderDefine("CUTOUT").withDepthStencilState(depth).build();
+		figurePipeline = terrain("figure").withShaderDefine("CUTOUT").withShaderDefine("FIGURE").withDepthStencilState(depth).build();
 		translucent = terrain("translucent").withShaderDefine("WATERY")
 				.withDepthStencilState(new com.mojang.blaze3d.pipeline.DepthStencilState(com.mojang.blaze3d.platform.CompareOp.LESS_THAN_OR_EQUAL, false))
 				.withColorTargetState(new com.mojang.blaze3d.pipeline.ColorTargetState(com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT)).build();
@@ -409,6 +455,7 @@ final class SceneView {
 	// The style the shadow map was baked for (0: none yet).
 	int shadowStyle = -1;
 	private final Part[] parts = new Part[3];
+	private final com.mojang.blaze3d.buffers.GpuBuffer person;
 	private final com.mojang.blaze3d.buffers.GpuBuffer uniforms, skyVertices;
 	private final com.mojang.blaze3d.textures.GpuSampler shadowSampler;
 	private com.mojang.blaze3d.textures.GpuTexture shadowTexture;
@@ -441,6 +488,8 @@ final class SceneView {
 		}
 		shadowSampler = device.createSampler(com.mojang.blaze3d.textures.AddressMode.CLAMP_TO_EDGE, com.mojang.blaze3d.textures.AddressMode.CLAMP_TO_EDGE,
 				com.mojang.blaze3d.textures.FilterMode.NEAREST, com.mojang.blaze3d.textures.FilterMode.NEAREST, 1, java.util.OptionalDouble.empty());
+		person = device.createBuffer(() -> "Velo lobby player", com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX | com.mojang.blaze3d.buffers.GpuBuffer.USAGE_COPY_DST,
+				(long) LobbyPlayer.QUADS * 4 * SceneMesher.STRIDE);
 		shadow(null, 0);
 	}
 
@@ -501,6 +550,30 @@ final class SceneView {
 		return a[0] * x + a[1] * y + a[2] * z;
 	}
 
+	private void figure(float[] v) {
+		int sky = data.light[light()] & 15, block = data.light[light()] >> 4 & 15;
+		ByteBuffer bytes = MemoryUtil.memAlloc(LobbyPlayer.QUADS * 4 * SceneMesher.STRIDE);
+		try {
+			for (int o = 0; o < v.length; o += LobbyPlayer.FLOATS) {
+				bytes.putFloat(v[o]).putFloat(v[o + 1]).putFloat(v[o + 2]);
+				bytes.put((byte) -1).put((byte) -1).put((byte) -1).put((byte) -1);
+				bytes.putFloat(v[o + 3]).putFloat(v[o + 4]);
+				bytes.put((byte) (block * 17)).put((byte) (sky * 17)).put((byte) 0).put((byte) 0);
+				bytes.put((byte) Math.round(v[o + 5] * 127)).put((byte) Math.round(v[o + 6] * 127)).put((byte) Math.round(v[o + 7] * 127)).put((byte) 0);
+			}
+			bytes.flip();
+			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().writeToBuffer(person.slice(), bytes);
+		} finally {
+			MemoryUtil.memFree(bytes);
+		}
+	}
+
+	// the light where your head is
+	private int light() {
+		int x = Math.max(0, Math.min(SceneData.SIZE - 1, (int) data.x)), y = Math.max(0, Math.min(SceneData.HEIGHT - 1, (int) (data.y + 1.5f)));
+		return SceneData.index(x, y, Math.max(0, Math.min(SceneData.SIZE - 1, (int) data.z)));
+	}
+
 	// Draws over the whole main picture. {@code seconds}: time since the screen opened; {@code shift}: lens shift, -1..1.
 	void draw(int style, float seconds, float shift) {
 		if (closed) {
@@ -514,21 +587,20 @@ final class SceneView {
 		}
 		Look look = look(style, data.dimension);
 
-		// the camera drifts slowly: a few degrees of turn, a hand's width of sway
-		float yaw = data.yaw + 4.5f * (float) Math.sin(seconds * 0.11) + 1.5f * (float) Math.sin(seconds * 0.043 + 2);
-		float rise = -3f + 1.6f * (float) Math.sin(seconds * 0.083 + 1);
-		float cx = data.x, cy = data.y + 1.62f, cz = data.z;
-		double ry = Math.toRadians(yaw), rp = Math.toRadians(rise);
-		float[] f = {(float) (-Math.sin(ry) * Math.cos(rp)), (float) Math.sin(rp), (float) (Math.cos(ry) * Math.cos(rp))};
-		float[] r = {(float) -Math.cos(ry), 0, (float) -Math.sin(ry)};
+		float[] eye = new float[3], to = new float[3];
+		LobbyPlayer.shot(data, (x, y, z) -> SceneData.inside(x, y, z) && shapes[data.blocks[SceneData.index(x, y, z)]] != null
+				&& shapes[data.blocks[SceneData.index(x, y, z)]].length == 0, seconds, eye, to);
+		float cx = eye[0], cy = eye[1], cz = eye[2];
+		float[] f = {to[0] - cx, to[1] - cy, to[2] - cz};
+		float far = (float) Math.sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]), flat = (float) Math.sqrt(f[0] * f[0] + f[2] * f[2]);
+		float[] r = {-f[2] / flat, 0, f[0] / flat};
+		f[0] /= far;
+		f[1] /= far;
+		f[2] /= far;
 		float[] u = cross(r, f);
-		float sway = 0.35f * (float) Math.sin(seconds * 0.067);
-		cx += r[0] * sway;
-		cz += r[2] * sway;
-		cy += 0.12f * (float) Math.sin(seconds * 0.05 + 0.5);
 
 		float aspect = width / (float) height;
-		float tanX = Math.min(0.5774f * aspect, 1.4f), tanY = tanX / aspect;
+		float tanX = Math.min(0.404f * aspect, 1.1f), tanY = tanX / aspect;
 		float[] light = lightDirection(look, data.yaw);
 
 		ByteBuffer ubo = MemoryUtil.memAlloc(UNIFORM_BYTES);
@@ -568,14 +640,22 @@ final class SceneView {
 			put(ubo, u[0] * tanY, u[1] * tanY, u[2] * tanY, 0);
 			put(ubo, f[0], f[1], f[2], look.stars());
 			put(ubo, data.dimension, 2, 1, -1);
-			put(ubo, new float[16]);
+			float presence = Lobby.presence(this);
+			put(ubo, data.x, data.y, data.z, presence > 0.5f ? 1 : 0);
+			put(ubo, new float[12]);
 			ubo.flip();
 
 			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
 			var encoder = device.createCommandEncoder();
 			encoder.writeToBuffer(uniforms.slice(), ubo);
+			boolean slim = net.veloclient.velo.client.gui.widget.SkinModelPreview.currentSlim();
+			var skin = mc.getTextureManager().getTexture(net.veloclient.velo.client.gui.widget.SkinModelPreview.currentTexture());
+			if (presence > 0) {
+				figure(LobbyPlayer.placed(data, slim, seconds, presence));
+			}
 			var atlas = mc.getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
 			int most = Math.max(1, Math.max(parts[0] == null ? 0 : parts[0].quads(), Math.max(parts[1] == null ? 0 : parts[1].quads(), parts[2] == null ? 0 : parts[2].quads())));
+			most = Math.max(most, LobbyPlayer.QUADS);
 			var indices = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS);
 			var indexBuffer = indices.getBuffer(Math.max(6, most * 6));
 			try (var pass = encoder.createRenderPass(() -> "Velo lobby", target.getColorTextureView(), java.util.OptionalInt.empty(),
@@ -587,6 +667,14 @@ final class SceneView {
 				pass.drawIndexed(0, 0, 6, 1);
 				com.mojang.blaze3d.pipeline.RenderPipeline[] pipelines = {solid, cutout, translucent};
 				for (int i = 0; i < 3; i++) {
+					if (i == 2 && presence > 0) {
+						pass.setPipeline(figurePipeline);
+						pass.setUniform("VeloLobby", uniforms);
+						pass.bindTexture("Atlas", skin.getTextureView(), skin.getSampler());
+						pass.bindTexture("ShadowMap", shadowView, shadowSampler);
+						pass.setVertexBuffer(0, person);
+						pass.drawIndexed(0, 0, LobbyPlayer.QUADS * 6, 1);
+					}
 					if (parts[i] == null) {
 						continue;
 					}
@@ -615,6 +703,7 @@ final class SceneView {
 			}
 		}
 		uniforms.close();
+		person.close();
 		skyVertices.close();
 		shadowView.close();
 		shadowTexture.close();

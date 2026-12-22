@@ -32,6 +32,32 @@ public final class Lobby {
 	/*private static float shift;
 	*///?}
 
+	// you in the place: when you started to appear, when you started to go (0: you are staying)
+	private static long born, left, seen;
+	private static Object place;
+
+	/** How much of you stands in {@code shown}: comes together when the place appears, comes apart once {@link #leave} was told. */
+	static float presence(Object shown) {
+		long now = System.nanoTime();
+		if (shown != place || now - seen > 700_000_000L) {
+			place = shown;
+			born = now + 350_000_000L; // the place fades in first
+			left = 0;
+		}
+		seen = now;
+		float p = Math.max(0, Math.min(1, (now - born) / 1e9f / LobbyPlayer.ARRIVE));
+		return left == 0 ? p : Math.max(0, Math.min(p, 1 - (now - left) / 1e9f / LobbyPlayer.LEAVE));
+	}
+
+	/** True while the screen over the place is on the way into a world: your figure leaves it. */
+	public static void leave(boolean going) {
+		if (!going) {
+			left = 0;
+		} else if (left == 0) {
+			left = System.nanoTime();
+		}
+	}
+
 	private static final String[] STYLES = {"Off", "Clear", "Dusk", "Misty"};
 
 	private Lobby() {
@@ -177,6 +203,15 @@ public final class Lobby {
 		}
 	}
 	*///?}
+
+	/** The world is about to be left: stores where you stand for the title screen and the launcher. */
+	public static void leaving() {
+		//? if >=26.1 {
+		/*SceneCapture.leaving();
+		*///?} else if <26 {
+		SoftCapture.leaving();
+		//?}
+	}
 
 	/** Once per game tick: remembers good spots while you play, and frees the picture when a world opens. */
 	public static void tick() {
@@ -377,7 +412,7 @@ public final class Lobby {
 					return;
 				}
 				SceneLevel level = new SceneLevel(data);
-				mesher = new SceneMesher(level, models, fluids, colors, new float[] {data.x, data.y + 1.62f, data.z});
+				mesher = new SceneMesher(level, models, fluids, colors, eye(data, level));
 				mesher.build();
 				float[][] shapes = new float[level.palette.length][];
 				boolean[] leaves = new boolean[level.palette.length];
@@ -392,6 +427,13 @@ public final class Lobby {
 				net.veloclient.velo.VeloClient.LOGGER.warn("[Velo] Lobby place {} can't be built", id, e);
 			}
 		});
+	}
+
+	// where the camera is at first: the water behind it is sorted for this
+	private static float[] eye(SceneData data, SceneLevel level) {
+		float[] eye = new float[3];
+		LobbyPlayer.shot(data, (x, y, z) -> level.state(x, y, z).isSolidRender(), 0, eye, new float[3]);
+		return eye;
 	}
 
 	private static void rebake(String key) {

@@ -45,6 +45,9 @@ final class SoftLobby {
 	private static volatile boolean broken;
 
 	// the worker's picture
+	private static volatile SoftView.Skin skin;
+	private static boolean skinAsked;
+	private static volatile float presence;
 	private static volatile int[] frame;
 	private static volatile long lastDraw;
 	private static volatile int wantedStyle;
@@ -100,6 +103,7 @@ final class SoftLobby {
 			}
 			wantedStyle = Lobby.style();
 			lastDraw = System.nanoTime();
+			loadSkin();
 			startWorker();
 		} catch (RuntimeException | LinkageError e) {
 			fail(e);
@@ -116,6 +120,7 @@ final class SoftLobby {
 			lastFrameNs = now;
 			shift += ((focus - 0.5f) * 2 - shift) * Math.min(1f, dt * 4f);
 			shiftNow = shift;
+			presence = Lobby.presence(view);
 			wantedStyle = Lobby.style();
 			lastDraw = now;
 			int[] latest = frame;
@@ -233,6 +238,68 @@ final class SoftLobby {
 		return new SoftView.Palette(color, solid, fluid);
 	}
 
+	// ---- your skin ----
+
+	// Steve at once, then the account's own skin from Mojang's public profile (offline accounts have none).
+	private static void loadSkin() {
+		if (skinAsked) {
+			return;
+		}
+		skinAsked = true;
+		MinecraftClient client = MinecraftClient.getInstance();
+		java.util.UUID uuid = client.getSession().getUuidOrNull();
+		try (java.io.InputStream in = client.getResourceManager().open(Identifier.of("minecraft", "textures/entity/player/wide/steve.png"))) {
+			skin = readSkin(in, false);
+		} catch (java.io.IOException | RuntimeException e) {
+			net.veloclient.velo.VeloClient.LOGGER.warn("[Velo] Lobby player has no skin", e);
+		}
+		if (uuid == null || uuid.version() != 4) {
+			return;
+		}
+		LOADER.execute(() -> {
+			try {
+				var http = java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(8)).build();
+				String profile = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(
+						"https://sessionserver.mojang.com/session/minecraft/profile/" + uuid.toString().replace("-", "")))
+						.timeout(java.time.Duration.ofSeconds(8)).build(), java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+				for (var property : com.google.gson.JsonParser.parseString(profile).getAsJsonObject().getAsJsonArray("properties")) {
+					var value = property.getAsJsonObject();
+					if (!"textures".equals(value.get("name").getAsString())) {
+						continue;
+					}
+					var found = com.google.gson.JsonParser.parseString(new String(java.util.Base64.getDecoder().decode(value.get("value").getAsString()),
+							java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("textures").getAsJsonObject("SKIN");
+					boolean slim = found.has("metadata") && "slim".equals(found.getAsJsonObject("metadata").get("model").getAsString());
+					try (java.io.InputStream in = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(found.get("url").getAsString()
+							.replace("http://", "https://"))).timeout(java.time.Duration.ofSeconds(8)).build(), java.net.http.HttpResponse.BodyHandlers.ofInputStream()).body()) {
+						skin = readSkin(in, slim);
+					}
+				}
+			} catch (java.io.IOException | RuntimeException e) {
+				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] Lobby player wears the default skin: {}", e.toString());
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		});
+	}
+
+	private static SoftView.Skin readSkin(java.io.InputStream in, boolean slim) throws java.io.IOException {
+		var image = javax.imageio.ImageIO.read(in);
+		if (image == null || image.getWidth() != 64 || image.getHeight() != 64 && image.getHeight() != 32) {
+			throw new java.io.IOException("not a skin");
+		}
+		int[] argb = new int[64 * 64];
+		image.getRGB(0, 0, 64, image.getHeight(), argb, 0, 64);
+		if (image.getHeight() == 32) {
+			// old skins: the left arm and leg are the right ones again
+			for (int y = 0; y < 16; y++) {
+				System.arraycopy(argb, (16 + y) * 64, argb, (48 + y) * 64 + 16, 16);
+				System.arraycopy(argb, (16 + y) * 64 + 40, argb, (48 + y) * 64 + 32, 16);
+			}
+		}
+		return new SoftView.Skin(argb, slim);
+	}
+
 	// ---- the picture ----
 
 	private static void startWorker() {
@@ -251,7 +318,7 @@ final class SoftLobby {
 						continue;
 					}
 					long start = System.nanoTime();
-					frame = v.render(wantedStyle, v.age(), shiftNow);
+					frame = v.render(wantedStyle, v.age(), shiftNow, skin, presence);
 					long took = (System.nanoTime() - start) / 1_000_000L;
 					Thread.sleep(Math.max(15, 90 - took));
 				}

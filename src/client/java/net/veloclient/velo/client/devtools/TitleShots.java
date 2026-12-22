@@ -43,16 +43,19 @@ public final class TitleShots {
 			}
 			steps = new ArrayDeque<>();
 			String world = System.getProperty("velo.titleShots.world");
-			if (world != null) {
+			if (System.getProperty("velo.titleShots.leave") != null) {
+				leaving(client);
+			} else if (world != null) {
 				places(client, world);
 			} else {
 				shots(client);
 			}
-			step(20, client::stop);
+			step(40, client::stop);
 		}
 		if (!steps.isEmpty() && !Lobby.devBusy() && ++waited >= (int) steps.peek()[0]) {
 			waited = 0;
-			((Runnable) steps.poll()[1]).run();
+			Runnable next = (Runnable) steps.poll()[1];
+			next.run();
 		}
 	}
 
@@ -70,6 +73,135 @@ public final class TitleShots {
 			}
 		}
 		step(40, () -> { });
+	}
+
+	// A fresh world, one hard place after the other: stand there, leave the way "Save and quit" does, photograph the
+	// title screen while the player arrives, keep the stored file. -Dvelo.titleShots.leave=indoors,water,stairs,forest,hills
+	private static void leaving(Minecraft client) {
+		boolean first = true;
+		for (String spot : System.getProperty("velo.titleShots.leave").split(",")) {
+			boolean create = first;
+			first = false;
+			step(40, () -> {
+				if (create) {
+					client.createWorldOpenFlows().createFreshLevel("velotest", new net.minecraft.world.level.LevelSettings("velotest",
+							net.minecraft.world.level.GameType.CREATIVE, net.minecraft.world.level.LevelSettings.DifficultySettings.DEFAULT, true,
+							net.minecraft.world.level.WorldDataConfiguration.DEFAULT), new net.minecraft.world.level.levelgen.WorldOptions(7L, true, false),
+							net.minecraft.world.level.levelgen.presets.WorldPresets::createNormalWorldDimensions, new net.minecraft.client.gui.screens.TitleScreen());
+				} else {
+					client.createWorldOpenFlows().openWorld("velotest", () -> { });
+				}
+			});
+			step(400, () -> setUp(client, spot));
+			step(240, () -> {
+				net.veloclient.velo.VeloClient.LOGGER.info("Leave test {}: player at {} on ground {}", spot, client.player.position(), client.player.onGround());
+				save(client, spot + "-world");
+			});
+			if (create) {
+				badges(client);
+			}
+			step(10, () -> {
+				client.level.disconnect(net.minecraft.network.chat.Component.literal("bye"));
+				client.disconnectWithSavingScreen();
+				client.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen());
+			});
+			// a few frames while you arrive, then the finished picture
+			step(14, () -> save(client, spot + "-spawn1"));
+			step(5, () -> save(client, spot + "-spawn2"));
+			step(5, () -> save(client, spot + "-spawn3"));
+			for (int i = 4; i <= 8; i++) {
+				int n = i;
+				step(3, () -> save(client, spot + "-spawn" + n));
+			}
+			step(80, () -> {
+				save(client, spot + "-title");
+				keep(spot);
+			});
+		}
+		if (System.getProperty("velo.titleShots.join") != null) {
+			step(20, () -> net.minecraft.client.gui.screens.ConnectScreen.startConnecting(ClientCompat.currentScreen(), client,
+					net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(System.getProperty("velo.titleShots.join")),
+					new net.minecraft.client.multiplayer.ServerData("test", System.getProperty("velo.titleShots.join"),
+							net.minecraft.client.multiplayer.ServerData.Type.OTHER), false, null));
+			// a server that takes the connection and never answers keeps the join screen up: your figure comes apart
+			for (int i = 1; i <= 8; i++) {
+				int n = i;
+				step(3, () -> save(client, "leave" + n));
+			}
+		}
+	}
+
+	// your badges once in the world: tab list, nametag and chat, then the settings picker
+	private static void badges(Minecraft client) {
+		step(2, () -> {
+			client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+			client.options.keyPlayerList.setDown(true);
+			client.player.connection.sendChat("hello");
+		});
+		step(30, () -> save(client, "badges-world"));
+		step(2, () -> {
+			client.options.keyPlayerList.setDown(false);
+			client.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+			client.gui.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().openModule(
+					net.veloclient.velo.module.ModuleRegistry.get("velo-network").orElseThrow()));
+		});
+		step(60, () -> save(client, "badges-settings"));
+		step(2, () -> client.gui.setScreen(null));
+	}
+
+	private static void keep(String spot) {
+		try (var files = Files.list(net.veloclient.velo.config.VeloPaths.config().resolve("lobby"))) {
+			for (Path file : files.filter(f -> f.toString().endsWith(".scene")).toList()) {
+				Files.createDirectories(folder);
+				Files.copy(file, folder.resolve(spot + ".scene"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			}
+		} catch (java.io.IOException e) {
+			net.veloclient.velo.VeloClient.LOGGER.error("Leave test {}: no scene", spot, e);
+		}
+	}
+
+	private static void setUp(Minecraft client, String spot) {
+		switch (spot) {
+			case "indoors" -> command(client, "gamerule advance_time false", "time set 3000", "weather clear", "tp @s 1000 120 1000");
+			case "water" -> command(client, "tp @s 2000 120 2000");
+			case "stairs" -> command(client, "tp @s 3000 120 3000");
+			default -> { }
+		}
+		var server = client.getSingleplayerServer();
+		String me = client.player.getGameProfile().name();
+		server.execute(() -> server.getPlayerList().getPlayerByName(me).getAbilities().flying = false);
+		step0(120, () -> {
+			switch (spot) {
+				case "indoors" -> command(client, "fill 996 100 996 1006 105 1006 minecraft:oak_planks hollow", "setblock 999 101 999 minecraft:lantern",
+						"setblock 1003 101 1004 minecraft:crafting_table", "tp @s 1003.5 101 1002.5 0 0");
+				case "water" -> command(client, "fill 1988 98 1988 2012 101 2012 minecraft:stone", "fill 1990 99 1990 2010 101 2010 minecraft:water",
+						"tp @s 2000.5 100 2000.5 0 0");
+				case "stairs" -> {
+					java.util.List<String> build = new java.util.ArrayList<>();
+					for (int i = 0; i < 16; i++) {
+						build.add("fill 2992 " + (100 + i) + " " + (2992 + i) + " 3008 " + (100 + i) + " " + (2992 + i) + " minecraft:stone_brick_stairs[facing=south]");
+					}
+					build.add("tp @s 3000.5 110 3000.7 40 0");
+					command(client, build.toArray(String[]::new));
+				}
+				default -> {
+					var biome = spot.equals("forest") ? net.minecraft.world.level.biome.Biomes.DARK_FOREST : net.minecraft.world.level.biome.Biomes.WINDSWEPT_HILLS;
+					server.execute(() -> {
+						var level = server.overworld();
+						var found = level.findClosestBiome3d(h -> h.is(biome), new net.minecraft.core.BlockPos(0, 80, 0), 6400, 32, 64);
+						var at = found.getFirst();
+						level.getChunk(at.getX() >> 4, at.getZ() >> 4);
+						int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX(), at.getZ());
+						server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "tp " + me + " " + (at.getX() + 0.5) + " " + y + " " + (at.getZ() + 0.5) + " 0 0");
+					});
+				}
+			}
+		});
+	}
+
+	// ahead of everything still to do
+	private static void step0(int ticks, Runnable run) {
+		steps.addFirst(new Object[] {ticks, run});
 	}
 
 	private static void shots(Minecraft client) {

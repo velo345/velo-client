@@ -49,7 +49,8 @@ package net.veloclient.velo.client.lobby;
 		var translucent = terrain("translucent").withShaderDefine("WATERY")
 				.withDepthStencilState(new com.mojang.renderpearl.api.pipeline.DepthStencilState(com.mojang.renderpearl.api.pipeline.CompareOp.LESS_THAN_OR_EQUAL, false))
 				.withColorTargetState(new com.mojang.renderpearl.api.pipeline.ColorTargetState(com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT)).build();
-		return new com.mojang.blaze3d.pipeline.RenderPipeline[] {sky, solid, cutout, translucent};
+		var figure = terrain("figure").withShaderDefine("CUTOUT").withShaderDefine("FIGURE").withDepthStencilState(depth).build();
+		return new com.mojang.blaze3d.pipeline.RenderPipeline[] {sky, solid, cutout, translucent, figure};
 	}
 
 	// The pass over the whole main picture: colour and depth, kept as they are.
@@ -72,6 +73,11 @@ package net.veloclient.velo.client.lobby;
 
 	static void bindAtlas(com.mojang.renderpearl.api.commands.RenderPass pass) {
 		var atlas = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
+		pass.setUniform("Atlas", atlas.textureView(), atlas.sampler());
+	}
+
+	static void bindSkin(com.mojang.renderpearl.api.commands.RenderPass pass, net.minecraft.resources.Identifier id) {
+		var atlas = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(id);
 		pass.setUniform("Atlas", atlas.textureView(), atlas.sampler());
 	}
 
@@ -130,7 +136,8 @@ package net.veloclient.velo.client.lobby;
 		var translucent = terrain("translucent").withShaderDefine("WATERY")
 				.withDepthStencilState(new com.mojang.renderpearl.api.pipeline.DepthStencilState(com.mojang.renderpearl.api.pipeline.CompareOp.LESS_THAN_OR_EQUAL, false))
 				.withColorTargetState(new com.mojang.renderpearl.api.pipeline.ColorTargetState(com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT)).build();
-		return new com.mojang.blaze3d.pipeline.RenderPipeline[] {sky, solid, cutout, translucent};
+		var figure = terrain("figure").withShaderDefine("CUTOUT").withShaderDefine("FIGURE").withDepthStencilState(depth).build();
+		return new com.mojang.blaze3d.pipeline.RenderPipeline[] {sky, solid, cutout, translucent, figure};
 	}
 
 	// The pass over the whole main picture: colour and depth, kept as they are.
@@ -153,6 +160,11 @@ package net.veloclient.velo.client.lobby;
 
 	static void bindAtlas(com.mojang.renderpearl.api.commands.RenderPass pass) {
 		var atlas = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
+		pass.setUniform("Atlas", atlas.getTextureView(), atlas.getSampler());
+	}
+
+	static void bindSkin(com.mojang.renderpearl.api.commands.RenderPass pass, net.minecraft.resources.Identifier id) {
+		var atlas = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(id);
 		pass.setUniform("Atlas", atlas.getTextureView(), atlas.getSampler());
 	}
 
@@ -210,7 +222,8 @@ package net.veloclient.velo.client.lobby;
 		var translucent = terrain("translucent").withShaderDefine("WATERY")
 				.withDepthStencilState(new com.mojang.blaze3d.pipeline.DepthStencilState(com.mojang.blaze3d.platform.CompareOp.LESS_THAN_OR_EQUAL, false))
 				.withColorTargetState(new com.mojang.blaze3d.pipeline.ColorTargetState(com.mojang.blaze3d.pipeline.BlendFunction.TRANSLUCENT)).build();
-		return new com.mojang.blaze3d.pipeline.RenderPipeline[] {sky, solid, cutout, translucent};
+		var figure = terrain("figure").withShaderDefine("CUTOUT").withShaderDefine("FIGURE").withDepthStencilState(depth).build();
+		return new com.mojang.blaze3d.pipeline.RenderPipeline[] {sky, solid, cutout, translucent, figure};
 	}
 
 	// The pass over the whole main picture: colour and depth, kept as they are.
@@ -233,6 +246,11 @@ package net.veloclient.velo.client.lobby;
 
 	static void bindAtlas(com.mojang.blaze3d.systems.RenderPass pass) {
 		var atlas = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
+		pass.bindTexture("Atlas", atlas.getTextureView(), atlas.getSampler());
+	}
+
+	static void bindSkin(com.mojang.blaze3d.systems.RenderPass pass, net.minecraft.resources.Identifier id) {
+		var atlas = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(id);
 		pass.bindTexture("Atlas", atlas.getTextureView(), atlas.getSampler());
 	}
 

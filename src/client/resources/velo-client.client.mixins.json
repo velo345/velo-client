@@ -9,6 +9,7 @@
 		"ModelPartSplitAccessor",
 		"PostEffectsFrameMixin",
 		"LobbyFrameMixin",
+        "LobbyLeaveMixin",
 		"CameraLevelGuardMixin",
 		"AtmosphericFogMixin",
 		"OwnNameTagMixin",

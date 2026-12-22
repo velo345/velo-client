@@ -82,6 +82,51 @@ public final class SceneCapture {
 		}
 	}
 
+	// Leaving the world (before it goes away): stores the nearest free place around you, all at once.
+	static void leaving() {
+		var client = net.minecraft.client.Minecraft.getInstance();
+		var world = client.level;
+		var player = client.player;
+		if (broken || world == null || player == null || !Lobby.supported() || Lobby.style() == 0
+				|| net.veloclient.velo.client.util.ClientCompat.currentServerAddress() == null && !net.veloclient.velo.client.util.ClientCompat.isSingleplayer()) {
+			return;
+		}
+		try {
+			level = world;
+			SpotFinder.Spot found = SpotFinder.find(grid(world), (x, y, z, yaw) -> score(new net.minecraft.world.phys.Vec3(x, y, z), yaw),
+					player.getX(), player.getY(), player.getZ(), player.getYRot());
+			// open water or the void all around: the last good place stays
+			if (found != null) {
+				Job last = new Job(world, SceneStore.id(key()), placeName(), new net.minecraft.world.phys.Vec3(found.x(), found.y(), found.z()), found.yaw(), 100);
+				while (!last.step()) {
+					// the game is leaving anyway
+				}
+				// on the writer thread so an older copy can't land afterwards, and waited for so quitting can't lose it
+				WRITER.submit(last::finish).get(10, java.util.concurrent.TimeUnit.SECONDS);
+			}
+		} catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | RuntimeException | LinkageError e) {
+			net.veloclient.velo.VeloClient.LOGGER.warn("[Velo] Lobby scene not saved on leaving", e);
+		} finally {
+			forget();
+		}
+	}
+
+	private static SpotFinder.Grid grid(net.minecraft.client.multiplayer.ClientLevel world) {
+		var pos = new net.minecraft.core.BlockPos.MutableBlockPos();
+		return new SpotFinder.Grid() {
+			@Override
+			public double top(int x, int y, int z) {
+				var shape = world.getBlockState(pos.set(x, y, z)).getCollisionShape(world, pos);
+				return shape.isEmpty() ? 0 : shape.max(net.minecraft.core.Direction.Axis.Y);
+			}
+
+			@Override
+			public boolean fluid(int x, int y, int z) {
+				return !world.getBlockState(pos.set(x, y, z)).getFluidState().isEmpty();
+			}
+		};
+	}
+
 	// Dev only (TitleShots): stores the place the player stands at, looking the way they look.
 	static void now(String name, float yaw) {
 		var client = net.minecraft.client.Minecraft.getInstance();
@@ -140,7 +185,7 @@ public final class SceneCapture {
 	private static void rate() {
 		// starting with where you look: that view wins unless another is clearly better
 		float yaw = baseYaw + direction * 360f / DIRECTIONS;
-		double score = score(yaw);
+		double score = SpotFinder.visible(grid(level), spot.x, spot.y, spot.z, yaw, SpotFinder.FAR) ? score(spot, yaw) : 0;
 		if (score > 0) {
 			score += direction == 0 ? 30 : direction == 1 || direction == DIRECTIONS - 1 ? 15 : 0;
 		}
@@ -173,18 +218,9 @@ public final class SceneCapture {
 	}
 
 	// 0-100: how good the picture would be, looking along yaw with the player in front of the lens
-	private static double score(float yaw) {
+	private static double score(net.minecraft.world.phys.Vec3 spot, float yaw) {
 		double dx = -Math.sin(Math.toRadians(yaw)), dz = Math.cos(Math.toRadians(yaw));
 		double x = spot.x, y = spot.y, z = spot.z;
-		// the camera stands behind... the player looks back at it: nothing may be in between
-		for (double d = 1; d <= 4; d += 0.5) {
-			for (int side = -1; side <= 1; side++) {
-				double px = x - dx * d - dz * side * 0.8, pz = z - dz * d + dx * side * 0.8;
-				if (solid(at(px, y + 1.25, pz)) || solid(at(px, y + 2, pz))) {
-					return 0;
-				}
-			}
-		}
 		// room for the party left and right, on level ground
 		int level3 = 0;
 		for (int a = -2; a <= 2; a++) {
@@ -194,10 +230,6 @@ public final class SceneCapture {
 					level3++;
 				}
 			}
-		}
-		// the player and someone beside them need ground; it need not be flat
-		if (level3 < 4) {
-			return 0;
 		}
 		boolean roofed = level.dimensionType().hasCeiling();
 		double open = 0, built = 0, lights = 0, change = 0;
@@ -234,9 +266,6 @@ public final class SceneCapture {
 				open += Math.min(1, d / 48);
 			}
 		}
-		if (!level.hasChunk(((int) (x + dx * 56)) >> 4, ((int) (z + dz * 56)) >> 4)) {
-			return 0;
-		}
 		double score = 34 * open / rays;
 		score += roofed ? 8 : 20.0 * sky / 7;
 		score += 18 * Math.min(1, built / 6);
@@ -249,7 +278,7 @@ public final class SceneCapture {
 		if (!roofed && !level.canSeeSky(net.minecraft.core.BlockPos.containing(x, y + 1, z))) {
 			score -= 14;
 		}
-		return Math.max(0, score);
+		return Math.max(1, score);
 	}
 
 	private static boolean built(net.minecraft.core.BlockPos pos) {

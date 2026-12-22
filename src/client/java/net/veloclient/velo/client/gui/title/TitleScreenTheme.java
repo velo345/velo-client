@@ -403,6 +403,11 @@ public final class TitleScreenTheme {
 				TITLE_PICTURE.release();
 				// the place you last played, in 3D (Settings > Title place); the panorama while there is none yet
 				net.veloclient.velo.client.lobby.Lobby.open();
+				//? if <26.1 {
+				net.veloclient.velo.client.lobby.Lobby.leave(net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.minecraft.client.gui.screen.multiplayer.ConnectScreen);
+				//?} else {
+				/*net.veloclient.velo.client.lobby.Lobby.leave(net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.minecraft.client.gui.screens.ConnectScreen);
+				*///?}
 				if (net.veloclient.velo.client.lobby.Lobby.ready()) {
 					// the menu stands on the side of `align`: the place moves over to the other side
 					net.veloclient.velo.client.lobby.Lobby.focus("left".equals(look.align) ? 0.58f : "right".equals(look.align) ? 0.42f : 0.5f);
