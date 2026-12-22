@@ -9,7 +9,7 @@ pub mod party_chat;
 pub mod party_lobby;
 
 use crate::app::App;
-use crate::shell::{popover, toasts};
+use crate::shell::popover;
 use crate::{data, widgets};
 use std::rc::Rc;
 use velo_system::running::RunningInstance;

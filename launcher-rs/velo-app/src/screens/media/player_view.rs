@@ -100,6 +100,38 @@ fn clock(seconds: f64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
+pub(super) fn draw_ruler(ui: &mut Ui, ruler: NodeId, w: f64, duration: f64) {
+    if w <= 0.0 || duration <= 0.0 || !duration.is_finite() {
+        return;
+    }
+    ui.resize_relocate(ruler, 0.0, 0.0, w, 28.0);
+    let min_step = duration / (w / 85.0).clamp(1.0, 20.0);
+    let step = [1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0]
+        .into_iter().find(|&s| s >= min_step).unwrap_or_else(|| (min_step / 60.0).ceil() * 60.0);
+    let ticks = (duration * 5.0 / step).floor() as usize;
+    let mut marks = Vec::new();
+    for i in 0..=ticks {
+        let seconds = i as f64 * step / 5.0;
+        let fraction = seconds / duration;
+        let x = w * fraction;
+        let major = i % 5 == 0;
+        let tick = ui.region();
+        ui.set_managed(tick, false);
+        ui.set_style(tick, "-fx-background-color: -v-mute;");
+        let h = if major { 9.0 } else { 4.0 };
+        ui.resize_relocate(tick, x, 27.0 - h, 1.0, h);
+        marks.push(tick);
+        if major {
+            let label = widgets::label(ui, &clock(seconds), &["t-mono"]);
+            ui.set_style(label, "-fx-font-size: 11; -fx-text-fill: -v-text;");
+            ui.set_managed(label, false);
+            ui.resize_relocate(label, (x - 16.0).min(w - 38.0).max(0.0), 0.0, 52.0, 16.0);
+            marks.push(label);
+        }
+    }
+    ui.rebuild(ruler, &marks);
+}
+
 pub fn build(ui: &mut Ui, clip: &Path) -> (ClipPlayerView, NodeId) {
     let picture = ui.image_view(None);
     ui.set_preserve_ratio(picture, true);
@@ -395,32 +427,7 @@ impl ClipPlayerView {
         }
         if w > 0.0 && duration.is_finite() && n.scale.get() != (w, duration) {
             n.scale.set((w, duration));
-            ui.resize_relocate(n.ruler, 0.0, 0.0, w, 28.0);
-            let min_step = duration / (w / 85.0).clamp(1.0, 20.0);
-            let step = [1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0]
-                .into_iter().find(|&s| s >= min_step).unwrap_or_else(|| (min_step / 60.0).ceil() * 60.0);
-            let ticks = (duration * 5.0 / step).floor() as usize;
-            let mut marks = Vec::new();
-            for i in 0..=ticks {
-                let seconds = i as f64 * step / 5.0;
-                let fraction = seconds / duration;
-                let x = w * fraction;
-                let major = i % 5 == 0;
-                let tick = ui.region();
-                ui.set_managed(tick, false);
-                ui.set_style(tick, "-fx-background-color: -v-mute;");
-                let h = if major { 9.0 } else { 4.0 };
-                ui.resize_relocate(tick, x, 27.0 - h, 1.0, h);
-                marks.push(tick);
-                if major {
-                    let label = widgets::label(ui, &clock(seconds), &["t-mono"]);
-                    ui.set_style(label, "-fx-font-size: 11; -fx-text-fill: -v-text;");
-                    ui.set_managed(label, false);
-                    ui.resize_relocate(label, (x - 16.0).min(w - 38.0).max(0.0), 0.0, 52.0, 16.0);
-                    marks.push(label);
-                }
-            }
-            ui.rebuild(n.ruler, &marks);
+            draw_ruler(ui, n.ruler, w, duration);
         }
         let from = w * self.trim_from() / duration;
         let to = w * self.trim_to() / duration;

@@ -685,17 +685,35 @@ impl View {
         ui.add(stage, loading);
         let play = widgets::button(ui, "Pause", &["v-btn", "v-primary"]);
         let seek = ui.slider(0.0, 1.0, 0.0);
-        // the kept part while trimming, drawn behind the seek bar
+        let track = ui.region();
+        let played = ui.region();
         let kept = ui.region();
-        ui.set_style(
-            kept,
-            "-fx-background-color: -velo-accent-soft; -fx-border-color: -velo-accent; -fx-border-width: 0 2 0 2; -fx-background-radius: 4; -fx-border-radius: 4;",
-        );
-        ui.set_managed(kept, false);
+        let head = ui.region();
+        let ruler = ui.pane(&[]);
+        ui.set_style(track, "-fx-background-color: rgba(224,38,46,0.34); -fx-background-radius: 3;");
+        ui.set_style(played, "-fx-background-color: -v-red; -fx-background-radius: 3;");
+        ui.set_style(head, "-fx-background-color: white;");
+        ui.set_style(kept, "-fx-border-color: white; -fx-border-width: 1 4; -fx-border-radius: 3;");
+        for part in [track, played, kept, head, ruler] {
+            ui.set_managed(part, false);
+            ui.set_mouse_transparent(part, true);
+        }
         ui.set_visible(kept, false);
-        let seek_box = ui.pane(&[kept, seek]);
-        ui.set_min_height(seek_box, 24.0);
-        ui.set_pref_height(seek_box, 24.0);
+        // Keep native keyboard and drag handling under the same ruler as MP4.
+        ui.set_opacity(seek, 0.0);
+        ui.set_managed(seek, false);
+        let seek_box = ui.pane(&[track, played, kept, head, ruler, seek]);
+        ui.set_cursor(seek_box, Cursor::Hand);
+        ui.set_min_height(seek_box, 62.0);
+        ui.set_pref_height(seek_box, 62.0);
+        ui.add_class(controls, "clip-controls");
+        ui.set_padding(controls, (6.0, 14.0, 6.0, 14.0));
+        let progress = move |ui: &mut Ui| {
+            let at = ui.width(seek_box) * ui.slider_value(seek);
+            ui.resize_relocate(played, 0.0, 31.0, at, 24.0);
+            ui.resize_relocate(head, at - 1.0, 17.0, 2.0, 44.0);
+        };
+        ui.listen(seek, Prop::Value, move |ui, _| progress(ui));
         ui.set_pref_width(seek_box, 0.0);
         ui.set_hgrow(seek_box, Priority::Always);
         let time = widgets::label(ui, "0.0s", &["v-small"]);
@@ -734,16 +752,22 @@ impl View {
                 let last = (clip.len() as i64 - 1).max(1) as f64;
                 let w = ui.width(seek_box);
                 ui.set_visible(kept, true);
-                ui.resize_relocate(kept, w * from as f64 / last, 2.0, (w * (to - from) as f64 / last).max(4.0), 20.0);
+                ui.resize_relocate(kept, w * from as f64 / last, 29.0, (w * (to - from) as f64 / last).max(4.0), 28.0);
                 let (a, b, length) = (from as f64 / clip.fps, to as f64 / clip.fps, (to - from + 1) as f64 / clip.fps);
                 ui.set_text(range, &format!("{}s - {}s  ({}s)", tenths(a), tenths(b), tenths(length)));
             })
         };
         {
             let paint = paint.clone();
+            let clip = clip.clone();
             ui.listen(seek_box, Prop::Width, move |ui, b| {
                 let w = ui.width(b);
-                ui.set_pref_width(seek, w);
+                ui.resize_relocate(seek, 0.0, 0.0, w, 62.0);
+                ui.resize_relocate(track, 0.0, 31.0, w, 24.0);
+                if let Some(c) = clip.borrow().as_ref() {
+                    player_view::draw_ruler(ui, ruler, w, c.seconds());
+                }
+                progress(ui);
                 paint(ui);
             });
         }
@@ -826,6 +850,7 @@ impl View {
                             ui.dispose(loading);
                             ui.set_disable(trim_button, false);
                             if !opened.is_empty() {
+                                player_view::draw_ruler(ui, ruler, ui.width(seek_box), opened.seconds());
                                 *clip.borrow_mut() = Some(opened.clone());
                                 view.start_playback(ui, opened, Playback { picture, play, seek, time, stage, trim, position });
                             }
