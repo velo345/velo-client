@@ -1147,3 +1147,24 @@ pub fn kill_fx_frames(env: &EnvRef, kind: killfx::Kind, width: f64, height: f64,
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strand_clears_sleeves_and_splits_at_player_depth() {
+        let (sprites, _) = project_with(|p| {
+            assert_eq!(p.strand(0.3, 0.0), (0.3, 0.0));
+            p.clearance.set(true);
+            assert_eq!(p.strand(0.0, 0.0), (0.0, 0.0));
+            assert_eq!(p.strand(0.9, 0.0), (0.9, 0.0));
+            let (x, z) = p.strand(0.3, -0.4);
+            assert!((x.hypot(z) - 0.74).abs() < 1e-6);
+            p.beam(0.4, 1.0, 0.1, 0.4, 1.1, -0.1, 0.03, 0xffffff, 1.0);
+        }, 100.0, 100.0, 200.0, 100.0, 0.0, VIEWER_FEET_Y);
+        assert_eq!(sprites.len(), 2);
+        assert!(sprites[0].depth > 0.0 && sprites[1].depth < 0.0);
+        assert_eq!((sprites[0].x2, sprites[0].y2), (sprites[1].x, sprites[1].y));
+    }
+}

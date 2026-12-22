@@ -221,6 +221,27 @@ pub(crate) fn act(ui: &mut Ui, win: WindowId, action: &str) {
         return;
     }
     let Some((kind, want)) = action.split_once(':') else { return };
+    if kind == "servers" {
+        crate::app::app().navigate(ui, "servers");
+        return;
+    }
+    // Hold the pointer across screenshots to verify the insertion preview.
+    if kind == "drag-server" {
+        let Some((from, to)) = want.split_once(',') else { return };
+        let (Ok(from), Ok(to)) = (from.parse::<usize>(), to.parse::<usize>()) else { return };
+        let (_, ids) = ui.dump_bounds_ids(win);
+        let cards: Vec<_> = ids.into_iter().filter(|&id| ui.has_class(id, "srv-row") && ui.is_visible(id))
+            .map(|id| ui.bounds_in_scene(id)).collect();
+        let (Some(a), Some(b)) = (cards.get(from), cards.get(to)) else { return };
+        ui.pointer_moved(win, Some((a.x + a.w * 0.4, a.y + a.h * 0.5)));
+        ui.pointer_button(win, MouseButton::Primary, true, Modifiers::default());
+        ui.pointer_moved(win, Some((b.x + b.w * 0.44, b.y + b.h * 0.6)));
+        return;
+    }
+    if kind == "release" {
+        ui.pointer_button(win, MouseButton::Primary, false, Modifiers::default());
+        return;
+    }
     // wheel:x,y,dy - one wheel notch(es) at a scene point (dy < 0 scrolls down); scrolls: prints every scroll pane's value
     if kind == "wheel" {
         let v: Vec<f64> = want.split(',').filter_map(|p| p.trim().parse().ok()).collect();
