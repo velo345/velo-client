@@ -145,15 +145,18 @@ impl LaunchBar {
 
         let meta = widgets::label(ui, "", &["v-home-meta"]);
         let mods = widgets::button(ui, "", &["v-home-mods"]);
-        let glyph = icons::icon(ui, "box", 17.0, Rgba::WHITE);
+        let glyph = icons::icon(ui, "box", 18.0, Rgba::WHITE);
         ui.set_graphic(mods, Some(glyph));
         ui.set_min_width(mods, USE_PREF_SIZE);
+        ui.set_min_height(mods, 38.0);
+        ui.set_pref_height(mods, 38.0);
+        ui.set_max_height(mods, 38.0);
         widgets::tooltip(ui, mods, "This profile's mods, packs, worlds and settings");
         let f = host.open_profile_options;
         ui.on_action(mods, move |ui, _| f(ui));
         let about = ui.hbox(14.0, &[meta, mods]);
         ui.set_alignment(about, Pos::CenterLeft);
-        ui.set_min_height(about, 28.0);
+        ui.set_min_height(about, 40.0);
 
         let play = widgets::button(ui, "", &["v-play"]);
         let glyph = icons::icon(ui, "play", 18.0, Rgba::WHITE);
@@ -166,7 +169,8 @@ impl LaunchBar {
         widgets::tooltip(ui, more, "Switch profile");
         let f = host.open_play_menu;
         ui.on_action(more, move |ui, _| f(ui, more));
-        let split = ui.hbox(1.0, &[play, more]);
+        ui.set_shown(more, false);
+        let split = ui.hbox(0.0, &[play]);
 
         let [busy, fill, who, stage, detail, percent, cancel] = build_busy(ui);
 
@@ -249,11 +253,10 @@ impl LaunchBar {
         let changed = ui.get_text(self.name) != target.name;
         ui.set_text(self.name, &target.name);
         ui.set_text(self.meta, &target.meta);
-        ui.set_text(self.mods, &target.mods);
-        ui.set_shown(self.mods, !target.mods.is_empty());
+        ui.set_text(self.mods, &if target.mods.is_empty() { "Mods & packs".to_string() } else { format!("Mods & packs · {}", target.mods) });
+        ui.set_shown(self.mods, true);
         ui.set_text(self.play, &target.play_label);
-        ui.set_shown(self.more, true);
-        ui.toggle_class(self.play, "v-play-left", true);
+        ui.set_shown(self.more, false);
         self.state.borrow_mut().version = target.version;
         self.sync_dock(ui);
         if changed && ui.window_of(self.block).is_some() && !crate::app::app().tour {

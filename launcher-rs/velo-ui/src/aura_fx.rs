@@ -107,7 +107,9 @@ impl Projector {
         let d = rz + self.distance;
         if my > 0.0 {
             // below the camera (the ground circle, things at the feet): its nearest points must stay above the box's edge
-            self.ground_need.set(self.ground_need.get().max(my * self.focal / self.cy - rz));
+            // and not out of its sides either (a wide ring on a narrow box was cut off at the left and right)
+            let sideways = rx.abs() * self.focal / self.cx.max(1.0) - rz;
+            self.ground_need.set(self.ground_need.get().max(my * self.focal / self.cy - rz).max(sideways));
         }
         (d >= 5.0).then(|| [self.cx + rx * self.focal / d, self.cy + my * self.focal / d, rz, d])
     }

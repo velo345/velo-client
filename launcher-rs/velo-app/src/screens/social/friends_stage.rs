@@ -51,7 +51,7 @@ fn others() -> Vec<Member> {
         .collect()
 }
 
-pub fn build(ui: &mut Ui) -> NodeId {
+pub fn build(ui: &mut Ui, open_party: Rc<dyn Fn(&mut Ui)>) -> NodeId {
     let app = app();
     let profile = app.current_profile().map(|p| crate::data::id_of(&p).to_string()).unwrap_or_default();
     let image = scene(app.world_for(&profile));
@@ -67,14 +67,23 @@ pub fn build(ui: &mut Ui) -> NodeId {
     let floor_name = widgets::label(ui, "", &["fr-floor-name"]);
     let floor_room = widgets::label(ui, "", &["fr-floor-room"]);
     let floor_text = ui.vbox(1.0, &[floor_name, floor_room]);
-    let floor = ui.hbox(10.0, &[floor_text]);
+    let push = widgets::hspacer(ui);
+    let party_button = widgets::button(ui, "Party", &["v-btn", "v-primary"]);
+    let glyph = icons::icon(ui, "users", 15.0, Rgba::WHITE);
+    ui.set_graphic(party_button, Some(glyph));
+    ui.set_graphic_text_gap(party_button, 8.0);
+    ui.set_min_width(party_button, USE_PREF_SIZE);
+    widgets::tooltip(ui, party_button, "Members, voice chat, party chat and leaving");
+    ui.on_action(party_button, move |ui, _| open_party(ui));
+    let floor = ui.hbox(10.0, &[floor_text, push, party_button]);
     ui.set_alignment(floor, Pos::CenterLeft);
+    ui.set_max_width(floor, MAX);
     ui.add_class(floor, "fr-floor");
     ui.set_max_height(floor, 64.0);
     ui.set_min_height(floor, 64.0);
     let stack = ui.stack(&[canvas, places, floor]);
     ui.set_child_alignment(places, Pos::BottomCenter);
-    ui.set_alignment(floor, Pos::BottomLeft);
+    ui.set_child_alignment(floor, Pos::BottomLeft);
     ui.set_min_height(stack, HEIGHT);
     ui.set_pref_height(stack, HEIGHT);
     ui.set_max_height(stack, HEIGHT);

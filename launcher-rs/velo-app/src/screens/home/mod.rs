@@ -231,7 +231,7 @@ fn player_stage(app: &Rc<App>, ui: &mut Ui) -> (NodeId, NodeId) {
     ui.set_child_alignment(shadow, Pos::BottomCenter);
     ui.set_margin(shadow, (0.0, 0.0, 8.0, 0.0));
     let slot = ui.stack(&[]);
-    ui.set_max_width(slot, 460.0);
+    ui.set_max_width(slot, 820.0);
     ui.set_min_size(slot, 0.0, 0.0);
     let column = ui.vbox(4.0, &[]);
     ui.set_alignment(column, Pos::BottomCenter);

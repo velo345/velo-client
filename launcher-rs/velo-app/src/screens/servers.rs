@@ -22,50 +22,137 @@ fn name_of(s: &SavedServer) -> String {
     s.name.clone().unwrap_or_default()
 }
 
+// ---- favourites: the same file and key the in-game list uses (`config/velo-servers.json`, "favourites") ----
+
+fn fav_file() -> std::path::PathBuf {
+    crate::app::app().env.root.join("velo-servers.json")
+}
+
+fn favourites() -> Vec<String> {
+    let text = std::fs::read_to_string(fav_file()).unwrap_or_default();
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    json.get("favourites")
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_lowercase)).collect())
+        .unwrap_or_default()
+}
+
+fn toggle_favourite(address: &str) {
+    let text = std::fs::read_to_string(fav_file()).unwrap_or_default();
+    let mut json: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|_| serde_json::json!({}));
+    if !json.is_object() {
+        json = serde_json::json!({});
+    }
+    let key = address.to_lowercase();
+    let mut list = favourites();
+    if let Some(i) = list.iter().position(|a| *a == key) {
+        list.remove(i);
+    } else {
+        list.push(key);
+    }
+    json["favourites"] = serde_json::json!(list);
+    if let Err(e) = std::fs::write(fav_file(), json.to_string()) {
+        velo_system::log::info(format!("Couldn't save favourites: {e}"));
+    }
+}
+
+fn add_server_dialog(ui: &mut Ui) {
+    edit_dialog(ui, "Add Server", "", "", 25565, None, |ui, r| {
+        if let Err(e) = store::add_server(&layout(), &r.name, &r.host, r.port, r.instance_id.as_deref()) {
+            velo_system::log::info(format!("Couldn't save the server: {e}"));
+        }
+        show(&crate::app::app(), ui);
+    });
+}
+
+/// A section label with its count ("FAVOURITES  2"), like the in-game list.
+fn section_head(ui: &mut Ui, title: &str, count: usize) -> NodeId {
+    let t = widgets::label(ui, &title.to_uppercase(), &["v-sec-title"]);
+    let n = widgets::label(ui, &count.to_string(), &["v-sec-count"]);
+    let head = ui.hbox(8.0, &[t, n]);
+    ui.set_alignment(head, Pos::CenterLeft);
+    ui.set_padding(head, (12.0, 4.0, 0.0, 4.0));
+    head
+}
+
 pub fn show(app: &Rc<App>, ui: &mut Ui) {
+    show_filter(app, ui, "all");
+}
+
+fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
     app.set_current_page(show);
     app.set_active_page(ui, "servers");
     let servers = data::servers(&app.env);
-    let sub = format!("{}{}", servers.len(), if servers.len() == 1 { " saved server" } else { " saved servers" });
-    let (search_box, search) = parts::search(ui, "Search your servers", |_, _| {});
+    let favs = favourites();
+    let (search_box, search) = parts::search(ui, "Search servers", |_, _| {});
     ui.set_pref_width(search_box, 260.0);
     let refresh_all = parts::icon_button(ui, "refresh", "Refresh all", |_, _| {});
-    let add = parts::button_icon(ui, "plus", "Add server", parts::Kind::Primary, |ui| {
-        edit_dialog(ui, "Add Server", "", "", 25565, None, |ui, r| {
-            if let Err(e) = store::add_server(&layout(), &r.name, &r.host, r.port, r.instance_id.as_deref()) {
-                velo_system::log::info(format!("Couldn't save the server: {e}"));
-            }
-            show(&crate::app::app(), ui);
-        });
-    });
+    let direct = parts::button_small(ui, "Add server", parts::Kind::Plain, |ui| add_server_dialog(ui));
+    let add = parts::button_icon(ui, "plus", "Add server", parts::Kind::Primary, |ui| add_server_dialog(ui));
+
+    // filter chips: what the list shows
+    let chips = parts::segmented(
+        ui,
+        &[("all", "All"), ("favourites", "Favourites"), ("partners", "Partners")],
+        filter,
+        |ui, id| {
+            let f: &'static str = match id {
+                "favourites" => "favourites",
+                "partners" => "partners",
+                _ => "all",
+            };
+            show_filter(&crate::app::app(), ui, f);
+        },
+    );
 
     let list = ui.vbox(10.0, &[]);
-    if servers.is_empty() {
-        let empty_title = parts::heading(ui, "No servers yet");
-        let hint = parts::mute(ui, "Add the servers you play on - you'll see who's online and can launch straight into them.");
-        let empty = ui.vbox(10.0, &[empty_title, hint]);
-        ui.add_class(empty, "dashed-tile");
-        ui.set_alignment(empty, Pos::Center);
-        ui.set_padding(empty, 48.0);
-        ui.on_mouse_clicked(empty, move |ui, _| ui.fire(add));
-        ui.add(list, empty);
-    }
-    // the page title row, partners and discovery under it, then your servers in their own section
-    let yours = parts::heading(ui, "Your servers");
-    let note = parts::small(ui, &sub);
-    let push = widgets::hspacer(ui);
-    let yours_head = ui.hbox(0.0, &[yours, push, note]);
-    ui.set_alignment(yours_head, Pos::CenterLeft);
-    ui.set_padding(yours_head, (14.0, 4.0, 2.0, 4.0));
-    ui.insert(list, 0, yours_head);
-    let discover = crate::screens::discover::build(ui, joiner(), false);
-    ui.insert(list, 0, discover);
     let refreshers: Rc<RefCell<Vec<Rc<dyn Fn(&mut Ui)>>>> = Rc::default();
     let mut rows = Vec::new();
-    for server in &servers {
-        let row = server_row(app, ui, server, &refreshers);
-        rows.push((row, format!("{} {}", name_of(server), server.address()).to_lowercase()));
-        ui.add(list, row);
+    let is_fav = |s: &SavedServer| favs.contains(&s.address().to_lowercase());
+    let fav_servers: Vec<&SavedServer> = servers.iter().filter(|s| is_fav(s)).collect();
+    let other_servers: Vec<&SavedServer> = servers.iter().filter(|s| !is_fav(s)).collect();
+
+    // Discover: partner servers and friends' worlds (hidden under Favourites)
+    if filter != "favourites" {
+        let discover = crate::screens::discover::build(ui, joiner(), false);
+        ui.add(list, discover);
+    }
+    if filter != "partners" {
+        if servers.is_empty() {
+            let empty_title = parts::heading(ui, "No servers yet");
+            let hint = parts::mute(ui, "Add the servers you play on - you'll see who's online and can launch straight into them.");
+            let add_here = parts::button_icon(ui, "plus", "Add server", parts::Kind::Primary, |ui| add_server_dialog(ui));
+            let direct_here = parts::button(ui, "Add server", parts::Kind::Plain, |ui| add_server_dialog(ui));
+            let buttons = ui.hbox(8.0, &[add_here, direct_here]);
+            ui.set_alignment(buttons, Pos::Center);
+            let empty = ui.vbox(12.0, &[empty_title, hint, buttons]);
+            ui.add_class(empty, "dashed-tile");
+            ui.set_alignment(empty, Pos::Center);
+            ui.set_padding(empty, 40.0);
+            let head = section_head(ui, "All servers", 0);
+            ui.add(list, head);
+            ui.add(list, empty);
+        } else {
+            for (title, group, pinned) in [("Favourites", &fav_servers, true), ("All servers", &other_servers, false)] {
+                if group.is_empty() && (pinned && filter != "favourites" || !pinned && filter == "favourites") {
+                    continue;
+                }
+                if !pinned && filter == "favourites" {
+                    continue;
+                }
+                let head = section_head(ui, title, group.len());
+                ui.add(list, head);
+                if group.is_empty() {
+                    let hint = parts::mute(ui, "Star a server to pin it here.");
+                    ui.add(list, hint);
+                }
+                for server in group {
+                    let row = server_row(app, ui, server, &refreshers, pinned);
+                    rows.push((row, format!("{} {}", name_of(server), server.address()).to_lowercase()));
+                    ui.add(list, row);
+                }
+            }
+        }
     }
     ui.listen(search, Prop::Text, move |ui, s| {
         let q = ui.get_text(s).trim().to_lowercase();
@@ -85,39 +172,15 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     let scroll = ui.scroll_pane(Some(list));
     ui.set_fit_to_width(scroll, true);
     ui.set_hbar_policy(scroll, ScrollPolicy::Never);
-    ui.set_hgrow(scroll, Priority::Always);
-    let aside = aside(ui);
-    let body = ui.hbox(18.0, &[scroll, aside]);
-    ui.listen(body, Prop::Width, move |ui, b| {
-        let wide = ui.width(b) > 1000.0;
-        ui.set_shown(aside, wide);
-    });
-    ui.set_vgrow(body, Priority::Always);
-    let page = ui.vbox(18.0, &[body]);
+    ui.set_vgrow(scroll, Priority::Always);
+    let page = ui.vbox(14.0, &[chips, scroll]);
     ui.add_class(page, "page");
     app.set_content(ui, page);
-    parts::page_tools(ui, &[search_box, refresh_all, add]);
+    parts::page_tools(ui, &[search_box, refresh_all, direct, add]);
     app.shell().top_bar.set_own_search(ui, true);
 }
 
-/// Right of the server list: which friends are playing where (with Join), and how Quick Play works.
-fn aside(ui: &mut Ui) -> NodeId {
-    let friends = crate::screens::home::panels::friends(ui, |ui, address| join_friend_server(ui, address, None), |ui| crate::app::app().navigate(ui, "friends"));
-    let tip_title = parts::strong(ui, "Quick Play");
-    let tip = parts::small(
-        ui,
-        "Each server launches with the profile you pick under its name. On Home, the chips under Play join any saved server directly.",
-    );
-    ui.set_wrap_text(tip, true);
-    let tip_card = parts::card(ui, 6.0, &[tip_title, tip]);
-    let aside = ui.vbox(12.0, &[friends, tip_card]);
-    ui.set_min_width(aside, 300.0);
-    ui.set_pref_width(aside, 300.0);
-    ui.set_max_width(aside, 300.0);
-    aside
-}
-
-fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<RefCell<Vec<Rc<dyn Fn(&mut Ui)>>>>) -> NodeId {
+fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<RefCell<Vec<Rc<dyn Fn(&mut Ui)>>>>, pinned: bool) -> NodeId {
     // crisp pixel favicon | name, version, "via <profile>" and the MOTD | PLAYERS and PING | edit, more, Join
     let icon = ui.image_view(widgets::fallback_server_icon());
     ui.set_fit_width(icon, 56.0);
@@ -302,7 +365,18 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
             ui.show_context_menu(win, &menu, b.x, b.y + b.h + 4.0);
         }
     });
-    let actions = ui.hbox(4.0, &[edit_button, more, connect]);
+    let star = parts::icon_button(ui, "star", if pinned { "Unpin" } else { "Pin to Favourites" }, |_, _| {});
+    if pinned {
+        ui.add_class(star, "v-fav-on");
+    }
+    {
+        let address = server.address();
+        ui.on_action(star, move |ui, _| {
+            toggle_favourite(&address);
+            show(&crate::app::app(), ui);
+        });
+    }
+    let actions = ui.hbox(4.0, &[star, edit_button, more, connect]);
     ui.set_alignment(actions, Pos::CenterRight);
     ui.set_margin(connect, (0.0, 0.0, 0.0, 6.0));
     let row = ui.hbox(16.0, &[icon_holder, info, stats, actions]);
