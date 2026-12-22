@@ -321,6 +321,7 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
     let me = Viewer::new(view.clone(), model, rig, camera, yaw, 18.0);
     let wrapper = view.wrapper();
     ui.set_data(wrapper, me.clone());
+    ui.set_data(wrapper, super::BodyBones(bones, slim));
     let shield: Rc<Cell<Option<[TransformId; 2]>>> = Rc::default();
     ui.set_data(wrapper, LeftArm { view: view.clone(), bone: bones[3], outer: if slim { 7.0 } else { 8.0 }, shield: shield.clone() });
     if let (Some(cape_model), Some(frames)) = (&cape_model, cape) {

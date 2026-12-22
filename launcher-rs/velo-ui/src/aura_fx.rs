@@ -824,16 +824,39 @@ pub fn attach(ui: &mut Ui, env: &EnvRef, viewer_node: NodeId, shown: impl Fn() -
         if h > 1.0 {
             viewer.need_distance(need + GROUND_ROOM);
         }
-        let body = (viewer.view.stood_in(ui, [0.0, VIEWER_FEET_Y, 0.0]), viewer.view.stood_in(ui, [0.0, VIEWER_FEET_Y - 32.0, 0.0]));
+        let body = viewer.view.stood_in(ui, [0.0; 3]).and_then(|_| ui.data::<crate::skin3d::BodyBones>(viewer_node));
+
+        // In the world both canvases sit above the terrain and player.
+        // Project the posed boxes, including idle arm swing and head turns.
+        let mask = body.and_then(|bones| {
+            let mut path = velo_canvas::skia_safe::PathBuilder::new();
+            for (bone, p) in bones.0.into_iter().zip(crate::skin3d::model::parts(bones.1)) {
+                let mut corners = [(0f32, 0f32); 8];
+                for (i, corner) in corners.iter_mut().enumerate() {
+                    let sign = |bit: usize| if i & bit == 0 { -0.5 } else { 0.5 };
+                    let point = [p.cx + sign(1) * (p.w + 0.3), p.cy + p.h / 2.0 + sign(2) * (p.h + 0.3), p.cz + sign(4) * (p.d + 0.3)];
+                    let (x, y, _) = viewer.view.project(ui, bone, point)?;
+                    *corner = ((x - lx) as f32, (y - ly) as f32);
+                }
+                // Use one winding for all visible faces so overlapping limbs stay opaque.
+                for [a, b, c, d] in [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]] {
+                    let (x, y) = corners[a];
+                    let (u, v) = corners[b];
+                    let (r, t) = corners[c];
+                    if (u - x) * (t - y) > (v - y) * (r - x) {
+                        path.move_to(corners[a]).line_to(corners[b]).line_to(corners[c]).line_to(corners[d]).close();
+                    }
+                }
+            }
+            Some(path.detach())
+        });
         back.paint(ui, |g| {
             draw(&env, g, &sprites, false, false);
-            // In the world both canvases sit above the terrain and player.
-            // Keep the rear particles behind the head, torso and legs.
-            if let (Some(feet), Some(head)) = body {
-                let u = (feet.1 - head.1).abs() / 32.0;
-                for (y, half, height) in [(0.0, 4.0, 8.0), (8.0, 7.0, 12.0), (20.0, 3.8, 12.0)] {
-                    g.clear_rect(cx - half * u, head.1 - ly + y * u, half * 2.0 * u, height * u);
-                }
+            if let Some(path) = mask {
+                g.save();
+                g.clip_path(&path);
+                g.clear_rect(0.0, 0.0, lw, lh);
+                g.restore();
             }
         });
         front.paint(ui, |g| draw(&env, g, &sprites, true, false));

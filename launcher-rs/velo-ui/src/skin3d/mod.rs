@@ -37,6 +37,8 @@ use crate::wings3d::Wings3D;
 
 use model::*;
 
+pub(crate) struct BodyBones(pub [N3; 6], pub bool);
+
 /// A live viewer: what AuraFx and the party lobby read from the node's properties (`velo.yaw`, `velo.camera`,
 /// `velo.subScene`). Stored on the viewer node: [`viewer`].
 #[derive(Clone)]
