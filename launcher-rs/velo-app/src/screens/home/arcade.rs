@@ -329,6 +329,10 @@ fn attach_to_card(app: &Rc<App>, ui: &mut Ui, holder: NodeId) {
 
 /// The card's text slides away while you play and comes back when you stop.
 fn playing_changed(ui: &mut Ui, playing: bool) {
+    // the game gets the whole card: the bar steps aside and the place behind rests
+    let shell = app().shell();
+    ui.set_shown(shell.nav_rail.node, !playing);
+    shell.place.set_paused(playing);
     let Some(home) = app().home() else { return };
     let (text, fade) = (home.layout, home.fade);
     if !ui.exists(text) || !ui.exists(fade) {

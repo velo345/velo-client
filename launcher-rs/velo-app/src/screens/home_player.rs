@@ -87,6 +87,9 @@ fn build_idle(ui: &mut Ui, skin: SkinData, on_ready: impl FnOnce(&mut Ui, Option
 
 /// Dev (screenshot tours): `-Dvelo.tourEmote=<id>` plays an emote, `-Dvelo.tourWheel=true` opens the wheel.
 fn tour_extras(ui: &mut Ui, node: NodeId) {
+    if velo_system::flags::is_true("velo.tourArcade") {
+        widgets::later(ui, 2400.0, |ui| super::home::arcade::start(&app(), ui));
+    }
     let wheel = velo_system::flags::get("velo.tourWheel").is_some_and(|v| v == "true");
     let emote = velo_system::flags::get("velo.tourEmote");
     if !wheel && emote.is_none() {
