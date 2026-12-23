@@ -2027,7 +2027,7 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
     ui.after_first_frame(|_| velo_ui::ui_sounds::startup());
     if first_start {
         FIRST_SESSION.store(true, std::sync::atomic::Ordering::Relaxed);
-        {}
+        screens::onboarding::offer(ui);
     }
     // no menu-style questions at start any more: Velo's menus are the default, switchable in Settings > Velo screens
     // screens.json from an older build: cleaned up now, not only when the Customize page is opened (VELO-202)
