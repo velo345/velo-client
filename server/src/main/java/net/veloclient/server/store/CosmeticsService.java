@@ -300,6 +300,7 @@ public final class CosmeticsService {
 
 	/** Store art roles: what a store page shows of an item anyone may look at. */
 	private static final Set<String> STORE_ART = Set.of("preview", "card", "sheet", "sheet_hd", "thumb");
+	private static final Set<String> WEBSITE_ART = Set.of("gif", "anim");
 
 	/** The access rule for a stored file, or null when it is neither a remote asset nor the art of a catalog item. */
 	public synchronized FileAccess access(String sha256) {
@@ -324,7 +325,7 @@ public final class CosmeticsService {
 			for (Map.Entry<String, String> file : item.files.entrySet()) {
 				if (sha256.equals(file.getValue())) {
 					known = true;
-					if (STORE_ART.contains(file.getKey())) {
+					if (STORE_ART.contains(file.getKey()) && STATUS_RELEASED.equals(item.status)) {
 						storeArt = true;
 					} else {
 						items.add(item.id);
@@ -341,11 +342,21 @@ public final class CosmeticsService {
 		return known ? new FileAccess(Set.copyOf(items), storeArt, inStore) : null;
 	}
 
-	/** Whether a catalog item lists the file (the old public {@code /v1/cosmetics/file} route serves only those). */
-	public synchronized boolean catalogFile(String sha256) {
+	/**
+	 * Whether the sessionless {@code /v1/cosmetics/file} route may send the file: only what the website shows of an
+	 * item on sale (store pictures, the cloak's GIF, the emote's animation). Everything else - textures, models, and
+	 * anything of items not on sale - goes through {@code /v1/assets/file} and its ownership rules.
+	 */
+	public synchronized boolean openFile(String sha256) {
+		long now = System.currentTimeMillis();
 		for (Item item : data.items) {
-			if (item.files != null && item.files.containsValue(sha256)) {
-				return true;
+			if (item.files == null || !inStore(item, now)) {
+				continue;
+			}
+			for (Map.Entry<String, String> file : item.files.entrySet()) {
+				if (sha256.equals(file.getValue()) && (STORE_ART.contains(file.getKey()) || WEBSITE_ART.contains(file.getKey()))) {
+					return true;
+				}
 			}
 		}
 		return false;

@@ -61,6 +61,17 @@ class CosmeticsServiceTest {
 		assertNotNull(cosmetics.item(testing).files.get("mesh"));
 	}
 
+	@Test
+	void sessionlessDownloadsAreOnlyWhatTheWebsiteShowsOfItemsOnSale() throws Exception {
+		var sold = cosmetics.item("wings_raven").files;
+		assertTrue(sold.entrySet().stream().anyMatch(f -> !f.getKey().equals("mesh") && cosmetics.openFile(f.getValue())));
+		assertFalse(cosmetics.openFile(sold.get("mesh")), "models are never sent without a session");
+		String testing = seedItemWithStatus("wings", CosmeticsService.STATUS_TESTING);
+		for (String sha : cosmetics.item(testing).files.values()) {
+			assertFalse(cosmetics.openFile(sha), "nothing of an unreleased item");
+		}
+	}
+
 	private static String seedItemWithStatus(String type, String status) throws Exception {
 		try (var in = CosmeticsServiceTest.class.getResourceAsStream("/cosmetics-seed/seed.json")) {
 			var items = com.google.gson.JsonParser.parseString(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8))

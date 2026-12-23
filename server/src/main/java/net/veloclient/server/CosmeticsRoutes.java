@@ -61,8 +61,8 @@ final class CosmeticsRoutes {
 		}));
 		server.createContext("/v1/cosmetics/file/", ex -> VeloServerApp.handle(ex, "GET", e -> {
 			String sha = e.getRequestURI().getPath().substring("/v1/cosmetics/file/".length());
-			// only catalog art, as before: the remote assets (pets, title art, ...) come from /v1/assets/file with its rules
-			CosmeticsService.FileRef file = sha.matches("[0-9a-f]{64}") && cosmetics.catalogFile(sha) ? cosmetics.fileRef(sha) : null;
+			// the website's previews only: no session here, so nothing that has to be owned (see CosmeticsService.openFile)
+			CosmeticsService.FileRef file = sha.matches("[0-9a-f]{64}") && cosmetics.openFile(sha) ? cosmetics.fileRef(sha) : null;
 			if (file == null) {
 				JsonHttp.writeError(e, 404, "No such file");
 				return;
