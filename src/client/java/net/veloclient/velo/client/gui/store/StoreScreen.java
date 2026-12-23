@@ -210,15 +210,33 @@ public final class StoreScreen extends VeloWindow {
 
 	/** Where the page starts: right of the stage. */
 	private int bodyX() {
+		if (titleLayout()) {
+			int[] stage = stageRect();
+			return stage[0] + stage[2] + STAGE_GAP;
+		}
 		return contentX() + STAGE_COLUMN + STAGE_GAP;
 	}
 
 	@Override
-	protected boolean stageRight() {
+	protected boolean sceneLayout() {
 		return true;
 	}
 
+	@Override
+	protected int sceneItemsWidth(int contentWidth) {
+		int room = contentWidth - STAGE_COLUMN - 2 * STAGE_GAP - 100;
+		return Math.max(180, Math.min(room, Math.max(230, Math.min(480, contentWidth * 46 / 100))));
+	}
+
+	@Override
+	protected boolean stageRight() {
+		return !titleLayout();   // over the title's place you stand in the middle
+	}
+
 	private int bodyW() {
+		if (titleLayout()) {
+			return contentX() + contentWidth() - bodyX();
+		}
 		return stageRect()[0] - STAGE_GAP - bodyX();
 	}
 
@@ -649,7 +667,7 @@ public final class StoreScreen extends VeloWindow {
 		// Bundles
 		List<StoreClient.Bundle> bundles = StoreItems.bundles();
 		if (!bundles.isEmpty()) {
-			headings.add(new Heading(y, "Bundles", "Whole sets for less"));
+			headings.add(new Heading(y, "Bundles", ""));
 			addRegionRow(link("All bundles", Page.BUNDLES), spots, cx + usable - linkWidth("All bundles"), y);
 			y += headH;
 			int per = usable >= 420 ? 3 : 2;
@@ -1101,7 +1119,7 @@ public final class StoreScreen extends VeloWindow {
 				MenuKit.text(context, this.textRenderer, title, bodyX(), top + heading.y(), MenuKit.TEXT);
 				if (heading.note() != null) {
 					MenuKit.text(context, this.textRenderer, MenuKit.ui(heading.note()), bodyX() + this.textRenderer.getWidth(title) + 8, top + heading.y() + 1,
-							MenuKit.TEXT_3);
+							net.veloclient.velo.client.gui.title.TitleKit.floating ? MenuKit.TEXT : MenuKit.TEXT_3);
 				}
 			}
 			region.renderScissorEnd(context);
