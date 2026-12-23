@@ -409,6 +409,10 @@ impl App {
     }
 
     fn draw(&mut self, key: WinitId) {
+        // input may have built something since the last pulse: it is never painted before it is laid out
+        if self.ui.layout_requested || self.ui.style_requested {
+            self.ui.layout();
+        }
         if self.windows.get(&key).is_some_and(|s| s.raster.is_some()) {
             self.draw_raster(key);
         } else {

@@ -597,6 +597,7 @@ impl Ui {
         if fresh {
             // like JavaFX, start values are taken at play(), not when a delay ends
             self.sync_tree(id);
+            self.show_start(id);
         }
         self.anim_mut(id).fresh = true;
         self.request_frame();
@@ -620,6 +621,68 @@ impl Ui {
             }
             _ => {}
         }
+    }
+
+    /// Puts the `from` values in place at once. A play from a timer or a finished callback is painted before the
+    /// next pulse, and a delayed one before its delay ends: without this the node shows where it ends up for those
+    /// frames and then jumps back to start.
+    fn show_start(&mut self, id: AnimationId) {
+        let mut starts = Vec::new();
+        self.starts_of(id, 0.0, &mut starts);
+        // of several parts on one value the earliest decides
+        starts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut seen = Vec::new();
+        for (delay, target, value) in starts {
+            let key = target_key(&target);
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+            // a delayed start waits while another animation still moves the value (fade in, then out later)
+            if !target.alive(self) || (delay > 0.0 && self.driven_by_other(id, key)) {
+                continue;
+            }
+            match value {
+                Value::Number(v) => target.set(self, v),
+                Value::Color(c) => target.set_color(self, c),
+            }
+        }
+    }
+
+    fn starts_of(&mut self, id: AnimationId, after: f64, out: &mut Vec<(f64, Target, Value)>) {
+        let Some((kind, delay)) = self.anim_ref(id).map(|a| (a.kind.clone(), a.delay_ms)) else { return };
+        let delay = after + delay;
+        match kind {
+            Kind::Pause => {}
+            Kind::Timeline => {
+                for f in self.resolve(id).into_iter().filter(|f| f.time_ms <= 0.0) {
+                    out.extend(f.values.into_iter().map(|v| (delay, v.target, v.end)));
+                }
+            }
+            Kind::Parallel(list) => {
+                for c in list {
+                    self.starts_of(c, delay, out);
+                }
+            }
+            Kind::Sequential(list) => {
+                if let Some(c) = list.first() {
+                    self.starts_of(*c, delay, out);
+                }
+            }
+        }
+    }
+
+    fn driven_by_other(&self, id: AnimationId, key: u64) -> bool {
+        let others = self.anim.anims.iter().enumerate().filter(|(i, a)| *i != id.0 && a.as_ref().is_some_and(|a| a.status == Status::Running && a.parent.is_none()));
+        let mut open: Vec<AnimationId> = others.map(|(i, _)| AnimationId(i)).collect();
+        while let Some(next) = open.pop() {
+            let frames = self.anim_ref(next).and_then(|a| a.resolved.as_ref());
+            if frames.is_some_and(|f| f.iter().any(|f| f.values.iter().any(|v| target_key(&v.target) == key))) {
+                return true;
+            }
+            open.extend(self.children_of(next));
+        }
+        false
     }
 
     fn resolve(&mut self, id: AnimationId) -> Vec<KeyFrame> {
@@ -1051,6 +1114,27 @@ mod tests {
         run(&mut ui, 2000);
         assert_eq!(ui.opacity(list), 1.0);
         assert!(children.iter().all(|c| ui.opacity(*c) == 1.0));
+    }
+
+    /// A start value is on the node as soon as the animation is played, also while it waits for its delay; a delayed
+    /// one leaves alone what another animation is still moving.
+    #[test]
+    fn from_values_show_before_the_first_pulse() {
+        let mut ui = Ui::new();
+        let node = ui.region();
+        let slide = ui.translate(100.0, node, (Some(40.0), None), (Some(0.0), None));
+        ui.set_delay(slide, 200.0);
+        ui.play(slide);
+        assert_eq!(ui.translate_x(node), 40.0);
+        let fade_in = ui.fade(100.0, node, Some(0.0), Some(1.0));
+        let fade_out = ui.fade(100.0, node, Some(1.0), Some(0.0));
+        ui.set_delay(fade_out, 500.0);
+        ui.play(fade_in);
+        ui.play(fade_out);
+        assert_eq!(ui.opacity(node), 0.0);
+        run(&mut ui, 1000);
+        assert_eq!(ui.translate_x(node), 0.0);
+        assert_eq!(ui.opacity(node), 0.0);
     }
 
     /// What JavaFX 21 does, measured with `gate/app/TimelineProbe.java`: actions run once per cycle (also at the ends),

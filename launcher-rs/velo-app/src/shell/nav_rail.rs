@@ -255,6 +255,7 @@ impl NavRail {
         let moves: Rc<Vec<(NodeId, f64, f64)>> = Rc::new(self.items.iter().zip(&from).map(|(i, w)| (i.button, *w, ui.width(i.button))).collect());
         let at = Rc::new(Cell::new(0.0));
         spread(ui, &moves, 0.0);
+        ui.layout();
         // the page is built right after this: the move starts once it has been painted, else its first
         // frames are lost in that long frame
         let rail = self.clone();

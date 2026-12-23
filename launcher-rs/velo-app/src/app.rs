@@ -65,6 +65,8 @@ struct State {
     /// The next build of the same page starts at the top (another tab of it was picked).
     scroll_fresh: bool,
     leaving: Option<(NodeId, Option<AnimationId>)>,
+    /// Where the page on its way out stood in the window before the frame around it changed.
+    leaving_stood: Option<velo_ui::geom::Bounds>,
     home: Option<HomeNodes>,
     home_profile_index: usize,
     /// The index was just picked (by a click, a new profile...): take it as is instead of following the last target.
@@ -89,6 +91,33 @@ struct State {
     required_update: Option<velo_system::update_service::Policy>,
     /// Every new version pops up once per start.
     popup_shown_for: Option<String>,
+}
+
+/// Store and Locker each hang a name over the one figure, a little apart: showing both would read as a glitch, so
+/// the new one takes over from where the old one was.
+fn carry_name_tag(ui: &mut Ui, from: NodeId, to: NodeId) {
+    let find = |ui: &Ui, root: NodeId| {
+        let mut open = vec![root];
+        while let Some(node) = open.pop() {
+            if ui.has_class(node, "name-tag") {
+                return Some(node);
+            }
+            open.extend(ui.children(node));
+        }
+        None
+    };
+    let (Some(old), Some(new)) = (find(ui, from), find(ui, to)) else { return };
+    ui.layout();
+    let (a, b) = (ui.bounds_in_scene(old), ui.bounds_in_scene(new));
+    ui.set_visible(old, false);
+    if crate::shell::motion::off() {
+        return;
+    }
+    let dx = (a.x + a.w / 2.0) - (b.x + b.w / 2.0);
+    let dy = a.y - b.y;
+    let glide = ui.translate(300.0, new, (Some(dx), Some(dy)), (Some(0.0), Some(0.0)));
+    ui.set_interpolator(glide, velo_ui::ui_motion::EASE_OUT);
+    ui.play(glide);
 }
 
 impl State {
@@ -558,6 +587,8 @@ impl App {
             self.release_page(ui, old);
             ui.dispose(old);
         }
+        // where the page being left stands, before the frame around it changes
+        let stood = previous.map(|p| ui.bounds_in_scene(p));
         // a page that puts its title, header or controls into the bar does so after this
         let shell = self.shell();
         shell.top_bar.set_page(ui, None);
@@ -571,7 +602,8 @@ impl App {
         let bare = home || staged;
         ui.set_padding(content, if bare { (0.0, 0.0, 0.0, 0.0) } else { CONTENT_PADDING });
         ui.set_margin(content, if home { (0.0, 0.0, 0.0, 0.0) } else if staged { STAGE_MARGIN } else { PAGE_MARGIN });
-        let from_home = !ui.has_class(content, "v-page") && !ui.has_class(content, "v-open");
+        let from_home = !["v-page", "v-open", "v-unframed"].iter().any(|c| ui.has_class(content, c));
+        ui.remove_class(content, "v-unframed");
         ui.toggle_class(content, "v-page", !bare);
         ui.toggle_class(content, "server-page", self.active_page() == "servers");
         ui.toggle_class(content, "v-open", staged);
@@ -582,7 +614,8 @@ impl App {
         }
         // coming to the Store or the Locker (not one of its own pages being built again): its panels slide in
         let entering = staged && !turned && previous.is_none_or(|p| staged_kind(ui, p) != staged_kind(ui, node));
-        if !home && from_home && !staged && !self.tour {
+        let rises = !home && from_home && !staged && !self.tour;
+        if rises {
             // the panel itself rises out of the place
             ui.set_opacity(content, 0.0);
             ui.set_translate_y(content, 34.0);
@@ -615,7 +648,9 @@ impl App {
         // another tab's list starts at its own top
         let scroll = previous.filter(|_| rebuilt).map(|p| if fresh || turned { Vec::new() } else { crate::shell::scroll_keeper::capture(ui, p) });
         self.state.borrow_mut().page_node = Some(node);
-        if previous.is_none() || rebuilt {
+        // Home is not kept to fade out inside a panel that rises from nothing: it would blink out and come back moving
+        let replaced = rebuilt || rises;
+        if previous.is_none() || replaced {
             // `rebuild` frees what was there (a page that is only faded out keeps its parts until then)
             for gone in ui.children(content).into_iter().filter(|c| *c != node) {
                 self.release_page(ui, gone);
@@ -623,7 +658,7 @@ impl App {
         }
         match previous {
             None => ui.rebuild(content, &[node]),
-            Some(_) if rebuilt => ui.rebuild(content, &[node]),
+            Some(_) if replaced => ui.rebuild(content, &[node]),
             Some(leaving) => {
                 ui.set_mouse_transparent(leaving, true);
                 ui.set_children(content, &[node, leaving]);
@@ -661,6 +696,32 @@ impl App {
             }
         }
         self.state.borrow_mut().nav_direction = 0;
+        self.state.borrow_mut().leaving_stood = stood;
+        self.hold_leaving(ui);
+        if let Some(leaving) = self.state.borrow().leaving.map(|l| l.0).filter(|_| entering) {
+            carry_name_tag(ui, leaving, node);
+        }
+    }
+
+    /// Takes the page panel away for a page that brings its own (still not Home: the next page does not rise).
+    pub fn unframe(&self, ui: &mut Ui) {
+        ui.remove_class(self.content(), "v-page");
+        ui.add_class(self.content(), "v-unframed");
+    }
+
+    /// The page fading out stays where it stood: the new page's padding and margins would move it for those frames.
+    pub fn hold_leaving(&self, ui: &mut Ui) {
+        let (leaving, stood) = {
+            let s = self.state.borrow();
+            (s.leaving.map(|l| l.0), s.leaving_stood)
+        };
+        let (Some(leaving), Some(was)) = (leaving, stood) else { return };
+        ui.layout();
+        let now = ui.bounds_in_scene(leaving);
+        let (top, left) = (was.y - now.y, was.x - now.x);
+        let (right, bottom) = (now.x + now.w - was.x - was.w, now.y + now.h - was.y - was.h);
+        let m = ui.margin(leaving);
+        ui.set_margin(leaving, (m.top + top, m.right + right, m.bottom + bottom, m.left + left));
     }
 
     /// Something sits on top of the window's two base layers (backdrop and the launcher): the splash, a dialog drawn in
@@ -1966,7 +2027,7 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
     ui.after_first_frame(|_| velo_ui::ui_sounds::startup());
     if first_start {
         FIRST_SESSION.store(true, std::sync::atomic::Ordering::Relaxed);
-        screens::onboarding::offer(ui);
+        {}
     }
     // no menu-style questions at start any more: Velo's menus are the default, switchable in Settings > Velo screens
     // screens.json from an older build: cleaned up now, not only when the Customize page is opened (VELO-202)

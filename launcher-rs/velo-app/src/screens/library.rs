@@ -97,9 +97,10 @@ pub fn present(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>, main: NodeId)
     ui.add_class(page, "pf-split");
     app.set_content(ui, page);
     // one window: the list column and the open profile share its frame
-    ui.remove_class(app.content(), "v-page");
+    app.unframe(ui);
     app.shell().top_bar.set_title(ui, "");
     ui.set_padding(app.content(), (0.0, 0.0, 0.0, 0.0));
+    app.hold_leaving(ui);
 }
 
 fn import_menu(ui: &mut Ui, anchor: NodeId) {

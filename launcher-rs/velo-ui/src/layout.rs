@@ -62,7 +62,7 @@ impl Ui {
         self.get(id).map(|n| n.children.iter().copied().filter(|c| self.get(*c).is_some_and(|c| c.managed)).collect()).unwrap_or_default()
     }
 
-    pub(crate) fn margin(&self, id: NodeId) -> Insets {
+    pub fn margin(&self, id: NodeId) -> Insets {
         self.get(id).and_then(|n| n.constraints.margin).unwrap_or_default()
     }
 

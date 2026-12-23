@@ -215,6 +215,7 @@ pub fn segmented(ui: &mut Ui, items: &[(&str, &str)], current: &str, on_change: 
                 let at = |x: &str| seg.items.iter().position(|i| i.0 == x);
                 let way = if at(&id) > at(&old) { 1 } else { -1 };
                 TURN.set(Some((old, id.clone(), way, std::time::Instant::now())));
+                seg.from.take();
                 select(ui, &seg, &id, true);
                 change(ui, &id);
             }
@@ -254,7 +255,7 @@ pub fn set_segment(ui: &mut Ui, bar: NodeId, id: &str) {
 }
 
 fn place(ui: &mut Ui, seg: &Segmented) {
-    let current = seg.current.borrow().clone();
+    let current = seg.from.borrow().clone().unwrap_or_else(|| seg.current.borrow().clone());
     if let Some((_, b)) = seg.items.iter().find(|i| i.0 == current) {
         let (x, y, w, h) = (ui.layout_x(*b), ui.layout_y(*b), ui.width(*b), ui.height(*b));
         if w > 0.0 {
@@ -753,7 +754,7 @@ pub fn side_page(app: &std::rc::Rc<crate::app::App>, ui: &mut Ui, body: NodeId, 
     ui.set_alignment(page, Pos::TopRight);
     ui.set_pick_on_bounds(page, false);
     app.set_content(ui, page);
-    ui.remove_class(app.content(), "v-page");
+    app.unframe(ui);
     app.shell().top_bar.set_title(ui, "");
 }
 
