@@ -81,11 +81,28 @@ pub fn jar(env: &EnvRef, wanted: &str) -> Option<PathBuf> {
     found.pop().map(|f| f.1)
 }
 
+/// Leaves the scene on screen for the game, whose title screen shows the same one: `fixed.scene` for a world picked in
+/// the settings, else `match.scene` (the game moves on from that one once you have played somewhere).
+fn hand_over(env: &EnvRef, own: Option<&Path>, fallback: &[u8], fixed: bool) {
+    let read = own.and_then(|p| std::fs::read(p).ok()).filter(|b| Scene::read(b).is_ok());
+    let bytes = read.as_deref().unwrap_or(fallback);
+    let dir = env.config().join("lobby").join("launch");
+    let (name, other) = if fixed { ("fixed.scene", "match.scene") } else { ("match.scene", "fixed.scene") };
+    let _ = std::fs::remove_file(dir.join(other));
+    let file = dir.join(name);
+    if std::fs::read(&file).is_ok_and(|old| old == bytes) {
+        return;
+    }
+    let part = dir.join("scene.part");
+    if std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&part, bytes)).is_ok() {
+        let _ = std::fs::rename(&part, &file);
+    }
+}
+
 /// Puts the place for `address` (empty or None = title screen) into `view`; `version` picks the textures. `world` is the
 /// background of the settings: `picked` there, it stands instead of your capture; the profile's own one only where
 /// nothing was captured. None when nothing can draw it (no game installed yet).
 pub fn show(ui: &mut Ui, env: &EnvRef, view: &PlaceView, address: Option<&str>, version: &str, world: &'static str, picked: bool) -> Option<About> {
-    let jar = jar(env, version)?;
     let address = address.map(str::trim).filter(|a| !a.is_empty());
     let own = address.filter(|_| !picked).and_then(|a| capture(env, a));
     let mut about = About { server: address.map(|a| data::server_name_for(env, a)), left: None };
@@ -94,6 +111,8 @@ pub fn show(ui: &mut Ui, env: &EnvRef, view: &PlaceView, address: Option<&str>, 
     }
     // the grove keeps the default key: picking it must not swap it for itself
     let place = built(world).filter(|_| own.is_none());
+    hand_over(env, own.as_deref(), place.unwrap_or(DEFAULT), picked);
+    let jar = jar(env, version)?;
     let key = if place.is_some() { format!("world:{world}") } else { scene_key(own.as_deref()) };
     view.load(ui, &key, move || {
         let scene = own
