@@ -403,11 +403,42 @@ fn surprise(ui: &mut Ui, page: NodeId) {
     look.aura_settings = None;
     let kill: Vec<_> = kill_fx::all(&env).into_iter().filter(|k| kill_fx::owns(&k.id)).collect();
     look.kill_fx = Some(if kill.is_empty() { String::new() } else { kill[next(kill.len())].id.clone() });
-    // the skin, name style and bodywear stay as they are
+    // one hat of any kind, and each body slot more often than not
+    let owned: Vec<_> = wear::all(&env).into_iter().filter(|w| wear::owns(&w.id) && !retired_fx(&w.id)).collect();
+    let mut worn = std::collections::BTreeMap::new();
+    let hats: Vec<_> = owned.iter().filter(|w| wear::headwear(&w.slot)).collect();
+    if !hats.is_empty() && next(10) < 9 {
+        let hat = hats[next(hats.len())];
+        worn.insert(hat.slot.to_string(), hat.id.clone());
+    }
+    for slot in wear::SLOTS.iter().filter(|s| !wear::headwear(s)) {
+        let here: Vec<_> = owned.iter().filter(|w| w.slot == *slot).collect();
+        if !here.is_empty() && next(3) < 2 {
+            worn.insert(slot.to_string(), here[next(here.len())].id.clone());
+        }
+    }
+    // their own colours and placement, not a reset
+    let (mut colors, mut offsets, mut depths) = Default::default();
+    for id in worn.values() {
+        let keep: [(&mut std::collections::BTreeMap<String, i32>, i32); 3] =
+            [(&mut colors, wear::color(&env, id)), (&mut offsets, wear::offset(&env, id)), (&mut depths, wear::depth(&env, id))];
+        for (map, value) in keep {
+            map.insert(id.clone(), value);
+        }
+    }
+    look.wear = Some(worn);
+    look.wear_colors = Some(colors);
+    look.wear_offsets = Some(offsets);
+    look.wear_depths = Some(depths);
+    let pet: Vec<_> = pets::store_pets(&env).into_iter().filter(|p| pets::owns(p.pet.id)).collect();
+    let pet = if pet.is_empty() || next(4) == 0 { String::new() } else { pet[next(pet.len())].pet.id.to_string() };
+    let shield: Vec<_> = shields::all(&env).into_iter().filter(|s| shields::owns(&s.id)).collect();
+    let shield = if shield.is_empty() { String::new() } else { shield[next(shield.len())].id.to_string() };
+    look.extras = Some([("pet".to_string(), pet), ("shield".to_string(), shield)].into());
+    // the skin and name style are who you are: they stay
     look.skin = None;
     look.name_style = None;
     look.name_style_on = None;
-    look.wear = None;
     loadouts::set_active("");
     look.wear(ui);
     toasts::show(ui, page, "check", "#3DDC97", "Random look on");
@@ -824,6 +855,7 @@ fn category_row(slot: Slot) -> categories::Row {
             for sub in &mut subs {
                 sub.count = listed.iter().filter(|w| categories::wear_group(w) == sub.key && wear::owns(&w.id)).count();
             }
+            subs.retain(|s| s.count > 0);
             (Some(count), worn, subs)
         }
         Slot::Pets => {
@@ -853,7 +885,8 @@ fn listed_wear(head: bool) -> Vec<wear::WearType> {
 
 /// The kinds as one vertical list in a glass column: the Store's list, with what you own.
 fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
-    let rows = SLOTS_LISTED.into_iter().map(category_row).collect();
+    // nothing owned, nothing to pick: not listed (Cloaks holds uploading and the community ones)
+    let rows = SLOTS_LISTED.into_iter().map(category_row).filter(|r| r.count != Some(0) || r.key == category_of(slot()) || r.key == category_of(Slot::Cape)).collect();
     let pick: categories::Pick = Rc::new(move |ui, key, sub| {
         let Some(target) = SLOTS_LISTED.into_iter().find(|s| category_of(*s) == key) else {
             return;
@@ -905,90 +938,90 @@ fn library_frames(cape: &cape_library::CapeEntry) -> cosmetic_ui::FrameSource {
 /// `compact`: only the chips, floating over the place.
 fn loadouts_card(ui: &mut Ui, page: NodeId, compact: bool) -> NodeId {
     // in the dock the looks are a third bar like the two above it: same plate, same items
-    let chips = if compact { ui.flow(0.0, 2.0, &[]) } else { ui.flow(6.0, 6.0, &[]) };
     let list = loadouts::load();
-    for loadout in &list {
-        let look = loadout.clone();
-        let chip_cell: Rc<Cell<Option<NodeId>>> = Rc::default();
-        let at = chip_cell.clone();
-        let worn = loadout.is_worn();
-        let chip = look_button(ui, compact, loadout.title(), if worn { Kind::White } else { Kind::Plain }, move |ui| {
-            let Some(chip) = at.get() else { return };
-            // not synced while switching: applying B's colours mustn't overwrite A
-            loadouts::set_active("");
-            look.wear(ui);
-            loadouts::set_active(look.title());
-            // show the look just put on, not what was being browsed before
-            with(|s| {
-                s.selected_cape = None;
-                s.selected_wings = None;
-                s.selected_aura = None;
-            });
-            toasts::show(ui, chip, "check", "#3DDC97", &format!("\"{}\" equipped", look.title()));
-            refresh(ui, page);
-        });
-        if compact && worn {
-            ui.add_class(chip, "lk-worn");
-        }
-        chip_cell.set(Some(chip));
-        widgets::tooltip(ui, chip, "Wear this look \u{b7} right-click to update or delete");
-        let name = loadout.title().to_string();
-        ui.add_event_handler(chip, EventType::ContextMenuRequested, move |ui, e| {
-            let Some(win) = ui.window_of(chip) else { return };
-            let (update_name, delete_name) = (name.clone(), name.clone());
-            let update = MenuItem::new("Update with what I'm wearing now").action(move |ui| {
-                let mut next = loadouts::load();
-                for l in next.iter_mut().filter(|l| l.title() == update_name) {
-                    *l = Loadout::current(&update_name);
-                }
-                loadouts::save(&next);
-                toasts::show(ui, chip, "check", "#3DDC97", &format!("\"{update_name}\" updated"));
-                refresh(ui, page);
-            });
-            let delete = MenuItem::new(&format!("Delete \"{name}\"")).action(move |ui| {
-                let mut next = loadouts::load();
-                next.retain(|l| l.title() != delete_name);
-                loadouts::save(&next);
-                refresh(ui, page);
-            });
-            ui.show_context_menu(win, &[update, delete], e.scene_x, e.scene_y);
-            e.consume();
-        });
-        ui.add(chips, chip);
-    }
     let count = list.len();
+    let worn = list.iter().find(|l| l.is_worn()).map(|l| l.title().to_string());
+    let looks = (count > 0).then(|| {
+        let text = worn.clone().unwrap_or_else(|| format!("Looks ({count})"));
+        let anchor: Rc<Cell<Option<NodeId>>> = Rc::default();
+        let at = anchor.clone();
+        let button = look_button(ui, compact, &text, if worn.is_some() { Kind::White } else { Kind::Plain }, move |ui| {
+            if let Some(anchor) = at.get() {
+                looks_menu(ui, page, anchor, compact);
+            }
+        });
+        anchor.set(Some(button));
+        let chevron = icons::icon_width(ui, "down", 12.0, Rgba::web("#A9A9B3"), 2.4);
+        ui.set_graphic(button, Some(chevron));
+        ui.set_content_display(button, ContentDisplay::Right);
+        if compact && worn.is_some() {
+            ui.add_class(button, "lk-worn");
+        }
+        widgets::tooltip(ui, button, "Saved looks");
+        button
+    });
     let random = look_button(ui, compact, "Surprise me", Kind::Ghost, move |ui| surprise(ui, page));
     let shuffle = icons::icon_width(ui, "refresh", 12.0, Rgba::web("#A9A9B3"), 2.4);
     ui.set_graphic(random, Some(shuffle));
     let save = look_button(ui, compact, "Save current", Kind::Ghost, move |ui| save_dialog(ui, page, count));
     let plus = icons::icon_width(ui, "plus", 12.0, Rgba::web("#A9A9B3"), 2.4);
     ui.set_graphic(save, Some(plus));
+    let buttons: Vec<NodeId> = looks.into_iter().chain([random, save]).collect();
     if !compact {
-        ui.add_all(chips, &[random, save]);
+        let row = ui.flow(6.0, 6.0, &buttons);
         let title = parts::strong(ui, "Loadouts");
-        return parts::card(ui, 10.0, &[title, chips]);
+        return parts::card(ui, 10.0, &[title, row]);
     }
-    let actions = ui.hbox(0.0, &[]);
+    let actions = ui.hbox(0.0, &buttons);
     ui.add_class(actions, "v-seg");
-    // up to two looks share the row with the actions, more get rows of their own above
-    if count <= 2 {
-        let looks = ui.children(chips);
-        for chip in looks {
-            ui.remove(chips, chip);
-            ui.add(actions, chip);
-        }
-        ui.add_all(actions, &[random, save]);
-        stretch_segments(ui, actions);
-        return actions;
-    }
-    for chip in ui.children(chips) {
-        ui.set_pref_width(chip, (DOCK_WIDTH - 16.0 - 6.0) / 4.0);
-    }
-    ui.add_class(chips, "v-seg");
-    ui.set_pref_wrap_length(chips, DOCK_WIDTH - 16.0);
-    ui.add_all(actions, &[random, save]);
     stretch_segments(ui, actions);
-    ui.vbox(6.0, &[chips, actions])
+    actions
+}
+
+/// The saved looks under `anchor`: pick one to wear it.
+fn looks_menu(ui: &mut Ui, page: NodeId, anchor: NodeId, above: bool) {
+    use crate::shell::popover::Side;
+    let side = if above { Side::AboveRight } else { Side::BelowLeft };
+    let mut items: Vec<parts::Item> = loadouts::load()
+        .into_iter()
+        .map(|look| {
+            let worn = look.is_worn();
+            parts::Item::new(look.title()).selected(worn).on(move |ui| {
+                // not synced while switching: applying B's colours mustn't overwrite A
+                loadouts::set_active("");
+                look.wear(ui);
+                loadouts::set_active(look.title());
+                // show the look just put on, not what was being browsed before
+                with(|s| {
+                    s.selected_cape = None;
+                    s.selected_wings = None;
+                    s.selected_aura = None;
+                });
+                toasts::show(ui, page, "check", "#3DDC97", &format!("\"{}\" equipped", look.title()));
+                refresh(ui, page);
+            })
+        })
+        .collect();
+    items.push(parts::Item::line());
+    items.push(parts::Item::new("Delete a look").icon("trash").on(move |ui| {
+        ui.run_later(move |ui| {
+            let items = loadouts::load()
+                .into_iter()
+                .map(|look| {
+                    let name = look.title().to_string();
+                    parts::Item::new(&format!("Delete \"{name}\"")).icon("trash").danger().on(move |ui| {
+                        let mut next = loadouts::load();
+                        next.retain(|l| l.title() != name);
+                        loadouts::save(&next);
+                        refresh(ui, page);
+                    })
+                })
+                .collect();
+            crate::shell::popover::reopen();
+            parts::menu(ui, anchor, side, items);
+        });
+    }));
+    parts::menu(ui, anchor, side, items);
 }
 
 /// A bar that fills the dock, its items all the same width.

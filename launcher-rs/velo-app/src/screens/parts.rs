@@ -420,13 +420,26 @@ impl Item {
 
 /// Opens a menu at `anchor`; a second click on the anchor closes it.
 pub fn menu(ui: &mut Ui, anchor: NodeId, side: Side, items: Vec<Item>) {
+    // a long list scrolls instead of leaving the window
+    let long = items.len() > 11;
     let list = ui.vbox(0.0, &[]);
     for item in items {
         let node = menu_item(ui, item);
         ui.add(list, node);
     }
     ui.set_min_width(list, 190.0);
-    popover::show(ui, anchor, list, side, 0.0);
+    let content = if long {
+        let scroll = ui.scroll_pane(Some(list));
+        ui.set_fit_to_width(scroll, true);
+        ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+        ui.set_min_width(scroll, 220.0);
+        ui.set_pref_height(scroll, 390.0);
+        ui.set_max_height(scroll, 390.0);
+        scroll
+    } else {
+        list
+    };
+    popover::show(ui, anchor, content, side, 0.0);
 }
 
 fn menu_item(ui: &mut Ui, item: Item) -> NodeId {
