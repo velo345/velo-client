@@ -57,9 +57,7 @@ public final class WingDetailScreen extends VeloWindow {
 				showcase = s;
 				layoutContent();
 			});
-			if (s == showcase) {
-				chip.primary();
-			}
+			chip.tab(s == showcase);
 			addDrawableChild(chip);
 		}
 

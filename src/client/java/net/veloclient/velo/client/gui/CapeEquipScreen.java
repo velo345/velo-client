@@ -798,9 +798,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 				selectedWear = null;
 				layoutContent();
 			});
-			if (slot.equals(wearSlot)) {
-				chip.primary();
-			}
+			chip.tab(slot.equals(wearSlot));
 			addDrawableChild(chip);
 			chipX += w + 4;
 		}
