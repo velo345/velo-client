@@ -233,7 +233,7 @@ fn collect(ui: &Ui, node: NodeId, out: &mut Vec<NodeId>) {
         return;
     }
     let matched = ui.classes(node).iter().any(|c| STAGGERED.contains(&c.as_str()) || PANELS.contains(&c.as_str()));
-    if matched && !holds_3d(ui, node, 0) && ui.is_visible(node) && ui.opacity(node) > 0.99 {
+    if matched && !ui.has_class(node, "run-card") && !holds_3d(ui, node, 0) && ui.is_visible(node) && ui.opacity(node) > 0.99 {
         out.push(node);
         return;
     }

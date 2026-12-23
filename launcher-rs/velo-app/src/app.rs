@@ -1548,7 +1548,16 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
             },
             play: |ui, trigger, progress, status| crate::launch::play_current(&crate::app::app(), ui, trigger, progress, status),
             open_play_menu: |ui, anchor| crate::shell::menus::show_profile_switcher(&crate::app::app(), ui, anchor),
-            open_running_menu: |ui, anchor| crate::shell::menus::show_running_menu(&crate::app::app(), ui, anchor),
+            show_game: |ui| {
+                if let Some(game) = crate::shell::menus::current_game(&crate::app::app()) {
+                    crate::screens::home::show_running_window(ui, game);
+                }
+            },
+            open_logs: |ui| {
+                if let Some(game) = crate::shell::menus::current_game(&crate::app::app()) {
+                    crate::app::app().show_running_instance(ui, game);
+                }
+            },
         },
     );
     let _ = app.launch_bar.set(bar);

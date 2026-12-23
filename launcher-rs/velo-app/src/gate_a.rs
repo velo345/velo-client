@@ -286,6 +286,16 @@ pub(crate) fn act(ui: &mut Ui, win: WindowId, action: &str) {
         crate::screens::store::view::tour_item(ui, want);
         return;
     }
+    // fakegame:server - a stand-in process registered as a running game of the first profile
+    if kind == "fakegame" {
+        let app = crate::app::app();
+        let Some(instance) = crate::data::instances(&app.env).into_iter().next() else { return };
+        let Ok(child) = std::process::Command::new("sleep").arg("120").spawn() else { return };
+        let process = velo_system::process::GameProcess::adopt(child);
+        let result = velo_system::game::LaunchResult { process, log_file: app.env.root.join("fake.log"), run_id: "gate".into() };
+        app.games.register(instance, &result, Some(want).filter(|w| !w.is_empty()));
+        return;
+    }
     if kind == "nav" {
         crate::app::app().navigate(ui, want);
         return;

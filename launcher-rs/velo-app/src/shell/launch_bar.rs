@@ -16,8 +16,9 @@ pub struct Host {
     pub play: fn(&mut Ui, NodeId, NodeId, NodeId),
     /// Where Play leads: the title screen or a server.
     pub open_play_menu: fn(&mut Ui, NodeId),
-    /// Show, logs, relaunch, start another.
-    pub open_running_menu: fn(&mut Ui, NodeId),
+    /// Brings the running game's window forward.
+    pub show_game: fn(&mut Ui),
+    pub open_logs: fn(&mut Ui),
 }
 
 /// What the block shows for the picked profile.
@@ -44,9 +45,9 @@ enum Mode {
 impl Mode {
     fn width(self) -> f64 {
         match self {
-            Mode::Idle => 184.0,
+            // a running game has its own card above: Play stays where it is
+            Mode::Idle | Mode::Running => 184.0,
             Mode::Busy => 480.0,
-            Mode::Running => 380.0,
         }
     }
 }
@@ -96,6 +97,7 @@ pub struct LaunchBar {
     percent: NodeId,
     cancel: NodeId,
     running: NodeId,
+    running_title: NodeId,
     running_time: NodeId,
     stop: NodeId,
     /// What a page without own widgets hands to `launch`: never shown.
@@ -195,23 +197,32 @@ impl LaunchBar {
         let [busy, fill, who, stage, detail, percent, cancel] = build_busy(ui);
 
         let dot = widgets::region(ui, &["v-run-dot"]);
-        let running_text = widgets::label(ui, "Running", &["v-launch-stage"]);
+        let badge = ui.stack(&[dot]);
+        ui.add_class(badge, "run-badge");
+        widgets::fixed(ui, badge, 40.0, 40.0);
+        let running_title = widgets::label(ui, "Game running", &["v-launch-stage"]);
         let running_time = widgets::label(ui, "", &["v-launch-detail"]);
         ui.set_min_width(running_time, USE_PREF_SIZE);
-        let space = widgets::hspacer(ui);
-        let f = host.open_running_menu;
-        let options = parts::icon_button(ui, "more", "Game options", move |ui, anchor| f(ui, anchor));
+        let words = ui.vbox(2.0, &[running_title, running_time]);
+        ui.set_alignment(words, Pos::CenterLeft);
+        ui.set_min_width(words, 0.0);
+        ui.set_hgrow(words, Priority::Always);
+        let show = parts::button_icon(ui, "external", "Show game", parts::Kind::White, host.show_game);
+        let logs = parts::button_icon(ui, "terminal", "Logs", parts::Kind::Plain, host.open_logs);
         let stop = parts::button(ui, "Stop", parts::Kind::Plain, |ui| {
             if let Some(bar) = crate::app::app().launch_bar() {
                 bar.stop(ui);
             }
         });
-        let running = ui.hbox(10.0, &[dot, running_text, running_time, space, options, stop]);
+        ui.add_class(stop, "run-stop");
+        let running = ui.hbox(8.0, &[badge, words, show, logs, stop]);
         ui.set_alignment(running, Pos::CenterLeft);
-        ui.add_class(running, "v-running");
-        ui.set_visible(running, false);
+        ui.add_class(running, "run-hero");
+        ui.set_min_width(running, 540.0);
+        ui.set_max_width(running, 540.0);
+        ui.set_shown(running, false);
 
-        let area = ui.stack(&[split, busy, running]);
+        let area = ui.stack(&[split, busy]);
         ui.set_alignment(area, Pos::CenterLeft);
         widgets::fixed(ui, area, Mode::Idle.width(), 62.0);
         ui.set_shown(play, true);
@@ -221,7 +232,8 @@ impl LaunchBar {
         ui.set_max_width(quick, USE_PREF_SIZE);
         let bar_row = ui.hbox(8.0, &[area, name, mods]);
         ui.set_alignment(bar_row, Pos::CenterLeft);
-        let block = ui.vbox(0.0, &[where_line, place, quick, bar_row]);
+        let block = ui.vbox(0.0, &[where_line, place, quick, running, bar_row]);
+        ui.set_margin(running, (0.0, 0.0, 10.0, 0.0));
         ui.set_margin(place, (4.0, 0.0, 14.0, -3.0));
         ui.set_margin(quick, (0.0, 0.0, 12.0, 0.0));
         ui.set_max_size(block, 720.0, USE_PREF_SIZE);
@@ -252,6 +264,7 @@ impl LaunchBar {
             percent,
             cancel,
             running,
+            running_title,
             running_time,
             stop,
             progress,
@@ -386,6 +399,14 @@ impl LaunchBar {
             s.kill_mode = false;
             s.timer.take()
         };
+        if since.is_some() {
+            let title = format!("{} is running", ui.get_text(self.name));
+            ui.set_text(self.running_title, &title);
+            if ui.get_text(self.play) == "Play" {
+                ui.set_text(self.play, "Play again");
+            }
+        }
+        ui.set_shown(self.running, since.is_some());
         if let Some(old) = old {
             render_gate::ungate(old);
             ui.dispose_animation(old);
@@ -476,9 +497,8 @@ impl LaunchBar {
                 place.rebuild(ui);
             }
         }
-        ui.set_visible(self.split, mode == Mode::Idle);
+        ui.set_visible(self.split, mode != Mode::Busy);
         ui.set_visible(self.busy, mode == Mode::Busy);
-        ui.set_visible(self.running, mode == Mode::Running);
         // one thing at a time: no switching of profiles while one starts
         ui.set_mouse_transparent(self.quick, mode == Mode::Busy);
         crate::screens::home::launching(ui, mode == Mode::Busy);
@@ -513,7 +533,7 @@ impl LaunchBar {
         }
         let clock = self.state.borrow().timer;
         if let Some(clock) = clock {
-            if shown && self.mode.get() == Mode::Running {
+            if shown && self.state.borrow().running {
                 ui.play(clock);
                 render_gate::gate(ui, clock);
             } else {

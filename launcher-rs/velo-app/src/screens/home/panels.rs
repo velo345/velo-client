@@ -35,6 +35,7 @@ pub struct RunningHost {
 pub fn running(ui: &mut Ui, host: RunningHost, starting: Option<(String, NodeId, NodeId)>) -> NodeId {
     let count = ui.label("");
     let card = card(ui, "Running", Some(count));
+    ui.add_class(card, "run-card");
     let rows = ui.vbox(8.0, &[]);
     ui.add(card, rows);
     let updates: std::rc::Rc<std::cell::RefCell<Vec<Box<dyn Fn(&mut Ui)>>>> = Default::default();
@@ -103,7 +104,13 @@ fn running_row(ui: &mut Ui, ri: Arc<RunningInstance>, host: RunningHost) -> (Nod
     let words = ui.vbox(1.0, &[name, sub]);
     ui.set_min_width(words, 0.0);
     ui.set_hgrow(words, Priority::Always);
-    let logs = icon_button(ui, "terminal", "Logs", false);
+    let show = icon_button(ui, "external", "Show game", false);
+    let r = ri.clone();
+    ui.on_action(show, move |ui, e| {
+        e.consume();
+        (host.show)(ui, r.clone());
+    });
+    let logs = icon_button(ui, "terminal", "Open logs", false);
     let r = ri.clone();
     ui.on_action(logs, move |ui, e| {
         e.consume();
@@ -126,7 +133,7 @@ fn running_row(ui: &mut Ui, ri: Arc<RunningInstance>, host: RunningHost) -> (Nod
             widgets::tooltip(ui, stop, "Still running? Click again to end it right away");
         }
     });
-    let buttons = ui.hbox(4.0, &[logs, relaunch, stop]);
+    let buttons = ui.hbox(2.0, &[show, logs, relaunch, stop]);
     ui.set_alignment(buttons, Pos::CenterRight);
     let row = ui.hbox(9.0, &[dot, words, buttons]);
     ui.set_alignment(row, Pos::CenterLeft);

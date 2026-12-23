@@ -118,21 +118,10 @@ pub fn show_play_menu(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
     popover::show(ui, anchor, scroll, Side::AboveRight, 320.0);
 }
 
-/// "Game options" of the running profile.
-pub fn show_running_menu(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
-    use crate::screens::parts::{self, Item};
-    let Some(target) = app.current_target() else { return };
-    let Some(game) = running::running().into_iter().find(|r| r.instance.id == target.instance.id) else { return };
-    let (show, logs, again) = (game.clone(), game.clone(), game);
-    let server = app.home_server_for(&target);
-    let items = vec![
-        Item::new("Show the game").icon("external").on(move |ui| crate::screens::home::show_running_window(ui, show.clone())),
-        Item::new("Open the log").icon("terminal").on(move |ui| crate::app::app().show_running_instance(ui, logs.clone())),
-        Item::line(),
-        Item::new("Relaunch").icon("refresh").on(move |ui| crate::app::app().relaunch_running(ui, again.clone())),
-        Item::new("Start it a second time").icon("plus").on(move |ui| crate::launch::with_bar(&crate::app::app(), ui, target.instance.clone(), server.clone())),
-    ];
-    parts::menu(ui, anchor, Side::AboveRight, items);
+/// The running game of the profile picked on Home.
+pub fn current_game(app: &Rc<App>) -> Option<std::sync::Arc<velo_system::running::RunningInstance>> {
+    let target = app.current_target()?;
+    running::running().into_iter().find(|r| r.instance.id == target.instance.id)
 }
 
 fn notification_row(ui: &mut Ui, icon: &str, color: &str, title: &str, subtitle: &str, action: impl Fn(&mut Ui) + 'static) -> NodeId {

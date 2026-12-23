@@ -361,12 +361,13 @@ fn fade_in(ui: &mut Ui, node: NodeId, ms: f64) {
     ui.play(fade);
 }
 
-/// `RunningHost.show`: `GameWindow.focus`, and the game's log page when nothing could bring the window up.
+/// `RunningHost.show`: `GameWindow.focus`, and the launcher steps aside when nothing could confirm the window came up.
+/// Logs are their own button.
 pub fn show_running_window(ui: &mut Ui, running: std::sync::Arc<RunningInstance>) {
     let process = running.process.clone();
     widgets::background(ui, move || crate::shell::game_window::focus(&process), move |ui, ok| {
-        if !ok {
-            crate::app::app().show_running_instance(ui, running);
+        if !ok && running.is_alive() {
+            ui.set_iconified(crate::app::app().shell().win, true);
         }
     });
 }
