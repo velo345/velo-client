@@ -1036,7 +1036,8 @@ pub fn edit_dialog(ui: &mut Ui, title: &str, name: &str, host: &str, port: i32, 
     let preview = live_preview(ui, host_field, port_field);
     let content = ui.vbox(18.0, &[name_col, address, preview, with_col]);
     ui.set_padding(content, (4.0, 0.0, 4.0, 0.0));
-    ui.set_pref_width(content, 440.0);
+    // wide enough for a full 45-character MOTD line in the preview (MOTD_WIDTH plus the card and plate padding)
+    ui.set_pref_width(content, 500.0);
     let confirm = ButtonType::new(if host.trim().is_empty() { "Add server" } else { "Save" }, 'O');
     let dialog = Dialog {
         title: title.into(),
