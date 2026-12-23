@@ -658,6 +658,8 @@ public final class TitleMenu {
 		VeloDraw.strokeRounded(context, x, y, w, h, r, VeloAnim.lerpArgb(EDGE, EDGE_ON, hover));
 	}
 
+	private static final int RED = 0xFFE8283C;
+
 	/**
 	 * D1: the menu is one column on the right - "Continue" (your last server, its address below), the vanilla entries as
 	 * big words, then round buttons with their names. You and your friends, Options and Quit sit top right, the logo top
@@ -671,10 +673,10 @@ public final class TitleMenu {
 		boolean compact = height < 260;
 		boolean large = height >= 320;
 		int margin = clamp(Math.round(width * 0.045f), 10, 60);
-		int colW = clamp(Math.round(width * 0.25f), 148, large ? 210 : 176);
+		int colW = clamp(Math.round(width * 0.28f), 168, large ? 220 : 184);
 		int x0 = width - margin - colW;
 		int step = 0;
-		int accent = MenuKit.accent();
+		int accent = customLook.accent >= 0 ? MenuKit.accent() : RED;
 
 		// ---- the round buttons: Store, Discover, Mods, Replays, then whatever other mods add ----
 		List<Segment> round = new ArrayList<>();
@@ -698,10 +700,11 @@ public final class TitleMenu {
 		// ---- heights ----
 		float bigScale = large ? 2.0f : compact ? 1.35f : 1.6f;
 		float wordScale = large ? 1.3f : 1f;
-		int bigH = Math.round(MenuKit.H_DISPLAY_LG * bigScale);
-		int subH = showCont ? MenuKit.H_UI + 5 : 0;
-		int wordH = Math.round(MenuKit.H_DISPLAY_LG * wordScale);
-		int wordGap = large ? 10 : compact ? 5 : 8;
+		// (the display font's capitals are ~12 px tall and start ~4.5 px under the draw y, per unit of scale)
+		int bigH = Math.round(12 * bigScale);
+		int subH = showCont ? MenuKit.H_UI + 7 : 0;
+		int wordH = Math.round(12 * wordScale);
+		int wordGap = large ? 14 : compact ? 8 : 11;
 		int circle = large ? 30 : compact ? 22 : 26;
 		int cellH = circle + MenuKit.H_UI + 6;
 		int perRow = 4;
@@ -721,7 +724,7 @@ public final class TitleMenu {
 			context.fill(x0 - 10, y, x0 - 10 + 3, y + bigH + subH, accent);
 			deckWord(context, renderer, "Continue", x0, y, bigScale, VeloAnim.lerpArgb(deckText(0xFFFFFFFF), accent, hover * 0.35f));
 			String address = last.address().endsWith(":25565") ? last.address().substring(0, last.address().length() - 6) : last.address();
-			MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(address), colW), x0, y + bigH + 4, 0xFFE4E5EA);
+			MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(address), colW), x0, y + bigH + 7, 0xFFE4E5EA);
 			context.getMatrices().popMatrix();
 			y += bigH + subH + wordGap + 3;
 			first = false;
@@ -775,7 +778,7 @@ public final class TitleMenu {
 		slideIn(context, open, step++, "left");
 		MenuKit.logo(context, margin, top + (24 - logo) / 2, logo);
 		placeLogoSpot(margin, top + (24 - logo) / 2, logo);
-		deckWord(context, renderer, "Velo", margin + logo + 7, top + 12 - Math.round(MenuKit.H_DISPLAY_LG * 0.5f), 1f, deckText(MenuKit.TEXT));
+		deckWord(context, renderer, "Velo", margin + logo + 7, top + 6, 1f, deckText(MenuKit.TEXT));
 		context.getMatrices().popMatrix();
 
 		// ---- top right: you, friends, Options, X ----
@@ -784,7 +787,7 @@ public final class TitleMenu {
 		slideIn(context, open, step++, "right");
 		deckSquare(context, deckButton(byKey, "menu.quit", essential), "d_x", rx, top, pill, mouseX, mouseY);
 		rx -= pill + 4;
-		deckSquare(context, deckButton(byKey, "menu.options", essential), "sliders", rx, top, pill, mouseX, mouseY);
+		deckSquare(context, deckButton(byKey, "menu.options", essential), "settings", rx, top, pill, mouseX, mouseY);
 		int online = onlineFriends();
 		Text friendsText = MenuKit.ui(online < 0 ? "Offline" : online + " online");
 		int fw = 26 + MenuKit.width(renderer, friendsText) + (online > 0 ? 8 : 0);
@@ -857,7 +860,7 @@ public final class TitleMenu {
 	/** A menu word in the big Velo font, scaled. */
 	private static void deckWord(DrawContext context, TextRenderer renderer, String words, int x, int y, float scale, int color) {
 		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(x, y);
+		context.getMatrices().translate(x, y - Math.round(4.5f * scale));
 		context.getMatrices().scale(scale, scale);
 		MenuKit.text(context, renderer, deckFontId != null ? MenuKit.inNamedFont(words, deckFontId) : MenuKit.displayLg(words), 0, 0, color);
 		context.getMatrices().popMatrix();
@@ -872,14 +875,14 @@ public final class TitleMenu {
 		VeloDraw.fillCircle(context, cx, y + d / 2f, d / 2f, VeloAnim.lerpArgb(0x55FFFFFF, 0xFFFFFFFF, hover));
 		int is = Math.round(d * 0.46f);
 		MenuKit.icon(context, seg.icon(), Math.round(cx - is / 2f), y + (d - is) / 2, is, VeloAnim.lerpArgb(0xFFFFFFFF, 0xFF15161B, hover));
-		Text label = MenuKit.fit(renderer, deckLabel(seg.label()), w - 1);
+		Text label = MenuKit.fit(renderer, deckLabel(seg.label()), w + 4);
 		MenuKit.text(context, renderer, label, Math.round(cx - MenuKit.width(renderer, label) / 2f), y + d + 4, 0xFFFFFFFF);
 		if (seg.widget() == discoverRow) {
 			Text fresh = MenuKit.small("NEW");
 			int bw = MenuKit.width(renderer, fresh) + 6;
 			int bx = Math.round(cx + d / 2f) - bw / 2;
-			VeloDraw.fillRounded(context, bx, y - 3, bw, 9, 3, MenuKit.accent());
-			MenuKit.text(context, renderer, fresh, bx + 3, y - 2, MenuKit.onAccent());
+			VeloDraw.fillRounded(context, bx, y - 3, bw, 9, 3, RED);
+			MenuKit.text(context, renderer, fresh, bx + 3, y - 2, 0xFFFFFFFF);
 		}
 	}
 
@@ -910,7 +913,7 @@ public final class TitleMenu {
 		if (name != null && !name.isEmpty()) {
 			Text tag = MenuKit.uiBold(name);
 			int tw = MenuKit.width(renderer, tag) + 22;
-			int ty = Math.max(34, feet - Math.round(size * 2.5f));
+			int ty = Math.max(34, feet - Math.round(size * 2.3f));
 			VeloDraw.fillRounded(context, cx - tw / 2, ty, tw, 14, 4, 0x99101115);
 			MenuKit.logo(context, cx - tw / 2 + 4, ty + 3, 8);
 			MenuKit.text(context, renderer, tag, cx - tw / 2 + 16, deckTextY(ty, 14), MenuKit.TEXT);

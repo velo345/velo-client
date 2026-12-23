@@ -468,7 +468,7 @@ public final class TitleScreenTheme {
 		int a = Math.round(0x80 * look.scrim / 100f);
 		if (a > 0) {
 			int dark = Math.min(255, a * 13 / 8) << 24;
-			MenuKit.hGradient(context, Math.round(screenWidth * 0.45f), 0, Math.round(screenWidth * 0.82f), screenHeight, 0x00000000, dark);
+			MenuKit.hGradient(context, Math.round(screenWidth * 0.45f), 0, Math.round(screenWidth * 0.82f) - Math.round(screenWidth * 0.45f), screenHeight, 0x00000000, dark);
 			context.fill(Math.round(screenWidth * 0.82f), 0, screenWidth, screenHeight, dark);
 		}
 	}

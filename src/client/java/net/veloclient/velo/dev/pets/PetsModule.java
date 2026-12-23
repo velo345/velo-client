@@ -420,8 +420,9 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 
 	/** The pet you have equipped as its turning picture (title screen); nothing without one. */
 	public static void drawEquipped(net.minecraft.client.gui.DrawContext context, int x, int y, int size) {
-		if (!pet.isEmpty() && owns(pet)) {
-			PetPreviews.draw(context, pet, x, y, size, true);
+		String shown = preview != null ? preview : pet;
+		if (!shown.isEmpty() && (preview != null || owns(shown))) {
+			PetPreviews.draw(context, shown, x, y, size, true);
 		}
 	}
 
