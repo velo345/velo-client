@@ -242,7 +242,8 @@
 .pf-split .pf-tool, .pf-split .pf-play, .pf-split .v-btn, .pf-split .v-search, .pf-split .view-switch { -fx-background-radius: 4; -fx-border-radius: 4; }
 /* one tab row: a straight bar under the open tab, the counts as plain numbers */
 .pf-split .pf-tabs .snav, .pf-split .pf-tabs .snav:focused, .pf-split .pf-tabs .snav:hover { -fx-background-color: transparent; -fx-background-radius: 0; -fx-border-radius: 0; -fx-border-width: 0 0 2 0; -fx-border-color: transparent; -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; }
-.pf-split .pf-tabs .snav-active, .pf-split .pf-tabs .snav-active:hover, .pf-split .pf-tabs .snav-active:focused { -fx-background-color: transparent; -fx-border-color: transparent transparent -v-text transparent; -fx-text-fill: -v-text; }
+.pf-split .pf-tabs .snav-active, .pf-split .pf-tabs .snav-active:hover, .pf-split .pf-tabs .snav-active:focused { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -v-text; }
+.pf-split .pf-underline { -fx-background-color: -v-text; -fx-background-radius: 1; }
 .pf-split .pf-tabs .snav .snav-count, .pf-split .pf-tabs .snav-active .snav-count { -fx-background-color: transparent; -fx-text-fill: -v-mute; -fx-padding: 0; -fx-min-width: 0; }
 .pf-split .pf-tabs .snav .snav-count.pf-warn { -fx-background-color: transparent; -fx-text-fill: #ffc56b; -fx-padding: 0; }
 /* what the Doctor found: one slim line with a link */

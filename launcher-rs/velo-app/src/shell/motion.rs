@@ -7,7 +7,7 @@ use velo_ui::ui_motion;
 
 /// Off in the headless gate (its pictures are taken long after the entrances ended); `-Dvelo.motion=true` keeps them
 /// on there too, for the smoke run.
-fn off() -> bool {
+pub fn off() -> bool {
     app().tour && !velo_system::flags::get("velo.motion").is_some_and(|v| v == "true")
 }
 
@@ -24,6 +24,22 @@ pub fn popover(ui: &mut Ui, card: NodeId) {
         return;
     }
     ui_motion::enter(ui, card);
+}
+
+/// [slide_in] for a node that was only just built: it waits hidden until it has been painted once, so the
+/// long first frame doesn't eat the move. `then` runs as the move starts.
+pub fn slide_in_painted(ui: &mut Ui, node: NodeId, dx: f64, then: impl FnOnce(&mut Ui) + 'static) {
+    if off() {
+        then(ui);
+        return;
+    }
+    ui.set_opacity(node, 0.0);
+    ui.after_first_frame(move |ui| {
+        if ui.exists(node) {
+            slide_in(ui, node, dx);
+        }
+        then(ui);
+    });
 }
 
 /// Fades and slides `node` in from `dx` px to the side.

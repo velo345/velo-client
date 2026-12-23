@@ -18,12 +18,13 @@ pub mod worlds_tab;
 
 use crate::app::App;
 use crate::{data, skeleton, widgets};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use velo_core::data::installed_assets::Kind;
 use velo_core::instance::Instance;
 use velo_ui::prelude::*;
+use velo_ui::ui_motion::EASE_OUT;
 
 thread_local! {
     /// Which section was open last, per profile (kept while the launcher runs).
@@ -278,10 +279,32 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
             }
         })
     };
+    // the line under the open tab: its own node, so it can travel from one tab to the next
+    let line = ui.region();
+    ui.add_class(line, "pf-underline");
+    ui.set_managed(line, false);
+    ui.set_mouse_transparent(line, true);
+    let strip = ui.stack(&[tabs, line]);
+    let underline = underline(tabs, line, nav_buttons.clone(), id.clone());
+    for (_, button, _) in nav_buttons.iter() {
+        // a count changing moves the tabs behind it
+        let underline = underline.clone();
+        ui.listen(*button, Prop::Width, move |ui, _| {
+            let underline = underline.clone();
+            ui.run_later(move |ui| underline(ui, false));
+        });
+    }
     let open: Rc<dyn Fn(&mut Ui, &str)> = {
+        let underline = underline.clone();
         let (id, nav_buttons, built, host, build_section, found) = (id.clone(), nav_buttons.clone(), built.clone(), section_host, build_section.clone(), found.clone());
         Rc::new(move |ui, name| {
-            LAST_SECTION.with(|l| l.borrow_mut().insert(id.clone(), name.to_string()));
+            let before = LAST_SECTION.with(|l| l.borrow_mut().insert(id.clone(), name.to_string()));
+            // the new section comes from the side its tab is on
+            let at = |n: &str| nav_buttons.iter().position(|(t, ..)| t == n);
+            let way = match (before.as_deref().and_then(at), at(name)) {
+                (Some(a), Some(b)) if a != b => Some(if b > a { 1.0 } else { -1.0 }),
+                _ => None,
+            };
             for (n, b, _) in nav_buttons.iter() {
                 ui.toggle_class(*b, "snav-active", n == name);
             }
@@ -290,18 +313,26 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
             match known {
                 Some(node) => {
                     ui.set_children(host, &[node]);
-                    crate::shell::motion::popover(ui, node);
+                    underline(ui, way.is_some());
+                    if let Some(way) = way {
+                        crate::shell::motion::slide_in(ui, node, SECTION_SLIDE * way);
+                    }
                 }
                 None => {
                     let loading = skeleton::list(ui, 4);
                     ui.rebuild(host, &[loading]);
                     let (id, name, built, build_section) = (id.clone(), name.to_string(), built.clone(), build_section.clone());
+                    let underline = underline.clone();
                     ui.run_later(move |ui| {
                         let made = build_section(ui, &name);
                         built.borrow_mut().insert(name.clone(), made);
                         if LAST_SECTION.with(|l| l.borrow().get(&id).is_some_and(|n| *n == name)) {
                             ui.rebuild(host, &[made]);
-                            crate::shell::motion::popover(ui, made);
+                            match way {
+                                // building took one long frame: both move once the section has been painted
+                                Some(way) => crate::shell::motion::slide_in_painted(ui, made, SECTION_SLIDE * way, move |ui| underline(ui, true)),
+                                None => underline(ui, false),
+                            }
                         }
                     });
                 }
@@ -319,7 +350,7 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
 
     ui.set_vgrow(section_host, Priority::Always);
     // glass for the chrome (name and tabs), a solid sheet for the content
-    let chrome = ui.vbox(10.0, &[head, tabs]);
+    let chrome = ui.vbox(10.0, &[head, strip]);
     ui.add_class(chrome, "pf-chrome");
     let body = ui.vbox(12.0, &[note, section_host]);
     ui.add_class(body, "pf-body");
@@ -334,6 +365,42 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
     open(ui, &first);
     crate::screens::library::problems(ui, instance, move |ui, serious, first| apply(ui, serious, first));
     ui.stack(&[root, overlay_host])
+}
+
+/// How far a section travels when its tab is picked.
+const SECTION_SLIDE: f64 = 44.0;
+
+/// Puts `line` under the open tab, travelling there when `travel` is set.
+fn underline(tabs: NodeId, line: NodeId, buttons: Rc<Vec<(String, NodeId, Option<NodeId>)>>, id: String) -> Rc<dyn Fn(&mut Ui, bool)> {
+    let running: Rc<Cell<Option<AnimationId>>> = Rc::default();
+    Rc::new(move |ui, travel| {
+        if !ui.exists(line) {
+            return;
+        }
+        let name = LAST_SECTION.with(|l| l.borrow().get(&id).cloned());
+        let Some(&(_, button, _)) = name.and_then(|name| buttons.iter().find(|(n, ..)| *n == name)) else { return };
+        let to = (ui.layout_x(tabs) + ui.layout_x(button), ui.width(button));
+        let y = ui.layout_y(tabs) + ui.layout_y(button) + ui.height(button) - 2.0;
+        if let Some(old) = running.take() {
+            ui.stop_animation(old);
+            ui.dispose_animation(old);
+        }
+        let from = (ui.layout_x(line), ui.width(line));
+        if !travel || from.1 <= 0.0 || crate::shell::motion::off() {
+            ui.resize_relocate(line, to.0, y, to.1, 2.0);
+            return;
+        }
+        let at = Rc::new(Cell::new(0.0));
+        let got = at.clone();
+        let set = move |ui: &mut Ui, t: f64| {
+            got.set(t);
+            ui.resize_relocate(line, from.0 + (to.0 - from.0) * t, y, from.1 + (to.1 - from.1) * t, 2.0);
+        };
+        let target = Target::Double(Rc::new(set), Rc::new(move |_: &Ui| at.get()));
+        let slide = ui.timeline(vec![KeyFrame::new(320.0, vec![KeyValue::eased(target, 1.0, EASE_OUT)])]);
+        running.set(Some(slide));
+        ui.play(slide);
+    })
 }
 
 /// One tab of the profile page: the name, and how many there are.
