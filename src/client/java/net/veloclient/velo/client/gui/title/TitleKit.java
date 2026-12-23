@@ -19,6 +19,9 @@ public final class TitleKit {
 	public static final int SHEET = 0x9411131A;
 	private static final int RED = 0xFFE8283C;
 
+	/** True while a page is drawing cards straight onto the title's place: faint white fills become dark glass then. */
+	public static boolean floating;
+
 	private TitleKit() {
 	}
 
@@ -69,6 +72,28 @@ public final class TitleKit {
 	public static int headingWidth(String words) {
 		size();
 		return MenuKit.width(MinecraftClient.getInstance().textRenderer, TitleMenu.d1(words, "velo"));
+	}
+
+	/** A small heading over a group of rows. */
+	public static void section(DrawContext context, String words, int x, int y, int alpha) {
+		MenuKit.text(context, MinecraftClient.getInstance().textRenderer, MenuKit.ui(words), x + 3, y, alpha << 24 | 0xC4C6CF);
+	}
+
+	/** A category row {x, y, w, h}: glass, the theme colour on the chosen one and under the pointer. */
+	public static void navRow(DrawContext context, int[] r, String icon, String words, boolean on, int mouseX, int mouseY, String key, int alpha) {
+		var renderer = MinecraftClient.getInstance().textRenderer;
+		boolean hovered = !on && MenuKit.inside(mouseX, mouseY, r[0], r[1], r[2], r[3]);
+		float grow = MenuKit.hover(key, hovered);
+		float round = Math.min(r[3] / 2f, radius());
+		float fade = alpha / 255f;
+		int accent = accent() & 0x00FFFFFF;
+		sheet(context, r[0], r[1], r[2], r[3], round, on ? Math.round(0xD8 * fade) << 24 | accent : Math.round(0x94 * fade) << 24 | 0x11131A);
+		if (grow > 0.01f) {
+			VeloDraw.fillRounded(context, r[0], r[1], r[2], r[3], round, Math.round(0x90 * grow * fade) << 24 | accent);
+		}
+		int ink = alpha << 24 | (on || hovered ? 0xFFFFFF : 0xE6E7EC);
+		MenuKit.icon(context, icon, r[0] + 9, r[1] + (r[3] - 12) / 2, 12, ink);
+		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(words), r[2] - 32), r[0] + 27, r[1] + (r[3] - 8) / 2, ink);
 	}
 
 	/** One of the title's buttons: glass, and the theme colour with a passing glint under the pointer (or if primary). */

@@ -70,7 +70,13 @@ public class VeloButton extends ClickableWidget {
 		// 0.9.7 (launcher look): primary = flat accent; selected (a sidebar entry) = soft accent tint with white text;
 		// everything else = graphite with a hairline that brightens on hover.
 		boolean tinted = primary;
-		if (primary) {
+		boolean floating = net.veloclient.velo.client.gui.title.TitleKit.floating;
+		if (floating) {
+			// no window under it: the title's glass, the theme colour for the main action and the chosen one
+			boolean main = (primary || selected) && this.active;
+			VeloDraw.fillRounded(context, x, y, w, h, radius, main ? 0xE0000000 | net.veloclient.velo.client.gui.title.TitleKit.accent() & 0xFFFFFF
+					: VeloAnim.lerpArgb(net.veloclient.velo.client.gui.title.TitleKit.SHEET, 0xD0353844, hoverProgress));
+		} else if (primary) {
 			// the white button of the menus: flat
 			int fill = VeloAnim.lerpArgb(0xFFF1EFF2, 0xFFFFFFFF, hoverProgress);
 			if (!this.active) {
@@ -92,6 +98,9 @@ public class VeloButton extends ClickableWidget {
 		}
 
 		int textColor = primary ? 0xFF17141A : tinted ? (glass ? net.veloclient.velo.client.gui.glass.GlassPrefs.onAccent() : VeloStyle.onAccent()) : selected ? 0xFFFFFFFF : VeloStyle.text();
+		if (floating) {
+			textColor = 0xFFFFFFFF;
+		}
 		if (!this.active) {
 			textColor = VeloStyle.textFaint();
 		}

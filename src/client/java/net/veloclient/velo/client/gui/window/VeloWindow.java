@@ -6,6 +6,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.veloclient.velo.client.gui.title.MenuKit;
 import net.veloclient.velo.client.gui.widget.VeloAnim;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.gui.widget.VeloStyle;
@@ -103,12 +104,34 @@ public abstract class VeloWindow extends Screen {
 		return !warming && MenuScene.available();
 	}
 
+	/**
+	 * True for pages that, opened from the title screen, drop the window: the title's heading and rows on the left, cards
+	 * floating on the place, you in the middle.
+	 */
+	protected boolean sceneLayout() {
+		return false;
+	}
+
+	protected final boolean titleLayout() {
+		return sceneLayout() && overScene();
+	}
+
+	/** Where you stand over the scene, in window units, or null. */
+	protected int[] sceneFigure() {
+		return stageRect();
+	}
+
+	/** In the title layout: how wide the items are, right of the figure. 0 = the page decides with its own stage. */
+	protected int sceneItemsWidth(int contentWidth) {
+		return 0;
+	}
+
 	private void drawScene(DrawContext context) {
 		// in normal GUI pixels: the 3D player ignores the matrix a dense window draws under
 		float f = dense();
 		int width = Math.round(this.width / f);
 		int height = Math.round(this.height / f);
-		int[] stage = stageRect();
+		int[] stage = sceneFigure();
 		if (stage != null) {
 			stage = new int[] {Math.round(stage[0] / f), Math.round(stage[1] / f), Math.round(stage[2] / f), Math.round(stage[3] / f)};
 		}
@@ -116,6 +139,14 @@ public abstract class VeloWindow extends Screen {
 		context.getMatrices().pushMatrix();
 		context.getMatrices().scale(f, f);
 		MenuScene.draw(context, width, height, focus);
+		if (titleLayout()) {
+			// quiet sides for the words and cards to stand on, the figure's part stays clear
+			int ink = Math.round(0xA8 * Math.max(0f, Math.min(1f, openProgress))) << 24 | 0x06080E;
+			int left = stage == null ? width * 2 / 5 : stage[0] + stage[2] / 4;
+			int right = stage == null ? width * 3 / 5 : stage[0] + stage[2] * 3 / 4;
+			MenuKit.hGradient(context, 0, 0, left, height, ink, 0x0006080E);
+			MenuKit.hGradient(context, right, 0, width - right, height, 0x0006080E, ink);
+		}
 		if (stage != null && stageScene && sceneStandsPlayer()) {
 			MenuScene.player(context, width, height, stage);
 		}
@@ -163,6 +194,11 @@ public abstract class VeloWindow extends Screen {
 		if (!hasStage()) {
 			return null;
 		}
+		int items = titleLayout() ? sceneItemsWidth(contentWidth()) : 0;
+		if (items > 0) {
+			return new int[] {contentX() + STAGE_COLUMN + STAGE_GAP, contentY(), contentWidth() - STAGE_COLUMN - 2 * STAGE_GAP - items,
+					contentBottom() - contentY()};
+		}
 		if (stageRight()) {
 			int w = Math.max(170, contentWidth() * 28 / 100);
 			return new int[] {contentX() + contentWidth() - w, contentY(), w, contentBottom() - contentY()};
@@ -208,7 +244,7 @@ public abstract class VeloWindow extends Screen {
 				sections++;
 			}
 		}
-		int row = Math.min(COLUMN_ROW + 2, Math.max(17, (contentBottom() - contentY() - 12 - sections * COLUMN_SECTION) / Math.max(1, count)));
+		int row = Math.min(titleLayout() ? COLUMN_ROW + 6 : COLUMN_ROW + 2, Math.max(17, (contentBottom() - contentY() - 12 - sections * COLUMN_SECTION) / Math.max(1, count)));
 		int y = contentY() + 6;
 		for (int i = 0; i < count; i++) {
 			int at = order == null ? i : order[i];
@@ -220,10 +256,17 @@ public abstract class VeloWindow extends Screen {
 			}
 			y += row;
 		}
+		if (titleLayout()) {
+			return new int[] {contentX(), y, STAGE_COLUMN - 8, row - 3};
+		}
 		return new int[] {contentX() + 6, y, STAGE_COLUMN - 12, row - 2};
 	}
 
 	private void drawColumnTabs(DrawContext context, String[] tabs, int mouseX, int mouseY, int alpha) {
+		if (titleLayout()) {
+			drawTitleRows(context, tabs, mouseX, mouseY, alpha);
+			return;
+		}
 		int active = headerTab();
 		if (active >= 0 && active < tabs.length) {
 			int[] r = columnBox(active, tabs.length);
@@ -248,6 +291,18 @@ public abstract class VeloWindow extends Screen {
 			net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer,
 					net.veloclient.velo.client.gui.title.MenuKit.fit(this.textRenderer, net.veloclient.velo.client.gui.title.MenuKit.uiBold(tabs[i]), r[2] - 30),
 					r[0] + 26, r[1] + (r[3] - 8) / 2 + 1, ink);
+		}
+	}
+
+	/** The categories as the title screen's rows. */
+	private void drawTitleRows(DrawContext context, String[] tabs, int mouseX, int mouseY, int alpha) {
+		int active = headerTab();
+		for (int i = 0; i < tabs.length; i++) {
+			int[] r = columnBox(i, tabs.length);
+			if (columnSection(i) != null) {
+				net.veloclient.velo.client.gui.title.TitleKit.section(context, columnSection(i), r[0], r[1] - 11, alpha);
+			}
+			net.veloclient.velo.client.gui.title.TitleKit.navRow(context, r, headerTabIcon(i), tabs[i], i == active, mouseX, mouseY, "column:" + this.title.getString() + i, alpha);
 		}
 	}
 
@@ -369,6 +424,9 @@ public abstract class VeloWindow extends Screen {
 				|| this instanceof net.veloclient.velo.client.gui.packs.TextureEditorScreen) {
 			return false;
 		}
+		if (titleLayout()) {
+			return false;   // no window and no icon rail over the title's place
+		}
 		return hasStage() || this instanceof MenuPage || VeloDock.active(this) != null || requestedWidth >= 440 && requestedHeight >= 360;
 	}
 
@@ -444,6 +502,13 @@ public abstract class VeloWindow extends Screen {
 			windowY = Math.round(frame[1] * f);
 			windowWidth = Math.round((frame[2] - frame[4]) * f);
 			windowHeight = Math.round(frame[3] * f);
+		}
+		if (titleLayout()) {
+			// the title screen's own column: the heading stands on its margin
+			windowX = Math.round(net.veloclient.velo.client.gui.title.TitleKit.margin() * dense()) - PADDING;
+			windowY = 4;
+			windowWidth = this.width - windowX - 4;
+			windowHeight = this.height - windowY - 4;
 		}
 		boolean live = liveStage();
 		if (live && !stageScene && stageOpenedAt == 0 && !LiveStage.active()) {
@@ -630,7 +695,9 @@ public abstract class VeloWindow extends Screen {
 		windowX -= navWidth;
 		windowWidth += navWidth;
 		int dimMax = Math.round(look.dim * 2.55f * (glassLook() ? 0.15f : 1f));   // glass: barely a veil - the game around the window stays clear
-		if (live) {
+		boolean bare = titleLayout();
+		net.veloclient.velo.client.gui.title.TitleKit.floating = bare;
+		if (live || bare) {
 			// the world stays as it is
 		} else if (hole == null) {
 			context.fill(0, 0, this.width, this.height, (int) (dimMax * openProgress) << 24);
@@ -674,7 +741,7 @@ public abstract class VeloWindow extends Screen {
 		int accentRgb = net.veloclient.velo.client.gui.title.MenuKit.accent() & 0xFFFFFF;
 		// glass: one clean edge, no coloured glow; Classic: the solid window from before the glass look
 		String style = glassLook() ? "velo" : VeloStyle.classic() ? "classic" : look.style;
-		if (open == null) {
+		if (open == null && !bare) {
 		switch (style) {
 			case "minimal" -> {
 				// flat: no shadow at all
@@ -780,7 +847,7 @@ public abstract class VeloWindow extends Screen {
 			VeloDraw.strokeRounded(context, windowX + 1, windowY + 1, windowWidth - 2, windowHeight - 2, Math.max(0, radius - 1),
 					(Math.round(0x50 * openProgress) << 24) | accentRgb);
 		}
-		} else {
+		} else if (!bare) {
 			drawSheets(context, open, navWidth, radius);
 		}
 
@@ -853,7 +920,7 @@ public abstract class VeloWindow extends Screen {
 			// A new page fades in after a tab switch - in place: moving the content made the whole window jump, and
 			// hovering missed while it was still sliding.
 			float page = pageIn();
-			if (page < 1f) {
+			if (page < 1f && !bare) {
 				int[] area = pageArea().clone();
 				if (fixedStripRight > area[0] && fixedStripRight < area[0] + area[2]) {
 					// the Locker's slot column didn't change - only the page beside it fades in
@@ -874,6 +941,7 @@ public abstract class VeloWindow extends Screen {
 					navFrame(), windowY / f, f, openProgress, open != null);
 		}
 		context.getMatrices().popMatrix();
+		net.veloclient.velo.client.gui.title.TitleKit.floating = false;
 		net.veloclient.velo.client.gui.widget.VeloContextMenu.render(this, context, mouseX, mouseY);
 		lastTabs = headerTabs();
 		lastTab = headerTab();
@@ -1099,7 +1167,7 @@ public abstract class VeloWindow extends Screen {
 	private void renderPillHeader(DrawContext context, int mouseX, int mouseY, int alpha, String[] tabs) {
 		// logo, title capitals and tab pills share one centre line: the header's middle (measured on screen 2026-12-05 -
 		// the capitals sat 3.5 px above the logo's centre)
-		int logo = framed() ? -7 : 14;   // inside the menu's frame the navigation already carries the logo
+		int logo = framed() || titleLayout() ? -7 : 14;   // inside the menu's frame the navigation already carries the logo
 		int ly = windowY + (HEADER_HEIGHT - logo) / 2;
 		int gs = net.veloclient.velo.client.util.ClientCompat.guiScale();
 		Identifier tex = net.veloclient.velo.client.gui.drawer.CrispIcons.get(LOGO, logo * gs);
@@ -1119,8 +1187,14 @@ public abstract class VeloWindow extends Screen {
 		float drop = Math.round(2.5f * gs) / (float) gs;
 		int titleW = this.textRenderer.getWidth(title);
 		if (scene) {
-			net.veloclient.velo.client.gui.title.TitleKit.heading(context, this.title.getString(), tx, windowY + HEADER_HEIGHT / 2f, VeloUi.withAlpha(0xFFFFFFFF, alpha));
-			titleW = net.veloclient.velo.client.gui.title.TitleKit.headingWidth(this.title.getString());
+			// the title's type is cut per GUI scale: drawn in GUI pixels even on a dense window
+			float f = dense();
+			context.getMatrices().pushMatrix();
+			context.getMatrices().scale(f, f);
+			net.veloclient.velo.client.gui.title.TitleKit.heading(context, this.title.getString(), tx / f, (windowY + HEADER_HEIGHT / 2f) / f,
+					VeloUi.withAlpha(0xFFFFFFFF, alpha));
+			context.getMatrices().popMatrix();
+			titleW = Math.round(net.veloclient.velo.client.gui.title.TitleKit.headingWidth(this.title.getString()) * f);
 		} else {
 			context.getMatrices().pushMatrix();
 			context.getMatrices().translate(0f, drop);
@@ -1319,7 +1393,7 @@ public abstract class VeloWindow extends Screen {
 				return true;
 			}
 			if (mouseX >= windowX && mouseX <= windowX + windowWidth) {
-				draggingHeader = !framed();
+				draggingHeader = !framed() && !titleLayout();
 				dragOffsetX = mouseX - windowX;
 				dragOffsetY = mouseY - windowY;
 				return true;

@@ -25,6 +25,7 @@ public final class StoreCard {
 	/** The card body: a flat dark tile, a shade lighter under the mouse; returns how far the picture lifts on hover. */
 	public static int frame(DrawContext context, int x, int y, int w, int h, float hover, int accent) {
 		VeloDraw.fillRounded(context, x, y, w, h, RADIUS, VeloStyle.classic() ? VeloAnim.lerpArgb(0xFF222327, 0xFF2D2E33, hover)
+				: net.veloclient.velo.client.gui.title.TitleKit.floating ? VeloAnim.lerpArgb(0xC011131A, 0xE02A2C36, hover)
 				: VeloAnim.lerpArgb(0x14FFFFFF, 0x26FFFFFF, hover));
 		return Math.round(2 * hover);
 	}

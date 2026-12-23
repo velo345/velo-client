@@ -47,6 +47,11 @@ public final class VeloStyle {
 
 	/** {@code opaque} in the solid look, {@code glass} in the glass look. */
 	public static int glassOr(int opaque, int glass) {
+		int a = glass >>> 24;
+		if (net.veloclient.velo.client.gui.title.TitleKit.floating && a <= 0x40 && (glass & 0xFFFFFF) == 0xFFFFFF) {
+			// no window behind this card: a faint white would vanish on the place
+			return net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(0xB411131A, 0xD85A5E6C, a / 255f);
+		}
 		return glass() ? glass : opaque;
 	}
 
