@@ -10,7 +10,7 @@ import java.util.Map;
 
 /**
  * What Christmas Mode draws this frame, as quads of one palette texture: fake snow on the ground, snowfall, wrapped chests
- * (all rebuilt only when you've moved or every second or so) and the armor-stand models (every frame, they're animated).
+ * (all rebuilt only when you've moved or every second or so) and the armor-stand models (animated at up to 120 Hz).
  */
 final class ChristmasScene {
 
@@ -179,13 +179,19 @@ final class ChristmasScene {
 					int y = s.top[i] + 1;
 					int light = s.light[i];
 					float x0 = x - s.cx, z0 = z - s.cz;
-					int sides = 8;   // the top
-					// a side only where the neighbour has no snow at this height (or none at all)
+					// Palette faces have constant UVs. Merge runs with identical lighting and exposed Z edges.
+					int sides = 8 | zEdges(s, x, z, y);
 					sides |= side(s, x - 1, z, y) ? 0 : 1;
+					while (x < s.cx + s.radius) {
+						int next = s.index(x + 1, z);
+						if (!s.snow[next] || s.top[next] + 1 != y || s.light[next] != light
+								|| zEdges(s, x + 1, z, y) != (sides & 48)) {
+							break;
+						}
+						x++;
+					}
 					sides |= side(s, x + 1, z, y) ? 0 : 2;
-					sides |= side(s, x, z - 1, y) ? 0 : 16;
-					sides |= side(s, x, z + 1, y) ? 0 : 32;
-					ground.box(id, x0, y, z0, x0 + 1, y + SNOW_HEIGHT, z0 + 1, ChristmasGeo.SNOW, light, sides);
+					ground.box(id, x0, y, z0, x - s.cx + 1, y + SNOW_HEIGHT, z0 + 1, ChristmasGeo.SNOW, light, sides);
 				}
 			}
 		}
@@ -209,6 +215,10 @@ final class ChristmasScene {
 			gift(base, st[0], c[3], c[0] * 31 + c[1] * 17 + c[2] * 7);
 		}
 		lids.keySet().retainAll(seen);
+	}
+
+	private static int zEdges(ChristmasWorld.Snapshot s, int x, int z, int y) {
+		return (side(s, x, z - 1, y) ? 0 : 16) | (side(s, x, z + 1, y) ? 0 : 32);
 	}
 
 	private static boolean side(ChristmasWorld.Snapshot s, int x, int z, int y) {
