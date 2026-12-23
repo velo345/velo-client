@@ -45,6 +45,13 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 
 	// ---- the drawer's own coordinate system: the screen is always REF_H units high ----
 	private static final float REF_H = 540f;
+	/** The full menu (and every page of it) at most this big, and this much screen left free around it. */
+	private static final float FULL_W = 850f;
+	private static final float FULL_H = 468f;
+	private static final float FULL_SIDE = 64f;
+	private static final float FULL_TOP = 68f;
+	/** The panel stops this much short of the screen's top and bottom margin. */
+	private static final float PANEL_INSET = 22f;
 	private static final float DW = 300f;   // drawer width
 	private static final float M = 10f;     // gap to the screen edge
 	private static final float HEADER = 44f;
@@ -504,7 +511,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	/** The panel's rect in units (slides right when hidden). */
 	private float[] panelRect() {
 		float slide = (1f - ease(openAnim)) * (DW + M + 24f);
-		return new float[] {W() - M - DW + slide, M, DW, H() - 2 * M};
+		return new float[] {W() - M - DW + slide, M + PANEL_INSET, DW, H() - 2 * (M + PANEL_INSET)};
 	}
 
 	/** The full menu's rect: centred, as big as the window allows (lifts in a little when opening). */
@@ -521,8 +528,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	/** Where the full menu - and every page of it - sits on a screen of that size, gui px: {x, y, w, h, navigation width}. */
 	public static int[] frame(int guiW, int guiH) {
 		float u = unit(guiH);
-		float fw = Math.min(guiW / u - 32f, 930f);
-		float fh = Math.min(guiH / u - 28f, 540f);
+		float fw = Math.min(guiW / u - FULL_SIDE, FULL_W);
+		float fh = Math.min(guiH / u - FULL_TOP, FULL_H);
 		return new int[] {Math.round((guiW - fw * u) / 2f), Math.round((guiH - fh * u) / 2f), Math.round(fw * u), Math.round(fh * u),
 				Math.round(sideWidth(fw) * u)};
 	}
@@ -727,8 +734,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	private float[] fullRect() {
-		float fw = Math.min(W() - 32f, 930f);
-		float fh = Math.min(H() - 28f, 540f);
+		float fw = Math.min(W() - FULL_SIDE, FULL_W);
+		float fh = Math.min(H() - FULL_TOP, FULL_H);
 		return new float[] {(W() - fw) / 2f, (H() - fh) / 2f, fw, fh};
 	}
 
