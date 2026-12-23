@@ -104,6 +104,9 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	// ---- Header (launcher look): Capes / Wings / Auras tabs, "Get more" to the Store ----
 
 	/** The Locker's tabs: Skin is {@link VeloSkinsScreen} (same header, so it reads as one Locker). */
+	/** How many kinds are built in; the ones after them come from {@link #EXTRA_TABS}. */
+	private static final int LOCKER_BUILTIN = 9;
+
 	public static String[] LOCKER_TABS = {"Skin", "Cloaks", "Wings", "Auras", "Name", "Emotes", "Kill FX", "Head", "Wear"};
 	/** The built-in tabs; extra ones (dev builds) come after them. */
 	public static final int BUILT_IN_TABS = 9;
@@ -361,8 +364,44 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		return frameY + CATALOG_PAD;
 	}
 
-	private static int[] kindBox(int i) {
-		return new int[] {kindsX() + 6, frameY + 6 + i * (KIND_ROW + 2), KINDS_W - 12, KIND_ROW};
+	private static final int KIND_SECTION = 13;
+
+	/** The kinds in the launcher's groups; a negative entry is a heading in front of the next one. */
+	private static int[] kindOrder() {
+		java.util.List<Integer> on = new java.util.ArrayList<>(java.util.List.of(-1, 2, 1, 7, 8));
+		java.util.List<Integer> more = new java.util.ArrayList<>();
+		for (int i = 0; i < EXTRA_TABS.size(); i++) {
+			(EXTRA_TABS.get(i).slotLabel().equalsIgnoreCase("shield") ? on : more).add(LOCKER_BUILTIN + i);
+		}
+		java.util.List<Integer> all = new java.util.ArrayList<>(on);
+		all.addAll(java.util.List.of(-2, 3, 5, 6));
+		if (!more.isEmpty()) {
+			all.add(-3);
+			all.addAll(more);
+		}
+		all.addAll(java.util.List.of(-4, 0, 4));
+		return all.stream().mapToInt(Integer::intValue).toArray();
+	}
+
+	private static final String[] KIND_SECTIONS = {"On you", "Effects", "More", "Profile"};
+
+	private static int kindRowH() {
+		int headings = EXTRA_TABS.stream().anyMatch(t -> !t.slotLabel().equalsIgnoreCase("shield")) ? 4 : 3;
+		return Math.max(15, Math.min(KIND_ROW + 2, (frameBottom - frameY - 10 - headings * KIND_SECTION) / Math.max(1, kindCount())));
+	}
+
+	private static int[] kindBox(int kind) {
+		int y = frameY + 6;
+		for (int at : kindOrder()) {
+			if (at < 0) {
+				y += KIND_SECTION;
+			} else if (at == kind) {
+				break;
+			} else {
+				y += kindRowH();
+			}
+		}
+		return new int[] {kindsX() + 6, y, KINDS_W - 12, kindRowH() - 2};
 	}
 
 	/** The kinds (Skin, Cloak, Wings...) as the launcher's slim cards above the catalog. {@code x, y} are ignored (see {@link #frame}). */
@@ -427,6 +466,15 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		String tip = null;
 		// the kinds list and the catalog as two glass panels, like the launcher's Locker
 		int panelH = frameBottom - frameY;
+		int headingY = frameY + 6;
+		for (int at : kindOrder()) {
+			if (at < 0) {
+				MenuKit.text(context, font, MenuKit.small(KIND_SECTIONS[-at - 1]), kindsX() + 14, headingY + 3, 0xFF8A8A90);
+				headingY += KIND_SECTION;
+			} else {
+				headingY += kindRowH();
+			}
+		}
 		for (int i = 0; i < rows.length && i < kindCount(); i++) {
 			int[] r = kindBox(i);
 			boolean active = activeTab == i;
@@ -438,8 +486,8 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 			}
 			boolean none = rows[i][1].equals("None");
 			int ink = active ? 0xFF1A0A10 : hovered ? MenuKit.TEXT : net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(none ? MenuKit.TEXT_3 : 0xFFC8C2C3, none ? 0xFFBDB7B9 : 0xFFF4F1F1);
-			MenuKit.icon(context, rows[i][2], r[0] + 8, r[1] + 6, 12, ink);
-			MenuKit.text(context, font, MenuKit.fit(font, MenuKit.uiBold(rows[i][0]), r[2] - 30), r[0] + 26, r[1] + 8, ink);
+			MenuKit.icon(context, rows[i][2], r[0] + 8, r[1] + (r[3] - 12) / 2, 12, ink);
+			MenuKit.text(context, font, MenuKit.fit(font, MenuKit.uiBold(rows[i][0]), r[2] - 30), r[0] + 26, r[1] + (r[3] - 8) / 2 + 1, ink);
 			if (hovered) {
 				tip = rows[i][1];
 			}
@@ -522,8 +570,15 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		var looks = net.veloclient.velo.client.cosmetics.Loadouts.all();
 		int px = stageX();
 		int py = stageBottom() + 8;
-		VeloDraw.fillRounded(context, px, py, showcaseW(), frameBottom - py, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x12FFFFFF));
-		VeloDraw.strokeRounded(context, px, py, showcaseW(), frameBottom - py, 8, 0x10FFFFFF);
+		// only as tall as its chips: the world stays visible under it
+		int ph = frameBottom - py;
+		var chips = loadoutChips(font);
+		if (!chips.isEmpty()) {
+			int[] last = chips.get(chips.size() - 1);
+			ph = Math.min(ph, last[1] + last[3] + 8 - py);
+		}
+		VeloDraw.fillRounded(context, px, py, showcaseW(), ph, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x12FFFFFF));
+		VeloDraw.strokeRounded(context, px, py, showcaseW(), ph, 8, 0x10FFFFFF);
 		MenuKit.text(context, font, MenuKit.uiBold("Loadouts"), px + 10, py + 9, MenuKit.TEXT);
 		for (int[] c : loadoutChips(font)) {
 			boolean hovered = MenuKit.inside(mouseX, mouseY, c[0], c[1], c[2], c[3]);

@@ -192,14 +192,34 @@ public final class StoreScreen extends VeloWindow {
 		return index < icons.length ? icons[index] : "star";
 	}
 
+	/** The column in the launcher's groups: on you, effects, more. */
+	@Override
+	protected int[] columnOrder() {
+		int[] order = new int[headerTabs().length];
+		int[] core = {0, 1, 2, 6, 7, 3, 4, 5};
+		for (int i = 0; i < order.length; i++) {
+			order[i] = i < core.length ? core[i] : i;
+		}
+		return order;
+	}
+
+	@Override
+	protected String columnSection(int tab) {
+		return tab == 1 ? "On you" : tab == 3 ? "Effects" : tab == 8 ? "More" : null;
+	}
+
 	/** Where the page starts: right of the stage. */
 	private int bodyX() {
-		int[] stage = stageRect();
-		return stage[0] + stage[2] + STAGE_GAP;
+		return contentX() + STAGE_COLUMN + STAGE_GAP;
+	}
+
+	@Override
+	protected boolean stageRight() {
+		return true;
 	}
 
 	private int bodyW() {
-		return contentX() + contentWidth() - bodyX();
+		return stageRect()[0] - STAGE_GAP - bodyX();
 	}
 
 	@Override
@@ -247,6 +267,13 @@ public final class StoreScreen extends VeloWindow {
 		Text free = MenuKit.uiBold(ready > 0 ? "\u2605 " + ready + " ready" : "\u2605 Free coins");
 		freeW = 8 + this.textRenderer.getWidth(free) + 8;
 		freeX = coinsX - 8 - freeW;
+		// the extras stay over the player: they shrink to icons before they reach the catalogue
+		int leftEdge = stageRect()[0] + 2;
+		if (freeX - 8 - 26 < leftEdge) {
+			free = MenuKit.uiBold("\u2605");
+			freeW = 8 + this.textRenderer.getWidth(free) + 8;
+			freeX = coinsX - 6 - freeW;
+		}
 		boolean freeHover = MenuKit.inside(mouseX, mouseY, freeX, y, freeW, h);
 		if (ready > 0) {
 			float pulse = (float) (0.5 + 0.5 * Math.sin(System.nanoTime() / 2.5e8));
@@ -263,6 +290,11 @@ public final class StoreScreen extends VeloWindow {
 		Text discord = MenuKit.uiBold("Discord");
 		discordW = 8 + 10 + 4 + this.textRenderer.getWidth(discord) + 8;
 		discordX = lockerX - 8 - discordW;
+		boolean iconOnly = discordX < leftEdge;
+		if (iconOnly) {
+			discordW = 26;
+			discordX = lockerX - 6 - discordW;
+		}
 		if (discordX < headerTabsEnd() + 10) {
 			discordW = 0; // a small window: the tabs need the room (the Cloaks tab still has the banner)
 			discordX = lockerX;
@@ -270,7 +302,9 @@ public final class StoreScreen extends VeloWindow {
 			boolean discordHover = MenuKit.inside(mouseX, mouseY, discordX, y, discordW, h);
 			VeloDraw.fillRounded(context, discordX, y, discordW, h, 6, discordHover ? 0xFF6B77F5 : 0xFF5865F2);
 			MenuKit.icon(context, "link", discordX + 8, y + 4, 10, 0xFFFFFFFF);
-			MenuKit.text(context, this.textRenderer, discord, discordX + 22, y + (h - 8) / 2, 0xFFFFFFFF);
+			if (!iconOnly) {
+				MenuKit.text(context, this.textRenderer, discord, discordX + 22, y + (h - 8) / 2, 0xFFFFFFFF);
+			}
 		}
 		// Owner panel, for owners (the server checks every call anyway) - just its icon when the tabs need the room.
 		ownerW = 0;
@@ -318,12 +352,164 @@ public final class StoreScreen extends VeloWindow {
 		return false;
 	}
 
+	// ---- The picked item: tried on in the world, name and Buy under you ----
+
+	private static StorePick picked;
+	private static Page pickedOn;
+	private net.minecraft.client.gui.widget.ClickableWidget pickedCard;
+	private boolean tryOnPending;
+	private String pickStatus = "";
+
+	/** A card was clicked: the first click picks it, a second one opens its own page. */
+	private void pick(StorePick next) {
+		if (picked != null && picked.id().equals(next.id()) && pickedOn == page) {
+			this.client.setScreen(next.details().apply(this));
+			return;
+		}
+		picked = next;
+		pickedOn = page;
+		pickStatus = "";
+		double offset = region == null ? 0 : region.scrollOffset();
+		layoutContent();
+		if (region != null) {
+			region.setScrollOffset(offset);
+			region.layoutGrid(columns, tileWidth, tileHeight, GAP);
+		}
+	}
+
+	/** Like the launcher, a page always has something picked: the first card until you click another. */
+	private void mark(StorePick item, net.minecraft.client.gui.widget.ClickableWidget card) {
+		if (picked == null || pickedOn != page) {
+			picked = item;
+			pickedOn = page;
+			pickStatus = "";
+		}
+		if (picked.id().equals(item.id())) {
+			pickedCard = card;
+		}
+	}
+
+	private static void clearTryOn() {
+		net.veloclient.velo.client.cosmetics.CosmeticPreviews.clearAll();
+		net.veloclient.velo.client.emotes.Emotes.setPreview(null);
+	}
+
+	@Override
+	public void removed() {
+		clearTryOn();
+		super.removed();
+	}
+
+	private static final int PICK_BUTTON_H = 24;
+
+	private void addPickButtons() {
+		StorePick item = picked;
+		int[] stage = stageRect();
+		boolean owned = item.owned().getAsBoolean();
+		boolean equipped = owned && item.equipped().getAsBoolean();
+		boolean gift = StoreClient.welcomeGift();
+		String label = !owned ? gift ? "Claim free" : String.format(java.util.Locale.ROOT, "Buy  %,d", item.price()) : item.equip() == null ? "Open" : equipped ? "Take off" : "Equip";
+		int detailsW = 58;
+		boolean details = !owned || item.equip() != null;
+		int buyW = Math.min(stage[2] - 20 - (details ? detailsW + 6 : 0), Math.max(96, this.textRenderer.getWidth(MenuKit.uiBold(label)) + 34));
+		int x = stage[0] + 10;
+		int y = stage[1] + stage[3] - PICK_BUTTON_H - 4;
+		int coinAt = owned || gift ? -1 : 4;
+		addDrawableChild(pickButton(buyW, label, coinAt, !equipped, () -> {
+			if (!owned) {
+				PurchaseConfirm.ask(this, item.name(), item.price(), () -> buy(item));
+			} else if (item.equip() == null) {
+				this.client.setScreen(item.details().apply(this));
+			} else {
+				(equipped ? item.unequip() : item.equip()).run();
+				layoutContent();
+			}
+		}, x, y));
+		if (details) {
+			addDrawableChild(pickButton(detailsW, "Details", -1, false, () -> this.client.setScreen(item.details().apply(this)), x + buyW + 6, y));
+		}
+	}
+
+	/** Buy like the launcher's: the theme colour in Classic, white on Glass. */
+	private DrawnCard pickButton(int width, String label, int coinAt, boolean main, Runnable click, int x, int y) {
+		DrawnCard button = new DrawnCard(width, PICK_BUTTON_H, label, (context, bx, by, w, h, hover) -> {
+			boolean classic = net.veloclient.velo.client.gui.widget.VeloStyle.classic();
+			int fill = !main ? lerpArgb(0xE0202124, 0xF0303136, hover)
+					: classic ? lerpArgb(MenuKit.accent(), 0xFFFF6B77, hover) : lerpArgb(0xFFF5F6F9, 0xFFFFFFFF, hover);
+			VeloDraw.fillRounded(context, bx, by, w, h, 6, fill);
+			int ink = main && !classic ? 0xFF16171A : 0xFFFFFFFF;
+			Text text = MenuKit.uiBold(label);
+			if (coinAt < 0) {
+				MenuKit.text(context, this.textRenderer, text, bx + (w - this.textRenderer.getWidth(text)) / 2, by + (h - 8) / 2, ink);
+				return;
+			}
+			// "Buy (coin) 1,100", as the launcher writes it
+			Text head = MenuKit.uiBold(label.substring(0, coinAt).trim());
+			Text price = MenuKit.uiBold(label.substring(coinAt).trim());
+			int headW = this.textRenderer.getWidth(head);
+			int left = bx + (w - headW - 8 - 12 - this.textRenderer.getWidth(price)) / 2;
+			MenuKit.text(context, this.textRenderer, head, left, by + (h - 8) / 2, ink);
+			StoreCard.coin(context, left + headW + 8 + 4f, by + h / 2f, 4.5f);
+			MenuKit.text(context, this.textRenderer, price, left + headW + 8 + 12, by + (h - 8) / 2, ink);
+		}, click);
+		button.setX(x);
+		button.setY(y);
+		return button;
+	}
+
+	private void buy(StorePick item) {
+		if (!StoreClient.connected()) {
+			pickStatus = "Connect to Velo Network first";
+			return;
+		}
+		pickStatus = "Buying...";
+		StoreClient.buyOrClaim(item.itemId(), () -> {
+			pickStatus = "It's yours";
+			if (item.equip() != null) {
+				item.equip().run();
+			}
+			layoutContent();
+		}, error -> pickStatus = error);
+	}
+
+	private void renderPick(DrawContext context) {
+		if (picked == null || pickedOn != page || extraPage >= 0) {
+			return;
+		}
+		if (tryOnPending && picked.tryOn().getAsBoolean()) {
+			tryOnPending = false;
+		}
+		int[] stage = stageRect();
+		int x = stage[0] + 10;
+		int bottom = stage[1] + stage[3] - PICK_BUTTON_H - 4;
+		Text name = MenuKit.display(picked.name());
+		float scale = Math.min(1.7f, (stage[2] - 20) / (float) Math.max(1, this.textRenderer.getWidth(name)));
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(x, bottom - 6 - 9 * scale);
+		context.getMatrices().scale(scale, scale);
+		context.drawTextWithShadow(this.textRenderer, name, 0, 0, 0xFFFFFFFF);
+		context.getMatrices().popMatrix();
+		int nameTop = bottom - 6 - Math.round(9 * scale);
+		context.drawTextWithShadow(this.textRenderer, MenuKit.ui(pickStatus.isEmpty() ? picked.tagline() : pickStatus), x, nameTop - 16,
+				0xFFE6E7EA);
+	}
+
 	// ---- Layout ----
 
 	@Override
 	protected void layoutContent() {
+		layoutPage();
+		tryOnPending = picked != null && pickedOn == page && extraPage < 0;
+		if (tryOnPending) {
+			addPickButtons();
+		}
+	}
+
+	private void layoutPage() {
 		this.clearChildren();
 		region = null;
+		pickedCard = null;
+		clearTryOn();
 		StoreClient.refresh(false, null);
 		int cx = bodyX();
 		int y = contentY();
@@ -347,7 +533,8 @@ public final class StoreScreen extends VeloWindow {
 			case FEATURED -> layoutFeaturedPage(cx, y, cw);
 			case WINGS -> layoutGrid(cx, y, cw, () -> {
 				for (WingsManager.WingType type : WingsManager.forSale()) {
-					VeloWingCard card = new VeloWingCard(tileWidth, tileHeight, type, () -> this.client.setScreen(new WingDetailScreen(this, type)));
+					VeloWingCard card = new VeloWingCard(tileWidth, tileHeight, type, () -> pick(StorePick.wings(type)));
+					mark(StorePick.wings(type), card);
 					addSelectableChild(card);
 					region.addRow(card);
 				}
@@ -360,7 +547,8 @@ public final class StoreScreen extends VeloWindow {
 						continue;
 					}
 					var card = new net.veloclient.velo.client.gui.widget.VeloAuraCard(tileWidth, tileHeight, type,
-							() -> this.client.setScreen(new AuraDetailScreen(this, type)));
+							() -> pick(StorePick.aura(type)));
+					mark(StorePick.aura(type), card);
 					addSelectableChild(card);
 					region.addRow(card);
 				}
@@ -372,7 +560,8 @@ public final class StoreScreen extends VeloWindow {
 						continue;
 					}
 					var card = new net.veloclient.velo.client.gui.widget.VeloEmoteCard(tileWidth, tileHeight, type,
-							() -> this.client.setScreen(new EmoteDetailScreen(this, type)));
+							() -> pick(StorePick.emote(type)));
+					mark(StorePick.emote(type), card);
 					addSelectableChild(card);
 					region.addRow(card);
 				}
@@ -384,7 +573,8 @@ public final class StoreScreen extends VeloWindow {
 						continue;
 					}
 					var card = new net.veloclient.velo.client.gui.widget.VeloKillFxCard(tileWidth, tileHeight, type,
-							() -> this.client.setScreen(new KillFxDetailScreen(this, type)));
+							() -> pick(StorePick.killFx(type)));
+					mark(StorePick.killFx(type), card);
 					addSelectableChild(card);
 					region.addRow(card);
 				}
@@ -405,7 +595,8 @@ public final class StoreScreen extends VeloWindow {
 						net.veloclient.velo.client.cosmetics.wear.WearManager.WearType::name));
 				for (var type : items) {
 					var card = new net.veloclient.velo.client.gui.widget.VeloWearCard(tileWidth, tileHeight, type,
-							() -> this.client.setScreen(new WearDetailScreen(this, type)));
+							() -> pick(StorePick.wear(type)));
+					mark(StorePick.wear(type), card);
 					addSelectableChild(card);
 					region.addRow(card);
 				}
@@ -816,7 +1007,8 @@ public final class StoreScreen extends VeloWindow {
 		region = new VeloScrollRegion(cx, gy, cw, contentBottom() - gy);
 		for (var item : StoreCatalog.byCategory(StoreCategory.CAPES)) {
 			VeloStoreItemTile tile = new VeloStoreItemTile(0, 0, tileWidth, icon, item,
-					() -> this.client.setScreen(new StoreItemDetailScreen(this, item)));
+					() -> pick(StorePick.cloak(item)));
+			mark(StorePick.cloak(item), tile);
 			addSelectableChild(tile);
 			region.addRow(tile);
 		}
@@ -881,6 +1073,7 @@ public final class StoreScreen extends VeloWindow {
 		int cx = bodyX();
 		int cw = bodyW();
 		int y = contentY();
+		renderPick(context);
 		switch (shownPage() == null ? Page.WINGS : page) {
 			case BUNDLES -> {
 				if (StoreItems.bundles().isEmpty()) {
@@ -912,6 +1105,14 @@ public final class StoreScreen extends VeloWindow {
 			region.renderScrollbarPage(context);
 		} else if (region != null) {
 			region.renderRows(context, mouseX, mouseY, delta);
+			if (pickedCard != null) {
+				region.renderScissorStart(context);
+				VeloDraw.strokeRounded(context, pickedCard.getX(), pickedCard.getY(), pickedCard.getWidth(), pickedCard.getHeight(), 7,
+						0xFFF5F6F9);
+				VeloDraw.strokeRounded(context, pickedCard.getX() + 1, pickedCard.getY() + 1, pickedCard.getWidth() - 2, pickedCard.getHeight() - 2, 6,
+						0xFFF5F6F9);
+				region.renderScissorEnd(context);
+			}
 			region.renderScrollbarGrid(context, columns, tileHeight, GAP);
 		}
 	}

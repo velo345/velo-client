@@ -130,9 +130,13 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 			int w = this.textRenderer.getWidth(label) + 20;
 			boolean active = f == filter;
 			boolean hovered = VeloUi.inside(mouseX, mouseY, chipX, chipY, w, 18);
-			VeloDraw.fillRounded(context, chipX, chipY, w, 18, 9, active ? theme.accentStart() : hovered ? VeloUi.withAlpha(0xFFFFFFFF, 0x18)
+			VeloDraw.fillRounded(context, chipX, chipY, w, 18, 9, active ? 0xFFF5F6F9 : hovered ? VeloUi.withAlpha(0xFFFFFFFF, 0x18)
 					: VeloUi.withAlpha(0xFF000000, 0x40));
-			context.drawTextWithShadow(this.textRenderer, label, chipX + 10, chipY + 5, active ? theme.onAccent() : theme.text());
+			if (active) {
+				net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, net.minecraft.text.Text.literal(label), chipX + 10, chipY + 5, 0xFF16171A);
+			} else {
+				context.drawTextWithShadow(this.textRenderer, label, chipX + 10, chipY + 5, theme.text());
+			}
 			hits.add(new VeloUi.Hit(chipX, chipY, w, 18, () -> {
 				filter = f;
 				scroll = 0;

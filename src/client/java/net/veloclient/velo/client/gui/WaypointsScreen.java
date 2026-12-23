@@ -155,10 +155,14 @@ public final class WaypointsScreen extends VeloWindow implements net.veloclient.
 			String label = VeloUi.trim(fullLabel, tabWidth - 20);
 			boolean active = dim.equals(dimension);
 			boolean hovered = VeloUi.inside(mouseX, mouseY, tabX, tabY, tabWidth, 20);
-			int bg = active ? theme.accentStart() : hovered ? VeloUi.withAlpha(0xFFFFFFFF, 0x18) : VeloUi.withAlpha(0xFF000000, 0x40);
+			int bg = active ? 0xFFF5F6F9 : hovered ? VeloUi.withAlpha(0xFFFFFFFF, 0x18) : VeloUi.withAlpha(0xFF000000, 0x40);
 			VeloDraw.fillRounded(context, tabX, tabY, tabWidth, 20, 6, bg);
 			VeloDraw.fillCircle(context, tabX + 8, tabY + 10, 2, dimensionColor(dim));
-			context.drawTextWithShadow(this.textRenderer, label, tabX + 14, tabY + 6, active ? theme.onAccent() : theme.text());
+			if (active) {
+				net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, net.minecraft.text.Text.literal(label), tabX + 14, tabY + 6, 0xFF16171A);
+			} else {
+				context.drawTextWithShadow(this.textRenderer, label, tabX + 14, tabY + 6, theme.text());
+			}
 			hits.add(new VeloUi.Hit(tabX, tabY, tabWidth, 20, () -> {
 				dimension = dim;
 				scroll = 0;

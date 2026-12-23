@@ -89,14 +89,25 @@ public abstract class VeloWindow extends Screen {
 		return hasStage() && stageWorld;
 	}
 
+	/** The Locker's stage: everything between the categories and the item panel. */
 	public static int stageWidth(int contentWidth) {
-		return Math.max(120, Math.min(260, (contentWidth - STAGE_COLUMN - 2 * STAGE_GAP) * 3 / 10));
+		int items = Math.max(190, Math.min(270, contentWidth * 32 / 100));
+		return Math.max(120, contentWidth - STAGE_COLUMN - 2 * STAGE_GAP - items);
+	}
+
+	/** True for the Store: categories and items are one panel on the left and you stand on the right. */
+	protected boolean stageRight() {
+		return false;
 	}
 
 	/** The stage {x, y, w, h} in window units, or null on a page without one. */
 	public int[] stageRect() {
 		if (!hasStage()) {
 			return null;
+		}
+		if (stageRight()) {
+			int w = Math.max(170, contentWidth() * 28 / 100);
+			return new int[] {contentX() + contentWidth() - w, contentY(), w, contentBottom() - contentY()};
 		}
 		return new int[] {contentX() + STAGE_COLUMN + STAGE_GAP, contentY(), stageWidth(contentWidth()), contentBottom() - contentY()};
 	}
@@ -119,9 +130,39 @@ public abstract class VeloWindow extends Screen {
 	private static final int COLUMN_ROW = 24;
 	private static float columnPill = -1;
 
-	private int[] columnBox(int i, int count) {
-		int row = Math.min(COLUMN_ROW + 2, Math.max(17, (contentBottom() - contentY() - 12) / Math.max(1, count)));
-		return new int[] {contentX() + 6, contentY() + 6 + i * row, STAGE_COLUMN - 12, row - 2};
+	/** The order the column lists the tabs in; null = as they are. */
+	protected int[] columnOrder() {
+		return null;
+	}
+
+	/** A small heading above this tab's row in the column, or null. */
+	protected String columnSection(int tab) {
+		return null;
+	}
+
+	private static final int COLUMN_SECTION = 14;
+
+	private int[] columnBox(int tab, int count) {
+		int[] order = columnOrder();
+		int sections = 0;
+		for (int i = 0; i < count; i++) {
+			if (columnSection(i) != null) {
+				sections++;
+			}
+		}
+		int row = Math.min(COLUMN_ROW + 2, Math.max(17, (contentBottom() - contentY() - 12 - sections * COLUMN_SECTION) / Math.max(1, count)));
+		int y = contentY() + 6;
+		for (int i = 0; i < count; i++) {
+			int at = order == null ? i : order[i];
+			if (columnSection(at) != null) {
+				y += COLUMN_SECTION;
+			}
+			if (at == tab) {
+				break;
+			}
+			y += row;
+		}
+		return new int[] {contentX() + 6, y, STAGE_COLUMN - 12, row - 2};
 	}
 
 	private void drawColumnTabs(DrawContext context, String[] tabs, int mouseX, int mouseY, int alpha) {
@@ -134,6 +175,11 @@ public abstract class VeloWindow extends Screen {
 		}
 		for (int i = 0; i < tabs.length; i++) {
 			int[] r = columnBox(i, tabs.length);
+			if (columnSection(i) != null) {
+				net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer,
+						net.veloclient.velo.client.gui.title.MenuKit.small(columnSection(i)), r[0] + 8, r[1] - 10,
+						VeloUi.withAlpha(0xFF8A8A90, alpha));
+			}
 			boolean on = i == active;
 			boolean hovered = !on && net.veloclient.velo.client.gui.title.MenuKit.inside(mouseX, mouseY, r[0], r[1], r[2], r[3]);
 			if (hovered) {
@@ -262,6 +308,9 @@ public abstract class VeloWindow extends Screen {
 
 	/** Where this window will sit on a screen of that size {x, y, w, h} (as init() places it). */
 	public int[] plannedRect(int screenW, int screenH) {
+		if (hasStage()) {
+			return new int[] {OPEN_MARGIN, OPEN_MARGIN, screenW - 2 * OPEN_MARGIN, screenH - 2 * OPEN_MARGIN};
+		}
 		if (framed()) {
 			int[] frame = net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.frame(screenW, screenH);
 			return new int[] {frame[0], frame[1], frame[2], frame[3]};
@@ -361,8 +410,17 @@ public abstract class VeloWindow extends Screen {
 		return false;
 	}
 
+	/** Gap to the screen's edge and the icon-only navigation of the open pages (Locker, Store), GUI px. */
+	private static final int OPEN_MARGIN = 8;
+	private static final int OPEN_RAIL = 30;
+
 	private int[] navFrame() {
 		float f = dense();
+		if (hasStage()) {
+			// open like the launcher: the whole screen, the navigation folded to its icons
+			return new int[] {OPEN_MARGIN, OPEN_MARGIN, Math.round(this.width / f) - 2 * OPEN_MARGIN,
+					Math.round(this.height / f) - 2 * OPEN_MARGIN, OPEN_RAIL};
+		}
 		return net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.frame(Math.round(this.width / f), Math.round(this.height / f));
 	}
 
@@ -740,6 +798,10 @@ public abstract class VeloWindow extends Screen {
 		int left = windowX + navWidth + 4;
 		int right = windowX + windowWidth;
 		int itemsX = stage[0] + stage[2] + STAGE_GAP - 6;
+		if (stageRight()) {
+			VeloDraw.fillRounded(context, left, windowY, stage[0] - 4 - left, windowHeight, radius, color);
+			return;
+		}
 		VeloDraw.fillRounded(context, left, windowY, stage[0] - STAGE_GAP + 6 - left, windowHeight, radius, color);
 		VeloDraw.fillRounded(context, itemsX, windowY, right - itemsX, windowHeight, radius, color);
 	}
@@ -1073,6 +1135,10 @@ public abstract class VeloWindow extends Screen {
 	/** The part of the window that fades in on a page switch: {x, y, w, h} (default: all of the content). */
 	protected int[] pageArea() {
 		int[] stage = stageRect();
+		if (stage != null && stageRight()) {
+			int x = contentX() + STAGE_COLUMN + STAGE_GAP;
+			return new int[] {x, stage[1], stage[0] - STAGE_GAP - x, stage[3]};
+		}
 		if (stage != null) {
 			int x = stage[0] + stage[2] + STAGE_GAP;
 			return new int[] {x, stage[1], contentX() + contentWidth() - x, stage[3]};

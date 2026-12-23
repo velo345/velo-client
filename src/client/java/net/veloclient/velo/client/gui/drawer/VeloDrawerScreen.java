@@ -1519,8 +1519,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			Text label = B(names[i]);
 			float pw = tw(label) + pad * 2f + (on ? countW : 0f);
 			boolean hover = inside(px, py, pw, 22f);
-			rect(c, px, py, pw, 22f, 6f, on ? classic() ? acc() : 0xFFF5F6F9 : hover ? raised() : surface(), a);
-			int chipInk = on ? classic() ? onAcc() : DARK_TEXT : hover ? WHITE : TEXT_2;
+			rect(c, px, py, pw, 22f, 6f, on ? 0xFFF5F6F9 : hover ? raised() : surface(), a);
+			int chipInk = on ? DARK_TEXT : hover ? WHITE : TEXT_2;
 			text(c, label, px + pad, py + 7f, chipInk, a);
 			if (on && countW > 0f) {
 				text(c, R(counts[i]), px + pad + tw(label) + 5f, py + 7f, VeloUi.withAlpha(chipInk, 0xA0), a);
@@ -1546,7 +1546,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 
 	/** The full menu's navigation: a flush column - Edit HUD, the game's places, yours, Settings and the account. */
 	private void renderSide(DrawContext c, float x, float y, float w, float h, float a) {
-		boolean named = w > 60f;
+		boolean named = w > 70f;
 		float r = rad(24f);
 		navBoxes.clear();
 		navIds.clear();
@@ -1585,7 +1585,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			}
 		}
 
-		boolean account = named;
+		boolean account = true;
 		float footH = 24f + (account ? 40f : 0f) + 8f;
 		float top = y + 42f;
 		int sections = 0;
@@ -1660,7 +1660,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		}
 
 		if (account) {
-			renderAccount(c, x + 8f, y + h - 40f, w - 16f, 32f, a);
+			renderAccount(c, x + (named ? 8f : 5f), y + h - 40f, w - (named ? 16f : 10f), 32f, a);
 		}
 		if (tip != null) {
 			Text t = B(tip);
@@ -1677,21 +1677,27 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		String name = net.veloclient.velo.client.util.ClientCompat.sessionName();
 		if (a > 0.5f) {
 			net.veloclient.velo.client.gui.PlayerHeads.draw(c, net.veloclient.velo.client.util.ClientCompat.sessionUuid(), name,
-					Math.round(x + 6f), Math.round(y + 6f), 20);
+					Math.round(w < 70f ? x + (w - 20f) / 2f : x + 6f), Math.round(y + 6f), 20);
 		}
-		text(c, fit(name, true, w - 36f), x + 32f, y + 7f, WHITE, a);
+		boolean narrow = w < 70f;   // the folded navigation: only your head, the lists open wider
+		if (!narrow) {
+			text(c, fit(name, true, w - 36f), x + 32f, y + 7f, WHITE, a);
+		}
 		String status = can ? net.veloclient.velo.devbuild.accounts.AccountSwitcher.status() : null;
 		String sub = status != null ? status : can ? "Switch" : "Signed in";
-		text(c, fit(sub, false, w - 36f), x + 32f, y + 18f, status != null ? acc() : TEXT_3, a);
+		if (!narrow) {
+			text(c, fit(sub, false, w - 36f), x + 32f, y + 18f, status != null ? acc() : TEXT_3, a);
+		}
 		if (!can) {
 			return;
 		}
 		navBox("account", x, y, w, h, this::switchAccount);
 		float top = y - 4f;
+		float pw = Math.max(w, 130f);
 		if (rejoinNeeded()) {
 			float ry = top - 22f;
-			whiteButton(c, x, ry, w, 20f, null, "Rejoin", inside(x, ry, w, 20f), a);
-			navBox("rejoin", x, ry, w, 20f, VeloDrawerScreen::rejoin);
+			whiteButton(c, x, ry, pw, 20f, null, "Rejoin", inside(x, ry, pw, 20f), a);
+			navBox("rejoin", x, ry, pw, 20f, VeloDrawerScreen::rejoin);
 			top = ry - 4f;
 		}
 		if (!accountList) {
@@ -1700,21 +1706,21 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		var others = net.veloclient.velo.devbuild.accounts.AccountSwitcher.others();
 		int rows = Math.max(1, others.size());
 		float ly = top - rows * 24f - 8f;
-		rect(c, x, ly, w, rows * 24f + 8f, 8f, 0xFF1C1D20, a);
+		rect(c, x, ly, pw, rows * 24f + 8f, 8f, 0xFF1C1D20, a);
 		if (others.isEmpty()) {
-			text(c, fit("Add more in the launcher", false, w - 12f), x + 8f, ly + 12f, TEXT_3, a);
+			text(c, fit("Add more in the launcher", false, pw - 12f), x + 8f, ly + 12f, TEXT_3, a);
 		}
 		for (int i = 0; i < others.size(); i++) {
 			String[] o = others.get(i);
 			float ry = ly + 4f + i * 24f;
-			if (inside(x + 4f, ry, w - 8f, 24f)) {
-				rect(c, x + 4f, ry, w - 8f, 24f, 6f, 0x18FFFFFF, a);
+			if (inside(x + 4f, ry, pw - 8f, 24f)) {
+				rect(c, x + 4f, ry, pw - 8f, 24f, 6f, 0x18FFFFFF, a);
 			}
 			if (a > 0.5f) {
 				net.veloclient.velo.client.gui.PlayerHeads.draw(c, o[0], o[1], Math.round(x + 9f), Math.round(ry + 4f), 16);
 			}
-			text(c, fit(o[1], true, w - 38f), x + 31f, ry + 8f, WHITE, a);
-			navBox("account:" + o[0], x + 4f, ry, w - 8f, 24f, () -> switchNow(o[0]));
+			text(c, fit(o[1], true, pw - 38f), x + 31f, ry + 8f, WHITE, a);
+			navBox("account:" + o[0], x + 4f, ry, pw - 8f, 24f, () -> switchNow(o[0]));
 		}
 	}
 
@@ -1797,7 +1803,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	private int toggleInk(boolean on, boolean hover) {
-		return on ? classic() ? onAcc() : DARK_TEXT : hover ? WHITE : TEXT_3;
+		return on ? DARK_TEXT : hover ? WHITE : TEXT_3;
 	}
 
 	private int tabOf(Page p) {
@@ -1938,32 +1944,33 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	/** A module tile: the whole card switches it; enabled = a clean frame and a tick, settings and pin show on hover. */
+	/** A module tile: the big face opens its settings, the small switch in the corner turns it on and off. */
 	private void card(DrawContext c, Module m, float x, float y, float w, float h, float top, float height, float a, boolean live) {
 		boolean on = m.isEnabled();
 		boolean hover = live && inside(x, y, w, h) && mouseV >= top && mouseV < top + height;
-		float fh = 19f;
-		float fx = x + 4f;
-		float fy = y + h - fh - 4f;
-		float fw = w - 8f;
-		boolean footHover = hover && inside(fx, fy, fw, fh);
-		float ht = animTo("card:" + m.id(), hover && !footHover ? 1f : 0f, 12f);
-		float fht = animTo("cardFoot:" + m.id(), footHover ? 1f : 0f, 14f);
+		float sw = 22f;
+		float sh = 12f;
+		float sx = x + w - sw - 7f;
+		float sy = y + 7f;
+		boolean switchHover = hover && inside(sx - 5f, y, sw + 12f, sh + 14f);
+		float ht = animTo("card:" + m.id(), hover && !switchHover ? 1f : 0f, 12f);
 		float ot = animTo("cardOn:" + m.id(), on ? 1f : 0f, 14f);
-		rect(c, x, y, w, h, 9f, VeloAnim.lerpArgb(surface(), raised(), ht), a);
-		// footer bar: its colour is the on/off state, clicking it opens the settings
-		int barOff = classic() ? VeloAnim.lerpArgb(0xFF2D2E33, 0xFF3B3C43, fht) : VeloAnim.lerpArgb(0x1AFFFFFF, 0x33FFFFFF, fht);
-		int barOn = VeloAnim.lerpArgb(classic() ? acc() : 0xFFEDEEF0, WHITE, fht * (classic() ? 0.14f : 1f));
-		rect(c, fx, fy, fw, fh, 6f, VeloAnim.lerpArgb(barOff, barOn, ot), a);
+		int off = VeloAnim.lerpArgb(surface(), raised(), ht);
+		int lit = VeloAnim.lerpArgb(raised(), classic() ? 0xFF36373D : 0x2EFFFFFF, ht);
+		rect(c, x, y, w, h, 9f, VeloAnim.lerpArgb(off, lit, ot), a);
+		int track = VeloAnim.lerpArgb(switchHover ? 0x40FFFFFF : 0x24FFFFFF, classic() ? acc() : 0xFFF5F6F9, ot);
+		rect(c, sx, sy, sw, sh, sh / 2f, track, a);
+		float knob = sh - 4f;
+		rect(c, sx + 2f + ot * (sw - sh), sy + 2f, knob, knob, knob / 2f,
+				VeloAnim.lerpArgb(0xFFB4B5BC, classic() ? WHITE : DARK_TEXT, ot), a);
 		boolean blocked = m.blockedReason() != null;
-		int ink = on ? classic() ? WHITE : DARK_TEXT : footHover ? WHITE : 0xFFA2A3AA;
-		Text name = fit(m.displayName(), true, fw - 27f);
-		text(c, name, fx + 7f, fy + 5.5f, blocked && !on ? BLOCKED : ink, a);
-		icon(c, "d_gear", fx + fw - 16f, fy + 4.5f, 10f, ink, a);
-		float is = 22f;
-		moduleIcon(c, m, x + (w - is) / 2f, y + (fy - y - is) / 2f + 1f - ht, is, on ? WHITE : 0xFF77787E, a);
-		Runnable settings = () -> go(new Page(Kind.MODULE, catOf(m), m));
-		hit(live, top, height, x, y, w, h, () -> QuickToggles.toggle(m)).alt = settings;
-		hit(live, top, height, fx, fy, fw, fh + 4f, settings);
+		float is = 24f;
+		moduleIcon(c, m, x + (w - is) / 2f, y + (h - is) / 2f - 5f - ht, is, on ? WHITE : hover ? 0xFFB9BAC0 : 0xFF77787E, a);
+		Text name = fit(m.displayName(), true, w - 14f);
+		text(c, name, x + (w - tw(name)) / 2f, y + h - 17f, blocked ? BLOCKED : on || hover ? WHITE : 0xFF96979E, a);
+		Runnable toggle = () -> QuickToggles.toggle(m);
+		hit(live, top, height, x, y, w, h, () -> go(new Page(Kind.MODULE, catOf(m), m))).alt = toggle;
+		hit(live, top, height, sx - 5f, y, sw + 12f, sh + 14f, toggle);
 		boolean pinned = QuickToggles.isFavorite(m.id());
 		if (pinned || hover) {
 			boolean ph = live && inside(x + 3f, y + 3f, 19f, 19f);

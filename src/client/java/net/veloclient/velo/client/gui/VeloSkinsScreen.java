@@ -300,12 +300,12 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		VeloDraw.fillRounded(context, sx, ty2, segW * 2, 24, 12, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF18191B, 0x47000000));
 		// the pill glides between Classic and Slim (it jumped before)
 		float slimT = MenuKit.hover("skins:slimImport", slimImport);
-		VeloDraw.fillRounded(context, sx + 2 + segW * slimT, ty2 + 2, segW - 4, 20, 10, MenuKit.accent());
+		VeloDraw.fillRounded(context, sx + 2 + segW * slimT, ty2 + 2, segW - 4, 20, 10, 0xFFF5F6F9);
 		for (int i = 0; i < 2; i++) {
 			Text label = MenuKit.uiBold(i == 0 ? "Classic" : "Slim");
 			float on = i == 1 ? slimT : 1f - slimT;
 			MenuKit.text(context, this.textRenderer, label, sx + i * segW + (segW - this.textRenderer.getWidth(label)) / 2, ty2 + 8,
-					net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(MenuKit.TEXT_3, MenuKit.onAccent(), on));
+					net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(MenuKit.TEXT_3, 0xFF16171A, on));
 			boolean slim = i == 1;
 			hits.add(new VeloUi.Hit(sx + i * segW, ty2, segW, 24, () -> slimImport = slim));
 		}
@@ -415,13 +415,13 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	/** A 24px toolbar button (accent or quiet). */
 	private VeloUi.Hit button(DrawContext context, int x, int y, int w, String label, boolean primary, int mouseX, int mouseY, Runnable action) {
 		boolean hover = VeloUi.inside(mouseX, mouseY, x, y, w, 24);
-		int fill = primary ? (hover ? VeloAnim.lerpArgb(MenuKit.accent(), 0xFFFFFFFF, 0.15f) : MenuKit.accent()) : hover ? 0x1AFFFFFF : 0x0DFFFFFF;
+		int fill = primary ? (hover ? 0xFFFFFFFF : 0xFFF5F6F9) : hover ? 0x1AFFFFFF : 0x0DFFFFFF;
 		VeloDraw.fillRounded(context, x, y, w, 24, 7, fill);
 		if (!primary) {
 			VeloDraw.strokeRounded(context, x, y, w, 24, 7, hover ? 0x38FFFFFF : 0x17FFFFFF);
 		}
 		Text t = MenuKit.uiBold(label);
-		MenuKit.text(context, this.textRenderer, t, x + (w - this.textRenderer.getWidth(t)) / 2, y + 8, primary ? MenuKit.onAccent() : MenuKit.TEXT);
+		MenuKit.text(context, this.textRenderer, t, x + (w - this.textRenderer.getWidth(t)) / 2, y + 8, primary ? 0xFF16171A : MenuKit.TEXT);
 		return new VeloUi.Hit(x, y, w, 24, action);
 	}
 

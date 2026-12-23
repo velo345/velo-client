@@ -309,12 +309,16 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 				int dot = f == Filter.INSTANT ? INSTANT : f == Filter.RESTART ? RESTART : 0;
 				int w = this.textRenderer.getWidth(label) + (dot != 0 ? 28 : 18);
 				boolean active = f == filter;
-				VeloDraw.fillRounded(context, chipX, chipY, w, 18, 9, active ? theme.accentStart()
+				VeloDraw.fillRounded(context, chipX, chipY, w, 18, 9, active ? 0xFFF5F6F9
 						: VeloUi.inside(mx, my, chipX, chipY, w, 18) ? 0x22FFFFFF : VeloStyle.glassOr(0xFF1C1A1C, 0x14FFFFFF));
 				if (dot != 0) {
 					VeloDraw.fillRounded(context, chipX + 9, chipY + 6, 6, 6, 3, dot);
 				}
-				context.drawTextWithShadow(this.textRenderer, label, chipX + (dot != 0 ? 19 : 9), chipY + 5, active ? theme.onAccent() : theme.text());
+				if (active) {
+				net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, net.minecraft.text.Text.literal(label), chipX + (dot != 0 ? 19 : 9), chipY + 5, 0xFF16171A);
+			} else {
+				context.drawTextWithShadow(this.textRenderer, label, chipX + (dot != 0 ? 19 : 9), chipY + 5, theme.text());
+			}
 				hits.add(new VeloUi.Hit(chipX, chipY, w, 18, () -> {
 					filter = f;
 					toTop = true;
