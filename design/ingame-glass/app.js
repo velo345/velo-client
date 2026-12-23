@@ -57,7 +57,7 @@ function look(mx,my){
 addEventListener('mousemove',e=>look(e.clientX,e.clientY));
 
 /* ---------- shared pieces ---------- */
-const PAGES=[['mods','grid','Modules'],['keys','key','Keybinds'],null,['locker','hanger','Locker'],['store','bag','Store'],null,['friends','users','Friends'],['map','map','Map'],['clips','video','Clips'],['content','pack','Packs & Shaders'],['options','gear','Settings']];
+const PAGES=[['mods','grid','Modules'],['keys','key','Keybinds'],null,['locker','hanger','Locker'],['store','bag','Store'],null,['friends','users','Friends'],['map','map','Map'],['clips','video','Clips'],['content','pack','Mods & Packs'],['options','gear','Settings']];
 const top_=id=>{let y=10;for(const p of PAGES){if(p&&p[0]==id)return y;y+=p?62:15}return 10};
 const ACC=['#ff3b4e','#8b6cff','#3d8bff','#1fb76c','#ff8a2a'];
 let acc=(location.hash.match(/acc=([0-9a-f]{6})/)||[])[1];acc=acc?'#'+acc:ACC[0];
@@ -223,7 +223,7 @@ S.clips={bg:'bg_nether',blur:16,dim:'rgba(6,9,16,.42)',html:()=>frame('clips','C
 
 S.content={bg:'bg_end',blur:16,dim:'rgba(6,9,16,.4)',html:()=>{
   const row=(m,n,d,on)=>`<div class="rowl tile hov" style="height:84px;margin-top:10px"><img src="${IMG['m_'+m]}" style="width:56px;height:56px;border-radius:9px"><div style="flex:1"><b>${n}</b><div class="mute" style="font-size:14px">${d}</div></div>${on}</div>`;
-  return frame('content','Packs & Shaders',`${seg(['Resource packs','Shaders','Mods'])}<div class="btn">${ic('folder')}Folder</div>`,`
+  return frame('content','Mods & Packs',`${seg(['Resource packs','Shaders','Mods'])}<div class="btn">${ic('folder')}Folder</div>`,`
   <div class="glass in" style="left:132px;top:120px;width:870px;height:928px;padding:20px"><h2>Installed</h2>
    ${row('faithful-32x','Faithful 32x','Active · Position 1',tg(1))}${row('fresh-animations','Fresh Animations','Active · Position 2',tg(1))}${row('complementary-reimagined','Complementary','Shader',tg(0))}${row('bsl-shaders','BSL Shaders','Shader',tg(0))}</div>
   <div class="glass in2" style="left:1018px;top:120px;width:870px;height:928px;padding:20px"><div class="field">${ic('search')}Find new content</div>
