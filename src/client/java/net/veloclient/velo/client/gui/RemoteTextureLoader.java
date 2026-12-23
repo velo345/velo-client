@@ -29,6 +29,8 @@ import java.util.function.Consumer;
  * instead of a local/zip file here.
  */
 public final class RemoteTextureLoader {
+	private static final int MAX_BYTES = 8 << 20;
+
 
 	private static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 	private static final Map<String, Identifier> CACHE = new ConcurrentHashMap<>();
@@ -79,12 +81,16 @@ public final class RemoteTextureLoader {
 		DOWNLOADS.submit(() -> {
 			try {
 				HttpRequest request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).GET().build();
-				HttpResponse<byte[]> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofByteArray());
-				if (response.statusCode() >= 400) {
+				HttpResponse<java.io.InputStream> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream());
+				byte[] body;
+				try (java.io.InputStream in = response.body()) {
+					body = in.readNBytes(MAX_BYTES + 1);   // a picture, not whatever the other end feels like sending
+				}
+				if (response.statusCode() >= 400 || body.length > MAX_BYTES) {
 					FAILED.put(url, true);
 					return;
 				}
-				NativeImage image = NativeImage.read(new ByteArrayInputStream(response.body()));
+				NativeImage image = NativeImage.read(new ByteArrayInputStream(body));
 				Identifier identifier = Identifier.of("velo-client", "remote/" + Integer.toHexString(url.hashCode()));
 				MinecraftClient.getInstance().execute(() -> {
 					MinecraftClient.getInstance().getTextureManager().registerTexture(identifier, new NativeImageBackedTexture(() -> url, image));

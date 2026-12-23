@@ -635,7 +635,12 @@ public final class VeloPacksScreen extends VeloWindow {
 		Path root = dir.toAbsolutePath().normalize();
 		try (InputStream in = Files.newInputStream(zip); ZipInputStream zin = new ZipInputStream(in)) {
 			ZipEntry zipEntry;
+			long total = 0;
+			int entries = 0;
 			while ((zipEntry = zin.getNextEntry()) != null) {
+				if (++entries > 100_000) {
+					throw new IOException("Too many files in this pack");
+				}
 				Path out = root.resolve(zipEntry.getName()).normalize();
 				if (!out.startsWith(root)) {
 					continue;
@@ -644,7 +649,17 @@ public final class VeloPacksScreen extends VeloWindow {
 					Files.createDirectories(out);
 				} else {
 					Files.createDirectories(out.getParent());
-					Files.copy(zin, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+					// counted while unpacking: the sizes a zip claims for itself can't be trusted
+					try (java.io.OutputStream target = Files.newOutputStream(out)) {
+						byte[] buffer = new byte[1 << 16];
+						for (int n; (n = zin.read(buffer)) > 0; ) {
+							total += n;
+							if (total > 2L << 30) {
+								throw new IOException("This pack unpacks to more than 2 GB");
+							}
+							target.write(buffer, 0, n);
+						}
+					}
 				}
 			}
 		}

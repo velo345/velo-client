@@ -123,6 +123,9 @@ public final class SchematicIO {
 			}
 			Clip clip = new Clip(sx, sy, sz);
 			int paletteSize = in.readInt();
+			if (paletteSize < 0 || paletteSize > 1 << 20) {
+				throw new IOException("Broken schematic (palette)");
+			}
 			Object[] palette = new Object[paletteSize];
 			Object air = RmWorld.parse("minecraft:air", Map.of());
 			for (int i = 0; i < paletteSize; i++) {

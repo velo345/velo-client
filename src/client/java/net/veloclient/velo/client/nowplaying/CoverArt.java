@@ -75,13 +75,15 @@ public final class CoverArt {
 			try {
 				byte[] bytes;
 				if (art.startsWith("http://") || art.startsWith("https://")) {
-					HttpResponse<byte[]> response = HTTP.send(HttpRequest.newBuilder(URI.create(art)).timeout(Duration.ofSeconds(10)).GET().build(),
-							HttpResponse.BodyHandlers.ofByteArray());
-					if (response.statusCode() >= 400) {
+					HttpResponse<java.io.InputStream> response = HTTP.send(HttpRequest.newBuilder(URI.create(art)).timeout(Duration.ofSeconds(10)).GET().build(),
+							HttpResponse.BodyHandlers.ofInputStream());
+					try (java.io.InputStream in = response.body()) {
+						bytes = in.readNBytes((8 << 20) + 1);
+					}
+					if (response.statusCode() >= 400 || bytes.length > 8 << 20) {
 						failed(art, mine);
 						return;
 					}
-					bytes = response.body();
 				} else {
 					bytes = Files.readAllBytes(Path.of(art));
 				}
