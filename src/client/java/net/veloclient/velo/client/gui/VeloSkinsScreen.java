@@ -104,8 +104,18 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		return CapeEquipScreen.rightTop() + 22;
 	}
 
+	/** A narrow page: the arms switch and Import get a second toolbar row. */
+	private boolean toolbarWraps() {
+		return gridW() < 360;
+	}
+
 	private int fieldWidth() {
-		return Math.max(90, Math.min(190, gridW() - 64 - 96 - 90 - 24));
+		return toolbarWraps() ? gridW() - 62 : Math.max(90, Math.min(190, gridW() - 64 - 96 - 90 - 24));
+	}
+
+	@Override
+	protected boolean hasStage() {
+		return true;
 	}
 
 	@Override
@@ -119,11 +129,17 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		addDrawableChild(playerBox);
 		int x = showcaseX() + 6;
 		int y = contentY() + 6;
-		int w = CapeEquipScreen.SHOWCASE_WIDTH - 12;
+		int w = CapeEquipScreen.showcaseW() - 12;
 		int h = CapeEquipScreen.stageBottom() - contentY() - 76;
 		// Your player wearing the skin, with your cape, wings and aura (on the title screen too).
 		preview = new net.veloclient.velo.client.gui.widget.EntityPreviewWidget(x, y, w, h).noStage().zoom(1.35f).spin(0f, 20f);
 		addDrawableChild(preview);
+	}
+
+	/** The real player on the stage already wears what's previewed (the account's skin or the equipped one). */
+	private boolean showsRealPlayer() {
+		SkinLibrary.Skin skin = previewSkin();
+		return liveStage() && (skin == null || skin.id().equals(SkinLibrary.equippedId()));
 	}
 
 	private SkinLibrary.Skin previewSkin() {
@@ -274,23 +290,24 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		VeloStyle.drawInputField(context, x, ty, fw, 24, focused, MenuKit.inside(mouseX, mouseY, x, ty, fw, 24));
 		MenuKit.icon(context, "friends", x + 7, ty + 7, 10, MenuKit.TEXT_3);
 		hits.add(button(context, x + fw + 6, ty, 56, "Add", true, mouseX, mouseY, this::addPlayer));
+		int ty2 = toolbarWraps() ? ty + 28 : ty;
 		int importW = 88;
 		int ix = x + width - importW;
-		hits.add(button(context, ix, ty, importW, "Import PNG", false, mouseX, mouseY, this::importPng));
+		hits.add(button(context, ix, ty2, importW, "Import PNG", false, mouseX, mouseY, this::importPng));
 		// Arms for imported PNGs: a two-way segmented switch.
 		int segW = 46;
 		int sx = ix - 8 - segW * 2;
-		VeloDraw.fillRounded(context, sx, ty, segW * 2, 24, 12, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF141011, 0x47000000));
+		VeloDraw.fillRounded(context, sx, ty2, segW * 2, 24, 12, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF141011, 0x47000000));
 		// the pill glides between Classic and Slim (it jumped before)
 		float slimT = MenuKit.hover("skins:slimImport", slimImport);
-		VeloDraw.fillRounded(context, sx + 2 + segW * slimT, ty + 2, segW - 4, 20, 10, MenuKit.accent());
+		VeloDraw.fillRounded(context, sx + 2 + segW * slimT, ty2 + 2, segW - 4, 20, 10, MenuKit.accent());
 		for (int i = 0; i < 2; i++) {
 			Text label = MenuKit.uiBold(i == 0 ? "Classic" : "Slim");
 			float on = i == 1 ? slimT : 1f - slimT;
-			MenuKit.text(context, this.textRenderer, label, sx + i * segW + (segW - this.textRenderer.getWidth(label)) / 2, ty + 8,
+			MenuKit.text(context, this.textRenderer, label, sx + i * segW + (segW - this.textRenderer.getWidth(label)) / 2, ty2 + 8,
 					net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(MenuKit.TEXT_3, MenuKit.onAccent(), on));
 			boolean slim = i == 1;
-			hits.add(new VeloUi.Hit(sx + i * segW, ty, segW, 24, () -> slimImport = slim));
+			hits.add(new VeloUi.Hit(sx + i * segW, ty2, segW, 24, () -> slimImport = slim));
 		}
 
 		// Cards: "your account" first, then the library.
@@ -298,10 +315,10 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		skins.add(null);
 		skins.addAll(library);
 		String equipped = SkinLibrary.equippedId();
-		int top = ty + 34;
+		int top = ty2 + 34;
 		int bottom = contentBottom() - 16;
 		list = net.veloclient.velo.client.gui.widget.VeloScrollRegion.manual(list, x, top, width, bottom - top);
-		int columns = Math.max(3, (width + CARD_GAP) / (112 + CARD_GAP));
+		int columns = Math.max(2, (width + CARD_GAP) / (96 + CARD_GAP));
 		int rows = (skins.size() + columns - 1) / columns;
 		int contentH = rows * (CARD_H + CARD_GAP) - CARD_GAP;
 		// the cards fill the row - and leave the scrollbar its strip once there's something to scroll
@@ -412,17 +429,26 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	private void renderShowcase(DrawContext context, int mouseX, int mouseY) {
 		int x = showcaseX();
 		int y = contentY();
-		int w = CapeEquipScreen.SHOWCASE_WIDTH;
+		int w = CapeEquipScreen.showcaseW();
 		int h = CapeEquipScreen.stageBottom() - y;
-		VeloDraw.fillRounded(context, x, y, w, h, 10, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF100D0D, 0x12FFFFFF));
-		if (!net.veloclient.velo.client.gui.widget.VeloStyle.glass()) {
-			VeloDraw.fillRoundedGradient(context, x, y, w, h, 10, VeloUi.withAlpha(MenuKit.accent(), 0x14), 0x00111116);
+		boolean world = showsRealPlayer();
+		if (preview != null) {
+			((net.veloclient.velo.client.gui.widget.EntityPreviewWidget) preview).show(!world);
 		}
-		VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);
+		if (!world) {
+			VeloDraw.fillRounded(context, x, y, w, h, 10, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF100D0D, 0x12FFFFFF));
+			if (!net.veloclient.velo.client.gui.widget.VeloStyle.glass()) {
+				VeloDraw.fillRoundedGradient(context, x, y, w, h, 10, VeloUi.withAlpha(MenuKit.accent(), 0x14), 0x00111116);
+			}
+			VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);
+		}
 		SkinLibrary.Skin skin = previewSkin();
 		boolean slim = skin == null ? net.veloclient.velo.client.gui.widget.SkinModelPreview.currentSlim() : skin.slim();
 		String name = skin == null ? "Your account's skin" : skin.name();
 		int by = CapeEquipScreen.stageBottom() - 30;
+		if (world) {
+			VeloDraw.fillRounded(context, x + 4, by - 40, w - 8, 66, 8, 0x99100D0D);
+		}
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.displaySm(name), w - 16), x + 10, by - 34, MenuKit.TEXT);
 		MenuKit.text(context, this.textRenderer, MenuKit.ui((slim ? "Slim" : "Classic") + " arms  ·  drag to turn"), x + 10, by - 19, MenuKit.TEXT_3);
 		if (skin == null) {

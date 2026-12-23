@@ -85,6 +85,11 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 	}
 
 	@Override
+	protected boolean hasStage() {
+		return true;
+	}
+
+	@Override
 	protected void layoutContent() {
 		// Everything here is drawn and hit-tested by hand.
 	}
@@ -150,8 +155,11 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 	private void renderStage(DrawContext context) {
 		int x = stageX();
 		int y = contentY();
-		int w = CapeEquipScreen.SHOWCASE_WIDTH;
+		int w = CapeEquipScreen.showcaseW();
 		int h = CapeEquipScreen.stageBottom() - y;
+		if (liveStage()) {
+			VeloDraw.fillRounded(context, x, y, w, h, 12, 0xF2141215);   // the samples need a calm ground, not the world
+		}
 		VeloDraw.fillRounded(context, x, y, w, h, 12, 0x12FFFFFF);   // glass preview panel
 		VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);
 		String name = playerName();

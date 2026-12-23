@@ -91,6 +91,11 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 	}
 
 	@Override
+	protected boolean hasStage() {
+		return true;
+	}
+
+	@Override
 	protected void layoutContent() {
 		CapeEquipScreen.frame(contentX(), contentY(), contentWidth(), contentBottom());
 		this.clearChildren();
@@ -225,16 +230,18 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 	private void renderStage(DrawContext context) {
 		int x = stageX();
 		int y = contentY();
-		int w = CapeEquipScreen.SHOWCASE_WIDTH;
+		int w = CapeEquipScreen.showcaseW();
 		int h = CapeEquipScreen.stageBottom() - y;
-		VeloDraw.fillRounded(context, x, y, w, h, 10, 0xFF0E0E14);
-		VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);
+		if (!liveStage()) {
+			VeloDraw.fillRounded(context, x, y, w, h, 10, 0xFF0E0E14);
+			VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);
+		}
 		if (KillFxManager.IDS.contains(selected)) {
 			context.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
 			KillFxGuiRenderer.draw(context, loop(selected), KillFxManager.settings(selected), x + w / 2f, y + h * 0.72f, Math.min(w / 5.2f, h / 5.4f),
 					0.45 + System.currentTimeMillis() / 9000.0);
 			context.disableScissor();
-		} else {
+		} else if (!liveStage()) {
 			String line = selected.isEmpty() ? "No kill effect" : "Vanilla particles";
 			String hint = selected.isEmpty() ? "Pick one on the right" : "Press \"Try it in the world\"";
 			MenuKit.icon(context, "skull", x + w / 2 - 12, y + h / 2 - 30, 24, MenuKit.TEXT_3);

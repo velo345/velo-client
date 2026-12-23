@@ -68,14 +68,86 @@ public abstract class VeloWindow extends Screen {
 		return false;
 	}
 
-	/** True while this window shows your real player beside itself instead of a drawn one (see {@link LiveStage}). */
-	public boolean liveStage() {
+	// ---- 2026-12: the stage pages (Locker, Store) - categories left, your real player in the middle, items right ----
+
+	/** The category column of a stage page. */
+	public static final int STAGE_COLUMN = 132;
+	public static final int STAGE_GAP = 10;
+
+	/** True for the Locker's and the Store's pages: their middle column is the player's stage. */
+	protected boolean hasStage() {
 		return false;
 	}
 
-	/** With {@link #liveStage()}: the window's body starts at this x; everything left of it is the world. */
-	protected int liveSplit() {
-		return windowX;
+	/** Decided once, so the layout can't flip while the screen is open. */
+	private final boolean stageWorld = LiveStage.available();
+	/** When the stage came up from a page without one (the world fades in), else 0. */
+	private long stageOpenedAt;
+
+	/** True while the stage shows your real player in the world instead of a drawn one (see {@link LiveStage}). */
+	public boolean liveStage() {
+		return hasStage() && stageWorld;
+	}
+
+	public static int stageWidth(int contentWidth) {
+		return Math.max(130, Math.min(300, (contentWidth - STAGE_COLUMN - 2 * STAGE_GAP) * 2 / 5));
+	}
+
+	/** The stage {x, y, w, h} in window units, or null on a page without one. */
+	public int[] stageRect() {
+		if (!hasStage()) {
+			return null;
+		}
+		return new int[] {contentX() + STAGE_COLUMN + STAGE_GAP, contentY(), stageWidth(contentWidth()), contentBottom() - contentY()};
+	}
+
+	private boolean onStage(double x, double y) {
+		int[] s = liveStage() ? stageRect() : null;
+		return s != null && x >= s[0] && x < s[0] + s[2] && y >= s[1] && y < s[1] + s[3];
+	}
+
+	/** Categories as a column left of the stage instead of tabs in the header. */
+	protected boolean tabsInColumn() {
+		return false;
+	}
+
+	/** The column's icon for a tab (see {@link #tabsInColumn()}). */
+	protected String headerTabIcon(int index) {
+		return "star";
+	}
+
+	private static final int COLUMN_ROW = 24;
+	private static float columnPill = -1;
+
+	private int[] columnBox(int i, int count) {
+		int row = Math.min(COLUMN_ROW + 2, Math.max(17, (contentBottom() - contentY() - 12) / Math.max(1, count)));
+		return new int[] {contentX() + 6, contentY() + 6 + i * row, STAGE_COLUMN - 12, row - 2};
+	}
+
+	private void drawColumnTabs(DrawContext context, String[] tabs, int mouseX, int mouseY, int alpha) {
+		int h = contentBottom() - contentY();
+		VeloDraw.fillRounded(context, contentX(), contentY(), STAGE_COLUMN, h, 10, VeloStyle.glassOr(0xFF141011, 0x52000000));
+		VeloDraw.strokeRounded(context, contentX(), contentY(), STAGE_COLUMN, h, 10, 0x18FFFFFF);
+		int active = headerTab();
+		if (active >= 0 && active < tabs.length) {
+			int[] r = columnBox(active, tabs.length);
+			// the white row glides to the category you picked
+			columnPill = columnPill < 0 ? r[1] : columnPill + (r[1] - columnPill) * 0.3f;
+			VeloDraw.fillRounded(context, r[0], columnPill, r[2], r[3], 7, VeloUi.withAlpha(0xFFFFFFFF, alpha * 240 / 255));
+		}
+		for (int i = 0; i < tabs.length; i++) {
+			int[] r = columnBox(i, tabs.length);
+			boolean on = i == active;
+			boolean hovered = !on && net.veloclient.velo.client.gui.title.MenuKit.inside(mouseX, mouseY, r[0], r[1], r[2], r[3]);
+			if (hovered) {
+				VeloDraw.fillRounded(context, r[0], r[1], r[2], r[3], 7, 0x16FFFFFF);
+			}
+			int ink = VeloUi.withAlpha(on ? 0xFF1A0A10 : hovered ? 0xFFFFFFFF : VeloStyle.glassOr(0xFFC8C2C3, 0xFFF4F1F1), alpha);
+			net.veloclient.velo.client.gui.title.MenuKit.icon(context, headerTabIcon(i), r[0] + 8, r[1] + (r[3] - 12) / 2, 12, ink);
+			net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer,
+					net.veloclient.velo.client.gui.title.MenuKit.fit(this.textRenderer, net.veloclient.velo.client.gui.title.MenuKit.uiBold(tabs[i]), r[2] - 30),
+					r[0] + 26, r[1] + (r[3] - 8) / 2 + 1, ink);
+		}
 	}
 
 	private boolean turningStage;
@@ -129,7 +201,7 @@ public abstract class VeloWindow extends Screen {
 
 	@Override
 	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-		if (velo$backgroundDone || VeloStyle.classic() && MinecraftClient.getInstance().world != null) {
+		if (velo$backgroundDone || (VeloStyle.classic() || liveStage()) && MinecraftClient.getInstance().world != null) {
 			return;
 		}
 		super.renderBackground(context, mouseX, mouseY, delta);
@@ -180,11 +252,11 @@ public abstract class VeloWindow extends Screen {
 	 * only swaps its content. Small dialogs, the editors and the live locker keep their own size.
 	 */
 	public final boolean framed() {
-		if (liveStage() || this instanceof net.veloclient.velo.client.gui.packs.CodeEditorScreen
+		if (this instanceof net.veloclient.velo.client.gui.packs.CodeEditorScreen
 				|| this instanceof net.veloclient.velo.client.gui.packs.TextureEditorScreen) {
 			return false;
 		}
-		return this instanceof MenuPage || VeloDock.active(this) != null || requestedWidth >= 440 && requestedHeight >= 360;
+		return hasStage() || this instanceof MenuPage || VeloDock.active(this) != null || requestedWidth >= 440 && requestedHeight >= 360;
 	}
 
 	private float dense() {
@@ -258,16 +330,13 @@ public abstract class VeloWindow extends Screen {
 			windowHeight = Math.round(frame[3] * f);
 		}
 		boolean live = liveStage();
-		if (live) {
-			// docked right, so the world - with you in it - stays clear on the left
-			windowWidth = Math.min(requestedWidth, this.width - 16 - dock);
-			windowHeight = this.height - 16;
-			windowX = this.width - 8 - windowWidth;
-			windowY = 8;
+		if (live && stageOpenedAt == 0 && !LiveStage.active()) {
+			stageOpenedAt = System.nanoTime();
 		}
 		layoutContent();
 		if (live) {
-			LiveStage.show(liveSplit() / 2f / Math.max(1, this.width));
+			int[] stage = stageRect();
+			LiveStage.show((stage[0] + stage[2] / 2f) / Math.max(1, this.width));
 		}
 	}
 
@@ -422,13 +491,11 @@ public abstract class VeloWindow extends Screen {
 		boolean live = liveStage();
 		windowX += navWidth;   // the page's own geometry, for its see-through preview
 		windowWidth -= navWidth;
-		int[] hole = openProgress > 0.97f && !closing && !live ? windowHole() : null;
+		int[] hole = live ? stageRect() : openProgress > 0.97f && !closing ? windowHole() : null;
 		windowX -= navWidth;
 		windowWidth += navWidth;
 		int dimMax = Math.round(look.dim * 2.55f * (glassLook() ? 0.15f : 1f));   // glass: barely a veil - the game around the window stays clear
-		if (live) {
-			dimMax = 0;
-		} else if (hole == null) {
+		if (hole == null) {
 			context.fill(0, 0, this.width, this.height, (int) (dimMax * openProgress) << 24);
 		} else {
 			// dim everything but the hole (the world shows through it untouched)
@@ -463,10 +530,6 @@ public abstract class VeloWindow extends Screen {
 		int accentRgb = net.veloclient.velo.client.gui.title.MenuKit.accent() & 0xFFFFFF;
 		// glass: one clean edge, no coloured glow; Classic: the solid window from before the glass look
 		String style = glassLook() ? "velo" : VeloStyle.classic() ? "classic" : look.style;
-		if (live) {
-			// only the part right of the stage gets a body: the stage itself is the world
-			context.enableScissor(liveSplit(), 0, this.width, this.height);
-		}
 		switch (style) {
 			case "minimal" -> {
 				// flat: no shadow at all
@@ -518,20 +581,19 @@ public abstract class VeloWindow extends Screen {
 		if (hole == null) {
 			VeloDraw.fillRounded(context, windowX, windowY, windowWidth, windowHeight, radius, surface);
 		} else {
-			// The window around a see-through preview: the same rounded body drawn in four clipped bands.
-			int[][] bands = {
-					{windowX, windowY, windowX + windowWidth, hole[1]},
-					{windowX, hole[1] + hole[3], windowX + windowWidth, windowY + windowHeight},
-					{windowX, hole[1], hole[0], hole[1] + hole[3]},
-					{hole[0] + hole[2], hole[1], windowX + windowWidth, hole[1] + hole[3]}};
-			for (int[] band : bands) {
-				if (band[2] > band[0] && band[3] > band[1]) {
-					context.enableScissor(band[0], band[1], band[2], band[3]);
-					VeloDraw.fillRounded(context, windowX, windowY, windowWidth, windowHeight, radius, surface);
-					context.disableScissor();
-				}
-			}
+			// The window around a see-through preview. Plain fills that share their edges: clip rects snap to whole
+			// GUI pixels, which left hairlines through dense windows.
+			fillAroundHole(context, windowX, windowY, windowWidth, windowHeight, radius, hole, surface);
 			holeCorners(context, hole, surface);
+		}
+		if (live) {
+			// coming from another page: the world fades in behind the stage instead of popping up
+			float t = stageOpenedAt == 0 ? 1f : Math.min(1f, (System.nanoTime() - stageOpenedAt) / 380_000_000f);
+			if (t < 1f) {
+				VeloDraw.fillRounded(context, hole[0], hole[1], hole[2], hole[3], HOLE_RADIUS,
+						VeloUi.withAlpha(surface | 0xFF000000, Math.round((surface >>> 24) * (1f - t) * (1f - t))));
+			}
+			VeloDraw.strokeRounded(context, hole[0], hole[1], hole[2], hole[3], HOLE_RADIUS, VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x1C * openProgress)));
 		}
 		if (style.equals("glass")) {
 			// a soft sheen across the top, like frosted glass catching light - kept inside the rounded corners (a plain
@@ -574,9 +636,6 @@ public abstract class VeloWindow extends Screen {
 					(Math.round(0x50 * openProgress) << 24) | accentRgb);
 		}
 
-		if (live) {
-			context.disableScissor();
-		}
 		windowX += navWidth;
 		windowWidth -= navWidth;
 		renderHeader(context, mouseX, mouseY, alpha);
@@ -613,7 +672,7 @@ public abstract class VeloWindow extends Screen {
 			// After a tab switch the new page glides in from the side it came from (down/up for the Locker's slot
 			// column, right/left for header tabs), clipped to the page so nothing spills over the frame.
 			float glide = look.pages.equals("slide") ? 1f - pageIn() : 0f;
-			int[] glideArea = glide > 0f && (slideX != 0 || slideY != 0) ? pageArea() : null;
+			int[] glideArea = glide > 0f && !hasStage() && (slideX != 0 || slideY != 0) ? pageArea() : null;
 			fixedStripRight = Integer.MIN_VALUE;
 			pageOffsetX = glideArea == null ? 0f : glide * SLIDE_PX * slideX;
 			pageOffsetY = glideArea == null ? 0f : glide * SLIDE_PX * slideY;
@@ -763,6 +822,34 @@ public abstract class VeloWindow extends Screen {
 		return null;
 	}
 
+	/** A rounded body with {@code hole} left out. */
+	private static void fillAroundHole(DrawContext context, int x, int y, int w, int h, int radius, int[] hole, int color) {
+		int r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
+		for (int row = 0; row < r; row++) {
+			double dy = r - row - 0.5;
+			int inset = (int) Math.round(r - Math.sqrt(Math.max(0, r * r - dy * dy)));
+			fillOutside(context, x + inset, y + row, x + w - inset, y + row + 1, hole, color);
+			fillOutside(context, x + inset, y + h - row - 1, x + w - inset, y + h - row, hole, color);
+		}
+		fillOutside(context, x, y + r, x + w, y + h - r, hole, color);
+	}
+
+	/** Fills the rect minus the hole, as up to four pieces. */
+	private static void fillOutside(DrawContext context, int x0, int y0, int x1, int y1, int[] hole, int color) {
+		int top = Math.max(y0, Math.min(y1, hole[1]));
+		int bottom = Math.max(top, Math.min(y1, hole[1] + hole[3]));
+		if (top > y0) {
+			context.fill(x0, y0, x1, top, color);
+		}
+		if (y1 > bottom) {
+			context.fill(x0, bottom, x1, y1, color);
+		}
+		if (bottom > top) {
+			context.fill(x0, top, Math.max(x0, Math.min(x1, hole[0])), bottom, color);
+			context.fill(Math.min(x1, Math.max(x0, hole[0] + hole[2])), top, x1, bottom, color);
+		}
+	}
+
 	/** The hole's frame is rounded (radius {@link #HOLE_RADIUS}): fill its four corners outside that curve with {@code color}. */
 	private static void holeCorners(DrawContext context, int[] hole, int color) {
 		int r = HOLE_RADIUS;
@@ -867,8 +954,11 @@ public abstract class VeloWindow extends Screen {
 				net.veloclient.velo.client.gui.title.MenuKit.fit(this.textRenderer, title, windowWidth - PADDING * 2 - 60), tx, titleY,
 				VeloUi.withAlpha(0xFFFFFFFF, alpha));
 		context.getMatrices().popMatrix();
-		if (tabs == null || tabs.length == 0) {
+		if (tabs == null || tabs.length == 0 || tabsInColumn()) {
 			tabX = new int[0];
+			if (tabs != null && tabsInColumn()) {
+				drawColumnTabs(context, tabs, mouseX, mouseY, alpha);
+			}
 			return;
 		}
 		int h = 18;
@@ -927,6 +1017,18 @@ public abstract class VeloWindow extends Screen {
 	}
 
 	private boolean clickHeaderTab(double mouseX, double mouseY) {
+		String[] column = tabsInColumn() ? headerTabs() : null;
+		for (int i = 0; column != null && i < column.length; i++) {
+			int[] r = columnBox(i, column.length);
+			if (mouseX >= r[0] && mouseX < r[0] + r[2] && mouseY >= r[1] && mouseY < r[1] + r[3]) {
+				if (i != headerTab()) {
+					selectHeaderTab(i);
+					restartPageIn();
+					net.veloclient.velo.client.sound.VeloUiSounds.tab();
+				}
+				return true;
+			}
+		}
 		for (int i = 0; i < tabX.length; i++) {
 			if (mouseX >= tabX[i] - 6 && mouseX < tabX[i] + tabW[i] + 6 && mouseY >= windowY && mouseY < windowY + HEADER_HEIGHT) {
 				if (i != headerTab()) {
@@ -955,6 +1057,11 @@ public abstract class VeloWindow extends Screen {
 
 	/** The part of the window that fades in on a page switch: {x, y, w, h} (default: all of the content). */
 	protected int[] pageArea() {
+		int[] stage = stageRect();
+		if (stage != null) {
+			int x = stage[0] + stage[2] + STAGE_GAP;
+			return new int[] {x, stage[1], contentX() + contentWidth() - x, stage[3]};
+		}
 		return new int[] {contentX(), contentY(), contentWidth(), contentBottom() - contentY()};
 	}
 
@@ -1062,7 +1169,7 @@ public abstract class VeloWindow extends Screen {
 			return false;
 		}
 		boolean handled = velo$superMouseClicked(click, doubled);
-		if (!handled && click.button() == 0 && liveStage() && mouseX < liveSplit()) {
+		if (!handled && click.button() == 0 && onStage(mouseX, mouseY)) {
 			turningStage = true;
 			return true;
 		}
@@ -1071,7 +1178,7 @@ public abstract class VeloWindow extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-		if (liveStage() && mouseX < liveSplit()) {
+		if (onStage(mouseX, mouseY)) {
 			LiveStage.zoom(verticalAmount);
 			return true;
 		}

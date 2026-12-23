@@ -80,6 +80,11 @@ public final class ShieldLockerScreen extends VeloWindow implements net.veloclie
 	}
 
 	@Override
+	protected boolean hasStage() {
+		return true;
+	}
+
+	@Override
 	protected void layoutContent() {
 		this.clearChildren();
 	}
@@ -135,7 +140,7 @@ public final class ShieldLockerScreen extends VeloWindow implements net.veloclie
 	private void renderStage(DrawContext context, String shown) {
 		int x = stageX();
 		int y = contentY();
-		int w = CapeEquipScreen.SHOWCASE_WIDTH;
+		int w = CapeEquipScreen.showcaseW();
 		int h = CapeEquipScreen.stageBottom() - y;
 		VeloDraw.fillRounded(context, x, y, w, h, 8, 0xFF100D0D);
 		VeloDraw.strokeRounded(context, x, y, w, h, 8, 0x10FFFFFF);

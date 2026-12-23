@@ -57,6 +57,12 @@ are [JetBrains Mono](https://www.jetbrains.com/lp/mono/) by JetBrains. Both are 
 [SIL Open Font License 1.1](https://openfontlicense.org/); the license texts sit next to the fonts
 (`OFL-Sora.txt`, `OFL-JetBrainsMono.txt`). The bundled files are the Latin static subsets.
 
+## Onest font
+
+`src/client/resources/assets/velo-client/font/onest_*.ttf` (the menu font) is
+[Onest](https://fonts.google.com/specimen/Onest), licensed under the
+[SIL Open Font License 1.1](https://openfontlicense.org/).
+
 ## HUD fonts: Space Grotesk, Poppins, IBM Plex Sans
 
 The HUD Style font choices `src/client/resources/assets/velo-client/font/space_grotesk_bold.ttf`

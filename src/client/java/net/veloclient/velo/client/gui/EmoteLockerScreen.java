@@ -82,10 +82,17 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 	}
 
 	@Override
+	protected boolean hasStage() {
+		return true;
+	}
+
+	@Override
 	protected void layoutContent() {
 		CapeEquipScreen.frame(contentX(), contentY(), contentWidth(), contentBottom());
 		this.clearChildren();
-		addDrawableChild(new EntityPreviewWidget(stageX(), contentY(), CapeEquipScreen.SHOWCASE_WIDTH, CapeEquipScreen.stageBottom() - contentY()).spin(0f, 20f));
+		if (!liveStage()) {
+			addDrawableChild(new EntityPreviewWidget(stageX(), contentY(), CapeEquipScreen.showcaseW(), CapeEquipScreen.stageBottom() - contentY()).spin(0f, 20f));
+		}
 	}
 
 	private void preview(String id) {

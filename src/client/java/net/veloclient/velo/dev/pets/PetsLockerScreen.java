@@ -111,6 +111,11 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 	}
 
 	@Override
+	protected boolean hasStage() {
+		return true;
+	}
+
+	@Override
 	protected void layoutContent() {
 		this.clearChildren();
 		int px = panelX();
@@ -204,7 +209,7 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 	private void renderStage(DrawContext context, String selected) {
 		int x = stageX();
 		int y = contentY();
-		int w = CapeEquipScreen.SHOWCASE_WIDTH;
+		int w = CapeEquipScreen.showcaseW();
 		int h = CapeEquipScreen.stageBottom() - y;
 		VeloDraw.fillRounded(context, x, y, w, h, 8, 0xFF100D0D);
 		VeloDraw.strokeRounded(context, x, y, w, h, 8, 0x10FFFFFF);

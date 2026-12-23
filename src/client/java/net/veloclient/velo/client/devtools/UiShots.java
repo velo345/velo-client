@@ -178,6 +178,13 @@ public final class UiShots {
 				screen(client, look + "-tab-pause", () -> new net.minecraft.client.gui.screen.GameMenuScreen(true));
 				screen(client, look + "-tab-invite", () -> new net.veloclient.velo.client.gui.WorldHostScreen(null));
 				screen(client, look + "-tab-zfriends", () -> new net.veloclient.velo.client.gui.FriendsScreen(null));
+				screen(client, look + "-tab-locker", () -> net.veloclient.velo.client.gui.CapeEquipScreen.open(null, 1));
+				screen(client, look + "-tab-locker-skin", () -> net.veloclient.velo.client.gui.CapeEquipScreen.open(null, 0));
+				screen(client, look + "-tab-store", () -> new net.veloclient.velo.client.gui.store.StoreScreen(null));
+				screen(client, look + "-tab-store-wings", () -> {
+					net.veloclient.velo.client.gui.store.StoreScreen.showCapes();
+					return new net.veloclient.velo.client.gui.store.StoreScreen(null);
+				});
 				screen(client, look + "-tab-title", () -> new net.minecraft.client.gui.screen.TitleScreen());
 				continue;
 			}

@@ -63,6 +63,11 @@ import org.joml.Vector3f;
  * cosmetics on a bare render state - unless a fallback picture was given.
  */
 public final class EntityPreviewWidget extends ClickableWidget {
+	/** Hidden while the real player stands there instead. */
+	public void show(boolean shown) {
+		this.visible = shown;
+	}
+
 
 	private static final float DEGREES_PER_DRAG_PIXEL = 0.6f;
 	private static final float MIN_ZOOM = 0.6f;

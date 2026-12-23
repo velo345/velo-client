@@ -201,6 +201,34 @@ public final class StoreScreen extends VeloWindow {
 		layoutContent();
 	}
 
+	// ---- The stage layout: categories left, your player in the middle, the page right of it ----
+
+	@Override
+	protected boolean hasStage() {
+		return true;
+	}
+
+	@Override
+	protected boolean tabsInColumn() {
+		return true;
+	}
+
+	@Override
+	protected String headerTabIcon(int index) {
+		String[] icons = {"star", "wings", "capes", "bolt", "emotes", "skull", "hat", "d_shirt", "gift", "trophy"};
+		return index < icons.length ? icons[index] : "star";
+	}
+
+	/** Where the page starts: right of the stage. */
+	private int bodyX() {
+		int[] stage = stageRect();
+		return stage[0] + stage[2] + STAGE_GAP;
+	}
+
+	private int bodyW() {
+		return contentX() + contentWidth() - bodyX();
+	}
+
 	@Override
 	protected String headerTabBadge(int index) {
 		if (index >= TABS.length) {
@@ -339,9 +367,14 @@ public final class StoreScreen extends VeloWindow {
 		this.clearChildren();
 		region = null;
 		StoreClient.refresh(false, null);
-		int cx = contentX();
+		int cx = bodyX();
 		int y = contentY();
-		int cw = contentWidth();
+		int cw = bodyW();
+		if (!liveStage()) {
+			// no world to stand in (title screen): a drawn player on the stage
+			int[] stage = stageRect();
+			addDrawableChild(new EntityPreviewWidget(stage[0], stage[1], stage[2], stage[3]).spin(0f, 20f).noStage().zoom(1.2f));
+		}
 		if (extraPage >= 0 && extraPage < EXTRA_PAGES.size()) {
 			CardFactory factory = EXTRA_PAGES.get(extraPage).cards();
 			layoutGrid(cx, y, cw, () -> {
@@ -349,7 +382,7 @@ public final class StoreScreen extends VeloWindow {
 					addSelectableChild(card);
 					region.addRow(card);
 				}
-			}, 150);
+			}, 110);
 			return;
 		}
 		switch (page) {
@@ -360,7 +393,7 @@ public final class StoreScreen extends VeloWindow {
 					addSelectableChild(card);
 					region.addRow(card);
 				}
-			}, 150);
+			}, 110);
 			case CAPES -> layoutCapes(cx, y, cw);
 			case AURAS -> layoutGrid(cx, y, cw, () -> {
 				// What's for sale, plus any you own that aren't (testing / limited ones you were given).
@@ -373,7 +406,7 @@ public final class StoreScreen extends VeloWindow {
 					addSelectableChild(card);
 					region.addRow(card);
 				}
-			}, 150);
+			}, 110);
 			case EMOTES -> layoutGrid(cx, y, cw, () -> {
 				// What's for sale, plus any you own that aren't (testing / limited ones you were given).
 				for (var type : net.veloclient.velo.client.emotes.EmoteCatalog.catalog()) {
@@ -385,7 +418,7 @@ public final class StoreScreen extends VeloWindow {
 					addSelectableChild(card);
 					region.addRow(card);
 				}
-			}, 150);
+			}, 110);
 			case KILLFX -> layoutGrid(cx, y, cw, () -> {
 				// What's for sale, plus any you own that aren't (and for the owner, the ones still in testing).
 				for (var type : net.veloclient.velo.client.cosmetics.killfx.KillFxManager.catalog()) {
@@ -397,7 +430,7 @@ public final class StoreScreen extends VeloWindow {
 					addSelectableChild(card);
 					region.addRow(card);
 				}
-			}, 150);
+			}, 110);
 			case HEADWEAR, WEAR -> layoutGrid(cx, y, cw, () -> {
 				// What's for sale, plus anything you own that isn't, grouped by slot: hats, ears, glasses and masks
 				// under Headwear, the other slots under Bodywear.
@@ -418,7 +451,7 @@ public final class StoreScreen extends VeloWindow {
 					addSelectableChild(card);
 					region.addRow(card);
 				}
-			}, 150);
+			}, 110);
 			case BUNDLES -> layoutBundles(cx, y, cw);
 			case PLUS -> layoutPlus(cx, y, cw);
 		}
@@ -426,7 +459,13 @@ public final class StoreScreen extends VeloWindow {
 
 	/** Hero card geometry (shared by layout and render). */
 	private int previewW(int cw) {
-		return Math.min(300, cw * 34 / 100);
+		return 0;   // the stage beside the page is the preview
+	}
+
+	/** The pairs with a thumbnail: as many as the hero is tall. */
+	private List<WingsManager.WingType> thumbPairs() {
+		List<WingsManager.WingType> all = featuredWings();
+		return all.subList(0, Math.min(all.size(), Math.max(1, (heroH - 12 + 8) / (THUMB + 8))));
 	}
 
 	private int thumbsX(int cx, int cw) {
@@ -440,13 +479,6 @@ public final class StoreScreen extends VeloWindow {
 	private void layoutFeatured(int cx, int y, int cw) {
 		int available = contentBottom() - y;
 		heroH = Math.max(130, Math.min(200, available * 2 / 5));
-		addDrawableChild(new EntityPreviewWidget(previewX(cx, cw), y + 6, previewW(cw), heroH - 12)
-				.wings(() -> {
-					WingsManager.WingType type = heroWings();
-					return type == null ? null
-							: new WingsPreview.Tag(new WingsManager.Worn(type.id(), WingsManager.settings(type.id())), WingsPreview.Showcase.FLY, heroKey);
-				}).spin(20f, 150f).noStage()
-				.fallbackImage(() -> heroWings() == null ? null : VeloWingCard.previewImage(heroWings().id())));
 		int tx = cx + 18;
 		int buttonsY = heroButtonsY(y, cx, cw);
 		Text shop = Text.literal("Shop the collection");
@@ -487,38 +519,22 @@ public final class StoreScreen extends VeloWindow {
 			y += 46 + 14;
 		}
 
-		// Browse: the categories as the launcher's row of cards (icon, name, how many, chevron)
-		{
-			Object[][] kinds = {
-					{"wings", "Wings", WingsManager.forSale().size(), Page.WINGS},
-					{"capes", "Cloaks", (int) StoreCatalog.byCategory(StoreCategory.CAPES).stream().filter(net.veloclient.velo.client.store.StoreItem::inStore).count(), Page.CAPES},
-					{"bolt", "Auras", net.veloclient.velo.client.cosmetics.aura.AuraManager.forSale().size(), Page.AURAS},
-					{"emotes", "Emotes", net.veloclient.velo.client.emotes.EmoteCatalog.forSale().size(), Page.EMOTES}};
-			headings.add(new Heading(y, "Browse", null));
-			y += headH;
-			int bw = (usable - 3 * GAP) / 4;
-			for (int i = 0; i < kinds.length; i++) {
-				Object[] k = kinds[i];
-				addRegionRow(browseCard((String) k[0], (String) k[1], (Integer) k[2], (Page) k[3], bw, 34), spots, cx + i * (bw + GAP), y);
-			}
-			y += 34 + 18;
-		}
-
 		// Daily picks
 		List<String> picks = StoreItems.dailyPicks();
 		if (!picks.isEmpty()) {
 			headings.add(new Heading(y, "Daily picks", "refreshes in " + StoreItems.countdown(StoreItems.dailyEndsAt())));
 			y += headH;
-			int n = 4;
+			int n = usable >= 480 ? 4 : 2;
 			int w = (usable - (n - 1) * GAP) / n;
 			int h = w * 3 / 4 + StoreCard.INFO_H;
-			for (int i = 0; i < picks.size() && i < n; i++) {
+			int shown = Math.min(4, picks.size());
+			for (int i = 0; i < shown; i++) {
 				var card = StoreItems.card(this, picks.get(i), w, h);
 				if (card != null) {
-					addRegionRow(card, spots, cx + i * (w + GAP), y);
+					addRegionRow(card, spots, cx + (i % n) * (w + GAP), y + i / n * (h + GAP));
 				}
 			}
-			y += h + 18;
+			y += (shown + n - 1) / n * (h + GAP) + 8;
 		}
 
 		// Bundles
@@ -527,8 +543,9 @@ public final class StoreScreen extends VeloWindow {
 			headings.add(new Heading(y, "Bundles", "Whole sets for less"));
 			addRegionRow(link("All bundles", Page.BUNDLES), spots, cx + usable - linkWidth("All bundles"), y);
 			y += headH;
-			int n = Math.min(3, bundles.size());
-			int w = (usable - 2 * GAP) / 3;
+			int per = usable >= 420 ? 3 : 2;
+			int n = Math.min(per, bundles.size());
+			int w = (usable - (per - 1) * GAP) / per;
 			for (int i = 0; i < n; i++) {
 				addRegionRow(bundleCard(bundles.get(i), w, BUNDLE_H), spots, cx + i * (w + GAP), y);
 			}
@@ -542,6 +559,9 @@ public final class StoreScreen extends VeloWindow {
 		addRegionRow(plusBanner(plusW, PLUS_H), spots, cx, y);
 		if (coinsFit) {
 			addRegionRow(coinsCard(coinsW, PLUS_H), spots, cx + plusW + GAP, y);
+		} else {
+			y += PLUS_H + GAP;
+			addRegionRow(coinsCard(usable, PLUS_H), spots, cx, y);
 		}
 		y += PLUS_H + 18;
 
@@ -913,7 +933,7 @@ public final class StoreScreen extends VeloWindow {
 				}));
 		addDrawableChild(link);
 		int gy = y + CAPE_BANNER_H + GAP;
-		columns = Math.max(2, Math.min(6, (cw + GAP) / (118 + GAP)));
+		columns = Math.max(2, Math.min(6, (cw + GAP) / (100 + GAP)));
 		tileWidth = (cw - 8 - (columns - 1) * GAP) / columns;
 		int icon = tileWidth * 6 / 5 - StoreCard.INFO_H + 20;
 		tileHeight = icon + StoreCard.INFO_H;
@@ -982,8 +1002,8 @@ public final class StoreScreen extends VeloWindow {
 
 	@Override
 	protected void renderContentLayer(DrawContext context, int mouseX, int mouseY, float delta) {
-		int cx = contentX();
-		int cw = contentWidth();
+		int cx = bodyX();
+		int cw = bodyW();
 		int y = contentY();
 		switch (shownPage() == null ? Page.WINGS : page) {
 			case FEATURED -> renderHeroBackground(context, cx, y, cw);
@@ -1002,7 +1022,7 @@ public final class StoreScreen extends VeloWindow {
 	@Override
 	protected void renderOverlayLayer(DrawContext context, int mouseX, int mouseY, float delta) {
 		if (shownPage() == Page.FEATURED) {
-			renderHero(context, contentX(), contentY(), contentWidth(), mouseX, mouseY);
+			renderHero(context, bodyX(), contentY(), bodyW(), mouseX, mouseY);
 		}
 		if (region != null && (shownPage() == Page.FEATURED || shownPage() == Page.BUNDLES)) {
 			region.renderRows(context, mouseX, mouseY, delta);
@@ -1010,9 +1030,9 @@ public final class StoreScreen extends VeloWindow {
 			int top = region.pageTop();
 			for (Heading heading : headings) {
 				Text title = MenuKit.display(heading.title());
-				MenuKit.text(context, this.textRenderer, title, contentX(), top + heading.y(), MenuKit.TEXT);
+				MenuKit.text(context, this.textRenderer, title, bodyX(), top + heading.y(), MenuKit.TEXT);
 				if (heading.note() != null) {
-					MenuKit.text(context, this.textRenderer, MenuKit.ui(heading.note()), contentX() + this.textRenderer.getWidth(title) + 8, top + heading.y() + 1,
+					MenuKit.text(context, this.textRenderer, MenuKit.ui(heading.note()), bodyX() + this.textRenderer.getWidth(title) + 8, top + heading.y() + 1,
 							MenuKit.TEXT_3);
 				}
 			}
@@ -1081,6 +1101,7 @@ public final class StoreScreen extends VeloWindow {
 		}
 		// A thumbnail per pair: click to show it.
 		int thumbX = thumbsX(cx, cw);
+		all = thumbPairs();
 		int total = all.size() * THUMB + Math.max(0, all.size() - 1) * 8;
 		int thumbY = y + (heroH - total) / 2;
 		for (int i = 0; i < all.size(); i++) {
@@ -1188,9 +1209,9 @@ public final class StoreScreen extends VeloWindow {
 	@Override
 	public boolean mouseClicked(net.minecraft.client.gui.Click click, boolean doubled) {
 		if (shownPage() == Page.FEATURED) {
-			List<WingsManager.WingType> all = featuredWings();
-			int cx = contentX();
-			int cw = contentWidth();
+			List<WingsManager.WingType> all = thumbPairs();
+			int cx = bodyX();
+			int cw = bodyW();
 			int thumbX = thumbsX(cx, cw);
 			int total = all.size() * THUMB + Math.max(0, all.size() - 1) * 8;
 			int thumbY = contentY() + (heroH - total) / 2;
