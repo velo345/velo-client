@@ -202,9 +202,161 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		}
 	}
 
+	// ---- Discover over the title's place: the facts left, you in the middle, the pictures right ----
+
+	@Override
+	protected boolean sceneLayout() {
+		return discoverOnly;
+	}
+
+	private int heroSide() {
+		return Math.max(150, Math.min(240, contentWidth() * 25 / 100));
+	}
+
+	private int heroPictureW() {
+		return Math.max(190, Math.min(520, contentWidth() * 46 / 100));
+	}
+
+	@Override
+	protected int[] sceneFigure() {
+		if (!titleLayout()) {
+			return super.sceneFigure();
+		}
+		int side = heroSide();
+		return new int[] {contentX() + side, contentY(), Math.max(60, contentWidth() - side - heroPictureW()), contentBottom() - contentY()};
+	}
+
+	private void renderDiscoverTitle(DrawContext context, int x, int y, int w, int mouseX, int mouseY, float dt) {
+		contentTop = y;
+		contentEnd = contentBottom();
+		int view = contentEnd - contentTop;
+		context.enableScissor(x - 4, contentTop, x + w + 6, contentEnd);
+		clipTop = contentTop;
+		clipBottom = contentEnd;
+		int ry = contentTop - (int) Math.round(scroll);
+		int start = ry;
+		if (partners.isEmpty()) {
+			ry = emptyLine(context, x, ry + 8, heroSide(), pending > 0 ? "Loading..." : "Nothing here right now.");
+		}
+		for (WorldHosting.Partner partner : partners) {
+			partnerStage(context, partner, x, ry, w, view - 4, mouseX, mouseY, dt);
+			ry += view + 6;
+		}
+		context.disableScissor();
+		clipBottom = 0;
+		clampScroll(partners.size() > 1 ? ry - start - 6 : 0);
+	}
+
+	private void partnerStage(DrawContext context, WorldHosting.Partner partner, int x, int y, int w, int h, int mouseX, int mouseY, float dt) {
+		float rise = entrance(cardIndex++);
+		int top = y + Math.round((1 - rise) * 12);
+		String id = partner.id() == null ? "" : partner.id().toLowerCase(Locale.ROOT);
+		int count = pictureCount(id);
+		int accent = partner.accent() != 0 ? partner.accent() : MenuKit.accent();
+		int side = heroSide() - 8;
+		net.veloclient.velo.client.gui.title.TitleKit.sheet(context, x, top, side, h, net.veloclient.velo.client.gui.title.TitleKit.radius(), net.veloclient.velo.client.gui.title.TitleKit.SHEET);
+
+		int lx = x + 12;
+		int lw = side - 24;
+		int joinY = top + h - 62;
+		int ly = top + 12;
+		Identifier texture = partner.iconUrl() == null ? null : ICONS.get(partner.iconUrl());
+		if (texture == null && partner.iconUrl() != null) {
+			String url = partner.iconUrl();
+			RemoteTextureLoader.load(url, loaded -> ICONS.put(url, loaded));
+		}
+		if (texture != null) {
+			MenuKit.texture(context, texture, lx, ly, 40, 64);
+		} else {
+			MenuKit.icon(context, "globe", lx + 4, ly + 4, 32, accent);
+		}
+		ly += 48;
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.display(partner.name()), lw), lx, ly, MenuKit.TEXT);
+		ly += 20;
+		int[] local = localStatus(partner.address());
+		boolean online = partner.online() || local != null && local[0] >= 0;
+		int players = local != null && local[0] >= 0 ? local[0] : partner.players();
+		if (online) {
+			livePulse(context, lx + 3, ly + 4);
+		} else {
+			VeloDraw.fillCircle(context, lx + 3, ly + 4, 2.5f, MenuKit.TEXT_2);
+		}
+		MenuKit.text(context, this.textRenderer, MenuKit.ui(online ? String.format(Locale.ROOT, "%,d playing", players) : "Offline"), lx + 11, ly, MenuKit.TEXT);
+		ly += 20;
+		if (ly + 22 <= joinY) {
+			MenuKit.text(context, this.textRenderer, MenuKit.ui("Address"), lx, ly, 0xFFB4B6BF);
+			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(partner.address()), lw - 38), lx, ly + 11, MenuKit.TEXT);
+			pill(context, lx + lw - 34, ly + 3, 34, 16, "Copy", false, mouseX, mouseY, dt, () -> {
+				MinecraftClient.getInstance().keyboard.setClipboard(partner.address());
+				say("Address copied", true);
+			});
+			ly += 28;
+		}
+		if (!partner.versions().isEmpty() && ly + 22 <= joinY) {
+			MenuKit.text(context, this.textRenderer, MenuKit.ui("Versions"), lx, ly, 0xFFB4B6BF);
+			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(partner.versions()), lw), lx, ly + 11, MenuKit.TEXT);
+			ly += 28;
+		}
+		if (partner.rewardText() != null && ly + 21 <= joinY) {
+			MenuKit.text(context, this.textRenderer, MenuKit.ui("Free reward"), lx, ly, 0xFFF6C94C);
+			ly += 12;
+			for (var line : this.textRenderer.wrapLines(MenuKit.ui(partner.rewardText()), lw)) {
+				if (ly + 10 > joinY) {
+					break;
+				}
+				context.drawTextWithShadow(this.textRenderer, line, lx, ly, MenuKit.TEXT);
+				ly += 10;
+			}
+		}
+		pill(context, lx, joinY, lw, 28, "Join", true, mouseX, mouseY, dt,
+				() -> net.veloclient.velo.client.util.ClientCompat.joinServer(partner.address(), partner.name()));
+		long since = System.currentTimeMillis() - refreshPressedAt;
+		boolean busy = refreshPressedAt != 0 && (since < 600 || pending > 0 && since < 20_000);
+		pill(context, lx, joinY + 34, lw, 18, busy ? "Loading" : "Refresh", false, mouseX, mouseY, dt, busy ? () -> { } : this::refreshNow);
+
+		int pw = heroPictureW();
+		int px = x + w - pw;
+		int thumbW = (pw - 4 * 4) / 5;
+		int thumbH = count > 1 ? Math.max(18, Math.round(thumbW * 0.55f)) : 0;
+		int picH = Math.min(Math.round(pw / 1.87f), h - (thumbH > 0 ? thumbH + 6 : 0));
+		int shown = Math.min(shownPicture.getOrDefault(id, 0), Math.max(0, count - 1));
+		Picture big = count > 0 ? picture(id, shown + 1, 960) : null;
+		if (big != null) {
+			cover(context, big, px, top, pw, picH, 0xFFFFFFFF);
+		} else {
+			net.veloclient.velo.client.gui.title.TitleKit.sheet(context, px, top, pw, picH, net.veloclient.velo.client.gui.title.TitleKit.radius(), net.veloclient.velo.client.gui.title.TitleKit.SHEET);
+		}
+		hit(px, top, pw, picH, () -> {
+			if (count > 1) {
+				shownPicture.put(id, (shown + 1) % count);
+			}
+		});
+		for (int i = 0; count > 1 && i < count; i++) {
+			int tx = px + i * (thumbW + 4);
+			int tw = i == count - 1 ? px + pw - tx : thumbW;
+			int ty = top + picH + 6;
+			boolean hot = visible(mouseX, mouseY, tx, ty, tw, thumbH);
+			Picture thumb = picture(id, i + 1, 240);
+			if (thumb != null) {
+				cover(context, thumb, tx, ty, tw, thumbH, i == shown || hot ? 0xFFFFFFFF : 0xFF9A9A9A);
+			} else {
+				net.veloclient.velo.client.gui.title.TitleKit.sheet(context, tx, ty, tw, thumbH, 3, net.veloclient.velo.client.gui.title.TitleKit.SHEET);
+			}
+			if (i == shown) {
+				VeloDraw.strokeRounded(context, tx, ty, tw, thumbH, 2, 0xFFFFFFFF);
+			}
+			int index = i;
+			hit(tx, ty, tw, thumbH, () -> shownPicture.put(id, index));
+		}
+	}
+
 	// ---- Joining ----
 
 	private void renderJoin(DrawContext context, int x, int y, int w, int mouseX, int mouseY, float dt) {
+		if (titleLayout()) {
+			renderDiscoverTitle(context, x, y, w, mouseX, mouseY, dt);
+			return;
+		}
 		// A slim bar on top (with the code a friend gave you), then the cards.
 		contentTop = y + 26;
 		contentEnd = contentBottom();
@@ -845,6 +997,8 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 			VeloDraw.fillRounded(context, x, y - lift, w, h, h / 2f, VeloAnim.lerpArgb(0xD0000000 | accent, 0xFF000000 | accent, hv));
 		} else if (primary) {
 			MenuKit.whiteButton(context, x, y - lift, w, h, hv);
+		} else if (net.veloclient.velo.client.gui.title.TitleKit.floating) {
+			VeloDraw.fillRounded(context, x, y - lift, w, h, h / 2f, VeloAnim.lerpArgb(0xB0262830, 0xE0444856, hv));
 		} else {
 			VeloDraw.fillRounded(context, x, y - lift, w, h, h / 2f, VeloAnim.lerpArgb(0x0AFFFFFF, 0x1EFFFFFF, hv));
 			VeloDraw.strokeRounded(context, x, y - lift, w, h, h / 2, VeloAnim.lerpArgb(0x17FFFFFF, 0x45FFFFFF, hv));
