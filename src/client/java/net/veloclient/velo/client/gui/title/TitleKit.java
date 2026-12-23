@@ -94,7 +94,7 @@ public final class TitleKit {
 				MenuKit.hGradient(context, gx + gw / 2, y, gw / 2, h, light, 0x00FFFFFF);
 			}
 		}
-		Text label = MenuKit.fit(renderer, TitleMenu.d1(words, "label"), w - 8);
+		Text label = MenuKit.fit(renderer, MenuKit.ui(words), w - 8);
 		int color = widget.active ? VeloAnim.lerpArgb(0xFFE6E7EC, 0xFFFFFFFF, grow) : 0xFF8A8C94;
 		MenuKit.text(context, renderer, label, x + (w - MenuKit.width(renderer, label)) / 2, y + (h - 8) / 2, color);
 	}
