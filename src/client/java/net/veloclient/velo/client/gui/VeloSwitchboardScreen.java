@@ -108,7 +108,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	private String browseError = "";
 
 	public VeloSwitchboardScreen(Screen parent) {
-		super(Text.literal("Content"), 860, 500);
+		super(Text.literal("Mods & Packs"), 860, 500);
 		returnTo(parent);
 	}
 

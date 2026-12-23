@@ -64,7 +64,7 @@ public final class MenuShell {
 		out.add(new Entry("skins", "skins", "Locker", false, p -> net.veloclient.velo.client.gui.CapeEquipScreen.open(p, 1)));
 		out.add(new Entry("friends", "friends", "Friends", false, p -> new net.veloclient.velo.client.gui.FriendsScreen(p)));
 		out.add(new Entry("clips", "clips", "Clips", false, p -> new net.veloclient.velo.client.gui.media.MediaScreen(p)));
-		out.add(new Entry("mods", "mods", "Content", false, PageTabs::modsPage));
+		out.add(new Entry("mods", "mods", "Mods & Packs", false, PageTabs::modsPage));
 		out.add(new Entry("map", "map", "Map", false, p -> new net.veloclient.velo.client.gui.WaypointsScreen(p)));
 		out.add(new Entry("settings", "settings", "Settings", true, p -> new net.veloclient.velo.client.gui.SettingsTabScreen(p)));
 		return out;

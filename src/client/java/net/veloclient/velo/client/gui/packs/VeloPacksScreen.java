@@ -82,7 +82,7 @@ public final class VeloPacksScreen extends VeloWindow {
 	private double dragY;
 
 	public VeloPacksScreen(Screen parent) {
-		super(Text.literal("Content"), 860, 500);
+		super(Text.literal("Mods & Packs"), 860, 500);
 		returnTo(parent);
 		this.model = PackBridge.newModel(() -> rebuild = true);
 		// Like vanilla's screen: look for packs added since the game started.

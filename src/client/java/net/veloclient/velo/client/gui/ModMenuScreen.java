@@ -184,7 +184,7 @@ public final class ModMenuScreen extends VeloWindow implements ModuleConfigScree
 		rail.add(new RailItem("friends", "Friends", () -> this.client.setScreen(new FriendsScreen(this)), () -> false, false));
 		rail.add(new RailItem("clips", "Clips", () -> this.client.setScreen(new net.veloclient.velo.client.gui.media.MediaScreen(this)),
 				() -> false, false));
-		rail.add(new RailItem("mods", "Content", () -> this.client.setScreen(new VeloModsScreen(this)), () -> false, false));
+		rail.add(new RailItem("mods", "Mods & Packs", () -> this.client.setScreen(new VeloModsScreen(this)), () -> false, false));
 		rail.add(new RailItem("map", "Map", () -> this.client.setScreen(new WaypointsScreen(this)), () -> false, false));
 		rail.add(new RailItem("settings", "Settings", () -> this.client.setScreen(new SettingsTabScreen(this)), () -> false, true));
 	}

@@ -37,7 +37,7 @@ public final class ShaderPacksScreen extends VeloWindow {
 	private int listH;
 
 	public ShaderPacksScreen(Screen parent) {
-		super(Text.literal("Content"), 860, 500);
+		super(Text.literal("Mods & Packs"), 860, 500);
 		returnTo(parent);
 		applied = ShaderPackSelection.saved();
 		selected = applied;

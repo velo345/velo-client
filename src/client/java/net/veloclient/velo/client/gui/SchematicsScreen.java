@@ -79,7 +79,7 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 	private final Set<String> identifyAttempted = new HashSet<>();
 
 	public SchematicsScreen(Screen parent) {
-		super(Text.literal("Content"), 860, 500);
+		super(Text.literal("Mods & Packs"), 860, 500);
 		returnTo(parent);
 	}
 

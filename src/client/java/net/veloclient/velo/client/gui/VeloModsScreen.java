@@ -50,7 +50,7 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 	private final List<ModConfigs.Mod> mods = ModConfigs.mods();
 
 	public VeloModsScreen(Screen parent) {
-		super(Text.literal("Content"), 860, 500);
+		super(Text.literal("Mods & Packs"), 860, 500);
 		returnTo(parent);
 	}
 
