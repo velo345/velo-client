@@ -49,7 +49,7 @@ public final class VeloUi {
 
 	/**
 	 * A rounded pill button; returns its {@link Hit} so the caller can register it. {@code tone}:
-	 * 0 = neutral, 1 = accent, 2 = positive (green), 3 = danger (red).
+	 * 0 = neutral, 1 = primary / chosen (white), 2 = positive (green), 3 = danger (red).
 	 */
 	public static Hit pill(DrawContext context, int x, int y, int width, int height, String label, int tone,
 			int mouseX, int mouseY, Runnable action) {
@@ -57,8 +57,8 @@ public final class VeloUi {
 		boolean hovered = inside(mouseX, mouseY, x, y, width, height);
 		int radius = Math.min(height / 2, 6);
 		int base = switch (tone) {
-			// The active choice of a group (tab, filter) or the main action: the theme accent.
-			case 1 -> VeloStyle.accent();
+			// The active choice of a group (tab, filter) or the main action: white, like the menus' buttons.
+			case 1 -> 0xFFF1EFF2;
 			case 2 -> 0xFF2E9E5B;
 			case 3 -> 0xFFC24242;
 			default -> withAlpha(0xFFFFFFFF, 0x0D);
@@ -73,7 +73,7 @@ public final class VeloUi {
 		Text shown = MenuKit.fit(textRenderer,
 				tone == 0 ? MenuKit.ui(label) : MenuKit.uiBold(label), width - 8);
 		MenuKit.text(context, textRenderer, shown, x + (width - textRenderer.getWidth(shown)) / 2,
-				y + (height - 8) / 2, tone == 0 ? theme.text() : tone == 1 ? VeloStyle.onAccent() : 0xFFFFFFFF);
+				y + (height - 8) / 2, tone == 0 ? theme.text() : tone == 1 ? 0xFF17141A : 0xFFFFFFFF);
 		return new Hit(x, y, width, height, action);
 	}
 

@@ -877,30 +877,17 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	private void moduleIcon(DrawContext c, Module m, float x, float y, float size, int color, float a) {
+		// the item can't fade with the page: it joins once the page is mostly there
+		// (a block or item fills less of its square than a line icon does, so it gets a bigger one)
+		if (a > 0.5f && net.veloclient.velo.client.gui.widget.ModuleItems.draw(c, m.id(), x - size * 0.22f, y - size * 0.22f, size * 1.44f)) {
+			return;
+		}
 		img(c, ModuleIcons.textureFor(m.id()), x, y, size, color, a);
 	}
 
-	/** A toggle switch: white track + dark knob when on, glass track + white knob when off; the knob slides. */
-	private void toggle(DrawContext c, Object key, float x, float y, boolean on, float a, boolean big) {
-		float t = animTo(key, on ? 1f : 0f, 9f);
-		float w = big ? 30f : 26f;
-		float h = big ? 17f : 15f;
-		if (classic()) {
-			// the old switch: a rounded box, red when on, with a square white knob
-			rect(c, x, y, w, h, 4f, VeloAnim.lerpArgb(0xFF3A3436, acc(), t), a);
-			glow(c, key.hashCode(), x, y, w, h, 4f, inside(x, y, w, h), a);
-			float kn = h - 6f;
-			float kx = x + 3f + (w - h) * t;
-			rect(c, kx, y + 3f, kn, kn, 2.5f, VeloAnim.lerpArgb(0xFF8E8384, WHITE, t), a);
-			return;
-		}
-		int track = VeloAnim.lerpArgb(0x33FFFFFF, acc(), t);
-		rect(c, x, y, w, h, h / 2f, track, a);
-		glow(c, key.hashCode(), x, y, w, h, h / 2f, inside(x, y, w, h), a);
-		float kn = h - 4f;
-		float kx = x + 2f + (w - h) * t;
-		VeloDraw.fillCircle(c, kx + kn / 2f, y + 2f + kn / 2f + 0.5f, kn / 2f, alpha(0x40000000, a));
-		VeloDraw.fillCircle(c, kx + kn / 2f, y + 2f + kn / 2f, kn / 2f, alpha(VeloAnim.lerpArgb(WHITE, onAcc(), t), a));
+	/** A setting's on/off: the same button as the modules' own, small. */
+	private void toggle(DrawContext c, Object key, float x, float y, boolean on, float a) {
+		powerButton(c, key, x, y, 34f, 15f, on, a);
 	}
 
 	/** Pushes the scissor for a units rect (version-safe: set with an identity pose, in gui pixels). */
@@ -2266,7 +2253,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		} else if (f instanceof ConfigField.ToggleField t) {
 			boolean on = t.get().getAsBoolean();
 			text(c, label, x, y + 6f, TEXT_1, a);
-			toggle(c, "f:" + m.id() + ":" + f.label(), x + w - 26f, y + 2.5f, on, a, false);
+			toggle(c, "f:" + m.id() + ":" + f.label(), x + w - 34f, y + 2.5f, on, a);
 			hit(live, top, height, x, y, w, 20f, () -> {
 				t.set().accept(!on);
 				VeloProfileStore.saveActive();
@@ -2283,7 +2270,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			float kw = w - 12f;
 			float kx0 = x + 6f;
 			rect(c, kx0, ty, kw, 4f, 2f, 0x24FFFFFF, a);
-			rect(c, kx0, ty, (float) Math.max(4f, kw * frac), 4f, 2f, acc(), a);
+			rect(c, kx0, ty, (float) Math.max(4f, kw * frac), 4f, 2f, 0xFFF4F2F5, a);
 			float knobX = kx0 + (float) (kw * frac);
 			boolean held = sliding != null && sliderTrack.containsKey(sliding) && sliderTrack.get(sliding)[0] == kx0 && sliderTrack.get(sliding)[2] == ty;
 			boolean over = live && inside(x - 4f, ty - 8f, w + 8f, 20f);
@@ -2305,12 +2292,12 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 				float each = w / choice.options().size();
 				int idx = Math.max(0, choice.options().indexOf(cur));
 				float pos = animTo("seg:" + m.id() + ":" + f.label(), idx, 12f);
-				rect(c, x + 2f + pos * each, sy + 2f, each - 4f, 18f, 9f, acc(), a);
+				rect(c, x + 2f + pos * each, sy + 2f, each - 4f, 18f, classic() ? 5f : 9f, 0xFFF4F2F5, a);
 				for (int i = 0; i < choice.options().size(); i++) {
 					String o = choice.options().get(i);
 					Text ot = B(o);
 					boolean sel = i == idx;
-					text(c, ot, x + i * each + (each - tw(ot)) / 2f, sy + 7f, sel ? onAcc() : TEXT_2, a);
+					text(c, ot, x + i * each + (each - tw(ot)) / 2f, sy + 7f, sel ? DARK_TEXT : TEXT_2, a);
 					hit(live, top, height, x + i * each, sy, each, 22f, () -> {
 						choice.set().accept(o);
 						VeloProfileStore.saveActive();

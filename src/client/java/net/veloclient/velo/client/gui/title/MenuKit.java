@@ -312,17 +312,9 @@ public final class MenuKit {
 		context.fill(x, y, x + w, y + 1, HAIRLINE);
 	}
 
-	/** A small switch (on = accent); {@code progress} 0..1 animates the knob. */
+	/** An on/off in a 16x9 slot: the small ON/OFF button, a little larger than the slot around its centre. */
 	public static void toggle(DrawContext context, int x, int y, float progress) {
-		int w = 16;
-		int h = 9;
-		boolean glass = net.veloclient.velo.client.gui.widget.VeloStyle.glass();
-		int track = VeloAnim.lerpArgb(glass ? 0x40FFFFFF : 0xFF3A3A42, accent(), progress);
-		VeloDraw.fillRounded(context, x, y, w, h, h / 2, track);
-		float knobX = x + 1 + (w - h) * progress;
-		// glass: the track turns white when on, so the knob turns dark (white on white vanished)
-		int knob = VeloAnim.lerpArgb(0xFFFFFFFF, onAccent() | 0xFF000000, progress);   // white on a white accent vanished
-		VeloDraw.fillCircle(context, knobX + (h - 2) / 2f, y + h / 2f, (h - 2) / 2f, knob);
+		onOff(context, net.minecraft.client.MinecraftClient.getInstance().textRenderer, x - 6, y - 1, 22, 11, progress > 0.5f);
 	}
 
 	/** Words on a white button. */

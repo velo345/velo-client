@@ -71,12 +71,15 @@ public class VeloButton extends ClickableWidget {
 		// everything else = graphite with a hairline that brightens on hover.
 		boolean tinted = primary;
 		if (primary) {
-			int fill = VeloAnim.lerpArgb(VeloStyle.accent(), VeloStyle.accentHover(), hoverProgress);
+			// the white button of the menus, on a darker lip
+			int fill = VeloAnim.lerpArgb(0xFFF1EFF2, 0xFFFFFFFF, hoverProgress);
+			int lip = glass ? 0xFFD3D7E0 : 0xFFB5AFB8;
 			if (!this.active) {
 				fill = VeloAnim.lerpArgb(fill, 0xFF000000, 0.5f);
+				lip = VeloAnim.lerpArgb(lip, 0xFF000000, 0.5f);
 			}
-			// launcher look: flat, no glow on hover
-			VeloDraw.fillRounded(context, x, y, w, h, radius, fill);
+			VeloDraw.fillRounded(context, x, y, w, h, radius, lip);
+			VeloDraw.fillRounded(context, x, y, w, h - 2, radius, fill);
 		} else if (selected && glass) {
 			// glass: the selected one is a white pill with dark text (like the R-Shift tabs)
 			tinted = true;
@@ -94,7 +97,7 @@ public class VeloButton extends ClickableWidget {
 			}
 		}
 
-		int textColor = tinted ? (glass ? net.veloclient.velo.client.gui.glass.GlassPrefs.onAccent() : VeloStyle.onAccent()) : selected ? 0xFFFFFFFF : VeloStyle.text();
+		int textColor = primary ? 0xFF17141A : tinted ? (glass ? net.veloclient.velo.client.gui.glass.GlassPrefs.onAccent() : VeloStyle.onAccent()) : selected ? 0xFFFFFFFF : VeloStyle.text();
 		if (!this.active) {
 			textColor = VeloStyle.textFaint();
 		}
