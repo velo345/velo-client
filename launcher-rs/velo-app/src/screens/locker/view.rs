@@ -941,32 +941,27 @@ fn loadouts_card(ui: &mut Ui, page: NodeId, compact: bool) -> NodeId {
     let list = loadouts::load();
     let count = list.len();
     let worn = loadouts::worn(&list);
-    let looks = (count > 0).then(|| {
-        let text = worn.clone().unwrap_or_else(|| format!("Looks ({count})"));
-        let anchor: Rc<Cell<Option<NodeId>>> = Rc::default();
-        let at = anchor.clone();
-        let button = look_button(ui, compact, &text, if worn.is_some() { Kind::White } else { Kind::Plain }, move |ui| {
-            if let Some(anchor) = at.get() {
-                looks_menu(ui, page, anchor, compact);
-            }
-        });
-        anchor.set(Some(button));
-        let chevron = icons::icon_width(ui, "down", 12.0, Rgba::web("#A9A9B3"), 2.4);
-        ui.set_graphic(button, Some(chevron));
-        ui.set_content_display(button, ContentDisplay::Right);
-        if compact && worn.is_some() {
-            ui.add_class(button, "lk-worn");
-        }
-        widgets::tooltip(ui, button, "Saved looks");
-        button
-    });
     let random = look_button(ui, compact, "Surprise me", Kind::Ghost, move |ui| surprise(ui, page));
     let shuffle = icons::icon_width(ui, "refresh", 12.0, Rgba::web("#A9A9B3"), 2.4);
     ui.set_graphic(random, Some(shuffle));
-    let save = look_button(ui, compact, "Save current", Kind::Ghost, move |ui| save_dialog(ui, page, count));
-    let plus = icons::icon_width(ui, "plus", 12.0, Rgba::web("#A9A9B3"), 2.4);
-    ui.set_graphic(save, Some(plus));
-    let buttons: Vec<NodeId> = looks.into_iter().chain([random, save]).collect();
+    // the switcher is always there: with nothing saved yet it is where you save the first one
+    let text = worn.clone().unwrap_or_else(|| if count > 0 { format!("Looks ({count})") } else { "Looks".into() });
+    let anchor: Rc<Cell<Option<NodeId>>> = Rc::default();
+    let at = anchor.clone();
+    let looks = look_button(ui, compact, &text, if worn.is_some() { Kind::White } else { Kind::Ghost }, move |ui| {
+        if let Some(anchor) = at.get() {
+            looks_menu(ui, page, anchor, compact);
+        }
+    });
+    anchor.set(Some(looks));
+    let chevron = icons::icon_width(ui, "down", 12.0, Rgba::web("#A9A9B3"), 2.4);
+    ui.set_graphic(looks, Some(chevron));
+    ui.set_content_display(looks, ContentDisplay::Right);
+    if compact && worn.is_some() {
+        ui.add_class(looks, "lk-worn");
+    }
+    widgets::tooltip(ui, looks, "Saved looks");
+    let buttons = [random, looks];
     if !compact {
         let row = ui.flow(6.0, 6.0, &buttons);
         let title = parts::strong(ui, "Loadouts");
@@ -978,25 +973,41 @@ fn loadouts_card(ui: &mut Ui, page: NodeId, compact: bool) -> NodeId {
     actions
 }
 
-/// The saved looks under `anchor`: a row wears its look, its bin asks once and deletes it.
+/// The saved looks under `anchor`: a row wears its look, its bin asks once and deletes it. The last row saves
+/// what you're wearing now.
 fn looks_menu(ui: &mut Ui, page: NodeId, anchor: NodeId, above: bool) {
     use crate::shell::popover::{self, Side};
-    let list = ui.vbox(0.0, &[]);
     let looks = loadouts::load();
+    let count = looks.len();
     let worn = loadouts::worn(&looks);
-    for look in looks {
-        let row = look_row(ui, page, list, look, worn.as_deref());
-        ui.add(list, row);
+    let save = widgets::button(ui, "Save current look", &["lk-look-save", "no-motion"]);
+    let plus = icons::icon_width(ui, "plus", 13.0, Rgba::web("#F5F3EE"), 2.4);
+    ui.set_graphic(save, Some(plus));
+    ui.set_max_width(save, MAX);
+    ui.set_min_height(save, LOOK_ROW);
+    ui.set_pref_height(save, LOOK_ROW);
+    ui.on_action(save, move |ui, _| {
+        popover::hide_current(ui);
+        save_dialog(ui, page, count);
+    });
+    let menu = ui.vbox(4.0, &[]);
+    if count > 0 {
+        let list = ui.vbox(0.0, &[]);
+        for look in looks {
+            let row = look_row(ui, page, list, look, worn.as_deref());
+            ui.add(list, row);
+        }
+        let scroll = ui.scroll_pane(Some(list));
+        ui.set_fit_to_width(scroll, true);
+        ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+        let height = (count as f64 * LOOK_ROW + 2.0).min(LOOK_ROW * 8.0 + 2.0);
+        ui.set_min_height(scroll, height);
+        ui.set_pref_height(scroll, height);
+        ui.set_max_height(scroll, height);
+        ui.add(menu, scroll);
     }
-    let rows = ui.children(list).len() as f64;
-    let scroll = ui.scroll_pane(Some(list));
-    ui.set_fit_to_width(scroll, true);
-    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
-    let height = (rows * LOOK_ROW + 2.0).min(LOOK_ROW * 9.0 + 2.0);
-    ui.set_min_height(scroll, height);
-    ui.set_pref_height(scroll, height);
-    ui.set_max_height(scroll, height);
-    popover::show(ui, anchor, scroll, if above { Side::AboveRight } else { Side::BelowLeft }, 260.0);
+    ui.add(menu, save);
+    popover::show(ui, anchor, menu, if above { Side::AboveRight } else { Side::BelowLeft }, 260.0);
 }
 
 const LOOK_ROW: f64 = 36.0;

@@ -83,7 +83,8 @@ pub fn picked(backdrop: &str) -> Option<&'static World> {
         "crimson" => "nether",
         "amethyst" => "end",
         "ocean" => "reef",
-        "sunset" | "ember" | "sakura" | "verdant" | "space" | "night" | "aurora" | "frost" | "meadow" | "meadow-dusk" | "lake-dusk" | "snow" | "snow-dusk" => "cherry",
+        "sunset" | "ember" | "sakura" | "verdant" | "space" | "night" | "aurora" | "meadow" | "meadow-dusk" | "lake-dusk" => "cherry",
+        "frost" | "snow-dusk" => "snow",
         other => other,
     };
     world::ALL.iter().find(|w| w.id == id)

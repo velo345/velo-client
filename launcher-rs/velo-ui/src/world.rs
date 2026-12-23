@@ -23,12 +23,13 @@ macro_rules! place {
     };
 }
 
-pub static ALL: [World; 5] = [
+pub static ALL: [World; 6] = [
     place!("cherry", "Cherry grove"),
     place!("nether", "Nether"),
     place!("end", "The End"),
     place!("reef", "Coral reef"),
     place!("trial", "Trial Chamber"),
+    place!("snow", "Snowy cabin"),
 ];
 
 /// The place called `id`; the first one for a name nobody knows.

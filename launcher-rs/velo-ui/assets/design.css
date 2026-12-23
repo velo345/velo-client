@@ -194,6 +194,8 @@
 .lk-look { -fx-background-radius: 6; -fx-padding: 0 6 0 10; }
 .lk-look:hover { -fx-background-color: rgba(255,255,255,0.09); }
 .lk-look .lk-look-name { -fx-text-fill: #f5f3ee; -fx-font-size: 13px; }
+.lk-look-save { -fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 9; -fx-text-fill: #f5f3ee; -fx-font-size: 13px; -fx-cursor: hand; }
+.lk-look-save:hover { -fx-background-color: rgba(255,255,255,0.15); }
 .lk-look .lk-bin { -fx-background-color: transparent; -fx-border-color: transparent; -fx-border-width: 1; -fx-background-radius: 5; -fx-padding: 0; -fx-min-width: 26; -fx-pref-width: 26; -fx-min-height: 26; -fx-pref-height: 26; }
 .lk-look .lk-bin:hover { -fx-background-color: rgba(255,90,106,0.18); }
 .lk-look .lk-yes, .lk-look .lk-no { -fx-font-size: 12px; -fx-background-radius: 5; -fx-border-color: transparent; -fx-border-width: 1; -fx-padding: 3 9 3 9; -fx-text-fill: #ffffff; }

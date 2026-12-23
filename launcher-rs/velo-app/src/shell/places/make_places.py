@@ -31,7 +31,7 @@ EMIT = {
 CLEAR = ("air", "_leaves", "_fence", "_wall", "_slab", "_stairs", "glass", "_pane", "vines", "vines_plant", "_fungus",
          "_roots", "sprouts", "chorus_plant", "chorus_flower", "end_rod", "lantern", "candle", "_coral", "_fan",
          "seagrass", "kelp", "kelp_plant", "sea_pickle", "iron_bars", "_grate", "fire", "water", "vault",
-         "trial_spawner", "pointed_dripstone", "cobweb")
+         "trial_spawner", "pointed_dripstone", "cobweb", "snow")
 
 
 def short(state):

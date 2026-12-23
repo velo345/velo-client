@@ -19,6 +19,7 @@ fn built(id: &str) -> Option<&'static [u8]> {
         "end" => include_bytes!("places/end.scene"),
         "reef" => include_bytes!("places/reef.scene"),
         "trial" => include_bytes!("places/trial.scene"),
+        "snow" => include_bytes!("places/snow.scene"),
         _ => return None,
     })
 }

@@ -637,4 +637,155 @@ def trial():
     return p
 
 
-ALL = {"nether": nether, "end": end, "reef": reef, "trial": trial}
+def snow():
+    p = Place("Snowy Cabin", 5)
+    rng = p.rng
+    rock = [("stone", 8), ("andesite", 2), ("cobblestone", 1)]
+
+    def clearing(r, f):
+        return abs(r) < 7 and -9 < f < 8
+
+    def lake(r, f):
+        return math.hypot((r + 13) / 9.5, (f - 17) / 11) + (p.noise(r, f, 4, 3) - 0.5) * 0.5 < 1
+
+    def mountain(r, f):
+        if -18 <= f < 36:
+            return -1
+        # peaks ahead, a lower ridge behind you (the Locker looks that way)
+        rise = min(1.0, (f - 36) / 18) if f >= 36 else min(0.5, (-18 - f) / 24)
+        ridge = p.noise(r, f, 13, 5) * 0.75 + p.noise(r, f, 5, 6) * 0.25
+        return int(rise * (2 + ridge ** 1.6 * 25)) - 1
+
+    for r, f in p.columns():
+        h = mountain(r, f)
+        if h < 0:
+            n = p.noise(r, f, 7)
+            h = -1 if clearing(r, f) or abs(r) < 17 and f < 24 else -1 + int(max(0, n - 0.5) * 6)
+            h += int(max(0, abs(r) - 20) * 0.3 * p.noise(r, f, 8, 2))
+        if f < 34 and lake(r, f):
+            p.column(r, f, -5, -2, rock)
+            p.set(r, -1, f, p.pick([("ice", 10), ("packed_ice", 3 if p.noise(r, f, 3, 4) > 0.55 else 0), ("blue_ice", 2 if p.noise(r, f, 2, 8) > 0.7 else 0)]))
+            continue
+        p.column(r, f, -5, h - 2, rock)
+        steep = h > 5 and p.noise(r, f, 2, 7) > 0.66 and h < 17
+        p.column(r, f, h - 1, h, rock if steep else "snow_block")
+        if not clearing(r, f) and not steep and h < 6 and p.noise(r, f, 3, 9) > 0.56:
+            p.set(r, h + 1, f, "snow[layers=%d]" % (2 if p.noise(r, f, 2, 10) > 0.62 else 1))
+
+    def spruce(r, f, height, wide=3):
+        g = p.top(r, f, 30)
+        g = -1 if g is None else g
+        if p.get(r, g, f) == "snow":
+            g -= 1
+        for u in range(g + 1, g + height):
+            p.set(r, u, f, "spruce_log[axis=y]")
+        cap = g + height
+        radius = 1
+        for i, u in enumerate(range(cap - 1, g + 2, -1)):
+            reach = min(wide, radius) if i % 2 else min(wide, radius + 1) - 1
+            radius += i % 2
+            reach = max(1, reach)
+            for dr in range(-reach, reach + 1):
+                for df in range(-reach, reach + 1):
+                    if abs(dr) + abs(df) <= reach + (reach > 1):
+                        p.put(r + dr, u, f + df, "spruce_leaves[distance=1,persistent=true,waterlogged=false]")
+                        if p.get(r + dr, u + 1, f + df) == "air" and rng.random() < 0.6:
+                            p.set(r + dr, u + 1, f + df, "snow[layers=1]")
+        p.set(r, cap, f, "spruce_leaves[distance=1,persistent=true,waterlogged=false]")
+        p.set(r, cap + 1, f, "spruce_leaves[distance=1,persistent=true,waterlogged=false]")
+        p.set(r, cap + 2, f, "snow[layers=1]")
+
+    # ---- the cabin on the right, gable towards you ----
+    r0, r1, f0, f1 = 8, 16, 16, 23
+    mid = (r0 + r1) // 2
+    p.box(r0, r1, -1, -1, f0, f1, "spruce_planks")
+    p.box(r0, r1, 0, 8, f0, f1, "air")
+    for u in range(0, 4):
+        for r in range(r0, r1 + 1):
+            for f in range(f0, f1 + 1):
+                if r in (r0, r1) or f in (f0, f1):
+                    corner = r in (r0, r1) and f in (f0, f1)
+                    p.set(r, u, f, "spruce_log[axis=y]" if corner else "spruce_planks")
+    for k in range(0, 5):
+        for f in (f0, f1):
+            p.box(r0 + k, r1 - k, 4 + k, 4 + k, f, f, "stripped_spruce_log[axis=x]" if k == 0 else "spruce_planks")
+    # windows with the fire behind them
+    for r in (r0 + 1, r0 + 2, r1 - 2, r1 - 1):
+        for u in (1, 2):
+            p.set(r, u, f0, "orange_stained_glass")
+            p.set(r, u, f0 + 1, "glowstone")
+    p.set(mid, 5, f0, "orange_stained_glass")
+    p.set(mid, 5, f0 + 1, "glowstone")
+    for f in (f0 + 2, f0 + 5):
+        for df in (0, 1):
+            p.set(r0, 2, f + df, "orange_stained_glass")
+            p.set(r0 + 1, 2, f + df, "glowstone")
+    p.set(mid, 0, f0, "spruce_door[facing=south,half=lower,hinge=left,open=false,powered=false]")
+    p.set(mid, 1, f0, "spruce_door[facing=south,half=upper,hinge=left,open=false,powered=false]")
+    # roof
+    for k in range(0, 6):
+        u = 4 + k
+        for f in range(f0 - 1, f1 + 2):
+            if k < 5:
+                p.set(r0 - 1 + k, u, f, "dark_oak_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]")
+                p.set(r1 + 1 - k, u, f, "dark_oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]")
+                p.put(r0 - 1 + k, u + 1, f, "snow[layers=2]")
+                p.put(r1 + 1 - k, u + 1, f, "snow[layers=2]")
+            else:
+                p.set(mid, u - 1, f, "dark_oak_planks")
+                p.set(mid, u, f, "snow[layers=3]")
+    for u in range(5, 12):
+        p.set(r1 - 2, u, f1 - 2, "cobblestone")
+    for r, f in ((mid - 2, f0 - 1), (mid + 2, f0 - 1)):
+        p.set(r, 2, f, "lantern[hanging=true,waterlogged=false]")
+        p.set(r, 3, f, "spruce_planks")
+    p.set(r1, 0, f0 - 1, "barrel[facing=up,open=false]")
+    p.set(r1, 1, f0 - 1, "lantern[hanging=false,waterlogged=false]")
+
+    def lamp(r, f):
+        p.set(r, 0, f, "spruce_fence")
+        p.set(r, 1, f, "spruce_fence")
+        p.set(r, 2, f, "lantern[hanging=false,waterlogged=false]")
+
+    lamp(7, 9)
+    lamp(-7, 5)
+    lamp(-5, 27)
+    # the path to the door
+    for f in range(4, f0):
+        r = 5 + (f - 4) * (mid - 5) // (f0 - 4)
+        for dr in (0, 1):
+            p.set(r + dr, -1, f, p.pick([("coarse_dirt", 3), ("gravel", 1)]))
+            p.set(r + dr, 0, f, "air")
+
+    # a snow golem by the shore
+    p.set(-8, 0, 9, "snow_block")
+    p.set(-8, 1, 9, "snow_block")
+    p.set(-8, 2, 9, "carved_pumpkin[facing=north]")
+
+    for r, f, h, w in ((-11, 2, 10, 3), (-16, -2, 13, 3), (-14, 8, 8, 2), (13, 4, 9, 3), (20, 10, 13, 3),
+                       (21, 24, 11, 3), (16, 30, 9, 3), (-24, 27, 12, 3),
+                       (-22, 9, 10, 3), (25, 16, 12, 3)):
+        spruce(r, f, h, w)
+    for _ in range(150):
+        r, f = rng.randint(-40, 40), rng.randint(24, 46)
+        if abs(r) < 15 + p.noise(f, 0, 6) * 6 or lake(r, f):
+            continue
+        spruce(r, f, rng.randint(6, 11), 2)
+
+    for _ in range(90):
+        r, f = rng.randint(-34, 34), rng.randint(-30, -11)
+        if abs(r) > 6 or f < -20:
+            spruce(r, f, rng.randint(6, 11), 2)
+
+    p.tints = [0x80B497, 0x5C8A6A, 0xA0A060, 0x3D57D6]
+    p.look = dict(
+        flags=STARS | NO_CLOUDS | FILL, sun=(-0.45, 0.6, -0.65), sun_colour=0xC8DCFF, sun_power=0.9,
+        sky_top=0x0A1230, sky_low=0x5A63A8, sky_below=0x202848,
+        ambient=0x8FA6E0, ambient_power=1.35, ground=0x6070A0,
+        fog=0x4A5590, fog_near=30.0, fog_far=100.0,
+        glow=0xFFB060, glow_power=1.5, shaft=0, shaft_power=0.0,
+    )
+    return p
+
+
+ALL = {"nether": nether, "end": end, "reef": reef, "trial": trial, "snow": snow}
