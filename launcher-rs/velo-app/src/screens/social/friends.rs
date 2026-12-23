@@ -851,6 +851,7 @@ fn waypoint_card(ui: &mut Ui, message: &Message) -> NodeId {
 fn chat_header(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
     let text_color = widgets::argb(app().theme().text);
     let back = parts::icon_button(ui, "chevron-left", "Back to friends", move |ui, _| back_to_list(ui, root));
+    ui.add_class(back, "v-escape");
     ui.add_class(back, "fr-back");
     ui.set_min_width(back, USE_PREF_SIZE);
 

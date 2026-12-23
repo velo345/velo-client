@@ -143,3 +143,47 @@ pub fn turn(ui: &mut Ui, old: Option<NodeId>, new: NodeId, direction: i32) {
         ui.play(all);
     });
 }
+
+/// Plays `parts` together, once, and frees them afterwards.
+pub fn once(ui: &mut Ui, parts: Vec<velo_ui::anim::AnimationId>) {
+    let all = ui.parallel(parts.clone());
+    ui.set_on_finished(all, move |ui| {
+        for &p in &parts {
+            ui.dispose_animation(p);
+        }
+        ui.dispose_animation(all);
+    });
+    ui.play(all);
+}
+
+/// The Store's and Locker's entrance: the panels marked `v-from-left`, `v-from-right` and `v-from-below` slide in from
+/// those sides. The figure in the middle stays put (a 3D view can't be faded).
+pub fn panels(ui: &mut Ui, page: NodeId) {
+    if off() {
+        return;
+    }
+    let mut open = vec![page];
+    let mut found = Vec::new();
+    while let Some(node) = open.pop() {
+        let from = [("v-from-left", (-140.0, 0.0)), ("v-from-right", (140.0, 0.0)), ("v-from-below", (0.0, 90.0))].into_iter().find(|(class, _)| ui.has_class(node, class));
+        match from {
+            Some((_, by)) => found.push((node, by)),
+            None => open.extend(ui.children(node)),
+        }
+    }
+    for &(node, _) in &found {
+        ui.set_opacity(node, 0.0);
+    }
+    // the first frame of a new page is a long one: the move starts once it is painted
+    ui.after_first_frame(move |ui| {
+        for (node, (dx, dy)) in found {
+            if !ui.exists(node) {
+                continue;
+            }
+            let fade = ui.fade(260.0, node, Some(0.0), Some(1.0));
+            let slide = ui.translate(420.0, node, (Some(dx), Some(dy)), (Some(0.0), Some(0.0)));
+            ui.set_interpolator(slide, ui_motion::EASE_OUT);
+            once(ui, vec![fade, slide]);
+        }
+    });
+}

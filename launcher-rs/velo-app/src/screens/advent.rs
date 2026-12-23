@@ -236,6 +236,7 @@ fn build(ui: &mut Ui, v: &Rc<View>) {
         let v = v.clone();
         ui.on_key_pressed(v.root, move |ui, e| {
             if e.key == KeyCode::Escape && !v.busy.get() {
+                e.consume();
                 close(ui, &v);
             }
         });

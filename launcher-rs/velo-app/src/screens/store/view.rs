@@ -335,6 +335,7 @@ fn world_page(ui: &mut Ui, strip: NodeId, main: NodeId) -> NodeId {
     ui.set_min_width(rail, 224.0);
     ui.set_max_width(rail, 224.0);
     ui.set_pick_on_bounds(rail, false);
+    ui.add_class(rail, "v-from-left");
     let (middle, holder) = stage::new(ui, stage::Kind::Store);
     let tag = stage::tag(ui, middle);
     let info = ui.vbox(0.0, &[]);
@@ -342,11 +343,12 @@ fn world_page(ui: &mut Ui, strip: NodeId, main: NodeId) -> NodeId {
     ui.set_pick_on_bounds(info, false);
     ui.set_max_size(info, 480.0, USE_PREF_SIZE);
     ui.set_child_alignment(info, Pos::BottomCenter);
+    ui.add_class(info, "v-from-below");
     ui.add(middle, info);
     WORLD.with(|w| w.set(Some(World { holder, info, tag })));
     let inner = main;
     let main = ui.vbox(0.0, &[inner]);
-    ui.add_class(main, "v-float");
+    ui.add_classes(main, &["v-float", "v-from-right"]);
     ui.set_padding(main, (14.0, 14.0, 0.0, 14.0));
     ui.set_hgrow(main, Priority::Never);
     ui.set_min_width(main, 420.0);
@@ -1677,7 +1679,7 @@ fn bundle_card(ui: &mut Ui, bundle: &Bundle) -> NodeId {
 
 /// A bundle's own page: what it costs, the buy button, and only the items in it, each opening its own page.
 fn bundle_page(ui: &mut Ui, bundle: &Bundle) -> NodeId {
-    let back = widgets::button(ui, "Bundles", &["ghost-button", "button-sm"]);
+    let back = widgets::button(ui, "Bundles", &["ghost-button", "button-sm", "v-escape"]);
     let chevron = icons::icon(ui, "chevron-left", 14.0, Rgba::web("#C9C9D1"));
     ui.set_graphic(back, Some(chevron));
     ui.on_action(back, |ui, _| {

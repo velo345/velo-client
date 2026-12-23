@@ -324,6 +324,7 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
         let close = close.clone();
         move |ui, _| close(ui)
     });
+    ui.add_class(done, "v-escape");
     let head = ui.hbox(8.0, &[title, push, done]);
     ui.set_alignment(head, Pos::CenterLeft);
     let panel = ui.vbox(12.0, &[]);
@@ -423,6 +424,7 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
                 let back = back.clone();
                 move |ui| back(ui)
             });
+            ui.add_class(caret, "v-escape");
             let list = ui.scroll_pane(Some(content));
             ui.set_fit_to_width(list, true);
             ui.set_hbar_policy(list, ScrollPolicy::Never);

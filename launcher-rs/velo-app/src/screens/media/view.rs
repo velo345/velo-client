@@ -71,6 +71,11 @@ struct View {
     pro: RefCell<Option<ClipPlayerView>>,
     /// Decoded thumbnails by file and modified time while the page is open: tabs and the profile filter show them again at once.
     thumbs: RefCell<std::collections::HashMap<(PathBuf, i64), Image>>,
+    /// The gallery's tiles by file: a filter, sort or reload keeps them, so only what changes moves.
+    tiles: RefCell<std::collections::HashMap<PathBuf, (NodeId, i64)>>,
+    /// Counts the renders: one that still waits for its leaving tiles gives way to a newer one.
+    generation: std::cell::Cell<u64>,
+    leaving: RefCell<Vec<velo_ui::anim::AnimationId>>,
 }
 
 pub fn show(app_: &Rc<App>, ui: &mut Ui) {
@@ -90,7 +95,7 @@ pub fn show(app_: &Rc<App>, ui: &mut Ui) {
 
 /// The page and the controls that go into the top bar (set after the page is in: `set_content` clears the bar).
 pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
-    let view = Rc::new(View { pending: RefCell::default(), n: Cell::new(None), clips: Cell::new(true), query: RefCell::default(), sort: Cell::new(Sort::Newest), items: RefCell::default(), playback: Cell::new(None), pro: RefCell::default(), thumbs: RefCell::default() });
+    let view = Rc::new(View { pending: RefCell::default(), n: Cell::new(None), clips: Cell::new(true), query: RefCell::default(), sort: Cell::new(Sort::Newest), items: RefCell::default(), playback: Cell::new(None), pro: RefCell::default(), thumbs: RefCell::default(), tiles: RefCell::default(), generation: Default::default(), leaving: Default::default() });
     let root = ui.stack(&[]);
     // leaving the page (another sidebar entry) must not leave a clip playing in the background
     let v = view.clone();
@@ -104,14 +109,7 @@ pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
         let v = view.clone();
         move |ui, id| {
             v.clips.set(id == "clips");
-            v.render(ui);
-            if let (Some(way), Some(n)) = (parts::turn(), v.n.get()) {
-                let mut pieces = ui.content_children(n.grid);
-                if pieces.is_empty() {
-                    pieces = vec![n.gallery];
-                }
-                crate::shell::motion::swap(ui, &pieces, way);
-            }
+            v.render_from(ui, parts::turn().map_or(0, i32::signum));
         }
     });
     let mut names = vec!["All profiles".to_string()];
@@ -358,11 +356,13 @@ impl View {
 
     fn load(self: &Rc<Self>, ui: &mut Ui) {
         let Some(n) = self.nodes() else { return };
-        ui.set_text(n.hint, "Loading...");
-        // the gallery's shape while the folders are read
-        let skeleton = skeleton_more::grid(ui, 8, 232.0, 190.0);
-        self.pending.borrow_mut().clear();
-        ui.rebuild(n.grid, &[skeleton]);
+        // the gallery's shape while the folders are read; a reload keeps the tiles that are there
+        if self.tiles.borrow().is_empty() {
+            ui.set_text(n.hint, "Loading...");
+            let skeleton = skeleton_more::grid(ui, 8, 232.0, 190.0);
+            self.pending.borrow_mut().clear();
+            ui.rebuild(n.grid, &[skeleton]);
+        }
         let env = app().env.clone();
         let view = self.clone();
         widgets::background(
@@ -412,31 +412,123 @@ impl View {
     }
 
     fn render(self: &Rc<Self>, ui: &mut Ui) {
+        self.render_from(ui, 0);
+    }
+
+    /// Shows what the filters ask for. Tiles that drop out fade away first, the ones that stay glide to their new place
+    /// and new ones rise in (from the side when a tab further that way was picked).
+    fn render_from(self: &Rc<Self>, ui: &mut Ui, way: i32) {
         let Some(n) = self.nodes() else { return };
         if !ui.exists(n.grid) {
             return;
         }
-        let list = self.shown(ui);
-        self.pending.borrow_mut().clear();
-        ui.rebuild(n.grid, &[]);
-        let clips = self.clips.get();
-        if list.is_empty() {
-            ui.set_text(
-                n.hint,
-                if !self.query.borrow().is_empty() {
-                    "Nothing matches your search."
-                } else if clips {
-                    "No clips yet. Turn on the Clips module in-game (R-Shift > Quality of Life) and press F8 to save the last 30 seconds, or let Fight Recap save your won fights automatically."
-                } else {
-                    "No screenshots yet - press F2 in-game."
-                },
-            );
-            return;
+        let generation = self.generation.get() + 1;
+        self.generation.set(generation);
+        // a tile that was leaving may be wanted again: its way out stops here
+        for animation in self.leaving.take() {
+            ui.dispose_animation(animation);
         }
-        ui.set_text(n.hint, &format!("{}{} - click one to open it.", list.len(), if clips { " clips" } else { " screenshots" }));
+        let list = self.shown(ui);
+        let clips = self.clips.get();
+        let hint = match list.len() {
+            0 if !self.query.borrow().is_empty() => "Nothing matches your search.".to_string(),
+            0 if clips => "No clips yet. Turn on the Clips module in-game (R-Shift > Quality of Life) and press F8 to save the last 30 seconds, or let Fight Recap save your won fights automatically.".to_string(),
+            0 => "No screenshots yet - press F2 in-game.".to_string(),
+            count => format!("{count}{} - click one to open it.", if clips { " clips" } else { " screenshots" }),
+        };
+        ui.set_text(n.hint, &hint);
+        let wanted: std::collections::HashSet<&Path> = list.iter().map(|i| i.file.as_path()).collect();
+        let gone: Vec<NodeId> = self.tiles.borrow().iter().filter(|(file, (card, _))| !wanted.contains(file.as_path()) && ui.parent(*card) == Some(n.grid)).map(|(_, (card, _))| *card).collect();
+        if gone.is_empty() || crate::shell::motion::off() {
+            return self.arrange(ui, list, way);
+        }
+        for card in gone {
+            ui.set_mouse_transparent(card, true);
+            let fade = ui.fade(140.0, card, None, Some(0.0));
+            let to = if way == 0 { (None, Some(10.0)) } else { (Some(-26.0 * f64::from(way)), None) };
+            let slide = ui.translate(140.0, card, (None, None), to);
+            ui.play(fade);
+            ui.play(slide);
+            self.leaving.borrow_mut().extend([fade, slide]);
+        }
+        let view = self.clone();
+        let wait = ui.pause_transition(150.0);
+        ui.set_on_finished(wait, move |ui| {
+            ui.dispose_animation(wait);
+            if view.generation.get() == generation && ui.exists(n.grid) {
+                view.arrange(ui, list.clone(), way);
+            }
+        });
+        ui.play(wait);
+    }
+
+    fn arrange(self: &Rc<Self>, ui: &mut Ui, list: Vec<Rc<Item>>, way: i32) {
+        let Some(n) = self.nodes() else { return };
+        let moving = !crate::shell::motion::off();
+        let mut old = std::mem::take(&mut *self.tiles.borrow_mut());
+        let mut cards = Vec::with_capacity(list.len());
+        // (tile, where it is seen now), and the tiles that weren't there
+        let (mut kept, mut fresh) = (Vec::new(), Vec::new());
         for item in list {
-            let tile = self.tile(ui, item);
-            ui.add(n.grid, tile);
+            let (file, modified) = (item.file.clone(), item.modified);
+            let card = match old.remove(&file) {
+                Some((card, at)) if at == modified && ui.exists(card) => {
+                    if ui.parent(card) == Some(n.grid) {
+                        kept.push((card, ui.layout_x(card) + ui.translate_x(card), ui.layout_y(card) + ui.translate_y(card)));
+                    } else {
+                        fresh.push(card);
+                    }
+                    card
+                }
+                _ => {
+                    let card = self.tile(ui, item);
+                    fresh.push(card);
+                    card
+                }
+            };
+            self.tiles.borrow_mut().insert(file, (card, modified));
+            cards.push(card);
+        }
+        ui.rebuild(n.grid, &cards);
+        // tiles that are filtered out (or stale) are no longer in the grid: free them
+        for (card, _) in old.into_values() {
+            if ui.exists(card) && ui.parent(card).is_none() {
+                ui.dispose(card);
+            }
+        }
+        self.pending.borrow_mut().retain(|job| ui.exists(job.card));
+        for &card in &cards {
+            ui.set_mouse_transparent(card, false);
+            ui.set_opacity(card, 1.0);
+            ui.set_translate_x(card, 0.0);
+            ui.set_translate_y(card, 0.0);
+        }
+        if moving {
+            ui.layout();
+            for (card, x, y) in kept {
+                let (dx, dy) = (x - ui.layout_x(card), y - ui.layout_y(card));
+                if dx.abs() > 0.5 || dy.abs() > 0.5 {
+                    ui.set_translate_x(card, dx);
+                    ui.set_translate_y(card, dy);
+                    let slide = ui.translate(260.0, card, (Some(dx), Some(dy)), (Some(0.0), Some(0.0)));
+                    ui.set_interpolator(slide, velo_ui::ui_motion::EASE_OUT);
+                    crate::shell::motion::once(ui, vec![slide]);
+                }
+            }
+            // only the first screenfuls move; what is further down is out of sight anyway
+            for (index, card) in fresh.into_iter().take(24).enumerate() {
+                let (dx, dy) = if way == 0 { (0.0, 12.0) } else { (26.0 * f64::from(way), 0.0) };
+                let delay = 18.0 * index.min(12) as f64;
+                ui.set_opacity(card, 0.0);
+                ui.set_translate_x(card, dx);
+                ui.set_translate_y(card, dy);
+                let fade = ui.fade(200.0, card, Some(0.0), Some(1.0));
+                let slide = ui.translate(260.0, card, (Some(dx), Some(dy)), (Some(0.0), Some(0.0)));
+                ui.set_delay(fade, delay);
+                ui.set_delay(slide, delay);
+                ui.set_interpolator(slide, velo_ui::ui_motion::EASE_OUT);
+                crate::shell::motion::once(ui, vec![fade, slide]);
+            }
         }
         let v = self.clone();
         ui.run_later(move |ui| v.load_visible(ui));
@@ -465,6 +557,11 @@ impl View {
                 if let Some((w, h, argb)) = picture {
                     if let Some(image) = Image::from_argb(w, h, &argb) {
                         view.thumbs.borrow_mut().insert(key, image.clone());
+                        if !crate::shell::motion::off() {
+                            ui.set_opacity(thumb, 0.0);
+                            let fade = ui.fade(220.0, thumb, Some(0.0), Some(1.0));
+                            crate::shell::motion::once(ui, vec![fade]);
+                        }
                         ui.set_image(thumb, Some(image));
                     }
                 }
@@ -531,10 +628,13 @@ impl View {
         }
         let old = ui.children(n.root);
         ui.set_children(n.root, &[page]);
-        for node in old {
+        for &node in &old {
             if node != n.gallery && node != page {
                 ui.dispose(node);
             }
+        }
+        if !old.contains(&page) {
+            crate::shell::motion::popover(ui, page);
         }
     }
 
@@ -574,7 +674,16 @@ impl View {
             kit::confirm(ui, question, "This can't be undone.", move |ui| {
                 remove(&item);
                 view.close_viewer(ui);
-                view.load(ui);
+                // once the gallery is back on screen its tile is seen leaving
+                let (view, item) = (view.clone(), item.clone());
+                ui.after_first_frame(move |ui| {
+                    if item.file.exists() {
+                        return view.load(ui);
+                    }
+                    let left: Vec<Rc<Item>> = view.items.borrow().iter().filter(|i| i.file != item.file).cloned().collect();
+                    *view.items.borrow_mut() = Rc::new(left);
+                    view.render(ui);
+                });
             });
         });
         delete
@@ -673,6 +782,7 @@ impl View {
                 let button = if e.key == KeyCode::I { *set_in } else { *set_out };
                 ui.fire(button);
             } else if e.key == KeyCode::Escape {
+                e.consume();
                 view.close_viewer(ui);
             } else if !item.clip && matches!(e.key, KeyCode::Left | KeyCode::Right) {
                 let index = siblings.iter().position(|i| Rc::ptr_eq(i, &item)).map_or(-1, |i| i as i64);
@@ -1085,6 +1195,7 @@ impl View {
         let view = self.clone();
         ui.on_key_pressed(viewer, move |ui, e| {
             if e.key == KeyCode::Escape {
+                e.consume();
                 view.close_viewer(ui);
             }
         });

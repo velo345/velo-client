@@ -86,7 +86,7 @@ fn item_page(ui: &mut Ui, spec: PageSpec<'_>, purchase: Purchase) -> NodeId {
     ui.set_margin(floor, (0.0, 0.0, 90.0, 0.0));
     ui.add_all(left, &[floor, spec.stage]);
     let back = parts::button_icon(ui, "arrow-left", "Store", Kind::Plain, back_to_store);
-    ui.add_class(back, "v-store-back");
+    ui.add_classes(back, &["v-store-back", "v-escape"]);
     ui.set_child_alignment(back, Pos::TopLeft);
     ui.set_margin(back, 18.0);
     ui.add(left, back);

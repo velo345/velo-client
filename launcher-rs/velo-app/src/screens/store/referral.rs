@@ -92,6 +92,7 @@ fn page(ui: &mut Ui, data: &Value, content: NodeId) -> Vec<NodeId> {
 
     // ---- hero: code + share ----
     let back = parts::button_icon(ui, "arrow-left", "Back", Kind::Plain, |ui| crate::app::app().navigate(ui, "coins"));
+    ui.add_class(back, "v-escape");
     let overline = parts::heading(ui, "Invite friends");
     let head = ui.hbox(14.0, &[back, overline]);
     ui.set_alignment(head, Pos::CenterLeft);

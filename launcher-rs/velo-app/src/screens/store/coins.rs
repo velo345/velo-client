@@ -80,6 +80,7 @@ type Figure = Option<(NodeId, Option<NodeId>)>;
 fn build(ui: &mut Ui) -> (NodeId, Figure) {
     // the way back and the page's name, then what you have
     let back = parts::button_icon(ui, "arrow-left", "Store", Kind::Plain, |ui| crate::app::app().navigate(ui, "store"));
+    ui.add_class(back, "v-escape");
     ui.set_min_width(back, USE_PREF_SIZE);
     let name = parts::heading(ui, "Velo Coins");
     ui.set_min_width(name, USE_PREF_SIZE);
@@ -107,7 +108,7 @@ fn build(ui: &mut Ui) -> (NodeId, Figure) {
     load(ui, holder, balance);
 
     if stage::world() {
-        ui.add_class(panel, "v-float");
+        ui.add_classes(panel, &["v-float", "v-from-right"]);
         let (middle, figure) = stage::new(ui, stage::Kind::Store);
         let tag = stage::tag(ui, middle);
         let page = ui.hbox(14.0, &[middle, panel]);

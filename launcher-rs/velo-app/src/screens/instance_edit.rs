@@ -296,7 +296,7 @@ fn open(ui: &mut Ui, title: &str, initial_name: &str, initial_version: Option<&s
         let close = close.clone();
         move |ui, _| close(ui)
     });
-    ui.add_class(x, "v-close");
+    ui.add_classes(x, &["v-close", "v-escape"]);
     let top = ui.hbox(10.0, &[heading, space, x]);
     ui.set_alignment(top, Pos::CenterLeft);
     let panel = ui.vbox(14.0, &[top, steps, body, footer]);

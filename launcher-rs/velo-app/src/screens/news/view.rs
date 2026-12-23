@@ -409,6 +409,7 @@ fn post_card(ui: &mut Ui, post: &Value, owner: bool, fresh: bool) -> NodeId {
 /// `NewsView.post`: a post on its own page - back arrow (and the owner's Edit / Delete), then the article.
 pub fn post_page(app: &Rc<App>, ui: &mut Ui, post: &Value, owner: bool) -> NodeId {
     let back = parts::button_icon(ui, "left", "All news", parts::Kind::Plain, |ui| show_news(&crate::app::app(), ui));
+    ui.add_class(back, "v-escape");
     let top = ui.hbox(8.0, &[back]);
     ui.set_alignment(top, Pos::CenterLeft);
     if owner {

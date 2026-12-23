@@ -829,7 +829,9 @@ impl Ui {
 
     pub fn key_event(&mut self, win: WindowId, key: KeyCode, down: bool, mods: Modifiers) {
         self.input.mods = mods;
-        let target = self.focus_owner(win).or_else(|| self.windows.get(win.0).map(|w| w.root)).unwrap_or(NodeId::NONE);
+        // a closed panel can leave the focus on a node that is no longer on screen: keys go to the window then
+        let focus = self.focus_owner(win).filter(|n| self.window_of(*n) == Some(win));
+        let target = focus.or_else(|| self.windows.get(win.0).map(|w| w.root)).unwrap_or(NodeId::NONE);
         let target = match self.windows.get(win.0).and_then(|w| w.overlays.last().copied()) {
             Some(o) if !self.is_ancestor(o, target) => o,
             _ => target,

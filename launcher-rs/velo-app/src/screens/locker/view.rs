@@ -630,17 +630,19 @@ fn world_page(ui: &mut Ui, page: NodeId, slots: NodeId, panel: NodeId, player: O
     ui.set_max_width(rail, 224.0);
     ui.set_pick_on_bounds(rail, false);
 
+    ui.add_class(rail, "v-from-left");
     let (middle, holder) = stage::new(ui, stage::Kind::Locker);
     let bottom = ui.vbox(8.0, &[]);
     ui.set_alignment(bottom, Pos::BottomCenter);
     ui.set_pick_on_bounds(bottom, false);
     ui.set_max_height(bottom, USE_PREF_SIZE);
     ui.set_child_alignment(bottom, Pos::BottomCenter);
+    ui.add_class(bottom, "v-from-below");
     ui.add(middle, bottom);
 
     let inner = catalog_inner(ui, panel, current, player);
     let catalog = ui.vbox(0.0, &[inner]);
-    ui.add_classes(catalog, &["locker-items", "v-float"]);
+    ui.add_classes(catalog, &["locker-items", "v-float", "v-from-right"]);
     ui.set_padding(catalog, 14.0);
     ui.set_min_width(catalog, 360.0);
     ui.set_pref_width(catalog, 420.0);

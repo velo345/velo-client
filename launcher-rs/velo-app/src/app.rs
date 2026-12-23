@@ -580,7 +580,9 @@ impl App {
             stage::leave(ui);
             stage::beside(ui, (!home).then_some(content));
         }
-        if !home && from_home && !self.tour {
+        // coming to the Store or the Locker (not one of its own pages being built again): its panels slide in
+        let entering = staged && !turned && previous.is_none_or(|p| staged_kind(ui, p) != staged_kind(ui, node));
+        if !home && from_home && !staged && !self.tour {
             // the panel itself rises out of the place
             ui.set_opacity(content, 0.0);
             ui.set_translate_y(content, 34.0);
@@ -589,7 +591,7 @@ impl App {
             ui.set_interpolator(rise, velo_ui::ui_motion::EASE_OUT);
             let both = ui.parallel(vec![fade, rise]);
             ui.play(both);
-        } else if home {
+        } else if home || staged {
             ui.set_opacity(content, 1.0);
             ui.set_translate_y(content, 0.0);
         }
@@ -649,7 +651,10 @@ impl App {
         // the old page's views and pictures are garbage now: the next quiet check hands malloc's free pages back
         self.want_trim();
         match scroll {
+            _ if entering => crate::shell::motion::panels(ui, node),
             Some(saved) => crate::shell::scroll_keeper::restore(ui, node, saved),
+            // the Store and Locker are moved panel by panel, never as a whole
+            None if staged => {}
             None => {
                 let direction = self.state.borrow().nav_direction;
                 crate::shell::motion::page(ui, node, direction);
@@ -664,6 +669,38 @@ impl App {
     pub fn covered(&self, ui: &Ui) -> bool {
         let shell = self.shell();
         ui.content_children(shell.layers).into_iter().any(|l| l != shell.backdrop.node() && l != shell.place.node && l != shell.root && !ui.has_class(l, "warm-up-holder"))
+    }
+
+    /// Escape: one step back. A dialog or pop-over closes itself first; then the page's own back button; then where a
+    /// panel was opened from, else Home. On Home nothing happens.
+    fn escape(self: &Rc<Self>, ui: &mut Ui) {
+        if self.covered(ui) {
+            return;
+        }
+        let leaving = self.state.borrow().leaving.map(|l| l.0);
+        // the last one in the tree is the innermost step
+        let mut open = vec![self.shell().root];
+        let mut back = None;
+        while let Some(node) = open.pop() {
+            if !ui.is_visible(node) || Some(node) == leaving {
+                continue;
+            }
+            if ui.has_class(node, "v-escape") {
+                back = Some(node);
+            }
+            open.extend(ui.children(node).into_iter().rev());
+        }
+        if let Some(back) = back {
+            return ui.fire(back);
+        }
+        let (page, dock) = {
+            let s = self.state.borrow();
+            (s.active_page.clone(), s.dock_page)
+        };
+        if page != "home" {
+            let to = dock.filter(|d| *d != page).unwrap_or("home");
+            self.navigate(ui, to);
+        }
     }
 
     /// What must outlive a page that is about to be freed (the Play card's parts).
@@ -1436,6 +1473,18 @@ impl App {
     }
 }
 
+/// Which of the pages with floating panels `node` is.
+fn staged_kind(ui: &Ui, node: NodeId) -> Option<&'static str> {
+    let mut open = vec![node];
+    while let Some(node) = open.pop() {
+        if let Some(kind) = ["v-store", "v-locker"].into_iter().find(|kind| ui.has_class(node, kind)) {
+            return Some(kind);
+        }
+        open.extend(ui.children(node));
+    }
+    None
+}
+
 /// The title the bar shows for a page (Home and the pages without a row of their own have none).
 fn page_name(page: &str) -> &'static str {
     match page {
@@ -1632,6 +1681,9 @@ pub fn dress_window(app: &Rc<App>, ui: &mut Ui, splash: NodeId) {
             e.consume();
         }
     });
+    // only what nothing else took: a text field, a dialog or the arcade answers first
+    let a = app.clone();
+    ui.add_accelerator(shell.win, KeyCode::Escape, Modifiers::default(), move |ui| a.escape(ui));
     let a = app.clone();
     ui.add_accelerator(shell.win, KeyCode::K, shortcut(false), move |ui| a.shell().top_bar.open_search(ui));
     // our own window frame: the top bar is the title bar, with minimize / maximize / close on its right

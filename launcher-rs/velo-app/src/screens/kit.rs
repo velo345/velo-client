@@ -13,7 +13,7 @@ pub fn back_button(ui: &mut Ui, place: &str, on_back: Option<Rc<dyn Fn(&mut Ui)>
     ui.add_class(arrow, "back-arrow");
     let button = ui.button("");
     ui.set_graphic(button, Some(arrow));
-    ui.add_class(button, "back-icon-button");
+    ui.add_classes(button, &["back-icon-button", "v-escape"]);
     let tip = if place.trim().is_empty() { "Back".to_string() } else { format!("Back to {place}") };
     ui.install_tooltip(button, Tooltip::new(&tip).show_delay(300));
     if let Some(back) = on_back {
