@@ -458,6 +458,9 @@ public final class StoreScreen extends VeloWindow {
 	}
 
 	private void buy(StorePick item) {
+		if ("Buying...".equals(pickStatus)) {
+			return;
+		}
 		if (!StoreClient.connected()) {
 			pickStatus = "Connect to Velo Network first";
 			return;
