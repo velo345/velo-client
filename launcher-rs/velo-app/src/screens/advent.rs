@@ -1,4 +1,4 @@
-//! `ui/AdventCalendar`: the Advent calendar over the launcher - 24 pixel-art doors on the animated snowy village. Today's
+//! `ui/AdventCalendar`: the Advent calendar over the launcher - 24 doors over a snowy place. Today's
 //! door swings open, a 3D present drops in, shakes and bursts open, and what is inside rises out of the light. The
 //! server decides which door is today and what is behind it (`/v1/advent`).
 
@@ -9,15 +9,12 @@ use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use velo_core::data::{auras, kill_fx, pets, shields, store_items, wear, wings};
-use velo_ui::christmas_scene;
 use velo_ui::image::Image;
 use velo_ui::present3d::Present3D;
 use velo_ui::prelude::*;
-use velo_ui::ridgeline_view::RidgelineView;
 use velo_ui::ui_motion;
 use velo_ui::value::{Paint, Stop};
 
-const PIXEL: &str = "-fx-font-family: 'Monocraft';";
 const DISPLAY: &str = "-fx-font-family: 'Archivo SemiExpanded ExtraBold', 'Archivo SemiExpanded', 'Geist';";
 const DOOR_COLORS: [u32; 6] = [0xFF9C1F2A, 0xFF1F5A3D, 0xFF213066, 0xFF7E2A5A, 0xFF8A6420, 0xFF1F4F5E];
 
@@ -143,16 +140,18 @@ fn build(ui: &mut Ui, v: &Rc<View>) {
     });
     ui.set_style(v.card, "-fx-background-color: #070B1E; -fx-border-color: rgba(255,214,120,0.28); -fx-border-width: 1; -fx-border-radius: 13;");
 
-    let backdrop = RidgelineView::new(ui);
-    backdrop.set_winter_scene(christmas_scene::winter);
-    backdrop.set_winter(ui, true);
+    // a real snowy place behind the doors, cut to the card's shape
+    let backdrop = ui.image_view(Image::from_bytes(include_bytes!("../../../velo-ui/assets/places/snow.jpg")));
+    ui.set_viewport(backdrop, Some(Bounds { x: 144.0, y: 0.0, w: 1312.0, h: 900.0 }));
+    ui.set_fit_width(backdrop, 860.0);
+    ui.set_fit_height(backdrop, 590.0);
     let shade = ui.region();
     ui.set_mouse_transparent(shade, true);
     ui.set_style(shade, "-fx-background-color: linear-gradient(to bottom, rgba(5,8,22,0.55) 0%, rgba(5,8,22,0.78) 30%, rgba(5,8,22,0.62) 72%, rgba(5,8,22,0.25) 100%);");
 
     let year = if cal.get("year").is_some() { int_of(&cal, "year") } else { 2026 };
     let over = ui.label(&format!("DECEMBER {year}{}", if bool_of(&cal, "preview") { "  \u{b7}  OWNER PREVIEW" } else { "" }));
-    ui.set_style(over, &format!("{PIXEL}-fx-font-size: 12px; -fx-text-fill: #FFD27A;"));
+    ui.set_style(over, &format!("{DISPLAY}-fx-font-size: 12px; -fx-text-fill: #FFD27A;"));
     let title = ui.label("Advent Calendar");
     ui.set_style(title, &format!("{DISPLAY}-fx-font-size: 34px; -fx-text-fill: #FFFFFF; -fx-font-weight: 800;"));
     ui.set_effect(title, Some(Effect::Shadow(Shadow { inner: false, color: Rgba::rgba(0, 0, 0, 0.6), radius: 0.0, spread: 0.0, dx: 3.0, dy: 3.0 })));
@@ -216,7 +215,7 @@ fn build(ui: &mut Ui, v: &Rc<View>) {
     let content = ui.vbox(22.0, &[top, v.grid, footer]);
     ui.set_padding(content, (28.0, 32.0, 24.0, 34.0));
     ui.set_vgrow(v.grid, Priority::Always);
-    ui.add_all(v.card, &[backdrop.node(), shade, content]);
+    ui.add_all(v.card, &[backdrop, shade, content]);
 
     // smaller windows scale the whole calendar down instead of cutting doors off
     let fit = {
@@ -356,7 +355,7 @@ fn door(ui: &mut Ui, v: &Rc<View>, day: &Value) -> NodeId {
         if let Some(reward) = day.get("reward").filter(|r| r.is_object()) {
             let art = reward_art(ui, reward, 46.0);
             let name = ui.label(&short_name(reward));
-            ui.set_style(name, &format!("{PIXEL}-fx-font-size: 9px; -fx-text-fill: #E9EDFF;"));
+            ui.set_style(name, &format!("{DISPLAY}-fx-font-size: 9px; -fx-text-fill: #E9EDFF;"));
             ui.set_max_width(name, DW - 10.0);
             let boxed = ui.vbox(4.0, &[art, name]);
             ui.set_alignment(boxed, Pos::Center);
@@ -416,34 +415,15 @@ fn door_front(ui: &mut Ui, v: &Rc<View>, number: i64, state: &str) -> NodeId {
     let style = format!("-fx-background-color: {dark}, {fill}, linear-gradient(to bottom, {light}, {fill});-fx-background-insets: 0, 3, 7;");
     ui.set_style(front, &style);
 
-    // snow lying on the door's top edge, a little uneven
-    let snow = pixel_art(
-        ui,
-        &["WWWWWWWWWWWWWWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWWWWWWWWWWWWWW", "wWWWW.WWWWWWw.WWWWWW.wWWWWWw", ".wWw...wWWw....wWw....wWWw..", "..w.....ww......w......ww..."],
-        3,
-    );
-    ui.add(front, snow);
-
     let num = ui.label(&number.to_string());
     let colour = if missed { "#8E93A8" } else if today { "#FFE6A0" } else { "#FFFFFF" };
-    ui.set_style(num, &format!("{PIXEL}-fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: {colour};"));
+    ui.set_style(num, &format!("{DISPLAY}-fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: {colour};"));
     ui.set_effect(num, Some(Effect::Shadow(Shadow { inner: false, color: Rgba::rgba(0, 0, 0, 0.55), radius: 0.0, spread: 0.0, dx: 3.0, dy: 3.0 })));
     ui.set_min_width(num, DW);
     ui.set_alignment(num, Pos::Center);
     ui.relocate(num, 0.0, 28.0);
     ui.add(front, num);
 
-    // a tiny ornament under the number and a brass knob
-    let ornaments: [&[&str]; 4] = [
-        &["..y..", ".yYy.", "yYYYy", ".yYy.", "..y.."],
-        &[".g.g.", "ggggg", ".grg.", "..r.."],
-        &["..b..", ".bWb.", "bWbWb", ".bWb.", "..b.."],
-        &[".rr.", "rWWr", "rrrr", ".rr."],
-    ];
-    let ornament = pixel_art(ui, ornaments[(number as usize) % ornaments.len()], 3);
-    let ow = ornament_width(ornaments[(number as usize) % ornaments.len()], 3);
-    ui.relocate(ornament, ((DW - ow) / 2.0).round(), 70.0);
-    ui.add(front, ornament);
     let knob = ui.rectangle(4.0, 4.0);
     ui.set_shape_fill(knob, Some(Rgba::web("#E8C060").into()));
     ui.relocate(knob, DW - 14.0, DH / 2.0 + 2.0);
@@ -484,7 +464,7 @@ fn door_front(ui: &mut Ui, v: &Rc<View>, number: i64, state: &str) -> NodeId {
         ui.play(sweep);
         v.running.borrow_mut().push(sweep);
         let open = ui.label("OPEN");
-        ui.set_style(open, &format!("{PIXEL}-fx-font-size: 9px; -fx-text-fill: #FFE6A0;"));
+        ui.set_style(open, &format!("{DISPLAY}-fx-font-size: 9px; -fx-text-fill: #FFE6A0;"));
         ui.set_min_width(open, DW);
         ui.set_alignment(open, Pos::Center);
         ui.relocate(open, 0.0, 17.0);
@@ -492,7 +472,7 @@ fn door_front(ui: &mut Ui, v: &Rc<View>, number: i64, state: &str) -> NodeId {
     } else if missed {
         ui.set_opacity(front, 0.5);
         let gone = ui.label("MISSED");
-        ui.set_style(gone, &format!("{PIXEL}-fx-font-size: 9px; -fx-text-fill: #C9CEE0;"));
+        ui.set_style(gone, &format!("{DISPLAY}-fx-font-size: 9px; -fx-text-fill: #C9CEE0;"));
         ui.set_min_width(gone, DW);
         ui.set_alignment(gone, Pos::Center);
         ui.relocate(gone, 0.0, 17.0);
@@ -660,7 +640,7 @@ fn reveal(ui: &mut Ui, v: &Rc<View>, reward: &Value) {
     ui.set_translate_y(flash, -20.0);
 
     let hint = ui.label("CLICK THE PRESENT");
-    ui.set_style(hint, &format!("{PIXEL}-fx-font-size: 12px; -fx-text-fill: #FFD27A;"));
+    ui.set_style(hint, &format!("{DISPLAY}-fx-font-size: 12px; -fx-text-fill: #FFD27A;"));
     ui.set_opacity(hint, 0.0);
     ui.set_child_alignment(hint, Pos::BottomCenter);
     ui.set_margin(hint, (0.0, 0.0, 70.0, 0.0));
@@ -892,7 +872,7 @@ fn reward_panel(ui: &mut Ui, v: &Rc<View>, reward: &Value, stage: NodeId) -> Nod
     let glow = reward_color(reward);
 
     let over = ui.label(&format!("DOOR {day}  \u{b7}  {}", kind_label(reward)).to_uppercase());
-    ui.set_style(over, &format!("{PIXEL}-fx-font-size: 12px; -fx-text-fill: {};", web(derive(glow, 0.7, 1.4, 1.0))));
+    ui.set_style(over, &format!("{DISPLAY}-fx-font-size: 12px; -fx-text-fill: {};", web(derive(glow, 0.7, 1.4, 1.0))));
     let big = reward_art(ui, reward, 168.0);
     let plate = ui.stack(&[big]);
     widgets::fixed(ui, plate, 230.0, 210.0);
@@ -906,7 +886,7 @@ fn reward_panel(ui: &mut Ui, v: &Rc<View>, reward: &Value, stage: NodeId) -> Nod
         _ => "\u{d7}1  \u{b7}  YOURS FOREVER".to_string(),
     };
     let amount_label = ui.label(&amount_text);
-    ui.set_style(amount_label, &format!("{PIXEL}-fx-font-size: 15px; -fx-text-fill: #FFE6A0;"));
+    ui.set_style(amount_label, &format!("{DISPLAY}-fx-font-size: 15px; -fx-text-fill: #FFE6A0;"));
     let info = ui.vbox(8.0, &[over, plate, name, amount_label]);
     ui.set_alignment(info, Pos::Center);
     let note = |ui: &mut Ui, text: &str, style: &str| {
@@ -921,7 +901,7 @@ fn reward_panel(ui: &mut Ui, v: &Rc<View>, reward: &Value, stage: NodeId) -> Nod
         note(ui, "Mystery door - everyone gets a different amount.", "-fx-font-size: 13px; -fx-text-fill: #AEB8DE;");
     }
     if let Some(bonus) = reward.get("bonus").filter(|b| b.is_object()) {
-        note(ui, &format!("PERFECT CALENDAR!  +  {}", str_of(bonus, "name")), &format!("{PIXEL}-fx-font-size: 13px; -fx-text-fill: #7DFFB4;"));
+        note(ui, &format!("PERFECT CALENDAR!  +  {}", str_of(bonus, "name")), &format!("{DISPLAY}-fx-font-size: 13px; -fx-text-fill: #7DFFB4;"));
     }
     let preview = bool_of(&v.calendar.borrow(), "preview");
     if preview {
@@ -1055,48 +1035,12 @@ fn confetti(ui: &mut Ui, layer: NodeId, cx: f64, cy: f64) {
 pub fn reward_art(ui: &mut Ui, reward: &Value, size: f64) -> NodeId {
     let kind = str_of(reward, "type");
     if kind == "coins" {
-        let unit = ((size / 16.0).round() as i32).max(2);
-        return pixel_art(
-            ui,
-            &[
-                ".....oooooo.....",
-                "...ooYYYYYYoo...",
-                "..oYYyyyyyyYYo..",
-                ".oYyyYYYYYYyyYo.",
-                ".oYyYYyyyyYYyYo.",
-                "oYyYYy.oo.yYYyYo",
-                "oYyYy..YY..yYyYo",
-                "oYyYy..YY..yYyYo",
-                "oYyYy..YY..yYyYo",
-                "oYyYYy.YY.yYYyYo",
-                ".oYyYYyyyyYYyYo.",
-                ".oYyyYYYYYYyyYo.",
-                "..oYYyyyyyyYYo..",
-                "...ooYYYYYYoo...",
-                ".....oooooo.....",
-            ],
-            unit,
-        );
+        return crate::screens::kit::coin(ui, size * 0.8);
     }
     if kind == "plus" {
-        let unit = ((size / 18.0).round() as i32).max(2);
-        let crown = pixel_art(
-            ui,
-            &[
-                "..y.....y.....y..",
-                ".yYy...yYy...yYy.",
-                ".yYYy.yYYYy.yYYy.",
-                ".yYYYyYYYYYyYYYy.",
-                ".yYYYYYYrYYYYYYy.",
-                ".yYYYYYrRrYYYYYy.",
-                ".yYYYYYYrYYYYYYy.",
-                ".yyyyyyyyyyyyyyy.",
-                ".oooooooooooooooo",
-            ],
-            unit,
-        );
+        let crown = icons::icon_width(ui, "crown", size * 0.6, Rgba::web("#FFD24A"), 2.0);
         let plus = ui.label("VELO+");
-        ui.set_style(plus, &format!("{PIXEL}-fx-font-size: {}px; -fx-font-weight: bold; -fx-text-fill: #FFD24A;", ((size / 6.0).round()).max(9.0)));
+        ui.set_style(plus, &format!("{DISPLAY}-fx-font-size: {}px; -fx-text-fill: #FFD24A;", ((size / 6.0).round()).max(9.0)));
         let boxed = ui.vbox(size / 14.0, &[crown, plus]);
         ui.set_alignment(boxed, Pos::Center);
         return boxed;
@@ -1192,46 +1136,6 @@ fn short_name(reward: &Value) -> String {
             }
         }
     }
-}
-
-fn palette(c: char) -> Option<u32> {
-    Some(match c {
-        'W' => 0xFFF4F7FF,
-        'w' => 0xFFC6D2F0,
-        'y' => 0xFFE8A82A,
-        'Y' => 0xFFFFD84A,
-        'o' => 0xFF9A6418,
-        'r' => 0xFFC8202E,
-        'R' => 0xFFE0303E,
-        'g' => 0xFF2F9A5A,
-        'b' => 0xFF55B8FF,
-        _ => return None,
-    })
-}
-
-fn ornament_width(rows: &[&str], unit: i32) -> f64 {
-    f64::from(rows.iter().map(|r| r.len()).max().unwrap_or(0) as i32 * unit)
-}
-
-/// A tiny sprite from text rows (palette letters, '.' = clear), each pixel `unit` screen pixels.
-fn pixel_art(ui: &mut Ui, rows: &[&str], unit: i32) -> NodeId {
-    let cols = rows.iter().map(|r| r.len()).max().unwrap_or(0);
-    let (w, h) = (cols * unit as usize, rows.len() * unit as usize);
-    let mut pixels = vec![0u32; w * h];
-    for (r, row) in rows.iter().enumerate() {
-        for (c, ch) in row.chars().enumerate() {
-            if let Some(argb) = palette(ch) {
-                for dy in 0..unit as usize {
-                    for dx in 0..unit as usize {
-                        pixels[(r * unit as usize + dy) * w + c * unit as usize + dx] = argb;
-                    }
-                }
-            }
-        }
-    }
-    let view = ui.image_view(Image::from_argb(w, h, &pixels));
-    ui.set_smooth(view, false);
-    view
 }
 
 // ------------------------------------------------------------------ helpers

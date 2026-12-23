@@ -633,17 +633,14 @@ impl Backdrop {
     }
 
     fn show_custom(&self, ui: &mut Ui, picture: Option<Image>) {
-        self.cross_fade_from_current(ui);
         let Some(picture) = picture.filter(|p| p.width() > 0.0) else {
-            // unreadable file: the default scene instead
-            let (blur, dim) = {
-                let mut s = self.0.state.borrow_mut();
-                s.custom_file = None;
-                (s.custom_blur, s.custom_dim)
-            };
-            self.show(ui, pixel_scenes::DEFAULT, None, blur, dim, true);
+            // unreadable file: the world behind stays
+            let mut s = self.0.state.borrow_mut();
+            s.custom_file = None;
+            s.scene_id.clear();
             return;
         };
+        self.cross_fade_from_current(ui);
         let n = &self.0.nodes;
         for v in [n.base, n.twinkle_a, n.twinkle_b, n.shooting, n.drift_a, n.drift_b] {
             ui.set_image(v, None);
