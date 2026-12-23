@@ -5,18 +5,21 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
+import net.veloclient.velo.client.gui.widget.SchematicPreviews;
+import net.veloclient.velo.client.gui.widget.SchematicViewer;
 import net.veloclient.velo.client.gui.widget.VeloButton;
+import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.gui.widget.VeloLabel;
 import net.veloclient.velo.client.gui.widget.VeloScrollRegion;
 import net.veloclient.velo.client.gui.widget.VeloSchematicSearchTile;
 import net.veloclient.velo.client.gui.widget.VeloSchematicTile;
+import net.veloclient.velo.client.gui.widget.VeloStyle;
+import net.veloclient.velo.client.gui.widget.VeloUi;
 import net.veloclient.velo.client.gui.window.VeloWindow;
 import net.veloclient.velo.client.schematics.PhantomMarketClient;
 import net.veloclient.velo.client.schematics.SchematicFormat;
 import net.veloclient.velo.client.schematics.SchematicMatch;
 import net.veloclient.velo.client.schematics.SchematicMatchCache;
-import net.veloclient.velo.client.theme.Theme;
-import net.veloclient.velo.client.theme.ThemeManager;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -50,18 +53,30 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 
 	@Override
 	public int shellMaxContentWidth() {
-		return 620;
+		return 760;
 	}
 
 
-	private static final int TILE_WIDTH = 84;
-	private static final int TILE_ICON_HEIGHT = 62;
-	private static final int TILE_TOTAL_HEIGHT = TILE_ICON_HEIGHT + 16;
+	/** The narrowest a schematic card gets before there is one column less. */
+	private static final int CARD_MIN_WIDTH = 108;
 	private static final int SEARCH_TILE_WIDTH = 108;
 	private static final int SEARCH_TILE_HEIGHT = 108;
 	private static final int TILE_GAP = 8;
 	private static final int TOGGLE_ROW_HEIGHT = 20;
 	private static final int SEARCH_ROW_HEIGHT = 20;
+
+	/** Kept for the session, so switching tabs or reopening comes back to the same build. */
+	private static Path lastSelected;
+
+	private final SchematicViewer viewer = new SchematicViewer();
+	/** The detail panel {x, y, w, h}, null while browsing online or with nothing to show. */
+	private int[] panel;
+	private String panelName = "";
+	private String panelFile = "";
+	private SchematicPreviews.Entry panelEntry;
+	private int panelButtons;
+	private boolean empty;
+	private int[] gridArea = new int[4];
 
 	private SchematicFormat format = SchematicFormat.defaultFormat();
 	private boolean browseMode;
@@ -73,8 +88,8 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 
 	private VeloScrollRegion scrollRegion;
 	private int gridColumns = 1;
-	private int currentTileWidth = TILE_WIDTH;
-	private int currentTileHeight = TILE_TOTAL_HEIGHT;
+	private int currentTileWidth = CARD_MIN_WIDTH;
+	private int currentTileHeight = CARD_MIN_WIDTH;
 	private Text status = Text.literal("");
 	private final Set<String> identifyAttempted = new HashSet<>();
 
@@ -114,16 +129,29 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 			}
 		} else if (!format.modInstalled()) {
 			addDrawableChild(new VeloLabel(contentX(), areaTop, contentWidth(), 22,
-					format.displayName() + " isn't installed - schematics still save to the right folder for when you add it.", 0xFFDDAA55));
+					format.displayName() + " isn't installed - schematics still save to its folder.", 0xFFDDAA55));
 			areaTop += 24;
 		}
 
 		int gridHeight = contentBottom() - areaTop - 36;
-		int listWidth = contentWidth();
-		currentTileWidth = browseMode ? SEARCH_TILE_WIDTH : TILE_WIDTH;
-		currentTileHeight = browseMode ? SEARCH_TILE_HEIGHT : TILE_TOTAL_HEIGHT;
-		gridColumns = Math.max(1, (listWidth + TILE_GAP) / (currentTileWidth + TILE_GAP));
+		List<Path> files = browseMode ? List.of() : listFiles(format.folder(), format.extension());
+		empty = !browseMode && files.isEmpty();
+		Path selected = files.contains(lastSelected) ? lastSelected : files.isEmpty() ? null : files.get(0);
+		int panelWidth = selected == null ? 0 : Math.max(150, Math.min(320, contentWidth() * 42 / 100));
+		int listWidth = contentWidth() - (panelWidth == 0 ? 0 : panelWidth + TILE_GAP);
+		gridArea = new int[] {contentX(), areaTop, listWidth, gridHeight};
+		if (browseMode) {
+			currentTileWidth = SEARCH_TILE_WIDTH;
+			currentTileHeight = SEARCH_TILE_HEIGHT;
+			gridColumns = Math.max(1, (listWidth + TILE_GAP) / (currentTileWidth + TILE_GAP));
+		} else {
+			// room for the scrollbar beside the cards
+			gridColumns = Math.max(1, (listWidth - 8 + TILE_GAP) / (CARD_MIN_WIDTH + TILE_GAP));
+			currentTileWidth = (listWidth - 8 - (gridColumns - 1) * TILE_GAP) / gridColumns;
+			currentTileHeight = currentTileWidth * 2 / 3 + VeloSchematicTile.TEXT_HEIGHT;
+		}
 		scrollRegion = new VeloScrollRegion(contentX(), areaTop, listWidth, gridHeight);
+		panel = null;
 
 		if (browseMode) {
 			for (PhantomMarketClient.SearchHit hit : searchResults) {
@@ -135,62 +163,169 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 		} else {
 			Path folder = format.folder();
 			Map<String, SchematicMatch> matches = SchematicMatchCache.load(folder);
-			for (Path file : listFiles(folder)) {
+			for (Path file : files) {
 				String fileName = file.getFileName().toString();
-				int dot = fileName.lastIndexOf('.');
-				String displayName = dot > 0 ? fileName.substring(0, dot) : fileName;
 				SchematicMatch match = matches.get(fileName);
-				VeloSchematicTile tile = new VeloSchematicTile(0, 0, TILE_WIDTH, TILE_ICON_HEIGHT, file, displayName, sizeOf(file), match,
-						f -> this.client.setScreen(new VeloConfirmScreen(this, "Delete schematic",
-								"Delete \"" + displayName + "\"? The file is removed from your schematics folder.", "Delete", () -> {
-									try {
-										Files.deleteIfExists(f);
-										status = Text.literal("Removed \"" + displayName + "\"");
-									} catch (IOException e) {
-										status = Text.literal("Couldn't remove: " + e.getMessage());
-									}
-								})),
-						match != null && match.found() ? () -> openInBrowser(match.postUrl()) : () -> { },
-						format == SchematicFormat.VELO || format == SchematicFormat.LITEMATICA ? f -> {
-							// Share with friends on the other client: .veloschem -> .litematic and back.
-							status = Text.literal("Converting \"" + displayName + "\"...");
-							net.veloclient.velo.client.redstone.SchematicIO.convert(f, out -> {
-								status = Text.literal(out != null ? "Saved " + out.getFileName() + (format == SchematicFormat.VELO
-										? " in schematics/ - send it to friends using Litematica" : " under Velo") : "Couldn't convert \"" + displayName + "\"");
-								layoutContent();
-							});
-						} : null);
-				if (format == SchematicFormat.VELO || format == SchematicFormat.LITEMATICA) {
-					// Straight into Redstone Mode: the mode switches on and the schematic hangs on your crosshair to place.
-					tile.onLoad(() -> {
-						net.veloclient.velo.client.redstone.SchematicIO.loadToClipboard(file);
-						this.client.setScreen(null);
-					});
-				}
+				VeloSchematicTile tile = new VeloSchematicTile(currentTileWidth, currentTileHeight, SchematicPreviews.of(file),
+						displayName(file, match), file.equals(selected), () -> {
+							lastSelected = file;
+							layoutContent();
+						});
 				addSelectableChild(tile);
 				scrollRegion.addRow(tile);
 				if (match == null && format != SchematicFormat.VELO && identifyAttempted.add(fileName)) {
 					identifyAsync(folder, fileName);
 				}
 			}
-
-			VeloButton importTile = new VeloButton(0, 0, TILE_WIDTH, TILE_TOTAL_HEIGHT - 4, Text.literal("+ Import"), b -> pickFile());
-			addSelectableChild(importTile);
-			scrollRegion.addRow(importTile);
+			if (selected != null) {
+				layoutPanel(selected, matches.get(selected.getFileName().toString()),
+						new int[] {contentX() + listWidth + TILE_GAP, areaTop, panelWidth, gridHeight});
+			}
 		}
 
 		scrollRegion.layoutGrid(gridColumns, currentTileWidth, currentTileHeight, TILE_GAP);
 
 		int bottomY = contentBottom() - 20;
-		int bottomWidth = (contentWidth() - 24) / 4;
-		addDrawableChild(new VeloButton(contentX(), bottomY, bottomWidth, 20, Text.literal("Open Folder"), b -> openFolder()));
-		addDrawableChild(new VeloButton(contentX() + bottomWidth + 8, bottomY, bottomWidth, 20,
+		int count = browseMode ? 4 : 5;
+		int bottomWidth = (contentWidth() - (count - 1) * 8) / count;
+		int x = contentX();
+		addDrawableChild(new VeloButton(x, bottomY, bottomWidth, 20, Text.literal("Open Folder"), b -> openFolder()));
+		x += bottomWidth + 8;
+		if (!browseMode) {
+			addDrawableChild(new VeloButton(x, bottomY, bottomWidth, 20, Text.literal("+ Import"), b -> pickFile()));
+			x += bottomWidth + 8;
+		}
+		addDrawableChild(new VeloButton(x, bottomY, bottomWidth, 20,
 				Text.literal(browseMode ? "My Schematics" : "Browse Online"), b -> toggleBrowseMode()));
-		VeloButton community = new VeloButton(contentX() + (bottomWidth + 8) * 2, bottomY, bottomWidth, 20, Text.literal("Community"),
+		x += bottomWidth + 8;
+		VeloButton community = new VeloButton(x, bottomY, bottomWidth, 20, Text.literal("Community"),
 				b -> this.client.setScreen(new CommunitySchematicsScreen(this)));
 		community.primary();
 		addDrawableChild(community);
-		addDrawableChild(new VeloButton(contentX() + (bottomWidth + 8) * 3, bottomY, bottomWidth, 20, Text.literal("Done"), b -> requestClose()));
+		x += bottomWidth + 8;
+		addDrawableChild(new VeloButton(x, bottomY, bottomWidth, 20, Text.literal("Done"), b -> requestClose()));
+	}
+
+	/** The selected schematic on the right: large preview, numbers, what can be done with it. */
+	private void layoutPanel(Path file, SchematicMatch match, int[] box) {
+		panel = box;
+		panelEntry = SchematicPreviews.of(file);
+		panelName = displayName(file, match);
+		panelFile = format.displayName() + "  \u00b7  " + sizeOf(file);
+
+		boolean loadable = format == SchematicFormat.VELO || format == SchematicFormat.LITEMATICA;
+		boolean matched = match != null && match.found();
+		// under the viewer and the buttons, which are added after it
+		//? if >=26.1 {
+		/*addRenderableOnly((context, mouseX, mouseY, delta) -> drawPanel(context));
+		*///?} else {
+		addDrawable((context, mouseX, mouseY, delta) -> drawPanel(context));
+		//?}
+
+		int x = box[0] + 6;
+		int width = box[2] - 12;
+		int y = box[1] + box[3] - 24;
+		String name = panelName;
+
+		// bottom row: convert | view online | remove
+		int actions = 1 + (loadable ? 1 : 0) + (matched ? 1 : 0);
+		int actionWidth = (width - (actions - 1) * 4) / actions;
+		int ax = x;
+		if (loadable) {
+			addDrawableChild(new VeloButton(ax, y, actionWidth, 18,
+					Text.literal(format == SchematicFormat.VELO ? "To Litematic" : "To Velo"), b -> convert(file, name)));
+			ax += actionWidth + 4;
+		}
+		if (matched) {
+			addDrawableChild(new VeloButton(ax, y, actionWidth, 18, Text.literal("Online"), b -> openInBrowser(match.postUrl())));
+			ax += actionWidth + 4;
+		}
+		addDrawableChild(new VeloButton(ax, y, x + width - ax, 18, Text.literal("Remove"), b -> confirmRemove(file, name)));
+		panelButtons = 24;
+		if (loadable) {
+			y -= 22;
+			// Straight into Redstone Mode: the mode switches on and the schematic hangs on your crosshair to place.
+			VeloButton load = new VeloButton(x, y, width, 18, Text.literal("Load in Redstone Mode"), b -> {
+				net.veloclient.velo.client.redstone.SchematicIO.loadToClipboard(file);
+				this.client.setScreen(null);
+			});
+			load.primary();
+			addDrawableChild(load);
+			panelButtons = 46;
+		}
+
+		viewer.setX(box[0] + 4);
+		viewer.setY(box[1] + 18);
+		viewer.setWidth(box[2] - 8);
+		viewer.setHeight(Math.max(20, box[3] - 18 - panelButtons - infoHeight(box[3])));
+		viewer.show(panelEntry);
+		addDrawableChild(viewer);
+	}
+
+	/** Two lines of numbers, plus materials when the panel is tall enough. */
+	private static int infoHeight(int panelHeight) {
+		return 28 + 11 * Math.max(0, Math.min(4, (panelHeight - 190) / 11));
+	}
+
+	private void drawPanel(DrawContext context) {
+		int x = panel[0];
+		int y = panel[1];
+		int width = panel[2];
+		VeloDraw.fillRounded(context, x, y, width, panel[3], 6, VeloStyle.card());
+		VeloDraw.strokeRounded(context, x, y, width, panel[3], 6, VeloStyle.border());
+		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(panelName, width - 12), x + 6, y + 6, VeloStyle.text());
+
+		int height = infoHeight(panel[3]);
+		int line = y + panel[3] - panelButtons - height + 4;
+		SchematicPreviews.Info info = panelEntry.info();
+		if (info != null) {
+			context.drawTextWithShadow(this.textRenderer, VeloUi.trim(info.summary(), width - 12), x + 6, line, VeloStyle.text());
+		}
+		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(panelFile, width - 12), x + 6, line + 11, VeloStyle.textMuted());
+		if (info == null) {
+			return;
+		}
+		int rows = Math.min(info.materials().size(), (height - 28) / 11);
+		for (int i = 0; i < rows; i++) {
+			var material = info.materials().get(i);
+			String count = String.format(Locale.ROOT, "%,d", material.getValue());
+			int countWidth = this.textRenderer.getWidth(count);
+			int rowY = line + 25 + i * 11;
+			context.drawTextWithShadow(this.textRenderer, VeloUi.trim(material.getKey(), width - 18 - countWidth), x + 6, rowY,
+					VeloStyle.textMuted());
+			context.drawTextWithShadow(this.textRenderer, count, x + width - 6 - countWidth, rowY, VeloStyle.textMuted());
+		}
+	}
+
+	private static String displayName(Path file, SchematicMatch match) {
+		if (match != null && match.found()) {
+			return match.title();
+		}
+		String fileName = file.getFileName().toString();
+		int dot = fileName.lastIndexOf('.');
+		return dot > 0 ? fileName.substring(0, dot) : fileName;
+	}
+
+	private void confirmRemove(Path file, String name) {
+		this.client.setScreen(new VeloConfirmScreen(this, "Delete schematic",
+				"Delete \"" + name + "\"? The file is removed from your schematics folder.", "Delete", () -> {
+					try {
+						Files.deleteIfExists(file);
+						status = Text.literal("Removed \"" + name + "\"");
+					} catch (IOException e) {
+						status = Text.literal("Couldn't remove: " + e.getMessage());
+					}
+				}));
+	}
+
+	/** Share with friends on the other client: .veloschem to .litematic and back. */
+	private void convert(Path file, String name) {
+		status = Text.literal("Converting \"" + name + "\"...");
+		net.veloclient.velo.client.redstone.SchematicIO.convert(file, out -> {
+			status = Text.literal(out != null ? "Saved " + out.getFileName() + (format == SchematicFormat.VELO
+					? " in schematics/ - send it to friends using Litematica" : " under Velo") : "Couldn't convert \"" + name + "\"");
+			layoutContent();
+		});
 	}
 
 	/** Best-effort, once per filename per screen instance - silently stays a plain filename tile if PhantomMarket doesn't know it or the lookup fails. */
@@ -269,14 +404,16 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 		layoutContent();
 	}
 
-	private static List<Path> listFiles(Path folder) {
+	private static List<Path> listFiles(Path folder, String extension) {
 		try {
 			Files.createDirectories(folder);
 		} catch (IOException ignored) {
 			// Best-effort - the list below just comes back empty if this fails.
 		}
 		try (Stream<Path> stream = Files.list(folder)) {
-			return stream.filter(Files::isRegularFile).sorted(Comparator.comparing(p -> p.getFileName().toString())).toList();
+			return stream.filter(Files::isRegularFile)
+					.filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(extension))
+					.sorted(Comparator.comparing(p -> p.getFileName().toString())).toList();
 		} catch (IOException e) {
 			return List.of();
 		}
@@ -346,12 +483,16 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		super.render(context, mouseX, mouseY, delta);
+		if (empty) {
+			String none = "No schematics yet";
+			context.drawTextWithShadow(this.textRenderer, none, gridArea[0] + (gridArea[2] - this.textRenderer.getWidth(none)) / 2,
+					gridArea[1] + gridArea[3] / 2 - 4, VeloStyle.textMuted());
+		}
 		if (scrollRegion != null) {
 			scrollRegion.renderRows(context, mouseX, mouseY, delta);
 			scrollRegion.renderScrollbarGrid(context, gridColumns, currentTileHeight, TILE_GAP);
 		}
-		Theme theme = ThemeManager.active();
-		context.drawTextWithShadow(this.textRenderer, status, contentX(), contentBottom() - 32, theme.text());
+		context.drawTextWithShadow(this.textRenderer, status, contentX(), contentBottom() - 32, VeloStyle.text());
 	}
 
 	@Override
