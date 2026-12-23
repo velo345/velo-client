@@ -62,10 +62,9 @@ const top_=id=>{let y=10;for(const p of PAGES){if(p&&p[0]==id)return y;y+=p?62:1
 const ACC=['#ff3b4e','#8b6cff','#3d8bff','#1fb76c','#ff8a2a'];
 let acc=(location.hash.match(/acc=([0-9a-f]{6})/)||[])[1];acc=acc?'#'+acc:ACC[0];
 document.documentElement.style.setProperty('--acc',acc);
-const themes=()=>`<div class="glass themes">${ACC.map(c=>`<b data-acc="${c}" class="${c==acc?'on':''}" style="background:${c}"></b>`).join('')}</div>`;
 function frame(id,title,right,body){
   return `<img class="mark" src="${IMG.logo}"><div class="head"><h1 class="in">${title}</h1>${right||''}<div class="btn sq" data-go="pause">${ic('x')}</div></div>
-  <div class="glass dock" id="dock"><i style="top:${top_(last||id)}px"></i>${PAGES.map(p=>p?`<a class="${p[0]==id?'on':''}" data-go="${p[0]}">${ic(p[1])}<span>${p[2]}</span></a>`:'<hr>').join('')}</div>${themes()}${body}`;
+  <div class="glass dock" id="dock"><i style="top:${top_(last||id)}px"></i>${PAGES.map(p=>p?`<a class="${p[0]==id?'on':''}" data-go="${p[0]}">${ic(p[1])}<span>${p[2]}</span></a>`:'<hr>').join('')}</div>${body}`;
 }
 const wallet=`<div class="chip"><img class="coin" src="${IMG.coin}"><span>2,450</span></div>`;
 function song(style){return `<div class="glass song in3" style="${style}">
@@ -288,7 +287,6 @@ function go(id){
 document.addEventListener('click',e=>{
   const q=s=>e.target.closest(s);
   if(q('[data-tg]')){const t=q('[data-tg]');t.classList.toggle('on');const c=t.closest('.card');if(c){c.classList.toggle('on');$('.pic .gab',c).style.opacity=c.classList.contains('on')?1:.38}return}
-  const sw=q('[data-acc]');if(sw){acc=sw.dataset.acc;document.documentElement.style.setProperty('--acc',acc);$$('[data-acc]').forEach(x=>x.classList.toggle('on',x==sw));return}
   const sp=q('[data-seg] span');if(sp){$$('span',sp.parentNode).forEach(x=>x.classList.toggle('on',x==sp));return segs()}
   if(q('[data-all]')){const n=+q('[data-all]').dataset.all;$$('.scr [data-seg]').forEach(s=>$$('span',s).forEach((x,i)=>x.classList.toggle('on',i==n)));return segs()}
   const cp=q('[data-cape]');if(cp){$$('[data-cape]').forEach(x=>x.classList.toggle('sel',x==cp));$('#lock').innerHTML=player({x:380,y:480,u:18,yaw:155,cape:cp.dataset.cape});return}
