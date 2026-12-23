@@ -85,6 +85,15 @@ public final class Lobby {
 
 	/** {@link Stand} at the point {@code above} blocks over your feet, or null while the place has nowhere to stand yet. */
 	public static Stand stand(int width, int height, float above) {
+		return stand(width, height, above, 0);
+	}
+
+	/** Your feet as if you stood {@code side} blocks to the viewer's right, on whatever is there: for walking in. */
+	public static Stand feet(int width, int height, float side) {
+		return stand(width, height, 0, side);
+	}
+
+	private static Stand stand(int width, int height, float above, float side) {
 		float[] eye = new float[3], to = new float[3];
 		float screenShift, tanX, tanY, arrived;
 		float picX = 0, picY = 0, picW = width, picH = height;
@@ -133,7 +142,14 @@ public final class Lobby {
 		fz /= length;
 		double rx = -(to[2] - eye[2]) / flat, rz = (to[0] - eye[0]) / flat;
 		double ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
-		double px = data.x - eye[0], py = data.y + above - eye[1], pz = data.z - eye[2];
+		//? if >=26.1 {
+		/*Top top = shapesTop(data);
+		*///?} else {
+		SoftView solid = view;
+		Top top = (x, y, z, ix, iz) -> SceneData.inside(x, y, z) && solid.fullAt(x, y, z) ? 1 : 0;
+		//?}
+		float climb = side == 0 ? 0 : climb(data, top, (float) rx, (float) rz, side);
+		double px = data.x + rx * side - eye[0], py = data.y + climb + above - eye[1], pz = data.z + rz * side - eye[2];
 		double depth = px * fx + py * fy + pz * fz;
 		if (depth < 0.3) {
 			return null;
@@ -147,6 +163,89 @@ public final class Lobby {
 		return new Stand(x, y, ppb, yaw, pitch, arrived);
 		//?}
 	}
+
+	// how high the block at x, y, z reaches at the point fx, fz inside it; 0: nothing to stand on there
+	private interface Top {
+		float at(int x, int y, int z, float fx, float fz);
+	}
+
+	// How much higher (or lower) the ground is {@code side} blocks along rx, rz than where you stand: followed step by
+	// step from your spot, so a roof or a treetop on the way is never climbed onto.
+	private static float climb(SceneData data, Top top, float rx, float rz, float side) {
+		float start = surface(data, top, data.x, data.z, data.y), at = start;
+		int steps = (int) Math.ceil(Math.abs(side) / 0.25f);
+		for (int i = 1; i <= steps; i++) {
+			float d = side * i / steps;
+			at = surface(data, top, data.x + rx * d, data.z + rz * d, at);
+		}
+		return at - start;
+	}
+
+	// the highest ground under your two soles that can be stepped to from {@code from}; over a hole you stay level
+	private static float surface(SceneData data, Top top, float px, float pz, float from) {
+		float best = -1e9f;
+		for (float[] sole : new float[][] {{-0.15f, 0}, {0.15f, 0}, {0, -0.15f}, {0, 0.15f}}) {
+			float sx = px + sole[0], sz = pz + sole[1];
+			int x = (int) Math.floor(sx), z = (int) Math.floor(sz);
+			for (int y = (int) Math.floor(from + 1.05f); y >= Math.floor(from) - 5 && y + 1.5f > best; y--) {
+				float h = top.at(x, y, z, sx - x, sz - z);
+				if (h > 0 && y + h <= from + 1.05f) {
+					best = Math.max(best, y + h);
+					break;
+				}
+			}
+		}
+		return best > -1e8f ? best : from;
+	}
+
+	//? if >=26.1 {
+	/*private static SceneData shaped;
+	private static float[][] boxes; // per palette entry: the collision boxes, six numbers each
+
+	private static Top shapesTop(SceneData data) {
+		if (shaped != data) {
+			shaped = data;
+			boxes = new float[data.palette.length][];
+		}
+		return (x, y, z, fx, fz) -> {
+			if (!SceneData.inside(x, y, z)) {
+				return 0;
+			}
+			int id = data.blocks[SceneData.index(x, y, z)];
+			float[] b = boxes[id];
+			if (b == null) {
+				b = boxes[id] = collision(data.palette[id]);
+			}
+			float h = 0;
+			for (int i = 0; i < b.length; i += 6) {
+				if (fx >= b[i] && fx <= b[i + 3] && fz >= b[i + 2] && fz <= b[i + 5]) {
+					h = Math.max(h, b[i + 4]);
+				}
+			}
+			return h;
+		};
+	}
+
+	private static float[] collision(String text) {
+		try {
+			var state = net.minecraft.commands.arguments.blocks.BlockStateParser.parseForBlock(net.minecraft.core.registries.BuiltInRegistries.BLOCK, text, false).blockState();
+			var list = state.getCollisionShape(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO).toAabbs();
+			float[] out = new float[list.size() * 6];
+			int at = 0;
+			for (var b : list) {
+				out[at++] = (float) b.minX;
+				out[at++] = (float) b.minY;
+				out[at++] = (float) b.minZ;
+				out[at++] = (float) b.maxX;
+				out[at++] = (float) b.maxY;
+				out[at++] = (float) b.maxZ;
+			}
+			return out;
+		} catch (com.mojang.brigadier.exceptions.CommandSyntaxException unknown) {
+			return new float[0]; // a mod's block that isn't installed any more
+		}
+	}
+	*///?}
 
 	private static float wrap(float degrees) {
 		float d = degrees % 360;

@@ -412,6 +412,8 @@ final class GlassTitle {
 	private static float lastArrived;
 
 	private static float lookYaw, lookPitch;
+	private static float climbed; // how far the ground under your walking feet is from the spot's, in GUI pixels
+	private static long stepped;
 
 	private static void inPlace(DrawContext context, int width, int height, int mouseX, int mouseY) {
 		float half = net.veloclient.velo.client.gui.widget.MenuAvatar.HEIGHT / 2f;
@@ -436,6 +438,19 @@ final class GlassTitle {
 		// feet on the ground the camera sees, whatever size you are drawn at
 		net.veloclient.velo.client.lobby.Lobby.Stand ground = net.veloclient.velo.client.lobby.Lobby.stand(width, height, 0f);
 		float feet = ground != null ? ground.y() : stand.y() + half * size;
+		// on the way in you go up and down whatever lies there: stairs, slabs, blocks
+		float rise = 0;
+		if (ground != null) {
+			net.veloclient.velo.client.lobby.Lobby.Stand step = net.veloclient.velo.client.lobby.Lobby.feet(width, height,
+					(x - stand.x()) / stand.pixelsPerBlock());
+			rise = step != null ? step.y() - ground.y() : 0;
+		}
+		long now = System.nanoTime();
+		float dt = Math.min(0.1f, (now - stepped) / 1e9f);
+		// a quick hop onto each edge instead of a jump cut; standing on the spot it is exact
+		climbed += (rise - climbed) * (dt >= 0.1f ? 1f : 1f - (float) Math.exp(-dt * 18f));
+		stepped = now;
+		feet += climbed;
 		int cx = Math.round(x), cy = Math.round(feet - half * size * (float) Math.cos(stand.pitch()));
 		shadow(context, cx, feet, size, stand.pitch());
 		// alive while standing: a slow shift of weight, and your eyes follow the pointer
