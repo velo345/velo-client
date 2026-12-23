@@ -202,6 +202,59 @@ struct Info<'a> {
     controls: Option<NodeId>,
 }
 
+/// The details sheet unfolding over the item's name.
+#[derive(Default)]
+struct Fold {
+    open: Cell<bool>,
+    /// how far it is unfolded, 0..1
+    at: Cell<f64>,
+    /// its full height
+    full: Cell<f64>,
+    running: Cell<Option<velo_ui::anim::AnimationId>>,
+}
+
+impl Fold {
+    fn toggle(self: &Rc<Self>, ui: &mut Ui, sheet: NodeId, details: NodeId) {
+        if let Some(old) = self.running.take() {
+            ui.dispose_animation(old);
+        }
+        let open = !self.open.get();
+        self.open.set(open);
+        // its height is measured before anything shows: shown first, it stood one frame at a scroll pane's own height
+        if open && self.at.get() == 0.0 {
+            let width = ui.parent(sheet).map_or(0.0, |block| ui.width(block) - 24.0);
+            self.full.set(ui.pref_height(details, width).min(320.0));
+            self.set(ui, sheet, 0.0);
+            ui.set_vbar_policy(sheet, ScrollPolicy::Never);
+            ui.set_shown(sheet, true);
+        }
+        let (set, get) = (self.clone(), self.clone());
+        let to = if open { 1.0 } else { 0.0 };
+        let target = Target::Double(Rc::new(move |ui: &mut Ui, v| set.set(ui, sheet, v)), Rc::new(move |_: &Ui| get.at.get()));
+        let t = ui.timeline(vec![KeyFrame::new(if open { 260.0 } else { 200.0 }, vec![KeyValue::eased(target, to, velo_ui::ui_motion::EASE_OUT)])]);
+        let me = self.clone();
+        ui.set_on_finished(t, move |ui| {
+            me.running.set(None);
+            if !me.open.get() {
+                ui.set_shown(sheet, false);
+            } else if ui.height(details) > 320.0 {
+                ui.set_vbar_policy(sheet, ScrollPolicy::AsNeeded);
+            }
+        });
+        self.running.set(Some(t));
+        ui.play(t);
+    }
+
+    fn set(&self, ui: &mut Ui, sheet: NodeId, at: f64) {
+        self.at.set(at);
+        ui.set_pref_height(sheet, self.full.get() * at);
+        ui.set_max_height(sheet, self.full.get() * at);
+        ui.set_opacity(sheet, at);
+        // the gap to the name opens with it
+        ui.set_margin(sheet, (0.0, 0.0, -8.0 * (1.0 - at), 0.0));
+    }
+}
+
 /// Where the line, the big name and Buy stand under the figure wearing the item.
 fn world_item(ui: &mut Ui, info: Info<'_>, purchase: Purchase, look: stage::Look) {
     view::set_selected(&purchase.item_id);
@@ -228,7 +281,12 @@ fn world_item(ui: &mut Ui, info: Info<'_>, purchase: Purchase, look: stage::Look
     ui.set_min_height(sheet, 0.0);
     ui.set_max_height(sheet, 320.0);
     // wrapped lines are only known once laid out: the sheet then takes the content's real height
+    let fold = Rc::new(Fold::default());
+    let f = fold.clone();
     ui.listen(details, Prop::Height, move |ui, n| {
+        if f.at.get() < 1.0 {
+            return;
+        }
         let height = ui.height(n);
         ui.set_pref_height(sheet, height);
         ui.set_vbar_policy(sheet, if height > 320.0 { ScrollPolicy::AsNeeded } else { ScrollPolicy::Never });
@@ -243,11 +301,9 @@ fn world_item(ui: &mut Ui, info: Info<'_>, purchase: Purchase, look: stage::Look
     let tip = if custom { "Customize" } else { "Details" };
     let more = parts::button_icon(ui, if custom { "sliders" } else { "info" }, "", Kind::Plain, |_| {});
     widgets::tooltip(ui, more, tip);
-    let open = Cell::new(false);
     ui.on_action(more, move |ui, _| {
-        open.set(!open.get());
-        ui.set_shown(sheet, open.get());
-        ui.set_style(more, if open.get() { "-fx-background-color: rgba(255,255,255,0.22);" } else { "" });
+        fold.toggle(ui, sheet, details);
+        ui.set_style(more, if fold.open.get() { "-fx-background-color: rgba(255,255,255,0.22);" } else { "" });
     });
     let card = purchase_card(ui, purchase, Some(more));
     let block = ui.vbox(8.0, &[sheet, crumb, name, card]);

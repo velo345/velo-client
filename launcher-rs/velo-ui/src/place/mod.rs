@@ -91,6 +91,9 @@ pub struct Figure {
     runs: Vec<(Arc<Texture>, usize, usize)>,
 }
 
+/// The soles of a player model, in model units (y down): the hips are at 4 and the legs 12 long.
+const FEET: f64 = 16.0;
+
 impl Figure {
     /// A figure from loose faces already in blocks around the feet: (texture, six corners counter-clockwise, uv).
     pub fn from_faces(faces: impl IntoIterator<Item = (Arc<Texture>, [[f32; 3]; 6], [[f32; 2]; 6])>) -> Figure {
@@ -130,11 +133,11 @@ impl Figure {
                 tris.push((t, pos, uv));
             }
         });
-        // the feet: the lowest point near the middle (y points down)
+        // the feet are where the legs end, whatever hangs lower: measured from the picture, long wings, a tail or a
+        // party member caught mid-move lifted the whole figure off the ground
         let floor = floor.get().unwrap_or_else(|| {
-            let found = tris.iter().flat_map(|t| t.1).filter(|p| p[0].abs() < 4.5 && p[2].abs() < 4.5).map(|p| p[1]).fold(f64::MIN, f64::max);
-            floor.set(Some(found));
-            found
+            floor.set(Some(FEET));
+            FEET
         });
         // skin pixels to blocks, as the game draws a player
         let k = 0.9375 / 16.0;

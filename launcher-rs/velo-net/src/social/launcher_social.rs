@@ -761,7 +761,19 @@ impl LauncherSocial {
     }
 
     pub fn party_leave(self: &Arc<Self>) -> Option<String> {
-        self.party_action("/v1/party/leave", json!({}))
+        // gone from the screen on the click, not two requests later; back if the server refuses
+        let left = self.lock().party.take();
+        self.on_party_event("party_refresh", json!({}));
+        let error = self.party_action("/v1/party/leave", json!({}));
+        if error.is_some() {
+            let mut inner = self.lock();
+            if inner.party.is_none() {
+                inner.party = left;
+            }
+            drop(inner);
+            self.on_party_event("party_refresh", json!({}));
+        }
+        error
     }
 
     pub fn party_kick(self: &Arc<Self>, uuid: &str) -> Option<String> {

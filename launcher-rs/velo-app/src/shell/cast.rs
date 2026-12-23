@@ -27,9 +27,20 @@ struct Member {
     slot: usize,
     tag: Option<NodeId>,
     floor: Rc<Cell<Option<f64>>>,
+    /// a party member's uuid; None for you
+    uuid: Option<String>,
+}
+
+/// A party member as the place keeps them while no page shows their viewer.
+struct Standin {
+    actor: Actor,
+    understudy: skin3d::Understudy,
+    floor: Rc<Cell<Option<f64>>>,
 }
 
 thread_local! {
+    /// the party's figures by uuid, kept for every page as long as they are in the party
+    static STANDINS: RefCell<std::collections::BTreeMap<String, Standin>> = const { RefCell::new(std::collections::BTreeMap::new()) };
     static CAST: RefCell<Vec<Member>> = const { RefCell::new(Vec::new()) };
     static NEXT: Cell<u64> = const { Cell::new(1) };
     static AWAY: Cell<bool> = const { Cell::new(false) };
@@ -83,8 +94,28 @@ fn on_viewer(ui: &Ui, place: &PlaceView, member: &Member, point: [f64; 3]) -> Op
     Some((there.x - here.x, there.y - here.y, depth))
 }
 
-/// Puts `viewer` (a node made by `skin3d`) on the stage as number `slot`; `tag` then floats above its head.
+/// Who is in the party now: whoever is not leaves the place on every page.
+pub fn set_party(present: &[String]) {
+    STANDINS.with(|s| s.borrow_mut().retain(|uuid, _| present.contains(uuid)));
+}
+
+/// Whether this party member already has a figure that stays.
+pub fn has_member(uuid: &str) -> bool {
+    STANDINS.with(|s| s.borrow().contains_key(uuid))
+}
+
+/// Puts your `viewer` (a node made by `skin3d`) on the stage; `tag` then floats above its head.
 pub fn join(ui: &mut Ui, viewer: NodeId, slot: usize, tag: Option<NodeId>) {
+    enter(ui, viewer, slot, tag, None);
+}
+
+/// The same for a party member: their figure stays on every page until [`set_party`] drops them. The viewer need not be
+/// on screen.
+pub fn join_member(ui: &mut Ui, viewer: NodeId, slot: usize, tag: Option<NodeId>, uuid: &str) {
+    enter(ui, viewer, slot, tag, Some(uuid.to_string()));
+}
+
+fn enter(ui: &mut Ui, viewer: NodeId, slot: usize, tag: Option<NodeId>, uuid: Option<String>) {
     let Some(handle) = skin3d::viewer(ui, viewer) else { return };
     let member = CAST.with(|cast| {
         let mut cast = cast.borrow_mut();
@@ -93,28 +124,40 @@ pub fn join(ui: &mut Ui, viewer: NodeId, slot: usize, tag: Option<NodeId>) {
             Some(m) => {
                 m.slot = slot;
                 m.tag = tag;
+                m.uuid = uuid;
                 m.clone()
             }
             None => {
                 // another viewer in the same place is the same figure: it changes, it does not leave and arrive
                 // and it keeps its footing: measured again with another look on, you would hop by a few pixels
-                let (id, floor) = match cast.iter().position(|m| m.slot == slot) {
-                    Some(at) => {
-                        let old = cast.remove(at);
-                        (old.id, old.floor)
-                    }
+                // a party member is known by uuid: whoever takes over a slot is someone else
+                let kept = uuid.as_ref().and_then(|u| STANDINS.with(|s| s.borrow().get(u).map(|s| (s.actor.id, s.floor.clone()))));
+                let same = match &uuid {
+                    Some(_) => cast.iter().position(|m| m.uuid == uuid),
+                    None => cast.iter().position(|m| m.slot == slot && m.uuid.is_none()),
+                };
+                let old = same.map(|at| cast.remove(at)).map(|old| (old.id, old.floor));
+                let (id, floor) = match old.or(kept) {
+                    Some(kept) => kept,
                     None => {
                         let id = LAST.with(|last| last.borrow().as_ref().filter(|_| slot == 0).map(|a| a.id));
                         (id.unwrap_or_else(|| NEXT.with(|n| n.replace(n.get() + 1))), Rc::default())
                     }
                 };
-                let m = Member { id, viewer, slot, tag, floor };
+                let m = Member { id, viewer, slot, tag, floor, uuid };
                 cast.push(m.clone());
                 m
             }
         }
     });
     ui.set_mouse_transparent(viewer, true);
+    // before the first frame: a viewer that is never on screen (they joined while you were on another page) counts too
+    if let (Some(uuid), Some(understudy)) = (member.uuid.clone(), skin3d::understudy(ui, viewer)) {
+        let (right, forward, turn) = SPOTS[member.slot.min(SPOTS.len() - 1)];
+        let actor = Actor { id: member.id, figure: understudy.figure(&member.floor), right, forward, turn };
+        let floor = member.floor.clone();
+        STANDINS.with(|s| s.borrow_mut().insert(uuid, Standin { actor, understudy, floor }));
+    }
     let place = app().shell().place.clone();
     let p = place.clone();
     let (covered, own, id) = (place.clone(), member.viewer, member.id);
@@ -152,6 +195,13 @@ fn start(ui: &mut Ui, place: &PlaceView) {
                     LAST.set(Some(actor.clone()));
                     DOUBLE.set(skin3d::understudy(ui, m.viewer).map(|u| (u, m.floor.clone())));
                 }
+                if let Some(uuid) = &m.uuid {
+                    STANDINS.with(|s| {
+                        if let Some(standin) = s.borrow_mut().get_mut(uuid) {
+                            standin.actor = actor.clone();
+                        }
+                    });
+                }
                 actors.push(actor);
                 follow(ui, &p, m);
                 // your pet comes with you, and takes its spot before the party does
@@ -169,6 +219,17 @@ fn start(ui: &mut Ui, place: &PlaceView) {
                     actors.push(last);
                     actors.extend(pet_actor(ui, &p, began.elapsed().as_secs_f32()));
                 }
+            }
+            // and so does your party
+            if !AWAY.get() {
+                STANDINS.with(|s| {
+                    for standin in s.borrow().values() {
+                        if !actors.iter().any(|a| a.id == standin.actor.id) {
+                            let figure = standin.understudy.figure(&standin.floor);
+                            actors.push(Actor { figure, ..standin.actor.clone() });
+                        }
+                    }
+                });
             }
             actors
         })),
@@ -245,6 +306,7 @@ fn follow(ui: &mut Ui, place: &PlaceView, m: &Member) {
 pub fn clear(ui: &mut Ui) {
     LAST.set(None);
     DOUBLE.set(None);
+    STANDINS.with(|s| s.borrow_mut().clear());
     for m in CAST.with(|c| c.borrow_mut().split_off(0)) {
         if let Some(handle) = skin3d::viewer(ui, m.viewer) {
             handle.view.stand_in(ui, None);

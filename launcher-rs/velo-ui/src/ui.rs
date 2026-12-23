@@ -910,7 +910,8 @@ impl Ui {
         self.tooltip_tick();
         self.layout();
         crate::scene3d::view::render_dirty(self);
-        self.wake_after.set(if self.has_tasks() { Some(std::time::Duration::ZERO) } else { self.anim.wake_interval(crate::render_gate::active(), &crate::render_gate::is_gated) });
+        let waiting = self.has_tasks();
+        self.wake_after.set(if waiting { Some(std::time::Duration::ZERO) } else { self.anim.wake_interval(crate::render_gate::active(), &crate::render_gate::is_gated) });
         active || self.has_tasks()
     }
 
@@ -961,7 +962,12 @@ impl Ui {
         }
     }
 
-    pub(crate) fn has_tasks(&self) -> bool {
+    /// Also takes in what other threads sent: left in the channel, their work waited for the next pulse, which with only
+    /// a far planned stop running was seconds away (or the next click).
+    pub(crate) fn has_tasks(&mut self) -> bool {
+        while let Ok(task) = self.receiver.try_recv() {
+            self.tasks.push_back((task.0, task.1));
+        }
         !self.tasks.is_empty()
     }
 

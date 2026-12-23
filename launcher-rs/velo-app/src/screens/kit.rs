@@ -140,21 +140,11 @@ pub fn open_url(url: Option<&str>) {
     }
 }
 
-/// `UiMotion.stagger(parent, maxItems)` (the gate takes its pictures after the motion, so it is off there).
-pub fn stagger(ui: &mut Ui, parent: NodeId, max_items: usize) {
-    if !app().tour {
-        velo_ui::ui_motion::stagger_children(ui, parent, max_items);
-    }
-}
-
 /// One cell of a long grid, built when its turn comes (see [`fill`]).
 pub type GridCell = Box<dyn FnOnce(&mut Ui) -> Option<NodeId>>;
 
 struct FillJob {
     parent: NodeId,
-    began: std::time::Instant,
-    added: usize,
-    stagger: usize,
     cells: std::collections::VecDeque<GridCell>,
 }
 
@@ -172,19 +162,16 @@ thread_local! {
 const FILL_FIRST_MS: u128 = 10;
 const FILL_STEP_MS: u128 = 6;
 
-/// Fills `parent` with `cells` and staggers the first `stagger` in (`stagger_children`, 25 ms apart). In a window the
-/// cells are built over several pulses: as many as fit in about 10 ms of the click's pulse (shared by every grid of the
-/// page, in page order), the rest 6 ms a pulse after. Each cell still comes in at its own stagger moment, so the grid
-/// looks the same as when it was built at once - the Store's 46 cloak cards cost one 200 ms pulse before. The
-/// headless gate builds everything at once (pictures compared with Java).
-pub fn fill(ui: &mut Ui, parent: NodeId, cells: Vec<GridCell>, stagger: usize) {
+/// Fills `parent` with `cells`. In a window the first `now` (a screenful) are built at once, so they are there when the
+/// page or tab comes in as one piece; more cells follow as fit in about 10 ms of the click's pulse (shared by every grid
+/// of the page), the rest 6 ms a pulse after. The headless gate builds everything at once (pictures compared with Java).
+pub fn fill(ui: &mut Ui, parent: NodeId, cells: Vec<GridCell>, now: usize) {
     if app().tour {
         for cell in cells {
             if let Some(node) = cell(ui) {
                 ui.add(parent, node);
             }
         }
-        self::stagger(ui, parent, stagger);
         return;
     }
     let pulse = FILL_PULSE.with(|p| match p.get() {
@@ -199,12 +186,13 @@ pub fn fill(ui: &mut Ui, parent: NodeId, cells: Vec<GridCell>, stagger: usize) {
             now
         }
     });
-    let mut job = FillJob { parent, began: std::time::Instant::now(), added: 0, stagger, cells: cells.into() };
-    // the first cell of every grid now, so no section starts empty
-    while job.added == 0 || pulse.elapsed().as_millis() < FILL_FIRST_MS {
+    let mut job = FillJob { parent, cells: cells.into() };
+    let mut added = 0;
+    while added < now.max(1) || pulse.elapsed().as_millis() < FILL_FIRST_MS {
         if !fill_one(ui, &mut job) {
             return;
         }
+        added += 1;
     }
     let at = FILL_FRESH.with(|f| f.replace(f.get() + 1));
     FILLS.with(|f| {
@@ -223,11 +211,6 @@ fn fill_one(ui: &mut Ui, job: &mut FillJob) -> bool {
         let Some(cell) = job.cells.pop_front() else { return false };
         if let Some(node) = cell(ui) {
             ui.add(job.parent, node);
-            if job.added < job.stagger && !app().tour {
-                let late = job.began.elapsed().as_secs_f64() * 1000.0;
-                velo_ui::ui_motion::stagger_child(ui, node, 25.0 * job.added as f64 - late);
-            }
-            job.added += 1;
             return true;
         }
     }

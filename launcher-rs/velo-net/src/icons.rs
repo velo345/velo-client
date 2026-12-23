@@ -18,6 +18,12 @@ impl Default for RemoteIcons {
 }
 
 impl RemoteIcons {
+    /// The bytes if this icon was fetched before. Never blocks on the network.
+    pub fn cached(&self, url: &str) -> Option<Vec<u8>> {
+        let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        cache.iter().find(|(u, _)| u == url).map(|(_, bytes)| bytes.clone())
+    }
+
     /// None for a blank URL or any failure (the caller falls back to its generic logo). Blocking.
     pub fn fetch(&self, url: &str) -> Option<Vec<u8>> {
         if url.trim().is_empty() {

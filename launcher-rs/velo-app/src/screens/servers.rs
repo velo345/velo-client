@@ -124,13 +124,7 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
         ui.set_min_height(toolbar, 36.0);
         let discover = crate::screens::discover::build(ui, joiner());
         ui.set_vgrow(discover, Priority::Always);
-        let page = ui.vbox(14.0, &[toolbar, discover]);
-        ui.add_class(page, "page");
-        app.set_content(ui, page);
-        app.shell().top_bar.set_own_search(ui, true);
-        if let Some(way) = parts::turn() {
-            crate::shell::motion::swap(ui, &[discover], way);
-        }
+        show_body(app, ui, toolbar, discover);
         return;
     }
     let servers = data::servers(&app.env);
@@ -248,17 +242,35 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
     ui.set_vbar_policy(scroll, ScrollPolicy::Never);
     ui.set_vgrow(scroll, Priority::Always);
     ui.set_margin(scroll, (-ROOM, -ROOM, -ROOM, -ROOM));
-    let page = ui.vbox(14.0, &[toolbar, scroll]);
-    ui.add_class(page, "page");
-    app.set_content(ui, page);
-    app.shell().top_bar.set_own_search(ui, true);
-    if let Some(way) = parts::turn() {
-        let mut pieces = ui.content_children(grid);
-        if rows.is_empty() {
-            pieces = ui.content_children(list);
-        }
-        crate::shell::motion::swap(ui, &pieces, way);
+    show_body(app, ui, toolbar, scroll);
+}
+
+/// The part of the page below the tabs.
+const TAB_BODY: &str = "srv-tab-body";
+
+/// Puts the page up. After a tab click only what is below the tabs moves: the last tab's body leaves as the new one
+/// comes in, and the bar with the tabs stays where it is.
+fn show_body(app: &Rc<App>, ui: &mut Ui, toolbar: NodeId, body: NodeId) {
+    let way = parts::turn();
+    // the last tab's body, taken out of its page before that page is freed
+    let old = way.and_then(|_| app.page_body(ui, TAB_BODY));
+    ui.add_class(body, TAB_BODY);
+    let holder = ui.stack(&[body]);
+    ui.set_vgrow(holder, Priority::Always);
+    if let Some(old) = old {
+        ui.set_mouse_transparent(old, true);
+        ui.set_children(holder, &[body, old]);
     }
+    let page = ui.vbox(14.0, &[toolbar, holder]);
+    ui.add_class(page, "page");
+    match way {
+        Some(way) => {
+            app.set_content_turned(ui, page);
+            crate::shell::motion::turn(ui, old, body, way);
+        }
+        None => app.set_content(ui, page),
+    }
+    app.shell().top_bar.set_own_search(ui, true);
 }
 
 /// A message in the middle of an empty list, on its own glass so it stays readable over the place.

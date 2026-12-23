@@ -195,6 +195,7 @@ impl LaunchBar {
         ui.add_class(quick, "v-quicks");
         ui.set_alignment(quick, Pos::CenterLeft);
         ui.set_max_width(quick, USE_PREF_SIZE);
+        ui.set_shown(quick, false);
         let bar_row = ui.hbox(8.0, &[area, name, mods]);
         ui.set_alignment(bar_row, Pos::CenterLeft);
         let block = ui.vbox(0.0, &[where_line, place, quick, bar_row]);
@@ -288,6 +289,8 @@ impl LaunchBar {
     /// The icons of the last profiles beside Play.
     pub fn set_quick(&self, ui: &mut Ui, icons: &[NodeId]) {
         ui.rebuild(self.quick, icons);
+        // without a profile there is nothing to pick: the empty strip's backdrop showed as a black dot over Play
+        ui.set_shown(self.quick, !icons.is_empty());
     }
 
     // ---- a start ----

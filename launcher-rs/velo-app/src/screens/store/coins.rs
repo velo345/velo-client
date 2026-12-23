@@ -298,7 +298,6 @@ fn packs(ui: &mut Ui, catalog: &Value, status: NodeId, reload: Reload) -> (NodeI
         }
         ui.add(grid, body);
     }
-    kit::stagger(ui, grid, 8);
     let lock = icons::icon(ui, "lock", 13.0, Rgba::web("#A9A9B3"));
     let secure_text = note(
         ui,

@@ -673,6 +673,8 @@ fn update(ui: &mut Ui, mut kept: Staged) {
     } else {
         ui.rebuild(kept.catalog, &[inner]);
         velo_ui::glass::glass::apply_now(ui, inner);
+        let way = if current < kept.slot { -1.0 } else { 1.0 };
+        crate::shell::motion::slide_in_painted(ui, inner, 26.0 * way, |_| {});
     }
     kept.slot = current;
     world_stage(ui, &mut kept, player.as_deref());

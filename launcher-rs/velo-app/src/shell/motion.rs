@@ -15,8 +15,8 @@ pub fn page(ui: &mut Ui, node: NodeId, direction: i32) {
     if off() {
         return;
     }
+    // the whole page as one: pieces coming in one by one left panels empty or half faded
     ui_motion::enter_from(ui, node, direction);
-    ui_motion::stagger(ui, node);
 }
 
 pub fn popover(ui: &mut Ui, card: NodeId) {
@@ -42,8 +42,8 @@ pub fn slide_in_painted(ui: &mut Ui, node: NodeId, dx: f64, then: impl FnOnce(&m
     });
 }
 
-/// What belongs to a picked in-page tab comes in from that tab's side (`direction` 1 = it is further right), one piece
-/// shortly after the other.
+/// What belongs to a picked in-page tab comes in from that tab's side (`direction` 1 = it is further right), all
+/// pieces together.
 pub fn swap(ui: &mut Ui, pieces: &[NodeId], direction: i32) {
     if off() {
         return;
@@ -56,7 +56,7 @@ pub fn swap(ui: &mut Ui, pieces: &[NodeId], direction: i32) {
     }
     // a freshly built list waits for its first painted frame, so that long frame doesn't eat the move
     ui.after_first_frame(move |ui| {
-        for (i, node) in pieces.into_iter().enumerate() {
+        for node in pieces {
             if !ui.exists(node) {
                 continue;
             }
@@ -64,7 +64,6 @@ pub fn swap(ui: &mut Ui, pieces: &[NodeId], direction: i32) {
             let slide = ui.translate(190.0, node, (Some(dx), None), (Some(0.0), None));
             ui.set_interpolator(slide, ui_motion::EASE_OUT);
             let all = ui.parallel(vec![fade, slide]);
-            ui.set_delay(all, (i as f64 * 18.0).min(90.0));
             ui.set_on_finished(all, move |ui| {
                 ui.dispose_animation(fade);
                 ui.dispose_animation(slide);
@@ -109,4 +108,38 @@ pub fn slide_out(ui: &mut Ui, node: NodeId, dx: f64, then: impl Fn(&mut Ui) + 's
         then(ui);
     });
     ui.play(all);
+}
+
+/// A tab change inside a page that was rebuilt for it: `old` (the last tab's body, moved on top of `new` in the same
+/// stack) leaves to one side, then `new` comes in from the other, each as one piece. One after the other: two lists
+/// half faded over each other read as a mess.
+pub fn turn(ui: &mut Ui, old: Option<NodeId>, new: NodeId, direction: i32) {
+    if off() {
+        if let Some(old) = old {
+            ui.dispose(old);
+        }
+        return;
+    }
+    let dx = 36.0 * f64::from(direction.signum());
+    ui.set_opacity(new, 0.0);
+    ui.set_translate_x(new, dx);
+    let come = move |ui: &mut Ui| {
+        if ui.exists(new) {
+            slide_in(ui, new, dx);
+        }
+    };
+    ui.after_first_frame(move |ui| {
+        let Some(old) = old.filter(|o| ui.exists(*o)) else { return come(ui) };
+        let fade = ui.fade(90.0, old, None, Some(0.0));
+        let slide = ui.translate(90.0, old, (None, None), (Some(-dx), None));
+        let all = ui.parallel(vec![fade, slide]);
+        ui.set_on_finished(all, move |ui| {
+            ui.dispose_animation(fade);
+            ui.dispose_animation(slide);
+            ui.dispose_animation(all);
+            ui.dispose(old);
+            come(ui);
+        });
+        ui.play(all);
+    });
 }

@@ -195,9 +195,6 @@ fn start(ui: &mut Ui, flow: &Rc<Flow>) {
         ui.add(card, none);
     }
     ui.rebuild(flow.steps, &[card]);
-    if !crate::app::app().tour {
-        ui_motion::stagger_children(ui, tiles, 10);
-    }
     if crate::app::app().tour && !flow.sources.is_empty() {
         // the screenshot tour shows the whole page with the last setup picked
         let last = flow.sources[flow.sources.len() - 1].clone();
@@ -346,9 +343,6 @@ fn choose(ui: &mut Ui, flow: &Rc<Flow>, source: Source) {
     ui.add_all(flow.steps, &[what, where_card]);
     crate::shell::motion::popover(ui, what);
     crate::shell::motion::popover(ui, where_card);
-    if !crate::app::app().tour {
-        ui_motion::stagger_children(ui, options, 8);
-    }
 }
 
 fn add_option(ui: &mut Ui, flow: &Rc<Flow>, pane: NodeId, part: Part, icon: &str, label: &str, count: &str) {

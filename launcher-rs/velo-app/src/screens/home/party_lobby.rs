@@ -65,6 +65,37 @@ fn others() -> Vec<Member> {
         .collect()
 }
 
+/// Whoever left the party leaves the place too, on whatever page you are.
+fn keep_present() {
+    cast::set_party(&others().into_iter().map(|m| m.uuid).collect::<Vec<_>>());
+}
+
+/// The party changed while Home (and with it the lobby) is not built: newcomers still take their place beside you.
+pub fn offstage(ui: &mut Ui) {
+    keep_present();
+    if !app().shell().place.has_place() {
+        return;
+    }
+    for (index, member) in others().into_iter().take(SHOWN_3D).enumerate() {
+        if cast::has_member(&member.uuid) {
+            continue;
+        }
+        if let Some(viewer) = built(&member.uuid).filter(|n| ui.exists(*n)) {
+            cast::join_member(ui, viewer, index + 1, None, &member.uuid);
+            continue;
+        }
+        let uuid = member.uuid.clone();
+        fetch(ui, &uuid, move |ui, viewer| {
+            let Some(viewer) = viewer else { return };
+            ready(ui, &member.uuid, viewer);
+            // Home may have been built meanwhile, or they may be gone again
+            if ui.parent(viewer).is_none() && others().iter().any(|m| m.uuid == member.uuid) {
+                cast::join_member(ui, viewer, index + 1, None, &member.uuid);
+            }
+        });
+    }
+}
+
 fn step(ui: &Ui, root: NodeId) -> f64 {
     let half = ui.width(root) / 2.0;
     if half <= 0.0 {
@@ -89,6 +120,7 @@ pub fn wrap(ui: &mut Ui, me: NodeId) -> NodeId {
     ui.set_min_height(root, 0.0);
     ui.set_vgrow(root, Priority::Always);
     let s = state.clone();
+    keep_present();
     app().watch_party(root, Rc::new(move |ui| refresh(ui, root, behind, &s)));
     listen_for_emotes(ui, root);
     refresh(ui, root, behind, &state);
@@ -100,6 +132,7 @@ fn refresh(ui: &mut Ui, root: NodeId, behind: NodeId, state: &Rc<RefCell<State>>
     if same_party(&others, &state.borrow().last) {
         return;
     }
+    keep_present();
     let before = std::mem::take(&mut state.borrow_mut().holders);
     let shown = &others[..others.len().min(SHOWN_3D)];
     let mut holders = Vec::new();
@@ -258,11 +291,21 @@ fn fill_model(ui: &mut Ui, model: NodeId, member: &Member) {
     ui.add(model, placeholder);
     let member = member.clone();
     let uuid = member.uuid.clone();
+    fetch(ui, &uuid, move |ui, viewer| {
+        if ui.exists(model) {
+            show_viewer(ui, model, &member, viewer);
+        }
+    });
+}
+
+/// Fetches their skin and what they wear off the UI thread and builds their player (None: no skin to be had).
+fn fetch(ui: &mut Ui, uuid: &str, then: impl FnOnce(&mut Ui, Option<NodeId>) + 'static) {
+    let uuid = uuid.to_string();
     let cosmetics = app().net.cosmetics.clone();
     widgets::background(
         ui,
         move || {
-            let look = std::thread::scope(|scope| {
+            std::thread::scope(|scope| {
                 let look = scope.spawn(|| cosmetics.of(&uuid));
                 // Mojang's skin server turns quick repeats away for a moment: one more try
                 let skin = SKINS.fetch(&uuid).or_else(|| {
@@ -270,24 +313,30 @@ fn fill_model(ui: &mut Ui, model: NodeId, member: &Member) {
                     SKINS.fetch(&uuid)
                 });
                 (skin, look.join().ok().flatten())
-            });
-            look
+            })
         },
         move |ui, (skin, look)| {
-            if !ui.exists(model) {
-                return;
-            }
-            // dev (screenshot tour): the made-up members of `velo.tourParty` wear the tour skin
+            // dev (screenshot tour): members without a skin to fetch wear the tour skin
             let skin = skin.or_else(|| {
-                velo_system::flags::get("velo.tourParty")?;
                 let tour = crate::screens::home_player::tour_skin()?;
                 Some(velo_net::sandbox::RemoteSkin { png: tour.png_bytes.into(), slim: tour.slim })
             });
-            let Some(skin) = skin else { return show_viewer(ui, model, &member, None) };
+            let Some(skin) = skin else { return then(ui, None) };
             let worn = |key: &str| look.as_ref().and_then(|l| l.get(key)).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
-            build_other(ui, skin, worn("capeId"), worn("wingsId"), worn("auraId"), move |ui, viewer| show_viewer(ui, model, &member, viewer));
+            build_other(ui, skin, worn("capeId"), worn("wingsId"), worn("auraId"), then);
         },
     );
+}
+
+/// A player just built: fitted to the narrow slot and kept for later visits of Home.
+fn ready(ui: &mut Ui, uuid: &str, viewer: NodeId) {
+    ui.set_min_size(viewer, 0.0, 0.0);
+    // the camera a step back: the slot is narrow, and a waving hand ran out of it
+    if let Some(v) = skin3d::viewer(ui, viewer) {
+        let z = v.camera_z();
+        v.set_camera_z(ui, z * 1.2);
+    }
+    BUILT.with(|b| b.borrow_mut().insert(uuid.to_string(), viewer));
 }
 
 /// `DressedPlayer.buildOther`: their Store cloak, wings and aura in the default look (their own colour tweaks aren't
@@ -349,7 +398,8 @@ fn stand(ui: &mut Ui, model: NodeId, viewer: NodeId) -> bool {
         [header, _] => *header,
         _ => return false,
     };
-    cast::join(ui, viewer, index + 1, Some(header));
+    let uuid = BUILT.with(|b| b.borrow().iter().find(|(_, n)| **n == viewer).map(|(u, _)| u.clone())).unwrap_or_default();
+    cast::join_member(ui, viewer, index + 1, Some(header), &uuid);
     true
 }
 
@@ -366,13 +416,7 @@ fn show_viewer(ui: &mut Ui, model: NodeId, member: &Member, viewer: Option<NodeI
         ui.set_padding(face, (0.0, 0.0, 60.0, 0.0));
         return ui.rebuild(model, &[face]);
     };
-    ui.set_min_size(viewer, 0.0, 0.0);
-    // the camera a step back: the slot is narrow, and a waving hand ran out of it
-    if let Some(v) = skin3d::viewer(ui, viewer) {
-        let z = v.camera_z();
-        v.set_camera_z(ui, z * 1.2);
-    }
-    BUILT.with(|b| b.borrow_mut().insert(member.uuid.clone(), viewer));
+    ready(ui, &member.uuid, viewer);
     ui.rebuild(model, &[viewer]);
     if stand(ui, model, viewer) {
         let uuid = member.uuid.clone();

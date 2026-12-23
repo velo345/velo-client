@@ -314,6 +314,9 @@ fn update(ui: &mut Ui, mut kept: Staged) {
         kit::keep_scroll_set(ui, kept.rail, strip);
         ui.rebuild(kept.main, &[main]);
         velo_ui::glass::glass::apply_now(ui, main);
+        // a tab further left comes from the left, anything else from the right
+        let way = if (view.0 as i32) < (kept.view.0 as i32) { -1.0 } else { 1.0 };
+        crate::shell::motion::slide_in_painted(ui, main, 26.0 * way, |_| {});
         kept.view = view;
     }
     STAGED.with(|s| *s.borrow_mut() = Some(kept));
@@ -953,7 +956,6 @@ fn daily_picks(ui: &mut Ui) -> NodeId {
             ui.add(grid, tile);
         }
     }
-    kit::stagger(ui, grid, 24);
     let refresh = widgets::label(ui, &format!("refreshes in {}", countdown(ends_at)), &["t-mono"]);
     let title = widgets::label(ui, "Daily picks", &["t-title-sm"]);
     let head = ui.hbox(12.0, &[title, refresh]);
@@ -1724,7 +1726,6 @@ fn bundle_page(ui: &mut Ui, bundle: &Bundle) -> NodeId {
             ui.add(grid, tile);
         }
     }
-    kit::stagger(ui, grid, 24);
     let s = section(ui, "In this bundle", None, grid);
     ui.vbox(24.0, &[head, s])
 }

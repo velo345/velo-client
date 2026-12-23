@@ -45,7 +45,6 @@ fn load(ui: &mut Ui, list: NodeId) {
             }
             let cards: Vec<NodeId> = reports.iter().map(|r| card(ui, r, list)).collect();
             ui.rebuild(list, &cards);
-            kit::stagger(ui, list, 12);
         },
     );
 }

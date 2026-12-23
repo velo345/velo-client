@@ -319,22 +319,16 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
                     }
                 }
                 None => {
-                    let loading = skeleton::list(ui, 4);
-                    ui.rebuild(host, &[loading]);
-                    let (id, name, built, build_section) = (id.clone(), name.to_string(), built.clone(), build_section.clone());
+                    // built at once: a skeleton in between stood still while the page moved, then the section popped in
+                    let made = build_section(ui, name);
+                    built.borrow_mut().insert(name.to_string(), made);
+                    ui.rebuild(host, &[made]);
                     let underline = underline.clone();
-                    ui.run_later(move |ui| {
-                        let made = build_section(ui, &name);
-                        built.borrow_mut().insert(name.clone(), made);
-                        if LAST_SECTION.with(|l| l.borrow().get(&id).is_some_and(|n| *n == name)) {
-                            ui.rebuild(host, &[made]);
-                            match way {
-                                // building took one long frame: both move once the section has been painted
-                                Some(way) => crate::shell::motion::slide_in_painted(ui, made, SECTION_SLIDE * way, move |ui| underline(ui, true)),
-                                None => underline(ui, false),
-                            }
-                        }
-                    });
+                    match way {
+                        // building took one long frame: both move once the section has been painted
+                        Some(way) => crate::shell::motion::slide_in_painted(ui, made, SECTION_SLIDE * way, move |ui| underline(ui, true)),
+                        None => ui.run_later(move |ui| underline(ui, false)),
+                    }
                 }
             }
         })

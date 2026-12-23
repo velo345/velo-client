@@ -518,7 +518,29 @@ impl App {
         self.navigate(ui, back);
     }
 
+    /// The node with `class` in the page on show.
+    pub fn page_body(&self, ui: &Ui, class: &str) -> Option<NodeId> {
+        let mut open = vec![self.state.borrow().page_node.filter(|p| ui.exists(*p))?];
+        while let Some(node) = open.pop() {
+            if ui.has_class(node, class) {
+                return Some(node);
+            }
+            open.extend(ui.children(node));
+        }
+        None
+    }
+
+    /// [`set_content`] for a page built again because one of its own tabs was picked: the page does not come in, the
+    /// caller moves its body.
+    pub fn set_content_turned(self: &Rc<Self>, ui: &mut Ui, node: NodeId) {
+        self.put_content(ui, node, true);
+    }
+
     pub fn set_content(self: &Rc<Self>, ui: &mut Ui, node: NodeId) {
+        self.put_content(ui, node, false);
+    }
+
+    fn put_content(self: &Rc<Self>, ui: &mut Ui, node: NodeId, turned: bool) {
         let content = self.content();
         let (previous, leaving) = {
             let mut s = self.state.borrow_mut();
@@ -582,13 +604,14 @@ impl App {
             let s = self.state.borrow();
             s.current_page_id != 0 && s.current_page_id == s.content_page_id
         } && previous.is_some_and(|p| crate::shell::scroll_keeper::pane_count(ui, p) == crate::shell::scroll_keeper::pane_count(ui, node));
-        let rebuilt = again || crate::shell::scroll_keeper::same_page(ui, previous, node);
+        let rebuilt = turned || again || crate::shell::scroll_keeper::same_page(ui, previous, node);
         {
             let mut s = self.state.borrow_mut();
             s.content_page_id = s.current_page_id;
         }
         let fresh = std::mem::take(&mut self.state.borrow_mut().scroll_fresh);
-        let scroll = previous.filter(|_| rebuilt).map(|p| if fresh { Vec::new() } else { crate::shell::scroll_keeper::capture(ui, p) });
+        // another tab's list starts at its own top
+        let scroll = previous.filter(|_| rebuilt).map(|p| if fresh || turned { Vec::new() } else { crate::shell::scroll_keeper::capture(ui, p) });
         self.state.borrow_mut().page_node = Some(node);
         if previous.is_none() || rebuilt {
             // `rebuild` frees what was there (a page that is only faded out keeps its parts until then)
@@ -857,6 +880,10 @@ impl App {
         };
         for (_, f) in watchers {
             f(ui);
+        }
+        // Home's lobby only hears of it while it is built
+        if self.shell.get().is_some() && self.active_page() != "home" {
+            screens::home::party_lobby::offstage(ui);
         }
     }
 

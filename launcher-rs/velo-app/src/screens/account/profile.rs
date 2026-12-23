@@ -175,7 +175,6 @@ fn build(_app: &Rc<App>, ui: &mut Ui, session: &MinecraftSession) -> NodeId {
                 stat_tile(ui, "Jumps", &compact(totals.jumps), None),
             ];
             ui.rebuild(world, &tiles);
-            kit::stagger(ui, world, 10);
         },
     );
 
