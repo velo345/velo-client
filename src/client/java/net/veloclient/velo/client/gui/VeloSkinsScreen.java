@@ -259,9 +259,14 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		hits.clear();
 		hoveredSkin = null;
 		hoveringCurrent = false;
+		float push = panelPush();
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(-push, 0f);
 		CapeEquipScreen.drawSlots(context, this.textRenderer, contentX(), contentY(), 0, mouseX, mouseY);
 		CapeEquipScreen.drawLoadouts(context, this.textRenderer, contentX(), contentY(), contentBottom(), mouseX, mouseY);
+		context.getMatrices().translate(2f * push, 0f);
 		renderGrid(context, mouseX, mouseY);
+		context.getMatrices().popMatrix();
 		// Try the hovered / selected skin on your player for the live preview.
 		SkinLibrary.Skin shown = previewSkin();
 		if (shown == null) {

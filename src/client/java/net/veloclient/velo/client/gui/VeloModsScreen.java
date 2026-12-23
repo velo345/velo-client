@@ -294,23 +294,28 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 		if (ICONS.containsKey(mod.id())) {
 			return ICONS.get(mod.id());
 		}
-		Identifier id = null;
-		try {
-			var path = mod.container().findPath(mod.iconPath()).orElse(null);
-			if (path != null && Files.isRegularFile(path)) {
+		ICONS.put(mod.id(), null);   // a letter until the icon is read
+		AsyncIcons.load(() -> {
+			try {
+				var path = mod.container().findPath(mod.iconPath()).orElse(null);
+				if (path == null || !Files.isRegularFile(path)) {
+					return;
+				}
 				try (InputStream in = Files.newInputStream(path)) {
 					NativeImage image = NativeImage.read(in);
-					ICON_SIZES.put(mod.id(), image.getWidth());
-					String key = mod.id().replaceAll("[^a-z0-9_.-]", "_");
-					id = Identifier.of("velo-client", "mod_icon/" + key);
-					MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(() -> key, image));
+					MinecraftClient.getInstance().execute(() -> {
+						String key = mod.id().replaceAll("[^a-z0-9_.-]", "_");
+						Identifier id = Identifier.of("velo-client", "mod_icon/" + key);
+						MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(() -> key, image));
+						ICON_SIZES.put(mod.id(), image.getWidth());
+						ICONS.put(mod.id(), id);
+					});
 				}
+			} catch (Exception ignored) {
+				// the letter stays
 			}
-		} catch (Exception ignored) {
-			// letter instead
-		}
-		ICONS.put(mod.id(), id);
-		return id;
+		});
+		return null;
 	}
 
 	private void flash(String message) {

@@ -53,6 +53,11 @@ public abstract class VeloWindow extends Screen {
 	private static long lastWindowFrameNanos;
 	private boolean openDecided;
 	private boolean handedOff;
+	/** Arrived at the Locker/Store from a page without a stage: their panels come in from the sides. */
+	private boolean stageArrival;
+	private static boolean lastHadStage;
+	/** The page entrance counts from the end of the first frame, so a slow first frame doesn't swallow it. */
+	private boolean settleClock;
 	/** The shared rail's drawing state while this window is a page of the one-window menu. */
 	private final MenuShell.State shellState = new MenuShell.State();
 
@@ -637,6 +642,7 @@ public abstract class VeloWindow extends Screen {
 			if (frameNanos - lastWindowFrameNanos < 250_000_000L) {
 				handedOff = true;
 				openProgress = 1f;
+				stageArrival = hasStage() && !lastHadStage;
 				restartPageIn();
 				net.veloclient.velo.client.sound.VeloUiSounds.tab();
 			} else if (springAnimation() || shell()) {
@@ -870,7 +876,7 @@ public abstract class VeloWindow extends Screen {
 					(Math.round(0x50 * openProgress) << 24) | accentRgb);
 		}
 		} else if (!bare) {
-			drawSheets(context, open, navWidth, radius);
+			drawSheets(context, open, navWidth, radius, panelPush());
 		}
 
 		windowX += navWidth;
@@ -927,7 +933,8 @@ public abstract class VeloWindow extends Screen {
 				context.getMatrices().translate(pageOffsetX, pageOffsetY);
 			}
 			context.getMatrices().pushMatrix();
-			context.getMatrices().translate(sideDx, 0f);
+			// a stage on the right means the whole page is one panel on the left: it comes in with its sheet
+			context.getMatrices().translate(sideDx - (stageRight() ? panelPush() : 0f), 0f);
 			try {
 				if (showingSkeleton()) {
 					if (!scene) {
@@ -978,10 +985,15 @@ public abstract class VeloWindow extends Screen {
 		net.veloclient.velo.client.gui.widget.VeloContextMenu.render(this, context, mouseX, mouseY);
 		lastTabs = headerTabs();
 		lastTab = headerTab();
+		lastHadStage = hasStage();
+		if (settleClock) {
+			settleClock = false;
+			contentShownAt = System.nanoTime();
+		}
 	}
 
 	/** The two sheets of an open page: categories left of the stage, items right of it (the navigation is its own). */
-	private void drawSheets(DrawContext context, int[] stage, int navWidth, int radius) {
+	private void drawSheets(DrawContext context, int[] stage, int navWidth, int radius, float push) {
 		int color = VeloUi.withAlpha(VeloStyle.panel(), Math.round((VeloStyle.panel() >>> 24) * openProgress));
 		int left = windowX + navWidth + 4;
 		int right = windowX + windowWidth;
@@ -990,15 +1002,24 @@ public abstract class VeloWindow extends Screen {
 			color = VeloUi.withAlpha(net.veloclient.velo.client.gui.title.TitleKit.SHEET, Math.round(0x94 * openProgress));
 			radius = Math.max(radius, 12);
 		}
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(-push, 0f);
 		if (stageRight()) {
 			VeloDraw.fillRounded(context, left, windowY, stage[0] - 4 - left, windowHeight, radius, color);
-			return;
+		} else {
+			VeloDraw.fillRounded(context, left, windowY, stage[0] - STAGE_GAP + 6 - left, windowHeight, radius, color);
+			context.getMatrices().translate(2f * push, 0f);
+			VeloDraw.fillRounded(context, itemsX, windowY, right - itemsX, windowHeight, radius, color);
 		}
-		VeloDraw.fillRounded(context, left, windowY, stage[0] - STAGE_GAP + 6 - left, windowHeight, radius, color);
-		VeloDraw.fillRounded(context, itemsX, windowY, right - itemsX, windowHeight, radius, color);
+		context.getMatrices().popMatrix();
 	}
 
-	private static final float SLIDE_PX = 16f;
+	/** How far (px) the Locker's/Store's panels are still out to their sides after arriving from another page. */
+	protected float panelPush() {
+		return stageArrival ? (1f - pageIn()) * 72f : 0f;
+	}
+
+	private static final float SLIDE_PX = 24f;
 	/** The tab set and tab the last drawn window showed - a new page compares itself with it to know its direction. */
 	private static String[] lastTabs;
 	private static int lastTab = -1;
@@ -1350,7 +1371,7 @@ public abstract class VeloWindow extends Screen {
 		if (look.pages.equals("none")) {
 			return 1f;
 		}
-		float t = Math.min(1f, (System.nanoTime() - contentShownAt) / (260_000_000f / look.speed));
+		float t = Math.min(1f, (System.nanoTime() - contentShownAt) / (320_000_000f / look.speed));
 		return 1f - (float) Math.pow(1f - t, 3);
 	}
 
@@ -1371,6 +1392,7 @@ public abstract class VeloWindow extends Screen {
 	/** Restarts the page entrance (call when a subclass switches pages its own way). */
 	protected void restartPageIn() {
 		contentShownAt = System.nanoTime();
+		settleClock = true;
 		// Which way to glide: compared with the tab the last window showed, if it was the same set of tabs.
 		slideX = 0;
 		slideY = 0;
