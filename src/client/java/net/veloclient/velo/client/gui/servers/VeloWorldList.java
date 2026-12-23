@@ -73,7 +73,7 @@ public final class VeloWorldList extends ClickableWidget {
 		// vanilla's list is the one the screen lays out (resize, returning from a dialog): follow it
 		if (vanilla.getHeight() > 0) {
 			setY(vanilla.getY());
-			setHeight(vanilla.getHeight() - 8);
+			setHeight(vanilla.getHeight() - 8 + column.freed);
 			setWidth(screen.width);
 		}
 		// vanilla's list does its loading while it draws: let it draw where nothing shows

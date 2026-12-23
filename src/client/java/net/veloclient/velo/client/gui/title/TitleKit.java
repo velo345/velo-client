@@ -98,6 +98,16 @@ public final class TitleKit {
 
 	/** One of the title's buttons: glass, and the theme colour with a passing glint under the pointer (or if primary). */
 	public static void button(DrawContext context, ClickableWidget widget, String words, int mouseX, int mouseY, boolean primary) {
+		button(context, widget, words, null, false, false, mouseX, mouseY, primary);
+	}
+
+	/**
+	 * A button on the title's place: dark glass that only lifts a little under the pointer, the main action filled with
+	 * the accent. With an {@code icon} it stands before the words, or alone ({@code iconOnly}: the words appear above it
+	 * while you point at it); {@code danger}: the icon turns red under the pointer.
+	 */
+	public static void button(DrawContext context, ClickableWidget widget, String words, String icon, boolean iconOnly, boolean danger,
+			int mouseX, int mouseY, boolean primary) {
 		size();
 		var renderer = MinecraftClient.getInstance().textRenderer;
 		int x = widget.getX(), y = widget.getY(), w = widget.getWidth(), h = widget.getHeight();
@@ -106,21 +116,36 @@ public final class TitleKit {
 		float radius = Math.min(h / 2f, m(14));
 		int accent = accent() & 0xFFFFFF;
 		boolean main = primary && widget.active;
-		sheet(context, x, y, w, h, radius, !widget.active ? 0x5A11131A : main ? 0xC8000000 | accent : SHEET);
+		sheet(context, x, y, w, h, radius, !widget.active ? 0x6E11131A : main ? 0xE6000000 | accent : 0xC011131A);
 		if (grow > 0.01f) {
-			int alpha = Math.round(grow * (main ? 0x37 : 0xD0));
-			VeloDraw.fillRounded(context, x, y, w, h, radius, alpha << 24 | accent);
-			// the glint runs across once as the colour arrives
-			float glint = (float) Math.sin(Math.PI * grow);
-			int gw = Math.round(m(90)), gx = x + Math.round(radius + (w - 2 * radius - gw) * grow);
-			if (glint > 0.02f && gw < w - 2 * radius) {
-				int light = Math.round(glint * 0x48) << 24 | 0xFFFFFF;
-				MenuKit.hGradient(context, gx, y, gw / 2, h, 0x00FFFFFF, light);
-				MenuKit.hGradient(context, gx + gw / 2, y, gw / 2, h, light, 0x00FFFFFF);
+			VeloDraw.fillRounded(context, x, y, w, h, radius, Math.round(grow * (main ? 0x2A : 0x1A)) << 24 | 0xFFFFFF);
+			if (!main) {
+				VeloDraw.strokeRounded(context, x, y, w, h, radius, 1f, Math.round(grow * 0x48) << 24 | 0xFFFFFF);
 			}
 		}
-		Text label = MenuKit.fit(renderer, MenuKit.ui(words), w - 8);
-		int color = widget.active ? VeloAnim.lerpArgb(0xFFE6E7EC, 0xFFFFFFFF, grow) : 0xFF8A8C94;
-		MenuKit.text(context, renderer, label, x + (w - MenuKit.width(renderer, label)) / 2, y + (h - 8) / 2, color);
+		int color = !widget.active ? 0xFF6C6E76 : main ? 0xFFFFFFFF : VeloAnim.lerpArgb(0xFFD6D8DE, 0xFFFFFFFF, grow);
+		int iconColor = danger && over ? 0xFFFF6B75 : color;
+		if (icon != null && iconOnly) {
+			MenuKit.icon(context, icon, x + (w - 10) / 2, y + (h - 10) / 2, 10, iconColor);
+			if (grow > 0.05f && !words.isEmpty()) {
+				Text tip = MenuKit.ui(words);
+				int tw = MenuKit.width(renderer, tip) + 10;
+				int tx = x + (w - tw) / 2, ty = y - 15 - Math.round((1f - grow) * 3f);
+				tx = Math.max(2, tx);
+				int alpha = Math.round(grow * 255);
+				VeloDraw.fillRounded(context, tx, ty, tw, 13, 4f, Math.round(grow * 0xF0) << 24 | 0x11131A);
+				if (alpha > 8) {
+					MenuKit.text(context, renderer, tip, tx + 5, ty + 3, alpha << 24 | 0xFFFFFF);
+				}
+			}
+			return;
+		}
+		int iconW = icon == null ? 0 : 13;
+		Text label = MenuKit.fit(renderer, main ? MenuKit.uiBold(words) : MenuKit.ui(words), w - 8 - iconW);
+		int left = x + (w - MenuKit.width(renderer, label) - iconW) / 2;
+		if (icon != null) {
+			MenuKit.icon(context, icon, left, y + (h - 9) / 2, 9, iconColor);
+		}
+		MenuKit.text(context, renderer, label, left + iconW, y + (h - 8) / 2, color);
 	}
 }

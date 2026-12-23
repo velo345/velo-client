@@ -52,7 +52,7 @@ final class SceneMesher {
 	private final net.minecraft.client.renderer.block.BlockStateModelSet models;
 	private final net.minecraft.client.renderer.block.FluidRenderer fluids;
 	private final net.minecraft.client.color.block.BlockColors colors;
-	private final float camX, camY, camZ, dirX, dirZ;
+	private final float camX, camY, camZ;
 	private final boolean fancyLeaves;
 
 	SceneMesher(SceneLevel level, net.minecraft.client.renderer.block.BlockStateModelSet models, net.minecraft.client.renderer.block.FluidStateModelSet fluidModels,
@@ -65,8 +65,6 @@ final class SceneMesher {
 		camX = camera[0];
 		camY = camera[1];
 		camZ = camera[2];
-		dirX = (float) -Math.sin(Math.toRadians(data.yaw));
-		dirZ = (float) Math.cos(Math.toRadians(data.yaw));
 		fancyLeaves = true;
 	}
 
@@ -74,13 +72,6 @@ final class SceneMesher {
 		solid.free();
 		cutout.free();
 		translucent.free();
-	}
-
-	// inside the wedge the camera can ever see, whatever the window's shape
-	private boolean visible(float x, float z, float slack) {
-		float dx = x - camX, dz = z - camZ;
-		float ahead = dx * dirX + dz * dirZ, side = Math.abs(dx * dirZ - dz * dirX);
-		return ahead > -2 - slack && side < Math.max(0, ahead) * 1.5f + 9 + slack;
 	}
 
 	void build() {
@@ -160,7 +151,7 @@ final class SceneMesher {
 			for (int z = 0; z < SceneData.SIZE; z++) {
 				for (int x = 0; x < SceneData.SIZE; x++) {
 					int id = data.blocks[SceneData.index(x, y, z)];
-					if (id == 0 || !visible(x + 0.5f, z + 0.5f, 0) || !touches(open, x, y, z)) {
+					if (id == 0 || !touches(open, x, y, z)) {
 						continue;
 					}
 					var state = level.palette[id];
@@ -205,6 +196,11 @@ final class SceneMesher {
 			case CUTOUT -> cutout;
 			default -> translucent;
 		};
+		// flat things on the ground (petals, leaf litter, lily pads) have a second face underneath in the same plane: nothing
+		// is culled here, so the two would flicker through each other
+		if (mesh != solid && quad.direction() == net.minecraft.core.Direction.DOWN && quad.position(0).y() > 0.001f && quad.position(0).y() < 0.5f) {
+			return;
+		}
 		float nx = 0, ny = 1, nz = 0;
 		var p0 = quad.position(0);
 		if (LobbyGpu.shades(material)) {
@@ -223,10 +219,6 @@ final class SceneMesher {
 				nx /= length;
 				ny /= length;
 				nz /= length;
-			}
-			// facing away from every place the camera can be
-			if (nx * (x + p0.x() - camX) + ny * (y + p0.y() - camY) + nz * (z + p0.z() - camZ) > 3.5f && mesh == solid) {
-				return;
 			}
 		}
 		int glow = Math.max(emission, material.lightEmission()) * 17;
@@ -293,7 +285,7 @@ final class SceneMesher {
 				int i = cz * SceneData.FAR + cx;
 				int h = data.farY[i];
 				float x = SceneData.FAR_START + cx * SceneData.CELL, z = SceneData.FAR_START + cz * SceneData.CELL;
-				if (h == SceneData.NO_HEIGHT || !visible(x + 1, z + 1, 2) || covered(cx, cz)) {
+				if (h == SceneData.NO_HEIGHT || covered(cx, cz)) {
 					continue;
 				}
 				var state = level.palette[data.farBlock[i]];
@@ -307,21 +299,16 @@ final class SceneMesher {
 				float dx = x + 1 - camX, dz = z + 1 - camZ;
 				boolean near = dx * dx + dz * dz < 110 * 110;
 				int flag = water ? WATER : 0;
-				if (top < camY + 2) {
-					int step = near ? 1 : 2;
-					for (int a = 0; a < 2; a += step) {
-						for (int b = 0; b < 2; b += step) {
-							flat(x + a, top, z + b, step, sprites[0], sprites[0][4] > 0 ? tint : -1, flag);
-						}
+				int step = near ? 1 : 2;
+				for (int a = 0; a < 2; a += step) {
+					for (int b = 0; b < 2; b += step) {
+						flat(x + a, top, z + b, step, sprites[0], sprites[0][4] > 0 ? tint : -1, flag);
 					}
 				}
 				for (var side : SIDES) {
 					int ox = cx + side.getStepX(), oz = cz + side.getStepZ();
 					if (ox < 0 || oz < 0 || ox >= SceneData.FAR || oz >= SceneData.FAR) {
 						continue;
-					}
-					if (dx * side.getStepX() + dz * side.getStepZ() > 1) {
-						continue; // seen from behind
 					}
 					int other = data.farY[oz * SceneData.FAR + ox];
 					if (other == SceneData.NO_HEIGHT || other >= h) {

@@ -80,6 +80,36 @@ public final class VeloSkin {
 		SKINNED.add(widget);
 	}
 
+	/**
+	 * What a list screen's button is, for its own drawing on the title's place: {@code order} along the bar (under 0:
+	 * the lone way back on the left).
+	 */
+	record Kind(String icon, String words, boolean iconOnly, boolean danger, boolean main, int order) {
+	}
+
+	private static final java.util.Map<String, Kind> KINDS = java.util.Map.ofEntries(
+			java.util.Map.entry("gui.back", new Kind("arrow_left", "Back", true, false, false, -1)),
+			java.util.Map.entry("gui.cancel", new Kind("arrow_left", "Back", true, false, false, -1)),
+			java.util.Map.entry("selectServer.edit", new Kind("sliders", "Edit", true, false, false, 0)),
+			java.util.Map.entry("selectWorld.edit", new Kind("sliders", "Edit", true, false, false, 0)),
+			java.util.Map.entry("selectWorld.recreate", new Kind("copy", "Re-create", true, false, false, 1)),
+			java.util.Map.entry("selectServer.delete", new Kind("trash", "Delete", true, true, false, 2)),
+			java.util.Map.entry("selectWorld.delete", new Kind("trash", "Delete", true, true, false, 2)),
+			java.util.Map.entry("selectServer.refresh", new Kind("reload", "Refresh", true, false, false, 3)),
+			java.util.Map.entry("selectServer.direct", new Kind("link", "Direct", false, false, false, 4)),
+			java.util.Map.entry("selectServer.add", new Kind("d_plus", "Add Server", false, false, false, 5)),
+			java.util.Map.entry("selectWorld.create", new Kind("d_plus", "New World", false, false, false, 5)),
+			java.util.Map.entry("selectServer.select", new Kind("play", "Join Server", false, false, true, 6)),
+			java.util.Map.entry("selectWorld.select", new Kind("play", "Play World", false, false, true, 6)));
+
+	static Kind kind(ClickableWidget widget) {
+		//? if <26.1 {
+		return widget.getMessage().getContent() instanceof net.minecraft.text.TranslatableTextContent said ? KINDS.get(said.getKey()) : null;
+		//?} else {
+		/*return widget.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents said ? KINDS.get(said.getKey()) : null;
+		*///?}
+	}
+
 	/** Buttons drawn as the screen's main action (filled with the accent). */
 	private static final Set<ClickableWidget> PRIMARY = Collections.newSetFromMap(new WeakHashMap<>());
 
@@ -139,7 +169,13 @@ public final class VeloSkin {
 			return true;
 		}
 		if (scene) {
-			net.veloclient.velo.client.gui.title.TitleKit.button(context, w, MenuKit.plainLabel(w.getMessage().getString(), ""), mouseX, mouseY, PRIMARY.contains(w));
+			Kind kind = kind(w);
+			if (kind != null) {
+				net.veloclient.velo.client.gui.title.TitleKit.button(context, w, kind.words(), kind.icon(), kind.iconOnly() && w.getWidth() <= 34,
+						kind.danger(), mouseX, mouseY, kind.main());
+			} else {
+				net.veloclient.velo.client.gui.title.TitleKit.button(context, w, MenuKit.plainLabel(w.getMessage().getString(), ""), mouseX, mouseY, PRIMARY.contains(w));
+			}
 			return true;
 		}
 		boolean hovered = w.active && (w.isMouseOver(mouseX, mouseY) || w.isFocused());

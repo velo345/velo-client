@@ -38,6 +38,12 @@ public final class SceneColumn {
 	static final java.util.Set<ClickableWidget> HEADINGS = java.util.Collections.newSetFromMap(new WeakHashMap<>());
 	/** Search boxes {vanilla y, where it was put}: they sit lower here, clear of the big heading. */
 	private final Map<ClickableWidget, int[]> fieldY = new WeakHashMap<>();
+	/** Vanilla's buttons moved into one bar: {vanilla y, where it was put}. */
+	private final Map<ClickableWidget, int[]> buttonY = new WeakHashMap<>();
+	/** How much lower the list may reach, now that the buttons take one row instead of two. */
+	int freed;
+	/** From this column width on the buttons fit in one bar. */
+	private static final int BAR_W = 390;
 	private long slideFrom;
 	private float slide = 1f;
 
@@ -81,6 +87,11 @@ public final class SceneColumn {
 	/** The column's width, at most {@code max}. */
 	int colW(int width, int max) {
 		return available() ? Math.min(areaW(width) - TitleKit.margin() - 16, Math.min(max, 440)) : Math.min(areaW(width) - 24, max);
+	}
+
+	/** A column across the whole screen, in front of you, at most {@code max}. */
+	int wideW(int width, int max) {
+		return available() ? Math.min(width - 2 * TitleKit.margin(), max) : Math.min(width - 24, max);
 	}
 
 	/** Its left edge (with the slide). */
@@ -134,8 +145,9 @@ public final class SceneColumn {
 		int width = colW(screen.width, 440);
 		int late = -Math.round((1f - ease(BUTTON_DELAY)) * TRAVEL);
 		Map<Integer, List<ClickableWidget>> rows = new TreeMap<>();
+		List<ClickableWidget> bar = bar(screen, list);
 		for (var child : screen.children()) {
-			if (child != list && child instanceof ClickableWidget widget) {
+			if (child != list && child instanceof ClickableWidget widget && !bar.contains(widget)) {
 				rows.computeIfAbsent(widget.getY(), y -> new ArrayList<>()).add(widget);
 			}
 		}
@@ -171,6 +183,72 @@ public final class SceneColumn {
 				widget.setWidth(at[3]);
 			}
 		}
+	}
+
+	/**
+	 * The list screen's buttons as one bar under the list: back alone on the left, then the small tools, and on the
+	 * right the things you came for with the main one outermost. Empty (vanilla's two rows stay) when it doesn't fit.
+	 */
+	private List<ClickableWidget> bar(Screen screen, ClickableWidget list) {
+		freed = 0;
+		int width = list instanceof VeloServerList ? wideW(screen.width, 900) : colW(screen.width, 440);
+		if (width < BAR_W) {
+			return List.of();
+		}
+		List<ClickableWidget> out = new ArrayList<>();
+		int top = Integer.MAX_VALUE, bottom = 0;
+		for (var child : screen.children()) {
+			if (child != list && child instanceof ClickableWidget widget && VeloSkin.isButton(widget) && VeloSkin.kind(widget) != null
+					&& widget.getY() > screen.height / 2) {
+				int[] y = buttonY.get(widget);
+				if (y == null || widget.getY() != y[1]) {
+					y = new int[] {widget.getY(), widget.getY()};
+					buttonY.put(widget, y);
+				}
+				out.add(widget);
+				top = Math.min(top, y[0]);
+				bottom = Math.max(bottom, y[0]);
+			}
+		}
+		if (out.size() < 4) {
+			return List.of();
+		}
+		freed = bottom - top;
+		out.sort(Comparator.comparingInt(w -> VeloSkin.kind(w).order()));
+		int late = leaveFrom != 0 ? slideX(screen.width) : -Math.round((1f - ease(BUTTON_DELAY)) * TRAVEL);
+		int left = TitleKit.margin();
+		int from = left, to = left + width;
+		var renderer = MinecraftClient.getInstance().textRenderer;
+		// from the right: the labelled ones
+		for (int i = out.size() - 1; i >= 0; i--) {
+			ClickableWidget widget = out.get(i);
+			VeloSkin.Kind kind = VeloSkin.kind(widget);
+			if (kind.iconOnly()) {
+				continue;
+			}
+			int w = MenuKit.width(renderer, MenuKit.uiBold(kind.words())) + (kind.main() ? 46 : 30);
+			to -= w;
+			put(widget, to + late, bottom, w);
+			to -= GAP;
+		}
+		// from the left: back, a wider gap, the tools
+		for (ClickableWidget widget : out) {
+			VeloSkin.Kind kind = VeloSkin.kind(widget);
+			if (!kind.iconOnly()) {
+				continue;
+			}
+			int w = widget.getHeight() + 4;
+			put(widget, from + late, bottom, w);
+			from += w + (kind.order() < 0 ? GAP * 3 : GAP);
+		}
+		return out;
+	}
+
+	private void put(ClickableWidget widget, int x, int y, int w) {
+		widget.setX(x);
+		widget.setY(y);
+		widget.setWidth(w);
+		buttonY.get(widget)[1] = y;
 	}
 
 	/** Where vanilla put it (noted again whenever vanilla moved it). */

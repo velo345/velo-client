@@ -317,9 +317,9 @@ final class SoftCapture {
 			this.world = world;
 			this.sceneId = sceneId;
 			double dx = -Math.sin(Math.toRadians(yaw)), dz = Math.cos(Math.toRadians(yaw));
-			// most of the area lies ahead of the camera
-			x0 = (int) Math.floor(spot.x + dx * 30) - SceneData.SIZE / 2;
-			z0 = (int) Math.floor(spot.z + dz * 30) - SceneData.SIZE / 2;
+			// more of the area lies ahead of the camera, but the view can be turned: enough stays behind you
+			x0 = (int) Math.floor(spot.x + dx * 14) - SceneData.SIZE / 2;
+			z0 = (int) Math.floor(spot.z + dz * 14) - SceneData.SIZE / 2;
 			y0 = Math.floorDiv((int) Math.floor(spot.y) - 28, 16) * 16;
 			data.name = name;
 			data.server = !net.veloclient.velo.client.util.ClientCompat.isSingleplayer();

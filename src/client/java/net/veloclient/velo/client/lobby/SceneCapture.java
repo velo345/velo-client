@@ -314,9 +314,9 @@ public final class SceneCapture {
 			this.world = world;
 			this.sceneId = sceneId;
 			double dx = -Math.sin(Math.toRadians(yaw)), dz = Math.cos(Math.toRadians(yaw));
-			// most of the area lies ahead of the camera
-			x0 = net.minecraft.util.Mth.floor(spot.x + dx * 30) - SceneData.SIZE / 2;
-			z0 = net.minecraft.util.Mth.floor(spot.z + dz * 30) - SceneData.SIZE / 2;
+			// more of the area lies ahead of the camera, but the view can be turned: enough stays behind you
+			x0 = net.minecraft.util.Mth.floor(spot.x + dx * 14) - SceneData.SIZE / 2;
+			z0 = net.minecraft.util.Mth.floor(spot.z + dz * 14) - SceneData.SIZE / 2;
 			y0 = Math.floorDiv(net.minecraft.util.Mth.floor(spot.y) - 28, 16) * 16;
 			sectionsWide = SceneData.SIZE / 16 + 1;
 			int sections = sectionsWide * sectionsWide * (SceneData.HEIGHT / 16);

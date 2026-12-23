@@ -40,7 +40,9 @@ public final class VeloServerList extends ClickableWidget {
 	private static final int CARD_H = 74;
 	/** A card never gets narrower than this; as many columns as fit, three at most. */
 	private static final int MIN_CARD_W = 136;
-	private static final int MAX_GRID_W = 760;
+	private static final int MAX_GRID_W = 900;
+	/** The width vanilla gives a MOTD: what servers write theirs for. */
+	private static final int MOTD_W = 270;
 	private static final int HEADER_H = 22;
 	private static final int GAP = 8;
 	private static final Identifier UNKNOWN = Identifier.of("minecraft", "textures/misc/unknown_server.png");
@@ -186,7 +188,7 @@ public final class VeloServerList extends ClickableWidget {
 	}
 
 	private int gridW() {
-		return column.colW(getWidth(), MAX_GRID_W);
+		return column.wideW(getWidth(), MAX_GRID_W);
 	}
 
 	private int gridX() {
@@ -266,8 +268,7 @@ public final class VeloServerList extends ClickableWidget {
 			}
 			return y + 4;
 		}
-		// the partners share the whole width between them (one partner = one wide card)
-		int cols = partner ? Math.min(columns(), list.size()) : columns();
+		int cols = columns();   // one grid for every section
 		int cw = (gridW() - GAP * (cols - 1)) / cols;
 		if (dragging && id.equals(dragSection)) {
 			list = preview(list);
@@ -327,7 +328,7 @@ public final class VeloServerList extends ClickableWidget {
 		// vanilla's list is the one the screen lays out (resize, returning from a dialog): follow it
 		if (vanilla.getHeight() > 0) {
 			setY(vanilla.getY());
-			setHeight(vanilla.getHeight() - 8);
+			setHeight(vanilla.getHeight() - 8 + column.freed);
 			setWidth(screen.width);
 		}
 		if (tourMouse != null) {
@@ -509,15 +510,6 @@ public final class VeloServerList extends ClickableWidget {
 		ServerCompat.Server s = row.server;
 		boolean isSelected = selected == s.raw();
 		ListLook.card(context, x, y, w, row.h, hovered, isSelected);
-		if (row.partner && DISCOVER.equals(row.section)) {
-			// partners: a soft accent wash and ring, so they stand apart without shouting
-			int accent = ListLook.accent() & 0x00FFFFFF;
-			int r = ListLook.radius();
-			VeloDraw.fillRounded(context, x + 1, y + 1, w - 2, row.h - 2, r, accent | 0x12000000);
-			if (!isSelected) {
-				VeloDraw.strokeRounded(context, x, y, w, row.h, r, 1f, accent | 0x66000000);
-			}
-		}
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, icon(s), x + 8, y + 8, 0f, 0f, 32, 32, 32, 32, 32, 32);
 		ListLook.playButton(context, x + 8, y + 8, MenuKit.hover("play:" + row.section + s.address(), hovered));
 		int textX = x + 48;
@@ -544,18 +536,28 @@ public final class VeloServerList extends ClickableWidget {
 			int tagW = MenuKit.width(textRenderer, tag) + 10;
 			int tx = textX + 16 + MenuKit.width(textRenderer, status) + 7;
 			if (tx + tagW <= x + w - (wide ? 64 : 8)) {
-				VeloDraw.fillRounded(context, tx, y + 24, tagW, 12, 6, (ListLook.accent() & 0x00FFFFFF) | 0x52000000);
+				VeloDraw.fillRounded(context, tx, y + 24, tagW, 12, 6, 0x24FFFFFF);
 				MenuKit.text(context, textRenderer, tag, tx + 5, y + 26, MenuKit.TEXT);
 			}
 		}
 		// MOTD, two lines, vanilla's colours
 		boolean waiting = state == ServerCompat.State.PINGING || state == ServerCompat.State.WAITING;
-		var lines = motd(textRenderer, s.raw(), waiting ? Text.literal("Pinging...") : s.motd(), w - 16 - (wide ? 60 : 0)).lines;
+		int motdW = w - 16 - (wide ? 60 : 0);
+		Text shownMotd = waiting ? Text.literal("Pinging...") : s.motd();
+		Motd full = motd(textRenderer, s.raw(), shownMotd, MOTD_W);
+		int gui = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
+		float scale = Math.max(Math.min(2, gui), Math.min(gui, (float) Math.floor(motdW * gui / (float) Math.max(1, widest(textRenderer, full))))) / gui;
+		// only a card too narrow even for that wraps the lines again
+		var lines = widest(textRenderer, full) * scale <= motdW + 1 ? full.lines : motd(textRenderer, s.raw(), shownMotd, (int) (motdW / scale)).lines;
 		// no line sliced in half by the list's lower edge
 		int room = Math.max(0, (getY() + getHeight() - (y + 47) + 1) / 10);
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(x + 8, y + 47);
+		context.getMatrices().scale(scale, scale);
 		for (int i = 0; !failed && i < Math.min(Math.min(2, room), lines.size()); i++) {
-			context.drawTextWithShadow(textRenderer, lines.get(i), x + 8, y + 47 + i * 10, waiting ? 0xFF555555 : 0xFF808080);
+			context.drawTextWithShadow(textRenderer, lines.get(i), 0, i * 10, waiting ? 0xFF555555 : 0xFF808080);
 		}
+		context.getMatrices().popMatrix();
 		// a wide partner card has room for a real button
 		if (wide) {
 			boolean over = hovered && onJoin(mouseX, mouseY, x, y, w);
@@ -578,6 +580,18 @@ public final class VeloServerList extends ClickableWidget {
 
 	private boolean onJoin(double mx, double my, int x, int y, int w) {
 		return mx >= x + w - 56 && mx < x + w - 8 && my >= y + CARD_H - 25 && my < y + CARD_H - 8;
+	}
+
+	private static int widest(TextRenderer textRenderer, Motd motd) {
+		int most = 0;
+		for (var line : motd.lines) {
+			//? if <26.1 {
+			most = Math.max(most, textRenderer.getWidth(line));
+			//?} else {
+			/*most = Math.max(most, textRenderer.width(line));
+			*///?}
+		}
+		return most;
 	}
 
 	private Motd motd(TextRenderer textRenderer, Object server, Text motd, int width) {
