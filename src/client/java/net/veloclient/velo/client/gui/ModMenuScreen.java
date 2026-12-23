@@ -381,7 +381,7 @@ public final class ModMenuScreen extends VeloWindow implements ModuleConfigScree
 			int ty = box[1] + (box[2] - 18) / 2;
 			int alpha = Math.round(255 * eased);
 			VeloDraw.shadow(context, tx, ty, w, 18, 6, 10, 3, VeloUi.withAlpha(0xFF000000, Math.round(0x80 * eased)));
-			VeloDraw.fillRounded(context, tx, ty, w, 18, 6, VeloUi.withAlpha(0xFF141011, alpha));
+			VeloDraw.fillRounded(context, tx, ty, w, 18, 6, VeloUi.withAlpha(0xFF18191B, alpha));
 			VeloDraw.strokeRounded(context, tx, ty, w, 18, 6, VeloUi.withAlpha(MenuKit.accent(), Math.round(0x70 * eased)));
 			context.enableScissor(tx, ty, tx + w, ty + 18);
 			MenuKit.text(context, this.textRenderer, label, tx + 8, ty + 5, VeloUi.withAlpha(MenuKit.TEXT, alpha));
@@ -546,7 +546,7 @@ public final class ModMenuScreen extends VeloWindow implements ModuleConfigScree
 			int bx = right - onW - 8 - (3 - k) * 18;
 			boolean picked = cardStyle == k;
 			boolean over = MenuKit.inside(mouseX, mouseY, bx, y, 16, 16);
-			VeloDraw.fillRounded(context, bx, y, 16, 16, 4, picked ? 0xFF2A2324 : over ? 0x12FFFFFF : 0x00FFFFFF);
+			VeloDraw.fillRounded(context, bx, y, 16, 16, 4, picked ? 0xFF323337 : over ? 0x12FFFFFF : 0x00FFFFFF);
 			int g = picked ? 0xFFEDE6E6 : over ? 0xFFD4CCCC : 0xFF8E8384;
 			if (k == 0) {
 				context.fill(bx + 4, y + 4, bx + 7, y + 7, g);

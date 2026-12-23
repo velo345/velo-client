@@ -37,7 +37,7 @@ public final class VeloStyle {
 
 	/** Classic: the window ground - the launcher's warm black with a touch of the theme. */
 	public static int classicGround() {
-		return 0xFF141215;
+		return 0xFF151618;
 	}
 
 	/** Classic: the red of the theme (Velo red by default) - toggles, the selected pill, the Edit HUD card. */
@@ -50,6 +50,11 @@ public final class VeloStyle {
 		return glass() ? glass : opaque;
 	}
 
+	/** A floating panel over the world (Locker, Store): the launcher's dark sheet, a bit clearer in glass. */
+	public static int panel() {
+		return classic() ? 0xF0151618 : 0xA6101113;
+	}
+
 	public static Theme theme() {
 		return ThemeManager.active();
 	}
@@ -58,7 +63,7 @@ public final class VeloStyle {
 	public static int base() {
 		// 0.9.7: graphite with a touch of the theme's surface (same as the window frame), not the full tint.
 		// 2026-11: the launcher's warm black, with only a touch of the theme (same as the window frame).
-		return VeloAnim.lerpArgb(0xFF0C0A0A, theme().surface() | 0xFF000000, 0.06f);
+		return 0xFF151618;
 	}
 
 	/** Window body: the themed surface at its configured opacity. */

@@ -40,7 +40,7 @@ public final class StoreScreen extends VeloWindow {
 
 	private enum Page { FEATURED, WINGS, CAPES, AURAS, EMOTES, KILLFX, HEADWEAR, WEAR, BUNDLES, PLUS }
 
-	private static final String[] TABS = {"Featured", "Wings", "Cloaks", "Auras", "Emotes", "Kill FX", "Headwear", "Bodywear", "Bundles", "Velo+"};
+	private static final String[] TABS = {"Discover", "Wings", "Cloaks", "Auras", "Emotes", "Kill FX", "Headwear", "Bodywear", "Bundles", "Velo+"};
 
 	/** Cards for a Store tab added from outside the core (dev build: Pets), at the size the grid gives them. */
 	@FunctionalInterface
@@ -60,8 +60,6 @@ public final class StoreScreen extends VeloWindow {
 		EXTRA_PAGES.add(new ExtraPage(label, badge, cards));
 	}
 	private static final int GAP = 10;
-	private static final long HERO_SECONDS = 4;
-	private static final int THUMB = 34;
 
 	private static Page page = Page.FEATURED;
 
@@ -119,15 +117,11 @@ public final class StoreScreen extends VeloWindow {
 	private int columns = 1;
 	private int tileWidth;
 	private int tileHeight;
-	private final int heroKey = -500;
-	private int heroH = 200;
 	/** The scrolling part of Featured: section headings drawn at these page offsets. */
 	private final List<Heading> headings = new java.util.ArrayList<>();
 
 	private record Heading(int y, String title, String note) {
 	}
-	/** A pair picked from the hero's thumbnails (null = the hero cycles through the collection). */
-	private String pinnedHero;
 	/** The Discord link code just requested (copied as "/link CODE"), and why a request failed. */
 	private String discordCode = "";
 	private String discordError = "";
@@ -143,27 +137,6 @@ public final class StoreScreen extends VeloWindow {
 		super(Text.literal("Store"), 920, 580);
 		returnTo(parent);
 		WingsManager.load();
-	}
-
-	/** The featured collection's pairs (every pair if there are no collections). */
-	private static List<WingsManager.WingType> featuredWings() {
-		return WingsManager.featured().map(c -> WingsManager.inCollection(c.id())).filter(l -> !l.isEmpty()).orElseGet(WingsManager::forSale);
-	}
-
-	/** The pair the Featured hero shows right now (the picked one, else changes every few seconds). */
-	private WingsManager.WingType heroWings() {
-		List<WingsManager.WingType> all = featuredWings();
-		if (all.isEmpty()) {
-			return null;
-		}
-		if (pinnedHero != null) {
-			for (WingsManager.WingType type : all) {
-				if (type.id().equals(pinnedHero)) {
-					return type;
-				}
-			}
-		}
-		return all.get((int) ((System.currentTimeMillis() / 1000 / HERO_SECONDS) % all.size()));
 	}
 
 	@Override
@@ -266,7 +239,6 @@ public final class StoreScreen extends VeloWindow {
 		coinsX = headerRight() - coinsW;
 		boolean coinsHover = MenuKit.inside(mouseX, mouseY, coinsX, y, coinsW, h);
 		VeloDraw.fillRounded(context, coinsX, y, coinsW, h, h / 2, coinsHover ? 0x33F7C04A : 0x1FF7C04A);
-		VeloDraw.strokeRounded(context, coinsX, y, coinsW, h, h / 2, coinsHover ? 0xA0F7C04A : 0x59F7C04A);
 		StoreCard.coin(context, coinsX + 11f, y + h / 2f, 5f);
 		MenuKit.text(context, this.textRenderer, amount, coinsX + 22, y + (h - 8) / 2, 0xFFFFD56A);
 		MenuKit.text(context, this.textRenderer, plus, coinsX + coinsW - 8 - this.textRenderer.getWidth(plus), y + (h - 8) / 2, MenuKit.accentText());
@@ -282,24 +254,11 @@ public final class StoreScreen extends VeloWindow {
 			MenuKit.text(context, this.textRenderer, free, freeX + 8, y + (h - 8) / 2, 0xFF1A1406);
 		} else {
 			VeloDraw.fillRounded(context, freeX, y, freeW, h, 6, freeHover ? 0x33F7C04A : 0x1AF7C04A);
-			VeloDraw.strokeRounded(context, freeX, y, freeW, h, 6, 0x59F7C04A);
 			MenuKit.text(context, this.textRenderer, free, freeX + 8, y + (h - 8) / 2, 0xFFFFD56A);
 		}
-		// My Locker: where you equip what you own.
-		Text locker = MenuKit.ui("My Locker");
-		lockerW = 8 + 10 + 4 + this.textRenderer.getWidth(locker) + 8;
-		lockerX = freeX - 8 - lockerW;
-		if (lockerX < headerTabsEnd() + 10) {
-			// the tabs need the room: just the icon
-			locker = Text.empty();
-			lockerW = 26;
-			lockerX = freeX - 8 - lockerW;
-		}
-		boolean lockerHover = MenuKit.inside(mouseX, mouseY, lockerX, y, lockerW, h);
-		VeloDraw.fillRounded(context, lockerX, y, lockerW, h, 6, lockerHover ? 0x1AFFFFFF : 0x0DFFFFFF);
-		VeloDraw.strokeRounded(context, lockerX, y, lockerW, h, 6, lockerHover ? 0x38FFFFFF : 0x17FFFFFF);
-		MenuKit.icon(context, "cosmetics", lockerX + 8, y + 4, 10, lockerHover ? MenuKit.TEXT : MenuKit.TEXT_2);
-		MenuKit.text(context, this.textRenderer, locker, lockerX + 22, y + (h - 8) / 2, lockerHover ? MenuKit.TEXT : MenuKit.TEXT_2);
+		// no "My Locker" button: the Locker stands next to the Store in the navigation
+		lockerW = 0;
+		lockerX = freeX;
 		// The Discord on every tab (free Velo Neon cloak, giveaways) - it used to be a line on the Cloaks tab only.
 		Text discord = MenuKit.uiBold("Discord");
 		discordW = 8 + 10 + 4 + this.textRenderer.getWidth(discord) + 8;
@@ -326,7 +285,6 @@ public final class StoreScreen extends VeloWindow {
 			}
 			boolean ownerHover = MenuKit.inside(mouseX, mouseY, ownerX, y, ownerW, h);
 			VeloDraw.fillRounded(context, ownerX, y, ownerW, h, 6, ownerHover ? 0x1AFFFFFF : 0x0DFFFFFF);
-			VeloDraw.strokeRounded(context, ownerX, y, ownerW, h, 6, ownerHover ? 0x38FFFFFF : 0x17FFFFFF);
 			MenuKit.icon(context, "settings", ownerX + 8, y + 4, 10, ownerHover ? MenuKit.TEXT : MenuKit.TEXT_2);
 			MenuKit.text(context, this.textRenderer, owner, ownerX + 22, y + (h - 8) / 2, ownerHover ? MenuKit.TEXT : MenuKit.TEXT_2);
 		}
@@ -386,7 +344,7 @@ public final class StoreScreen extends VeloWindow {
 			return;
 		}
 		switch (page) {
-			case FEATURED -> layoutFeatured(cx, y, cw);
+			case FEATURED -> layoutFeaturedPage(cx, y, cw);
 			case WINGS -> layoutGrid(cx, y, cw, () -> {
 				for (WingsManager.WingType type : WingsManager.forSale()) {
 					VeloWingCard card = new VeloWingCard(tileWidth, tileHeight, type, () -> this.client.setScreen(new WingDetailScreen(this, type)));
@@ -457,51 +415,8 @@ public final class StoreScreen extends VeloWindow {
 		}
 	}
 
-	/** Hero card geometry (shared by layout and render). */
-	private int previewW(int cw) {
-		return 0;   // the stage beside the page is the preview
-	}
-
-	/** The pairs with a thumbnail: as many as the hero is tall. */
-	private List<WingsManager.WingType> thumbPairs() {
-		List<WingsManager.WingType> all = featuredWings();
-		return all.subList(0, Math.min(all.size(), Math.max(1, (heroH - 12 + 8) / (THUMB + 8))));
-	}
-
-	private int thumbsX(int cx, int cw) {
-		return cx + cw - 14 - THUMB;
-	}
-
-	private int previewX(int cx, int cw) {
-		return thumbsX(cx, cw) - 10 - previewW(cw);
-	}
-
-	private void layoutFeatured(int cx, int y, int cw) {
-		int available = contentBottom() - y;
-		heroH = Math.max(130, Math.min(200, available * 2 / 5));
-		int tx = cx + 18;
-		int buttonsY = heroButtonsY(y, cx, cw);
-		Text shop = Text.literal("Shop the collection");
-		int shopW = this.textRenderer.getWidth(shop) + 28;
-		VeloButton browse = new VeloButton(tx, buttonsY, shopW, 20, shop, b -> {
-			page = Page.WINGS;
-			restartPageIn();
-			layoutContent();
-		});
-		browse.primary();
-		addDrawableChild(browse);
-		Text tryOn = Text.literal("Try on");
-		addDrawableChild(new VeloButton(tx + shopW + 6, buttonsY, this.textRenderer.getWidth(tryOn) + 26, 20, tryOn, b -> {
-			WingsManager.WingType type = heroWings();
-			if (type != null) {
-				this.client.setScreen(new WingDetailScreen(this, type));
-			}
-		}));
-		layoutFeaturedPage(cx, y + heroH + 12, cw);
-	}
-
 	/**
-	 * Everything under the collection, as in the launcher's Featured: Daily picks, Bundles, Velo+ next to the coin
+	 * The Discover page, as in the launcher's Featured: Daily picks, Bundles, Velo+ next to the coin
 	 * packs, Auras, Capes. Tiles are real cards; banners are {@link DrawnCard}s; headings are drawn at their spot.
 	 */
 	private void layoutFeaturedPage(int cx, int top, int cw) {
@@ -642,9 +557,9 @@ public final class StoreScreen extends VeloWindow {
 	/** A Browse card: icon tile, the category, "N items" and a chevron - opens that tab. */
 	private DrawnCard browseCard(String icon, String label, int count, Page target, int width, int height) {
 		return new DrawnCard(width, height, label, (context, x, y, w, h, hover) -> {
-			VeloDraw.fillRounded(context, x, y, w, h, 6, VeloAnim.lerpArgb(0xFF141011, 0xFF1A1516, hover));
+			VeloDraw.fillRounded(context, x, y, w, h, 6, VeloAnim.lerpArgb(0xFF18191B, 0xFF212225, hover));
 			VeloDraw.strokeRounded(context, x, y, w, h, 6, VeloAnim.lerpArgb(0x10FFFFFF, 0x26FFFFFF, hover));
-			VeloDraw.fillRounded(context, x + 7, y + (h - 22) / 2, 22, 22, 5, 0xFF1E1819);
+			VeloDraw.fillRounded(context, x + 7, y + (h - 22) / 2, 22, 22, 5, 0xFF26272B);
 			MenuKit.icon(context, icon, x + 12, y + (h - 12) / 2, 12, 0xFFB3A8A9);
 			MenuKit.text(context, this.textRenderer, MenuKit.uiBold(label), x + 36, y + 8, MenuKit.TEXT);
 			MenuKit.text(context, this.textRenderer, MenuKit.small(count + " ITEMS"), x + 36, y + 20, 0xFF8E8384);
@@ -866,45 +781,6 @@ public final class StoreScreen extends VeloWindow {
 		region.layoutPositioned(pageSpots, pageHeight);
 	}
 
-	/** Where the hero's buttons go: right under its description (the text block is centred in the hero). */
-	private int heroButtonsY(int y, int cx, int cw) {
-		return y + heroH / 2 + heroTextHeight(cx, cw) / 2 - 20;
-	}
-
-	/** Tag, name, description and buttons stacked. */
-	private int heroTextHeight(int cx, int cw) {
-		return 11 + 9 + heroTitleHeight(cx, cw) + 10 + heroLines(cx, cw).size() * 11 + 12 + 20;
-	}
-
-	private int heroTextWidth(int cx, int cw) {
-		return Math.min(previewX(cx, cw) - 12 - (cx + 18), 360);
-	}
-
-	private boolean heroTitleLarge(int cx, int cw) {
-		WingsManager.Collection collection = WingsManager.featured().orElse(null);
-		return this.textRenderer.getWidth(MenuKit.hero(collection == null ? "Wings" : collection.name())) <= heroTextWidth(cx, cw);
-	}
-
-	private int heroTitleHeight(int cx, int cw) {
-		return heroTitleLarge(cx, cw) ? MenuKit.H_HERO : MenuKit.H_DISPLAY_LG;
-	}
-
-	/** The description, at most as many lines as fit (three on a roomy hero). */
-	private List<Text> heroLines(int cx, int cw) {
-		WingsManager.Collection collection = WingsManager.featured().orElse(null);
-		List<Text> lines = MenuKit.wrap(this.textRenderer, (collection == null ? "" : collection.description() + " ") + "Tune each pair's size and flap to your style.",
-				MenuKit::ui, heroTextWidth(cx, cw));
-		int room = (heroH - 36 - (11 + 9 + heroTitleHeight(cx, cw) + 10 + 12 + 20)) / 11;
-		int shown = Math.max(0, Math.min(Math.min(3, room), lines.size()));
-		List<Text> out = new java.util.ArrayList<>(lines.subList(0, shown));
-		if (shown > 0 && shown < lines.size()) {
-			// Cut short: end on an ellipsis instead of mid-sentence.
-			out.set(shown - 1, MenuKit.fit(this.textRenderer, MenuKit.ui(out.get(shown - 1).getString() + " " + lines.get(shown).getString()),
-					heroTextWidth(cx, cw)));
-		}
-		return out;
-	}
-
 	private void layoutGrid(int cx, int y, int cw, Runnable fill, int minTile) {
 		columns = Math.max(2, Math.min(5, (cw + GAP) / (minTile + GAP)));
 		tileWidth = (cw - 8 - (columns - 1) * GAP) / columns;
@@ -1006,7 +882,6 @@ public final class StoreScreen extends VeloWindow {
 		int cw = bodyW();
 		int y = contentY();
 		switch (shownPage() == null ? Page.WINGS : page) {
-			case FEATURED -> renderHeroBackground(context, cx, y, cw);
 			case BUNDLES -> {
 				if (StoreItems.bundles().isEmpty()) {
 					MenuKit.text(context, this.textRenderer, MenuKit.ui("No bundles right now."), cx, y + 4, MenuKit.TEXT_3);
@@ -1021,9 +896,6 @@ public final class StoreScreen extends VeloWindow {
 
 	@Override
 	protected void renderOverlayLayer(DrawContext context, int mouseX, int mouseY, float delta) {
-		if (shownPage() == Page.FEATURED) {
-			renderHero(context, bodyX(), contentY(), bodyW(), mouseX, mouseY);
-		}
 		if (region != null && (shownPage() == Page.FEATURED || shownPage() == Page.BUNDLES)) {
 			region.renderRows(context, mouseX, mouseY, delta);
 			region.renderScissorStart(context);
@@ -1041,82 +913,6 @@ public final class StoreScreen extends VeloWindow {
 		} else if (region != null) {
 			region.renderRows(context, mouseX, mouseY, delta);
 			region.renderScrollbarGrid(context, columns, tileHeight, GAP);
-		}
-	}
-
-	private void renderHeroBackground(DrawContext context, int cx, int y, int cw) {
-		WingsManager.WingType type = heroWings();
-		int accent = type == null ? MenuKit.accent() : VeloWingCard.accentFor(type.id());
-		VeloDraw.fillRounded(context, cx, y, cw, heroH, 10, 0xFF131318);
-		VeloDraw.fillRoundedGradient(context, cx, y, cw, heroH, 10, VeloUi.withAlpha(accent, 0x26), 0x00131318);
-		VeloDraw.strokeRounded(context, cx, y, cw, heroH, 10, 0x17FFFFFF);
-	}
-
-	private void renderHero(DrawContext context, int cx, int y, int cw, int mouseX, int mouseY) {
-		WingsManager.WingType type = heroWings();
-		int accent = type == null ? MenuKit.accent() : VeloWingCard.accentFor(type.id());
-		int accentText = VeloAnim.lerpArgb(accent | 0xFF000000, 0xFFFFFFFF, 0.3f);
-		int tx = cx + 18;
-		int tw = heroTextWidth(cx, cw);
-		// The text block (tag, name, description, buttons) sits centred in the hero.
-		int ty = heroButtonsY(y, cx, cw) + 20 - heroTextHeight(cx, cw);
-		WingsManager.Collection collection = WingsManager.featured().orElse(null);
-		Long until = type == null ? null : type.availableUntil();
-		// Tag + how long a limited drop stays.
-		Text tag = MenuKit.small((collection == null ? "New collection" : collection.tag()).toUpperCase(Locale.ROOT));
-		int tagW = this.textRenderer.getWidth(tag) + 10;
-		VeloDraw.fillRounded(context, tx, ty, tagW, 11, 3, VeloUi.withAlpha(accent, 0x40));
-		MenuKit.text(context, this.textRenderer, tag, tx + 5, ty + 3, accentText);
-		if (until != null) {
-			Text ends = MenuKit.mono("Ends in " + StoreItems.countdown(until));
-			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, ends, tw - tagW - 8), tx + tagW + 8, ty + 3, MenuKit.TEXT_2);
-		}
-		// The collection's name, as big as fits.
-		String name = collection == null ? "Wings" : collection.name();
-		Text title = heroTitleLarge(cx, cw) ? MenuKit.hero(name) : MenuKit.displayLg(name);
-		int titleY = ty + 11 + 9;
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, title, tw), tx, titleY, MenuKit.TEXT);
-		int textTop = titleY + heroTitleHeight(cx, cw) + 10;
-		List<Text> lines = heroLines(cx, cw);
-		for (int i = 0; i < lines.size(); i++) {
-			MenuKit.text(context, this.textRenderer, lines.get(i), tx, textTop + i * 11, MenuKit.TEXT_2);
-		}
-		int buttonsY = heroButtonsY(y, cx, cw);
-		// "from (coin) price" after the buttons.
-		List<WingsManager.WingType> all = featuredWings();
-		int from = Integer.MAX_VALUE;
-		for (WingsManager.WingType pair : all) {
-			from = Math.min(from, StoreClient.price(pair.itemId(), pair.price()));
-		}
-		if (from != Integer.MAX_VALUE) {
-			int fx = tx + this.textRenderer.getWidth(Text.literal("Shop the collection")) + 28 + 6 + this.textRenderer.getWidth(Text.literal("Try on")) + 26 + 12;
-			int fy = buttonsY + 6;
-			Text fromLabel = MenuKit.ui("from");
-			if (fx + 60 < previewX(cx, cw)) {
-				MenuKit.text(context, this.textRenderer, fromLabel, fx, fy, MenuKit.TEXT_3);
-				int coinX = fx + this.textRenderer.getWidth(fromLabel) + 9;
-				StoreCard.coin(context, coinX, fy + 3.5f, 4f);
-				MenuKit.text(context, this.textRenderer, MenuKit.uiBold(String.format(Locale.ROOT, "%,d", from)), coinX + 7, fy, 0xFFFFD56A);
-			}
-		}
-		// A thumbnail per pair: click to show it.
-		int thumbX = thumbsX(cx, cw);
-		all = thumbPairs();
-		int total = all.size() * THUMB + Math.max(0, all.size() - 1) * 8;
-		int thumbY = y + (heroH - total) / 2;
-		for (int i = 0; i < all.size(); i++) {
-			WingsManager.WingType pair = all.get(i);
-			int ty2 = thumbY + i * (THUMB + 8);
-			boolean on = type != null && pair.id().equals(type.id());
-			boolean hovered = MenuKit.inside(mouseX, mouseY, thumbX, ty2, THUMB, THUMB);
-			VeloDraw.fillRounded(context, thumbX, ty2, THUMB, THUMB, 6, on ? 0x1FFFFFFF : hovered ? 0x14FFFFFF : 0x0AFFFFFF);
-			VeloDraw.strokeRounded(context, thumbX, ty2, THUMB, THUMB, 6, on ? 0xD0FFFFFF : hovered ? 0x40FFFFFF : 0x17FFFFFF);
-			var picture = VeloWingCard.previewImage(pair.id());
-			if (picture != null) {
-				int pw = THUMB - 6;
-				int ph = pw * 3 / 4;
-				context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, picture, thumbX + 3, ty2 + (THUMB - ph) / 2, 0f, 0f, pw, ph, pw, ph, pw, ph);
-			}
 		}
 	}
 
@@ -1208,20 +1004,6 @@ public final class StoreScreen extends VeloWindow {
 
 	@Override
 	public boolean mouseClicked(net.minecraft.client.gui.Click click, boolean doubled) {
-		if (shownPage() == Page.FEATURED) {
-			List<WingsManager.WingType> all = thumbPairs();
-			int cx = bodyX();
-			int cw = bodyW();
-			int thumbX = thumbsX(cx, cw);
-			int total = all.size() * THUMB + Math.max(0, all.size() - 1) * 8;
-			int thumbY = contentY() + (heroH - total) / 2;
-			for (int i = 0; i < all.size(); i++) {
-				if (MenuKit.inside((int) click.x(), (int) click.y(), thumbX, thumbY + i * (THUMB + 8), THUMB, THUMB)) {
-					pinnedHero = all.get(i).id();
-					return true;
-				}
-			}
-		}
 		return super.mouseClicked(click, doubled);
 	}
 }

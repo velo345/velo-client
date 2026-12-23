@@ -158,7 +158,7 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 		int w = CapeEquipScreen.showcaseW();
 		int h = CapeEquipScreen.stageBottom() - y;
 		if (liveStage()) {
-			VeloDraw.fillRounded(context, x, y, w, h, 12, 0xF2141215);   // the samples need a calm ground, not the world
+			VeloDraw.fillRounded(context, x, y, w, h, 12, 0xF2151618);   // the samples need a calm ground, not the world
 		}
 		VeloDraw.fillRounded(context, x, y, w, h, 12, 0x12FFFFFF);   // glass preview panel
 		VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);

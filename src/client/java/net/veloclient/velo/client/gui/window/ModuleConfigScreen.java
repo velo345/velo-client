@@ -824,7 +824,7 @@ public final class ModuleConfigScreen extends VeloWindow {
 		// icon tile + name + category
 		int ty = y + 17;
 		boolean on = module.isEnabled();
-		VeloDraw.fillRounded(context, x, ty, 30, 30, 7, 0xFF1E1819);
+		VeloDraw.fillRounded(context, x, ty, 30, 30, 7, 0xFF26272B);
 		context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, ModuleIcons.textureFor(module.id()),
 				x + 7, ty + 7, 0f, 0f, 16, 16, 1024, 1024, 1024, 1024,
 				on ? net.veloclient.velo.client.gui.title.MenuKit.accentText() : 0xFF8E8384);
@@ -862,7 +862,7 @@ public final class ModuleConfigScreen extends VeloWindow {
 				ModulePreview.backdrop(context, box[0], box[1], box[2], box[3]);
 				ModulePreview.drawCrosshair(context, box[0], box[1], box[2], box[3]);
 			}
-			case PLAYER -> VeloDraw.fillRounded(context, box[0], box[1], box[2], box[3], 8, 0xFF141011);
+			case PLAYER -> VeloDraw.fillRounded(context, box[0], box[1], box[2], box[3], 8, 0xFF18191B);
 			case SCENE -> ModuleScenes.drawUnder(context, module, box[0], box[1], box[2], box[3]);
 			default -> {
 				// WORLD: the window has a hole here - the real game shows through; just frame it

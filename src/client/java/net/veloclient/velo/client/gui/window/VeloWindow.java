@@ -90,7 +90,7 @@ public abstract class VeloWindow extends Screen {
 	}
 
 	public static int stageWidth(int contentWidth) {
-		return Math.max(130, Math.min(300, (contentWidth - STAGE_COLUMN - 2 * STAGE_GAP) * 2 / 5));
+		return Math.max(120, Math.min(260, (contentWidth - STAGE_COLUMN - 2 * STAGE_GAP) * 3 / 10));
 	}
 
 	/** The stage {x, y, w, h} in window units, or null on a page without one. */
@@ -125,9 +125,6 @@ public abstract class VeloWindow extends Screen {
 	}
 
 	private void drawColumnTabs(DrawContext context, String[] tabs, int mouseX, int mouseY, int alpha) {
-		int h = contentBottom() - contentY();
-		VeloDraw.fillRounded(context, contentX(), contentY(), STAGE_COLUMN, h, 10, VeloStyle.glassOr(0xFF141011, 0x52000000));
-		VeloDraw.strokeRounded(context, contentX(), contentY(), STAGE_COLUMN, h, 10, 0x18FFFFFF);
 		int active = headerTab();
 		if (active >= 0 && active < tabs.length) {
 			int[] r = columnBox(active, tabs.length);
@@ -491,11 +488,15 @@ public abstract class VeloWindow extends Screen {
 		boolean live = liveStage();
 		windowX += navWidth;   // the page's own geometry, for its see-through preview
 		windowWidth -= navWidth;
-		int[] hole = live ? stageRect() : openProgress > 0.97f && !closing ? windowHole() : null;
+		// Locker and Store are open like the launcher's: no window, floating sheets and the world in between
+		int[] open = stageRect();
+		int[] hole = open == null && openProgress > 0.97f && !closing ? windowHole() : null;
 		windowX -= navWidth;
 		windowWidth += navWidth;
 		int dimMax = Math.round(look.dim * 2.55f * (glassLook() ? 0.15f : 1f));   // glass: barely a veil - the game around the window stays clear
-		if (hole == null) {
+		if (live) {
+			// the world stays as it is
+		} else if (hole == null) {
 			context.fill(0, 0, this.width, this.height, (int) (dimMax * openProgress) << 24);
 		} else {
 			// dim everything but the hole (the world shows through it untouched)
@@ -530,6 +531,7 @@ public abstract class VeloWindow extends Screen {
 		int accentRgb = net.veloclient.velo.client.gui.title.MenuKit.accent() & 0xFFFFFF;
 		// glass: one clean edge, no coloured glow; Classic: the solid window from before the glass look
 		String style = glassLook() ? "velo" : VeloStyle.classic() ? "classic" : look.style;
+		if (open == null) {
 		switch (style) {
 			case "minimal" -> {
 				// flat: no shadow at all
@@ -563,7 +565,7 @@ public abstract class VeloWindow extends Screen {
 			case "solid" -> theme.surface() | 0xFF000000;
 			case "classic" -> VeloStyle.classicGround();
 			case "neon" -> 0xFF07060A;
-			case "glow" -> VeloAnim.lerpArgb(0xFF0C0A0A, 0xFF000000 | accentRgb, 0.05f);
+			case "glow" -> VeloAnim.lerpArgb(0xFF101113, 0xFF000000 | accentRgb, 0.05f);
 			default -> 0xFF141418;
 		};
 		int baseAlpha = switch (style) {
@@ -634,6 +636,9 @@ public abstract class VeloWindow extends Screen {
 		if (style.equals("neon")) {
 			VeloDraw.strokeRounded(context, windowX + 1, windowY + 1, windowWidth - 2, windowHeight - 2, Math.max(0, radius - 1),
 					(Math.round(0x50 * openProgress) << 24) | accentRgb);
+		}
+		} else {
+			drawSheets(context, open, navWidth, radius);
 		}
 
 		windowX += navWidth;
@@ -711,7 +716,7 @@ public abstract class VeloWindow extends Screen {
 					area[0] = fixedStripRight;
 				}
 				VeloDraw.fillRounded(context, area[0], area[1], area[2], area[3], 6,
-						(glass & 0x00FFFFFF) | (Math.round(0xD8 * (1f - page) * openProgress) << 24));
+						(VeloStyle.panel() & 0x00FFFFFF) | (Math.round(0xD8 * (1f - page) * openProgress) << 24));
 			}
 			if (railId != null) {
 				MenuShell.drawLabels(context, this.textRenderer, shellState, mouseX, mouseY);
@@ -721,12 +726,22 @@ public abstract class VeloWindow extends Screen {
 		if (navWidth > 0) {
 			float f = dense();
 			net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.drawNav(context, VeloDock.active(this), mouseX / f, mouseY / f,
-					navFrame(), Math.round((windowY) / f), f, openProgress);
+					navFrame(), windowY / f, f, openProgress, open != null);
 		}
 		context.getMatrices().popMatrix();
 		net.veloclient.velo.client.gui.widget.VeloContextMenu.render(this, context, mouseX, mouseY);
 		lastTabs = headerTabs();
 		lastTab = headerTab();
+	}
+
+	/** The two sheets of an open page: categories left of the stage, items right of it (the navigation is its own). */
+	private void drawSheets(DrawContext context, int[] stage, int navWidth, int radius) {
+		int color = VeloUi.withAlpha(VeloStyle.panel(), Math.round((VeloStyle.panel() >>> 24) * openProgress));
+		int left = windowX + navWidth + 4;
+		int right = windowX + windowWidth;
+		int itemsX = stage[0] + stage[2] + STAGE_GAP - 6;
+		VeloDraw.fillRounded(context, left, windowY, stage[0] - STAGE_GAP + 6 - left, windowHeight, radius, color);
+		VeloDraw.fillRounded(context, itemsX, windowY, right - itemsX, windowHeight, radius, color);
 	}
 
 	private static final float SLIDE_PX = 16f;

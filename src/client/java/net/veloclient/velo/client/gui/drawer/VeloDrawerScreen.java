@@ -148,6 +148,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		final Runnable click;
 		java.util.function.DoubleConsumer slide;   // sliders: called with 0..1 while pressed
 		Module grip;                                 // HUD rows: drag out onto the screen
+		Runnable alt;                                // right click
 
 		Hit(float x, float y, float w, float h, Runnable click) {
 			this.x = x;
@@ -523,12 +524,14 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	/** The page marked in the navigation when a window draws it; null = the menu's own. */
 	private String navActive;
 	private float navScale = 1f;
+	/** The navigation stands as its own sheet (open pages: Locker, Store). */
+	private boolean floating;
 
 	/**
 	 * Draws the navigation as the left part of a page's frame. {@code top} is the window's top (it may still be rising in),
 	 * {@code dense} the page units per gui px, the mouse in gui px.
 	 */
-	public static void drawNav(DrawContext c, String active, float mouseX, float mouseY, int[] frame, float top, float dense, float alpha) {
+	public static void drawNav(DrawContext c, String active, float mouseX, float mouseY, int[] frame, float top, float dense, float alpha, boolean floating) {
 		if (nav == null) {
 			nav = new VeloDrawerScreen();
 		}
@@ -550,7 +553,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		ModuleScenes.scale(c, dense, dense);
 		ModuleScenes.push(c);
 		ModuleScenes.scale(c, u, u);
-		nav.renderSide(c, frame[0] / u, top / dense / u, frame[4] / u, frame[3] / u, alpha);
+		nav.floating = floating;
+		nav.renderSide(c, frame[0] / u, top / u, frame[4] / u, frame[3] / u, alpha);
 		ModuleScenes.pop(c);
 		ModuleScenes.pop(c);
 	}
@@ -1453,15 +1457,15 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	private static final int DARK_TEXT = 0xFF141416;
 
 	// the launcher's surfaces: side, panel, cards, raised
-	private static final int SIDE = 0xFF0C0B0D;
-	private static final int PANEL = 0xFF141215;
+	private static final int SIDE = 0xFF0F1012;
+	private static final int PANEL = 0xFF151618;
 
 	private static int surface() {
-		return classic() ? 0xFF1C1A1E : 0x12FFFFFF;
+		return classic() ? 0xFF222326 : 0x12FFFFFF;
 	}
 
 	private static int raised() {
-		return classic() ? 0xFF29262B : 0x1CFFFFFF;
+		return classic() ? 0xFF2E2F33 : 0x1CFFFFFF;
 	}
 
 	private void renderFull(DrawContext c, float x, float y, float w, float h, float a, boolean live) {
@@ -1546,10 +1550,15 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float r = rad(24f);
 		navBoxes.clear();
 		navIds.clear();
-		clip(c, x, y, w, h);
-		rect(c, x, y, w + r, h, r, classic() ? SIDE : 0x33000000, a);
-		unclip(c);
-		rect(c, x + w - 1f, y + 1f, 1f, h - 2f, 0f, 0x12FFFFFF, a);
+		if (floating) {
+			// an open page: its own sheet over the world
+			rect(c, x, y, w - 1f, h, r, net.veloclient.velo.client.gui.widget.VeloStyle.panel(), a);
+		} else {
+			clip(c, x, y, w, h);
+			rect(c, x, y, w + r, h, r, classic() ? SIDE : 0x33000000, a);
+			unclip(c);
+			rect(c, x + w - 1f, y + 1f, 1f, h - 2f, 0f, 0x12FFFFFF, a);
+		}
 
 		img(c, LOGO, x + (named ? 14f : (w - 20f) / 2f), y + 13f, 20f, WHITE, a);
 		if (named) {
@@ -1928,43 +1937,39 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		return y + ((list.size() + cols - 1) / cols) * (th + gap);
 	}
 
+	/** A module tile: the whole card switches it; enabled = a clean frame and a tick, settings and pin show on hover. */
 	private void card(DrawContext c, Module m, float x, float y, float w, float h, float top, float height, float a, boolean live) {
 		boolean on = m.isEnabled();
 		boolean hover = live && inside(x, y, w, h) && mouseV >= top && mouseV < top + height;
-		float ht = animTo("card:" + m.id(), hover ? 1f : 0f, 12f);
-		float r = 8f;
-		float strip = 24f;
-		float sy = y + h - strip;
-		rect(c, x, y, w, h, r, VeloAnim.lerpArgb(surface(), raised(), ht), a);
-		boolean overStrip = hover && mouseV >= sy;
-		// the on/off key: a raised button with a lip, like Velo's other main buttons
-		int face = on ? toggleFill(true, overStrip) : overStrip ? 0x2EFFFFFF : classic() ? 0xFF2B282D : 0x1CFFFFFF;
-		int lip = on ? classic() ? VeloAnim.lerpArgb(acc(), 0xFF000000, 0.35f) : 0xFFB9BEC9 : 0x66000000;
-		rect(c, x + 5f, sy, w - 10f, strip - 5f, 5f, lip, a);
-		rect(c, x + 5f, sy, w - 10f, strip - 7f, 5f, face, a);
-		if (ht > 0.01f) {
-			stroke(c, x, y, w, h, r, 1f, alpha(VeloAnim.lerpArgb(0x00FFFFFF, 0x30FFFFFF, ht), a));
-		}
-		float is = 22f;
-		moduleIcon(c, m, x + (w - is) / 2f, y + (h - strip - is) / 2f - ht * 1.5f, is, on ? classic() ? acc() : WHITE : 0xFFA59EA3, a);
-		float gx = x + w - 21f;
-		boolean gh = live && inside(gx - 4f, y + 4f, 22f, 22f);
-		if (hover) {
-			icon(c, "d_gear", gx, y + 8f, 12f, gh ? WHITE : TEXT_3, a);
-		}
-		boolean pinned = QuickToggles.isFavorite(m.id());
-		float px = x + 9f;
-		if (pinned || hover) {
-			boolean ph = live && inside(px - 4f, y + 4f, 20f, 22f);
-			icon(c, pinned ? "d_pin_on" : "d_pin", px, y + 8f, 12f, pinned ? (ph ? TEXT_2 : WHITE) : ph ? WHITE : TEXT_3, a);
-		}
+		float fh = 19f;
+		float fx = x + 4f;
+		float fy = y + h - fh - 4f;
+		float fw = w - 8f;
+		boolean footHover = hover && inside(fx, fy, fw, fh);
+		float ht = animTo("card:" + m.id(), hover && !footHover ? 1f : 0f, 12f);
+		float fht = animTo("cardFoot:" + m.id(), footHover ? 1f : 0f, 14f);
+		float ot = animTo("cardOn:" + m.id(), on ? 1f : 0f, 14f);
+		rect(c, x, y, w, h, 9f, VeloAnim.lerpArgb(surface(), raised(), ht), a);
+		// footer bar: its colour is the on/off state, clicking it opens the settings
+		int barOff = classic() ? VeloAnim.lerpArgb(0xFF2D2E33, 0xFF3B3C43, fht) : VeloAnim.lerpArgb(0x1AFFFFFF, 0x33FFFFFF, fht);
+		int barOn = VeloAnim.lerpArgb(classic() ? acc() : 0xFFEDEEF0, WHITE, fht * (classic() ? 0.14f : 1f));
+		rect(c, fx, fy, fw, fh, 6f, VeloAnim.lerpArgb(barOff, barOn, ot), a);
 		boolean blocked = m.blockedReason() != null;
-		Text name = fit(m.displayName(), true, w - 20f);
-		text(c, name, x + (w - tw(name)) / 2f, sy + (strip - 7f - 8f) / 2f, blocked ? BLOCKED : on ? toggleInk(true, overStrip) : WHITE, a);
-		hit(live, top, height, x, y, w, h - strip, () -> go(new Page(Kind.MODULE, catOf(m), m)));
-		hit(live, top, height, px - 4f, y + 4f, 22f, 26f, () -> QuickToggles.setFavorite(m.id(), !pinned));
-		hit(live, top, height, gx - 4f, y + 4f, 22f, 22f, () -> go(new Page(Kind.MODULE, catOf(m), m)));
-		hit(live, top, height, x, sy, w, strip, () -> QuickToggles.toggle(m));
+		int ink = on ? classic() ? WHITE : DARK_TEXT : footHover ? WHITE : 0xFFA2A3AA;
+		Text name = fit(m.displayName(), true, fw - 27f);
+		text(c, name, fx + 7f, fy + 5.5f, blocked && !on ? BLOCKED : ink, a);
+		icon(c, "d_gear", fx + fw - 16f, fy + 4.5f, 10f, ink, a);
+		float is = 22f;
+		moduleIcon(c, m, x + (w - is) / 2f, y + (fy - y - is) / 2f + 1f - ht, is, on ? WHITE : 0xFF77787E, a);
+		Runnable settings = () -> go(new Page(Kind.MODULE, catOf(m), m));
+		hit(live, top, height, x, y, w, h, () -> QuickToggles.toggle(m)).alt = settings;
+		hit(live, top, height, fx, fy, fw, fh + 4f, settings);
+		boolean pinned = QuickToggles.isFavorite(m.id());
+		if (pinned || hover) {
+			boolean ph = live && inside(x + 3f, y + 3f, 19f, 19f);
+			icon(c, pinned ? "d_pin_on" : "d_pin", x + 7f, y + 7f, 11f, ph ? WHITE : pinned ? TEXT_2 : TEXT_3, a);
+			hit(live, top, height, x + 3f, y + 3f, 19f, 19f, () -> QuickToggles.setFavorite(m.id(), !pinned));
+		}
 	}
 
 	// ---- header: profile dropdown
@@ -3156,7 +3161,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 				touchStartScroll = scroll.getOrDefault(touchPage, 0f);
 				return true;
 			}
-			if (h.click != null && h != glassHit) {
+			if (click.button() == 1 && h.alt != null) {
+				runWithSound(h.alt);
+			} else if (h.click != null && h != glassHit) {
 				runWithSound(h.click);
 			}
 			return true;

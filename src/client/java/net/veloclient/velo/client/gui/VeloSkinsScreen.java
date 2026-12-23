@@ -297,7 +297,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		// Arms for imported PNGs: a two-way segmented switch.
 		int segW = 46;
 		int sx = ix - 8 - segW * 2;
-		VeloDraw.fillRounded(context, sx, ty2, segW * 2, 24, 12, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF141011, 0x47000000));
+		VeloDraw.fillRounded(context, sx, ty2, segW * 2, 24, 12, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF18191B, 0x47000000));
 		// the pill glides between Classic and Slim (it jumped before)
 		float slimT = MenuKit.hover("skins:slimImport", slimImport);
 		VeloDraw.fillRounded(context, sx + 2 + segW * slimT, ty2 + 2, segW - 4, 20, 10, MenuKit.accent());
@@ -345,7 +345,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 			}
 			float t = MenuKit.hover(skin == null ? "skin:current" : "skin:" + skin.id(), hovered);
 			int edge = selected ? MenuKit.accent() : VeloAnim.lerpArgb(0x17FFFFFF, 0x38FFFFFF, t);
-			VeloDraw.fillRounded(context, cx, cy, cardW, CARD_H, 9, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(VeloAnim.lerpArgb(0xFF141011, 0xFF1A1516, t), VeloAnim.lerpArgb(0x12FFFFFF, 0x22FFFFFF, t)));
+			VeloDraw.fillRounded(context, cx, cy, cardW, CARD_H, 9, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(VeloAnim.lerpArgb(0xFF18191B, 0xFF212225, t), VeloAnim.lerpArgb(0x12FFFFFF, 0x22FFFFFF, t)));
 			if (selected && !net.veloclient.velo.client.gui.widget.VeloStyle.glass()) {
 				VeloDraw.fillRoundedGradient(context, cx, cy, cardW, CARD_H, 9, VeloUi.withAlpha(MenuKit.accent(), 0x1C), 0x00131318);
 			}
@@ -436,7 +436,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 			((net.veloclient.velo.client.gui.widget.EntityPreviewWidget) preview).show(!world);
 		}
 		if (!world) {
-			VeloDraw.fillRounded(context, x, y, w, h, 10, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF100D0D, 0x12FFFFFF));
+			VeloDraw.fillRounded(context, x, y, w, h, 10, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x12FFFFFF));
 			if (!net.veloclient.velo.client.gui.widget.VeloStyle.glass()) {
 				VeloDraw.fillRoundedGradient(context, x, y, w, h, 10, VeloUi.withAlpha(MenuKit.accent(), 0x14), 0x00111116);
 			}
@@ -447,7 +447,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		String name = skin == null ? "Your account's skin" : skin.name();
 		int by = CapeEquipScreen.stageBottom() - 30;
 		if (world) {
-			VeloDraw.fillRounded(context, x + 4, by - 40, w - 8, 66, 8, 0x99100D0D);
+			VeloDraw.fillRounded(context, x + 4, by - 40, w - 8, 66, 8, 0x99121315);
 		}
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.displaySm(name), w - 16), x + 10, by - 34, MenuKit.TEXT);
 		MenuKit.text(context, this.textRenderer, MenuKit.ui((slim ? "Slim" : "Classic") + " arms  ·  drag to turn"), x + 10, by - 19, MenuKit.TEXT_3);

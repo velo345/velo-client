@@ -71,15 +71,12 @@ public class VeloButton extends ClickableWidget {
 		// everything else = graphite with a hairline that brightens on hover.
 		boolean tinted = primary;
 		if (primary) {
-			// the white button of the menus, on a darker lip
+			// the white button of the menus: flat
 			int fill = VeloAnim.lerpArgb(0xFFF1EFF2, 0xFFFFFFFF, hoverProgress);
-			int lip = glass ? 0xFFD3D7E0 : 0xFFB5AFB8;
 			if (!this.active) {
 				fill = VeloAnim.lerpArgb(fill, 0xFF000000, 0.5f);
-				lip = VeloAnim.lerpArgb(lip, 0xFF000000, 0.5f);
 			}
-			VeloDraw.fillRounded(context, x, y, w, h, radius, lip);
-			VeloDraw.fillRounded(context, x, y, w, h - 2, radius, fill);
+			VeloDraw.fillRounded(context, x, y, w, h, radius, fill);
 		} else if (selected && glass) {
 			// glass: the selected one is a white pill with dark text (like the R-Shift tabs)
 			tinted = true;
@@ -87,14 +84,11 @@ public class VeloButton extends ClickableWidget {
 		} else if (selected) {
 			VeloDraw.fillRounded(context, x, y, w, h, radius, VeloUi.withAlpha(theme.accentStart(), 0x33 + Math.round(0x14 * hoverProgress)));
 		} else {
-			int bg = glass ? VeloAnim.lerpArgb(0x16FFFFFF, 0x26FFFFFF, hoverProgress) : VeloAnim.lerpArgb(0x0DFFFFFF, 0x1AFFFFFF, hoverProgress);
+			int bg = VeloAnim.lerpArgb(0x14FFFFFF, 0x26FFFFFF, hoverProgress);
 			if (!this.active) {
 				bg = 0x08FFFFFF;
 			}
 			VeloDraw.fillRounded(context, x, y, w, h, radius, bg);
-			if (!glass) {
-				VeloDraw.strokeRounded(context, x, y, w, h, (int) radius, VeloAnim.lerpArgb(0x17FFFFFF, 0x38FFFFFF, hoverProgress));
-			}
 		}
 
 		int textColor = primary ? 0xFF17141A : tinted ? (glass ? net.veloclient.velo.client.gui.glass.GlassPrefs.onAccent() : VeloStyle.onAccent()) : selected ? 0xFFFFFFFF : VeloStyle.text();

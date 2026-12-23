@@ -368,9 +368,15 @@ public final class VeloDraw {
 		strokeRounded(context, (float) x, y, width, height, radius, 1f, color);
 	}
 
+	/** The menus have no faint white/grey outlines: surfaces are told apart by their fill (like the launcher's). */
+	private static boolean hairline(int color) {
+		int r = color >> 16 & 0xFF, g = color >> 8 & 0xFF, b = color & 0xFF;
+		return color >>> 24 < 0x60 && Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) < 28;
+	}
+
 	public static void strokeRounded(DrawContext context, float x, float y, float width, float height, float radius,
 			float thickness, int color) {
-		if (width <= 0 || height <= 0) {
+		if (width <= 0 || height <= 0 || hairline(color)) {
 			return;
 		}
 		radius = Math.max(0, Math.min(radius, Math.min(width, height) / 2f));
