@@ -125,6 +125,8 @@ public final class StoreScreen extends VeloWindow {
 	/** The Discord link code just requested (copied as "/link CODE"), and why a request failed. */
 	private String discordCode = "";
 	private String discordError = "";
+	/** The cloaks column shows the free cloak explained instead of the catalogue. */
+	private boolean discordHelp;
 	// Header extras (coins pill, My Locker), measured when drawn.
 	private int coinsX;
 	private int coinsW;
@@ -263,6 +265,7 @@ public final class StoreScreen extends VeloWindow {
 	}
 
 	private static final String DISCORD_INVITE = "https://discord.gg/tGwn8RsMpv";
+	private static final int CHIP_BACK = 0xE014161C;
 	private int discordX;
 	private int discordW;
 
@@ -276,6 +279,7 @@ public final class StoreScreen extends VeloWindow {
 		coinsW = 12 + 10 + this.textRenderer.getWidth(amount) + 8 + this.textRenderer.getWidth(plus) + 8;
 		coinsX = headerRight() - coinsW;
 		boolean coinsHover = MenuKit.inside(mouseX, mouseY, coinsX, y, coinsW, h);
+		VeloDraw.fillRounded(context, coinsX, y, coinsW, h, h / 2, CHIP_BACK);
 		VeloDraw.fillRounded(context, coinsX, y, coinsW, h, h / 2, coinsHover ? 0x33F7C04A : 0x1FF7C04A);
 		StoreCard.coin(context, coinsX + 11f, y + h / 2f, 5f);
 		MenuKit.text(context, this.textRenderer, amount, coinsX + 22, y + (h - 8) / 2, 0xFFFFD56A);
@@ -284,14 +288,12 @@ public final class StoreScreen extends VeloWindow {
 		int ready = readyRewards();
 		Text free = MenuKit.uiBold(ready > 0 ? "\u2605 " + ready + " ready" : "\u2605 Free coins");
 		freeW = 8 + this.textRenderer.getWidth(free) + 8;
-		freeX = coinsX - 8 - freeW;
-		// the extras stay over the player: they shrink to icons before they reach the catalogue
-		int leftEdge = stageRect()[0] + 2;
-		if (freeX - 8 - 26 < leftEdge) {
-			free = MenuKit.uiBold("\u2605");
-			freeW = 8 + this.textRenderer.getWidth(free) + 8;
-			freeX = coinsX - 6 - freeW;
-		}
+		int[] stage = stageRect();
+		// the right end of the catalogue panel's header; over the title's scene the catalogue is on the right, by the coins
+		int right = stage == null || !columnOnRight() ? coinsX - 8 : stage[0] - STAGE_GAP - 8;
+		discordW = 24;
+		discordX = right - discordW;
+		freeX = discordX - 6 - freeW;
 		boolean freeHover = MenuKit.inside(mouseX, mouseY, freeX, y, freeW, h);
 		if (ready > 0) {
 			float pulse = (float) (0.5 + 0.5 * Math.sin(System.nanoTime() / 2.5e8));
@@ -304,36 +306,20 @@ public final class StoreScreen extends VeloWindow {
 		// no "My Locker" button: the Locker stands next to the Store in the navigation
 		lockerW = 0;
 		lockerX = freeX;
-		// The Discord on every tab (free Velo Neon cloak, giveaways) - it used to be a line on the Cloaks tab only.
-		Text discord = MenuKit.uiBold("Discord");
-		discordW = 8 + 10 + 4 + this.textRenderer.getWidth(discord) + 8;
-		discordX = lockerX - 8 - discordW;
-		boolean iconOnly = discordX < leftEdge;
-		if (iconOnly) {
-			discordW = 26;
-			discordX = lockerX - 6 - discordW;
-		}
-		if (discordX < headerTabsEnd() + 10) {
-			discordW = 0; // a small window: the tabs need the room (the Cloaks tab still has the banner)
-			discordX = lockerX;
-		} else {
-			boolean discordHover = MenuKit.inside(mouseX, mouseY, discordX, y, discordW, h);
-			VeloDraw.fillRounded(context, discordX, y, discordW, h, 6, discordHover ? 0xFF6B77F5 : 0xFF5865F2);
-			MenuKit.icon(context, "link", discordX + 8, y + 4, 10, 0xFFFFFFFF);
-			if (!iconOnly) {
-				MenuKit.text(context, this.textRenderer, discord, discordX + 22, y + (h - 8) / 2, 0xFFFFFFFF);
-			}
-		}
+		// The Discord on every tab (free Velo Neon cloak, giveaways): its logo, one click explains
+		boolean discordHover = MenuKit.inside(mouseX, mouseY, discordX, y, discordW, h);
+		VeloDraw.fillRounded(context, discordX, y, discordW, h, 6, discordHover ? 0xFF6B77F5 : 0xFF5865F2);
+		DiscordBanner.logo(context, discordX + 6, y + 3, 12);
 		// Owner panel, for owners (the server checks every call anyway) - just its icon when the tabs need the room.
 		ownerW = 0;
 		if (StoreClient.isOwner()) {
 			Text owner = MenuKit.ui("Owner panel");
 			ownerW = 8 + 10 + 4 + this.textRenderer.getWidth(owner) + 8;
-			ownerX = discordX - 8 - ownerW;
+			ownerX = coinsX - 8 - ownerW;
 			if (ownerX < headerTabsEnd() + 10) {
 				owner = Text.empty();
 				ownerW = 26;
-				ownerX = discordX - 8 - ownerW;
+				ownerX = coinsX - 8 - ownerW;
 			}
 			boolean ownerHover = MenuKit.inside(mouseX, mouseY, ownerX, y, ownerW, h);
 			VeloDraw.fillRounded(context, ownerX, y, ownerW, h, 6, ownerHover ? 0x1AFFFFFF : 0x0DFFFFFF);
@@ -344,7 +330,7 @@ public final class StoreScreen extends VeloWindow {
 
 	@Override
 	protected int headerExtrasLeft() {
-		return lockerX > 0 ? lockerX : headerRight() - 320;
+		return lockerX > 0 && !columnOnRight() ? lockerX : headerRight() - 320;
 	}
 
 	@Override
@@ -360,7 +346,9 @@ public final class StoreScreen extends VeloWindow {
 			return true;
 		}
 		if (discordW > 0 && MenuKit.inside(mouseX, mouseY, discordX, y, discordW, h)) {
-			VeloUi.openUrl(DISCORD_INVITE);
+			page = Page.CAPES;
+			discordHelp = true;
+			layoutContent();
 			return true;
 		}
 		if (ownerW > 0 && MenuKit.inside(mouseX, mouseY, ownerX, y, ownerW, h)) {
@@ -530,6 +518,7 @@ public final class StoreScreen extends VeloWindow {
 		this.clearChildren();
 		region = null;
 		pickedCard = null;
+		discordHelp &= page == Page.CAPES;
 		clearTryOn();
 		StoreClient.refresh(false, null);
 		int cx = bodyX();
@@ -791,12 +780,10 @@ public final class StoreScreen extends VeloWindow {
 	private DrawnCard bundleCard(StoreClient.Bundle bundle, int width, int height) {
 		return new DrawnCard(width, height, bundle.name(), (context, x, y, w, h, hover) -> {
 			int lift = Math.round(2 * hover);
-			int accent = StoreItems.accent(bundle.items().isEmpty() ? "" : bundle.items().get(0));
 			if (hover > 0.01f) {
 				VeloDraw.shadow(context, x, y - lift, w, h, 8, 12, 5, VeloUi.withAlpha(0xFF000000, Math.round(0x90 * hover)));
 			}
 			VeloDraw.fillRounded(context, x, y - lift, w, h, 8, 0xFF15151B);
-			VeloDraw.fillRoundedGradient(context, x, y - lift, w, h, 8, VeloUi.withAlpha(accent, 0x22 + Math.round(0x14 * hover)), 0x00191920);
 			VeloDraw.strokeRounded(context, x, y - lift, w, h, 8, VeloAnim.lerpArgb(0x17FFFFFF, 0x40FFFFFF, hover));
 			paintBundle(context, bundle, x, y - lift, w, h);
 		}, () -> this.client.setScreen(new BundleScreen(this, bundle)));
@@ -888,9 +875,7 @@ public final class StoreScreen extends VeloWindow {
 	/** The welcome gift: pick any one cosmetic for free - opens the capes (every item's button says "Claim free"). */
 	private DrawnCard giftBanner(int width, int height) {
 		return new DrawnCard(width, height, "Welcome gift", (context, x, y, w, h, hover) -> {
-			VeloDraw.fillRounded(context, x, y, w, h, 9, 0xFF16130C);
-			VeloDraw.fillRoundedGradient(context, x, y, w, h, 9, VeloAnim.lerpArgb(0x40F7C04A, 0x66F7C04A, hover), 0x0016130C);
-			VeloDraw.strokeRounded(context, x, y, w, h, 9, VeloAnim.lerpArgb(0x70F7C04A, 0xD0F7C04A, hover));
+			VeloDraw.fillRounded(context, x, y, w, h, 9, VeloAnim.lerpArgb(0xFF18181E, 0xFF202028, hover));
 			MenuKit.icon(context, "gift", x + 14, y + (h - 16) / 2, 16, MenuKit.GOLD);
 			String until = java.time.LocalDate.ofInstant(java.time.Instant.ofEpochMilli(StoreClient.welcomeGiftUntil()), java.time.ZoneId.systemDefault())
 					.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH));
@@ -908,9 +893,7 @@ public final class StoreScreen extends VeloWindow {
 	/** The Velo+ pitch, as in the launcher: badge, one line of what you get, "Get Velo+". */
 	private DrawnCard plusBanner(int width, int height) {
 		return new DrawnCard(width, height, "Velo+", (context, x, y, w, h, hover) -> {
-			VeloDraw.fillRounded(context, x, y, w, h, 9, 0xFF141013);
-			VeloDraw.fillRoundedGradient(context, x, y, w, h, 9, VeloAnim.lerpArgb(0x40FF2D3C, 0x5CFF2D3C, hover), 0x00141013);
-			VeloDraw.strokeRounded(context, x, y, w, h, 9, VeloAnim.lerpArgb(0x59FF2D3C, 0xB0FF2D3C, hover));
+			VeloDraw.fillRounded(context, x, y, w, h, 9, VeloAnim.lerpArgb(0xFF18181E, 0xFF202028, hover));
 			int logo = h - 28;
 			MenuKit.logo(context, x + 14, y + (h - logo) / 2, logo);
 			VeloDraw.fillRounded(context, x + 14 + logo - 9, y + (h + logo) / 2 - 11, 12, 12, 4, 0xFFFF2D3C);
@@ -1002,24 +985,38 @@ public final class StoreScreen extends VeloWindow {
 		region.layoutGrid(columns, tileWidth, tileHeight, GAP);
 	}
 
-	private static final int CAPE_BANNER_H = 34;
+	private static final int CAPE_BANNER_H = 64;
+	private static final int HELP_STEP_H = 46;
 
+	/** The banner and the cloaks - or, after a click on it, the free cloak explained in three steps. */
 	private void layoutCapes(int cx, int y, int cw) {
-		// The Velo Neon cape isn't sold: it comes from linking your Discord.
-		Text label = Text.literal(discordCode.isEmpty() ? "Link Discord" : "Copied /link " + discordCode);
-		int bw = this.textRenderer.getWidth(label) + 26;
-		VeloButton link = new VeloButton(cx + cw - 8 - bw, y + (CAPE_BANNER_H - 20) / 2, bw, 20, label,
-				b -> StoreClient.discordCode(code -> {
-					String value = code.get("code").getAsString();
-					MinecraftClient.getInstance().keyboard.setClipboard("/link " + value);
-					discordCode = value;
-					discordError = "";
-					layoutContent();
-				}, error -> {
-					discordError = error;
-					layoutContent();
-				}));
-		addDrawableChild(link);
+		int w = cw - 8;
+		addDrawableChild(new DiscordBanner(cx, y, w, CAPE_BANNER_H, () -> {
+			discordHelp = true;
+			layoutContent();
+		}));
+		if (discordHelp) {
+			region = null;
+			int sy = y + CAPE_BANNER_H + GAP;
+			addDrawableChild(new VeloButton(cx + 30, sy + 20, w - 38, 20, Text.literal("Join Discord"), b -> VeloUi.openUrl(DISCORD_INVITE)));
+			Text copy = Text.literal(discordCode.isEmpty() ? "Copy code" : "Copied: " + discordCode);
+			addDrawableChild(new VeloButton(cx + 30, sy + HELP_STEP_H + GAP + 20, w - 38, 20, copy,
+					b -> StoreClient.discordCode(code -> {
+						String value = code.get("code").getAsString();
+						MinecraftClient.getInstance().keyboard.setClipboard(value);
+						discordCode = value;
+						discordError = "";
+						layoutContent();
+					}, error -> {
+						discordError = error;
+						layoutContent();
+					})));
+			addDrawableChild(new VeloButton(cx, sy + 3 * (HELP_STEP_H + GAP), w, 20, Text.literal("Back to cloaks"), b -> {
+				discordHelp = false;
+				layoutContent();
+			}));
+			return;
+		}
 		int gy = y + CAPE_BANNER_H + GAP;
 		columns = Math.max(2, Math.min(6, (cw + GAP) / (100 + GAP)));
 		tileWidth = (cw - 8 - (columns - 1) * GAP) / columns;
@@ -1138,23 +1135,37 @@ public final class StoreScreen extends VeloWindow {
 		}
 	}
 
+	/** The three numbered steps behind the banner (its buttons are widgets). */
 	private void renderCapesBanner(DrawContext context, int cx, int y, int cw) {
-		VeloDraw.fillRounded(context, cx, y, cw, CAPE_BANNER_H, 8, 0xFF131318);
-		VeloDraw.fillRoundedGradient(context, cx, y, cw, CAPE_BANNER_H, 8, 0x335865F2, 0x00131318);
-		VeloDraw.strokeRounded(context, cx, y, cw, CAPE_BANNER_H, 8, 0x17FFFFFF);
-		MenuKit.icon(context, "link", cx + 12, y + (CAPE_BANNER_H - 12) / 2, 12, 0xFF8E9BFF);
-		String line = !discordError.isEmpty() ? discordError
-				: discordCode.isEmpty() ? "The Velo Neon cloak is free - link your Discord to get it."
-				: "Paste /link " + discordCode + " in the Velo Discord.";
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(line), cw - 160), cx + 32, y + (CAPE_BANNER_H - 8) / 2,
-				discordError.isEmpty() ? MenuKit.TEXT : MenuKit.RED_TEXT);
+		if (!discordHelp) {
+			return;
+		}
+		int w = cw - 8;
+		int sy = y + CAPE_BANNER_H + GAP;
+		String[] titles = {"Join our Discord", "Copy your code", "Post it in the link channel"};
+		for (int i = 0; i < titles.length; i++) {
+			int top = sy + i * (HELP_STEP_H + GAP);
+			VeloDraw.fillRounded(context, cx, top, w, HELP_STEP_H, 8, 0xF018181E);
+			VeloDraw.fillRounded(context, cx + 8, top + 5, 14, 14, 7, 0xFF5865F2);
+			Text number = MenuKit.uiBold(Integer.toString(i + 1));
+			MenuKit.text(context, this.textRenderer, number, cx + 15 - this.textRenderer.getWidth(number) / 2, top + 8, 0xFFFFFFFF);
+			bannerLine(context, MenuKit.uiBold(titles[i]), cx + 22, top + 8, w - 22, MenuKit.TEXT);
+		}
+		int last = sy + 2 * (HELP_STEP_H + GAP);
+		if (!discordError.isEmpty()) {
+			bannerLine(context, MenuKit.ui(discordError), cx + 22, last + 27, w - 22, MenuKit.RED_TEXT);
+		} else {
+			bannerLine(context, MenuKit.ui("Just the code. The cloak is yours."), cx + 22, last + 27, w - 22, MenuKit.TEXT_2);
+		}
+	}
+
+	private void bannerLine(DrawContext context, Text text, int x, int y, int w, int color) {
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, text, w - 16), x + 8, y, color);
 	}
 
 	private void renderPlus(DrawContext context, int cx, int y, int cw) {
 		int h = contentBottom() - y;
-		VeloDraw.fillRounded(context, cx, y, cw, h, 10, 0xFF141013);
-		VeloDraw.fillRoundedGradient(context, cx, y, cw, Math.min(140, h), 10, 0x40FF2D3C, 0x00141013);
-		VeloDraw.strokeRounded(context, cx, y, cw, h, 10, 0x59FF2D3C);
+		VeloDraw.fillRounded(context, cx, y, cw, h, 10, 0xFF18181E);
 		int tx = cx + 18;
 		int top = y + 18;
 		VeloBadge.draw(context, tx, top + 4, true);

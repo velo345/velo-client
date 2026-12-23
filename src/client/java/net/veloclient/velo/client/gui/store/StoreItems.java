@@ -151,7 +151,7 @@ final class StoreItems {
 	static void drawArt(DrawContext context, String itemId, int x, int y, int size) {
 		int accent = accent(itemId);
 		VeloDraw.fillRounded(context, x, y, size, size, 6, 0xFF1C1C23);
-		VeloDraw.fillRoundedGradient(context, x, y, size, size, 6, VeloUi.withAlpha(accent, 0x38), 0x001C1C23);
+		VeloDraw.fillRounded(context, x, y, size, size, 6, VeloUi.withAlpha(accent, 0x22));
 		var wing = wings(itemId);
 		if (wing.isPresent()) {
 			Identifier picture = VeloWingCard.previewImage(wing.get().id());

@@ -477,7 +477,6 @@ public final class TitleScreenTheme {
 			return;
 		}
 		*///?}
-		context.fillGradient(0, screenHeight - screenHeight / 4, screenWidth, screenHeight, 0x00000000, 0x66000000);
 		if (look.dim > 0) {
 			context.fill(0, 0, screenWidth, screenHeight, Math.round(look.dim * 2.4f) << 24);
 		}
@@ -492,7 +491,7 @@ public final class TitleScreenTheme {
 
 	/**
 	 * A modern "frosted glass" pill with a HUD-style futuristic treatment: a
-	 * soft drop shadow for depth, the theme's translucent surface fill, a
+	 * the theme's translucent surface fill, a
 	 * bright top hairline (the edge real glass catches light on) inset by
 	 * the corner radius so it never overhangs the rounded corners, detached
 	 * corner brackets (a targeting-reticle look, common in sci-fi UIs) that
@@ -537,12 +536,10 @@ public final class TitleScreenTheme {
 		boolean glow = hovered && active;
 		float hover = hoverProgress(x, y, glow);
 
-		VeloDraw.shadow(context, x, y, w, h, radius, 8, 1, VeloUi.withAlpha(0xFF000000, 0x38 + Math.round(0x20 * hover)));
 		int base = solidify(theme.surfaceWithOpacity(), MIN_BUTTON_ALPHA);
 		int top = VeloAnim.lerpArgb(VeloAnim.lerpArgb(base, 0xFFFFFFFF, 0.07f),
 				VeloAnim.lerpArgb(base, theme.accentStart() | 0xFF000000, 0.28f), hover);
-		int bottom = VeloAnim.lerpArgb(base, VeloAnim.lerpArgb(base, theme.accentStart() | 0xFF000000, 0.12f), hover);
-		VeloDraw.fillRoundedGradient(context, x, y, w, h, radius, top, bottom);
+		VeloDraw.fillRounded(context, x, y, w, h, radius, top);
 		if (hover > 0.01f) {
 			drawSpotlight(context, x + 1, y + 1, w - 2, h - 2, mouseX, mouseY, h * 3,
 					theme.accentStart() & 0xFFFFFF);

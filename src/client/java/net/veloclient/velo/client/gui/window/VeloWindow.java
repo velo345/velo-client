@@ -306,7 +306,7 @@ public abstract class VeloWindow extends Screen {
 			int[] r = columnBox(active, tabs.length);
 			// the white row glides to the category you picked
 			columnPill = columnPill < 0 ? r[1] : columnPill + (r[1] - columnPill) * 0.3f;
-			VeloDraw.fillRounded(context, r[0], columnPill, r[2], r[3], 7, VeloUi.withAlpha(0xFFFFFFFF, alpha * 240 / 255));
+			VeloDraw.fillRounded(context, r[0], columnPill, r[2], r[3], 7, VeloUi.withAlpha(net.veloclient.velo.client.gui.title.MenuKit.accent(), alpha * 0xD8 / 255));
 		}
 		for (int i = 0; i < tabs.length; i++) {
 			int[] r = columnBox(i, tabs.length);
@@ -317,10 +317,10 @@ public abstract class VeloWindow extends Screen {
 			}
 			boolean on = i == active;
 			boolean hovered = !on && net.veloclient.velo.client.gui.title.MenuKit.inside(mouseX, mouseY, r[0], r[1], r[2], r[3]);
-			if (hovered) {
-				VeloDraw.fillRounded(context, r[0], r[1], r[2], r[3], 7, 0x16FFFFFF);
+			if (!on) {
+				net.veloclient.velo.client.gui.title.MenuKit.glassRow(context, r[0], r[1], r[2], r[3], hovered);
 			}
-			int ink = VeloUi.withAlpha(on ? 0xFF1A0A10 : hovered ? 0xFFFFFFFF : VeloStyle.glassOr(0xFFC8C2C3, 0xFFF4F1F1), alpha);
+			int ink = VeloUi.withAlpha(on ? net.veloclient.velo.client.gui.title.MenuKit.onAccent() : hovered ? 0xFFFFFFFF : VeloStyle.glassOr(0xFFC8C2C3, 0xFFF4F1F1), alpha);
 			net.veloclient.velo.client.gui.title.MenuKit.icon(context, headerTabIcon(i), r[0] + 8, r[1] + (r[3] - 12) / 2, 12, ink);
 			net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer,
 					net.veloclient.velo.client.gui.title.MenuKit.fit(this.textRenderer, net.veloclient.velo.client.gui.title.MenuKit.uiBold(tabs[i]), r[2] - 30),
@@ -1342,7 +1342,6 @@ public abstract class VeloWindow extends Screen {
 			tabX[i] = x + total - 2;
 			total += tabW[i];
 		}
-		VeloDraw.fillRounded(context, x, y, total, h, h / 2f, VeloUi.withAlpha(0xFF000000, Math.round(0x48 * alpha / 255f)));
 		int active = headerTab();
 		if (active >= 0 && active < tabs.length) {
 			if (pillX < 0) {
@@ -1351,13 +1350,13 @@ public abstract class VeloWindow extends Screen {
 			}
 			pillX += (tabX[active] - pillX) * 0.25f;
 			pillW += (tabW[active] - pillW) * 0.25f;
-			VeloDraw.fillRounded(context, pillX, y + 2, pillW, h - 4, (h - 4) / 2f, VeloUi.withAlpha(scene ? net.veloclient.velo.client.gui.title.TitleKit.accent() : 0xFFF5F6F9, alpha));
+			VeloDraw.fillRounded(context, pillX + pad, y + h - 2, pillW - pad * 2, 2f, 1f, VeloUi.withAlpha(scene ? net.veloclient.velo.client.gui.title.TitleKit.accent() : net.veloclient.velo.client.gui.title.MenuKit.accent(), alpha));
 		}
 		int textY = y + (h - 8) / 2 + 1;
 		for (int i = 0; i < tabs.length; i++) {
 			boolean on = i == active;
 			boolean hovered = !on && mouseX >= tabX[i] && mouseX < tabX[i] + tabW[i] && mouseY >= y && mouseY < y + h;
-			int color = on ? scene ? 0xFFFFFFFF : 0xFF141416 : hovered ? 0xFFFFFFFF : 0xB8FFFFFF;
+			int color = on || hovered ? 0xFFFFFFFF : 0xB8FFFFFF;
 			net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, labels[i], tabX[i] + pad, textY,
 					VeloUi.withAlpha(color, Math.round(((color >>> 24) & 0xFF) * alpha / 255f)));
 			String badge = headerTabBadge(i);

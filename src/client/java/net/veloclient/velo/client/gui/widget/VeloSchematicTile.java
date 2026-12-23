@@ -15,7 +15,7 @@ import net.minecraft.text.Text;
 public final class VeloSchematicTile extends ClickableWidget {
 
 	/** Room under the picture for the two text lines. */
-	public static final int TEXT_HEIGHT = 27;
+	public static final int TEXT_HEIGHT = 14;
 
 	private final SchematicPreviews.Entry entry;
 	private final String name;
@@ -51,16 +51,8 @@ public final class VeloSchematicTile extends ClickableWidget {
 			String text = entry.failed() ? "No preview" : "Loading...";
 			context.drawTextWithShadow(font, text, x + (w - MinecraftClient.getInstance().textRenderer.getWidth(text)) / 2, y + pictureHeight / 2 - 4, VeloStyle.textFaint());
 		}
-		context.drawTextWithShadow(font, VeloUi.trim(name, w - 10), x + 5, y + pictureHeight + 4, VeloStyle.text());
-		SchematicPreviews.Info info = entry.info();
-		if (info != null) {
-			String line = String.format(java.util.Locale.ROOT, "%,d blocks", info.blocks());
-			String size = info.width() + "x" + info.height() + "x" + info.depth();
-			if (MinecraftClient.getInstance().textRenderer.getWidth(line + "  " + size) <= w - 10) {
-				line = size + "  " + line;
-			}
-			context.drawTextWithShadow(font, VeloUi.trim(line, w - 10), x + 5, y + pictureHeight + 15, VeloStyle.textMuted());
-		}
+		// only the name: size and block count are in the panel beside the grid, so many builds fit on screen
+		context.drawTextWithShadow(font, VeloUi.trim(name, w - 8), x + 4, y + pictureHeight + 3, VeloStyle.text());
 	}
 
 	@Override

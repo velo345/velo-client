@@ -81,6 +81,7 @@ public final class PauseMenu {
 	private static HotspotButton invite;
 	private static HotspotButton bug;
 	private static HotspotButton clip;
+	private static HotspotButton mods;
 	/**
 	 * With Essential: stand-ins for vanilla's pause buttons (and ukulib's). Essential hangs its character left of
 	 * "Back to Game" and its panel right of the button column, so the real buttons stay - invisible - in a narrow column
@@ -108,7 +109,9 @@ public final class PauseMenu {
 		bug = new HotspotButton(Text.literal("Report a bug"), () -> client.setScreen(new BugReportScreen(screen)));
 		invite = new HotspotButton(Text.literal("Invite friends"), () -> client.setScreen(new net.veloclient.velo.client.gui.WorldHostScreen(screen)));
 		clip = new HotspotButton(Text.literal("Save clip"), PauseMenu::saveClip);
-		List<ClickableWidget> all = new ArrayList<>(List.of(veloMenu, store, friends, bug, clip, invite));
+		mods = new HotspotButton(Text.literal("Mods & Packs"),
+				() -> client.setScreen(net.veloclient.velo.client.gui.window.PageTabs.modsPage(screen)));
+		List<ClickableWidget> all = new ArrayList<>(List.of(veloMenu, store, friends, bug, clip, invite, mods));
 		PROXIES.clear();
 		List<String> proxied = new ArrayList<>(List.of("menu.returnToGame", "menu.disconnect", "menu.returnToMenu", UKULIB));
 		proxied.addAll(MAIN);
@@ -212,7 +215,7 @@ public final class PauseMenu {
 		menuWasShown = menuShown;
 		if (!menuShown) {
 			// F3+Esc pauses without a menu: nothing of ours either.
-			for (HotspotButton hotspot : List.of(veloMenu, store, friends, bug, clip, invite)) {
+			for (HotspotButton hotspot : List.of(veloMenu, store, friends, bug, clip, invite, mods)) {
 				hotspot.place(0, 0, 0, 0, false);
 			}
 			return;
@@ -229,7 +232,8 @@ public final class PauseMenu {
 		// ---- Sort the buttons ----
 		java.util.Map<String, ClickableWidget> byKey = new java.util.HashMap<>();
 		List<Row> modRows = new ArrayList<>();
-		Row modsRow = null;
+		// our own Mods & Packs, always there (with or without Mod Menu)
+		Row modsRow = new Row(mods, "Mods & Packs", "mods", null);
 		recordWidgets.clear();
 		recordIcons.clear();
 		List<ClickableWidget> iconWidgets = new ArrayList<>();
@@ -266,7 +270,8 @@ public final class PauseMenu {
 			}
 			// Mod Menu gets a labelled row in the panel - as a small icon nobody recognised it.
 			if (className.startsWith("com.terraformersmc.modmenu")) {
-				modsRow = new Row(widget, "Mods", "mods", null);
+				env.undraw(widget);   // Mod Menu's own list: ours replaces it
+				widget.setX(-10000);
 				continue;
 			}
 			String iconKey = TitleScreenTheme.matchExtraIcon(TitleScreenTheme.ESCAPE_EXTRA_ICONS, label);

@@ -23,6 +23,9 @@ public final class DrawerPrefs {
 	private static boolean toured;
 	/** Menu size (Settings > Controls): 1 = the designed size, up to 1.4 for players who find it too small. */
 	private static float size = 1f;
+	/** Module tile size in the full menu: 0 small, 1 medium (default), 2 large. */
+	private static int tiles = 1;
+	private static final String[] TILE_NAMES = {"Small", "Medium", "Large"};
 
 	private DrawerPrefs() {
 	}
@@ -49,6 +52,7 @@ public final class DrawerPrefs {
 				lastFull = o != null && o.has("lastFull") && o.get("lastFull").getAsBoolean();
 				toured = o != null && o.has("toured") && o.get("toured").getAsBoolean();
 				size = o != null && o.has("size") ? Math.max(1f, Math.min(1.4f, o.get("size").getAsFloat())) : 1f;
+				tiles = o != null && o.has("tiles") ? Math.max(0, Math.min(2, o.get("tiles").getAsInt())) : 1;
 			}
 		} catch (Exception ignored) {
 			// unreadable: defaults
@@ -62,6 +66,7 @@ public final class DrawerPrefs {
 			o.addProperty("lastFull", lastFull);
 			o.addProperty("toured", toured);
 			o.addProperty("size", size);
+			o.addProperty("tiles", tiles);
 			Files.createDirectories(file().getParent());
 			Files.writeString(file(), o.toString(), StandardCharsets.UTF_8);
 		} catch (Exception ignored) {
@@ -115,6 +120,22 @@ public final class DrawerPrefs {
 			size = v;
 			save();
 		}
+	}
+
+	public static int tiles() {
+		load();
+		return tiles;
+	}
+
+	public static String tilesName() {
+		return TILE_NAMES[tiles()];
+	}
+
+	/** Settings row: Small > Medium > Large. */
+	public static void cycleTiles() {
+		load();
+		tiles = (tiles + 1) % TILE_NAMES.length;
+		save();
 	}
 
 	/** The size the menu was left in (for "Last used"). */

@@ -493,12 +493,12 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 				clipPlayer.togglePlay();
 			}
 		}));
-		hits.add(VeloUi.pill(context, x + 60, y, 22, 20, "<", 0, mouseX, mouseY, () -> {
+		hits.add(VeloUi.arrow(context, x + 60, y, 22, 20, false, mouseX, mouseY, () -> {
 			if (clipPlayer != null) {
 				clipPlayer.step(-1);
 			}
 		}));
-		hits.add(VeloUi.pill(context, x + 86, y, 22, 20, ">", 0, mouseX, mouseY, () -> {
+		hits.add(VeloUi.arrow(context, x + 86, y, 22, 20, true, mouseX, mouseY, () -> {
 			if (clipPlayer != null) {
 				clipPlayer.step(1);
 			}

@@ -199,8 +199,7 @@ public final class VeloCapeTile extends ClickableWidget {
 			VeloDraw.shadow(context, x, y, w, h, VeloStyle.RADIUS_CARD, 8, 3, VeloUi.withAlpha(0xFF000000, Math.round(0x55 * hover)));
 		}
 		int card = VeloAnim.lerpArgb(VeloStyle.card(), VeloStyle.cardHover(), hover);
-		VeloDraw.fillRoundedGradient(context, x, y, w, h, VeloStyle.RADIUS_CARD, card,
-				VeloAnim.lerpArgb(card, theme.accentStart() | 0xFF000000, 0.18f + 0.1f * hover));
+		VeloDraw.fillRounded(context, x, y, w, h, VeloStyle.RADIUS_CARD, card);
 		VeloDraw.strokeRounded(context, x, y, w, h, VeloStyle.RADIUS_CARD,
 				highlighted ? (theme.accentStart() | 0xFF000000) : VeloAnim.lerpArgb(VeloStyle.border(), VeloStyle.borderStrong(), hover));
 	}

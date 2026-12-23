@@ -192,7 +192,7 @@ public final class KeyboardDeck {
 				// a light rim along the back of the top, then the face
 				VeloDraw.fillRounded(context, fx, fy, fw, fh, radius, lighten(face, state.dim() ? 0.03f : 0.18f));
 				VeloDraw.fillRounded(context, fx, fy + px, fw, fh - px, radius, face);
-				if (state.tint() != 0 && !state.dim()) {
+				if (state.tint() != 0 && !state.dim() && !state.selected()) {
 					float bar = Math.max(px * 2, snap(u * 0.07f, px));
 					VeloDraw.fillRounded(context, fx + fw * 0.22f, ky + kh - front / 2 - bar / 2, fw * 0.56f, bar, bar / 2,
 							state.conflict() ? CONFLICT : state.tint());
@@ -201,7 +201,7 @@ public final class KeyboardDeck {
 					VeloDraw.strokeRounded(context, fx, fy, fw, fh, radius, 1f, state.conflict() ? CONFLICT : 0x803DDC97);
 				}
 				if (state.selected()) {
-					VeloDraw.strokeRounded(context, kx - 1, ky - 1, kw + 2, kh + 2, radius + 2, 1.2f, MenuKit.accent());
+					VeloDraw.strokeRounded(context, kx - 1.5f, ky - 1.5f, kw + 3, kh + 3, radius + 2, 1.5f, 0xFFFFFFFF);
 				}
 			}
 			legendsLater.add(() -> legend(context, renderer, legends, cap, state, fx, fy, fw, fh, u));
@@ -238,16 +238,19 @@ public final class KeyboardDeck {
 		if (down) {
 			face = VeloAnim.lerpArgb(face, MenuKit.accent(), 0.55f);
 		}
+		if (state.selected()) {
+			face = MenuKit.accent();   // the whole cap, not just a hairline ring: the pick has to be seen at a glance
+		}
 		return hover ? lighten(face, 0.1f) : face;
 	}
 
 	private static int ring(KeyLook state) {
-		return state.selected() ? MenuKit.accent() : state.conflict() ? CONFLICT : 0x803DDC97;
+		return state.selected() ? 0xFFFFFFFF : state.conflict() ? CONFLICT : 0x803DDC97;
 	}
 
 	private static void legend(DrawContext context, TextRenderer renderer, KeyLegends legends, Cap cap, KeyLook state,
 			float x, float y, float w, float h, float u) {
-		int colour = state.dim() ? 0xFF4C4C56 : state.reserved() ? 0xFF77777F : 0xFFF2F2F5;
+		int colour = state.selected() ? MenuKit.onAccent() : state.dim() ? 0xFF4C4C56 : state.reserved() ? 0xFF77777F : 0xFFF2F2F5;
 		if (cap.isoEnter()) {
 			word(context, renderer, "Enter", x + 1, y + u * 0.3f, w - 2, u * 0.7f, colour);
 			return;
@@ -271,27 +274,27 @@ public final class KeyboardDeck {
 		}
 	}
 
-	/** A key's name: full size if it fits, else the small font, else on two lines like printed keycaps. */
+	/**
+	 * A key's name. Single characters are printed large, every longer name in the same small size so neighbouring caps
+	 * match; only a cap with room for it splits a long name over two lines.
+	 */
 	private static void word(DrawContext context, TextRenderer renderer, String name, float x, float y, float w, float h, int colour) {
-		Text big = MenuKit.uiBold(name);
-		if (MenuKit.width(renderer, big) <= w - 2) {
-			label(context, renderer, big, x, y + (h - MenuKit.H_UI) / 2f, w, colour);
+		if (name.codePointCount(0, name.length()) == 1) {
+			label(context, renderer, MenuKit.uiBold(name), x, y + (h - MenuKit.H_UI) / 2f, w, colour);
 			return;
 		}
 		Text small = MenuKit.small(name);
 		String[] lines = switch (name) {
 			case "PrtSc" -> new String[] {"Prt", "Sc"};
 			case "ScrLk" -> new String[] {"Scr", "Lk"};
-			case "Pause" -> new String[] {"Pau", "se"};
 			case "PgUp" -> new String[] {"Pg", "Up"};
 			case "PgDn" -> new String[] {"Pg", "Dn"};
-			case "Home" -> new String[] {"Ho", "me"};
 			default -> null;
 		};
-		if (lines != null && !name.equals("Pause") && !name.equals("Home") && MenuKit.width(renderer, small) > w - 2 && h >= 11) {
-			float top = y + (h - 12) / 2f;
+		if (lines != null && MenuKit.width(renderer, small) > w - 2 && h >= 15) {
+			float top = y + (h - 13) / 2f;
 			label(context, renderer, MenuKit.small(lines[0]), x, top, w, colour);
-			label(context, renderer, MenuKit.small(lines[1]), x, top + 6, w, colour);
+			label(context, renderer, MenuKit.small(lines[1]), x, top + 7, w, colour);
 			return;
 		}
 		label(context, renderer, small, x, y + (h - 6) / 2f, w, colour);

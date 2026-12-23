@@ -210,11 +210,11 @@ public final class MouseDeck {
 		boolean hover = VeloUi.inside(mouseX, mouseY, hx, hy, hw, hh);
 		boolean down = held(id);
 		int face = KeyboardDeck.face(state, hover, down);
-		if (state.tint() != 0 && !state.dim() && !down) {
+		if (state.tint() != 0 && !state.dim() && !down && !state.selected()) {
 			face = VeloAnim.lerpArgb(face, state.conflict() ? 0xFFFF5A5F : state.tint(), 0.14f);
 		}
 		InputShapes.fill(context, outline, KeyboardDeck.lighten(face, 0.07f), VeloAnim.lerpArgb(face, SHELL_BOTTOM, 0.35f));
-		int ring = state.selected() ? MenuKit.accent() : state.conflict() ? 0xFFFF5A5F : state.free() ? 0x803DDC97 : 0x2AFFFFFF;
+		int ring = state.selected() ? 0xFFFFFFFF : state.conflict() ? 0xFFFF5A5F : state.free() ? 0x803DDC97 : 0x2AFFFFFF;
 		InputShapes.stroke(context, outline, state.selected() ? 1.2f : px * 2, ring);
 		placed.at(id, x0, y0, x1 - x0, y1 - y0);
 		hits.add(new VeloUi.Hit(hx, hy, hw, hh, () -> click.accept(id)));
@@ -225,7 +225,7 @@ public final class MouseDeck {
 		if (room < 18 || state.dim()) {
 			return;
 		}
-		int colour = state.selected() ? MenuKit.accent() : state.tint() != 0 ? state.tint() : 0xFF6E6E78;
+		int colour = state.selected() ? MenuKit.accent() : state.tint() != 0 ? state.tint() : 0xFFB4B4C0;
 		float px = 1f / Math.max(1, ClientCompat.guiScale());
 		VeloDraw.line(context, fromX, fromY, toX, toY, px * 1.5f, VeloUi.withAlpha(colour, 0x90));
 		VeloDraw.fillCircle(context, fromX, fromY, 1.3f, colour);
@@ -234,7 +234,7 @@ public final class MouseDeck {
 		boolean fits = tag != null && MenuKit.width(renderer, tag) <= room - 3;
 		float ky = fits ? toY - 8 : toY - 3;
 		int kw = MenuKit.width(renderer, key);
-		MenuKit.text(context, renderer, key, Math.round(right ? toX + 2 : toX - 2 - kw), Math.round(ky), colour);
+		MenuKit.text(context, renderer, key, Math.round(right ? toX + 2 : toX - 2 - kw), Math.round(ky), 0xFFF2F2F5); // the name stays white: the colour is in the leader
 		if (fits) {
 			int tw = MenuKit.width(renderer, tag);
 			MenuKit.text(context, renderer, tag, Math.round(right ? toX + 2 : toX - 2 - tw), Math.round(ky + 8), 0xFFC4C4CE);

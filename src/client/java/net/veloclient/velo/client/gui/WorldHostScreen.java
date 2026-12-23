@@ -268,7 +268,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		if (texture != null) {
 			MenuKit.texture(context, texture, lx, ly, 40, 64);
 		} else {
-			MenuKit.icon(context, "globe", lx + 4, ly + 4, 32, accent);
+			MenuKit.icon(context, "globe", lx + 4, ly + 4, 32, MenuKit.TEXT);
 		}
 		ly += 48;
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.display(partner.name()), lw), lx, ly, MenuKit.TEXT);
@@ -518,7 +518,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		if (big != null) {
 			cover(context, big, px, top + pad, picW, picH, 0xFFFFFFFF);
 		} else {
-			VeloDraw.fillRoundedGradient(context, px, top + pad, picW, picH, 6, (accent & 0xFFFFFF) | 0x40000000, (accent & 0xFFFFFF) | 0x10000000);
+			VeloDraw.fillRounded(context, px, top + pad, picW, picH, 6, (accent & 0xFFFFFF) | 0x24000000);
 		}
 		for (int i = 0; count > 1 && i < count; i++) {
 			int tx = px + i * (thumbW + 4);
@@ -551,7 +551,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		if (texture != null) {
 			MenuKit.texture(context, texture, lx, ly, 32, 64);
 		} else {
-			MenuKit.icon(context, "globe", lx + 4, ly + 4, 24, accent);
+			MenuKit.icon(context, "globe", lx + 4, ly + 4, 24, MenuKit.TEXT);
 		}
 		ly += 40;
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.display(partner.name()), lw), lx, ly, MenuKit.TEXT);
@@ -639,33 +639,36 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		boolean plus = net.veloclient.velo.client.namestyle.NameStyles.plus();
 		boolean hosting = WorldHosting.hosting();
 		WorldHosting.Hosted hosted = WorldHosting.hosted();
-		int accent = hosting ? MenuKit.GREEN : MenuKit.accent();
-		heroCard(context, x, y, w, 64, accent);
+		if (!plus || !WorldHosting.canHost()) {
+			// nothing to host yet: no card, just the globe, one line and the button in the middle of the page
+			int mid = x + w / 2;
+			int top = y + Math.max(8, (contentBottom() - y - 110) * 2 / 5);
+			MenuKit.icon(context, "globe", mid - 18, top, 36, MenuKit.TEXT);
+			centered(context, MenuKit.display(!plus ? "Invite friends into this world" : "Open a singleplayer world to invite friends"), mid, top + 50, MenuKit.TEXT);
+			if (!plus) {
+				centered(context, MenuKit.ui("Friends join for free with Velo+. No port forwarding."), mid, top + 68, MenuKit.TEXT_2);
+				pill(context, mid - 55, top + 88, 110, 22, "Get Velo+", true, mouseX, mouseY, dt, () -> {
+					net.veloclient.velo.client.gui.store.StoreScreen.showPlus();
+					this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
+				});
+			}
+			return;
+		}
+		heroCard(context, x, y, w, 64);
 		if (hosting) {
 			livePulse(context, x + 28, y + 32);
 			float ring = (System.nanoTime() / 1e9f) % 1.6f / 1.6f;
 			VeloDraw.strokeRounded(context, x + 28 - 6 - ring * 6, y + 32 - 6 - ring * 6, 12 + ring * 12, 12 + ring * 12, 6 + ring * 6, 1.2f,
 					(Math.round((1 - ring) * 140) << 24) | (MenuKit.GREEN & 0xFFFFFF));
 		} else {
-			MenuKit.icon(context, "globe", x + 16, y + 20, 24, MenuKit.accentText());
+			MenuKit.icon(context, "globe", x + 16, y + 20, 24, MenuKit.TEXT);
 		}
-		String title = !WorldHosting.canHost() ? "Open a singleplayer world to invite friends" : hosting ? "Friends can join your world" : "Invite friends into this world";
+		String title = hosting ? "Friends can join your world" : "Invite friends into this world";
 		MenuKit.text(context, this.textRenderer, MenuKit.display(title), x + 50, y + 16, MenuKit.TEXT);
-		String sub = !plus ? "Inviting is part of Velo+ - your friends join for free, no port forwarding."
-				: hosting ? (WorldHosting.status().isEmpty() ? (hosted == null ? "" : hosted.guests() + " connected through Velo · backed up before opening")
+		String sub = hosting ? (WorldHosting.status().isEmpty() ? (hosted == null ? "" : hosted.guests() + " connected through Velo · backed up before opening")
 						: WorldHosting.status())
 				: "No port forwarding, no IP to share. Your world is backed up first.";
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(sub), w - 190), x + 50, y + 37, MenuKit.TEXT_2);
-		if (!plus) {
-			pill(context, x + w - 110, y + 22, 96, 22, "Get Velo+", true, mouseX, mouseY, dt, () -> {
-				net.veloclient.velo.client.gui.store.StoreScreen.showPlus();
-				this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
-			});
-			return;
-		}
-		if (!WorldHosting.canHost()) {
-			return;
-		}
 		pill(context, x + w - 124, y + 22, 110, 22, working ? "Working..." : hosting ? "Close world" : "Open world", !hosting, mouseX, mouseY, dt,
 				() -> run(hosting ? "Closing..." : "Opening your world...", d -> {
 					if (hosting) {
@@ -699,7 +702,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		// Share code.
 		sy = section(context, "JOIN CODE - SHARE IT ANYWHERE, THEY KNOCK, YOU LET THEM IN", x, sy, null);
 		String code = hosted == null ? null : hosted.code();
-		heroCard(context, x, sy, w, 40, MenuKit.accent());
+		heroCard(context, x, sy, w, 40);
 		if (code != null) {
 			MenuKit.text(context, this.textRenderer, MenuKit.displayLg("VELO-" + code), x + 14, sy + 12, MenuKit.TEXT);
 			pill(context, x + w - 214, sy + 10, 66, 20, "Copy", true, mouseX, mouseY, dt, () -> {
@@ -879,10 +882,13 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		return MenuKit.inside(mouseX, mouseY, x, y, w, h) && (clipBottom <= 0 || mouseY >= clipTop && mouseY < clipBottom);
 	}
 
-	private void heroCard(DrawContext context, int x, int y, int w, int h, int accent) {
-		if (!net.veloclient.velo.client.gui.widget.VeloStyle.glass()) VeloDraw.shadow(context, x, y, w, h, 12, 14, 4, 0x45000000);
-		VeloDraw.fillRoundedGradient(context, x, y, w, h, 12, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr((accent & 0xFFFFFF) | 0x2A000000, 0x1FFFFFFF), net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xF2121217, 0x10FFFFFF));
-		VeloDraw.strokeRounded(context, x, y, w, h, 12, (accent & 0xFFFFFF) | 0x55000000);
+	/** A flat card: one quiet fill, no gradient, tint or shadow - the colour stays on the icon and the button. */
+	private void centered(DrawContext context, Text text, int mid, int y, int color) {
+		MenuKit.text(context, this.textRenderer, text, mid - MenuKit.width(this.textRenderer, text) / 2, y, color);
+	}
+
+	private void heroCard(DrawContext context, int x, int y, int w, int h) {
+		VeloDraw.fillRounded(context, x, y, w, h, 12, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xF217171C, 0x18FFFFFF));
 	}
 
 	private void livePulse(DrawContext context, int cx, int cy) {

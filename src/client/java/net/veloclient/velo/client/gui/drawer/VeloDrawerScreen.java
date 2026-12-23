@@ -649,9 +649,6 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float pad = Math.max(2f, Math.min(10f, (w - 28f - words - (n - 1) * 3f) / (2f * n)));
 		float px = x + 14f;
 		float py = rowTop + 33f;
-		if (glass) {
-			rect(c, px - 3f, py - 3f, n * (pad * 2f + 3f) + words - 3f + 6f, 28f, 9f, 0x38000000, a);
-		}
 		float at = px;
 		for (int i = 0; i < n; i++) {
 			float tabW = tw(B(tabs[i])) + extra[i] + pad * 2f;
@@ -672,19 +669,15 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 				headPillW += (boxes[active][2] - headPillW) * step;
 			}
 			headNanos = System.nanoTime();
-			rect(c, x + headPill, py, headPillW, 22f, 6f, 0xFFF5F6F9, a);
+			rect(c, x + headPill + pad, py + 19f, headPillW - pad * 2f, 2f, 1f, MenuKit.accent(), a);
 		}
 		for (int i = 0; i < n; i++) {
 			float bx = boxes[i][0];
 			float bw = boxes[i][2];
 			boolean on = i == active;
 			boolean hover = mouseU >= bx && mouseU < bx + bw && mouseV >= py && mouseV < py + 22f;
-			boolean under = active >= 0 && Math.abs(x + headPill + headPillW / 2f - (bx + bw / 2f)) < bw / 2f;
-			if (!under) {
-				rect(c, bx, py, bw, 22f, 6f, hover && !on ? raised() : glass ? 0 : surface(), a);
-			}
 			Text label = B(tabs[i]);
-			text(c, label, bx + pad, py + 7f, under ? DARK_TEXT : hover ? WHITE : TEXT_2, a);
+			text(c, label, bx + pad, py + 7f, on || hover ? WHITE : TEXT_2, a);
 			if (badges[i] != null) {
 				float gx = bx + pad + tw(label) + 4f;
 				rect(c, gx, py + 4f, extra[i] - 4f, 14f, 7f, MenuKit.accent(), a);
@@ -2089,19 +2082,24 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 					: id.equals("modules") && (glass || page().kind() != Kind.MODULE) && search.isEmpty();
 			boolean hover = inside(x + 8f, iy, w - 16f, ih);
 			float ht = animTo("side:" + id, hover ? 1f : 0f, 14f);
+			if (!on && !glass) {
+				// the title screen's buttons: faint glass with a light along the top
+				rect(c, x + 8f, iy, w - 16f, ih, 6f, VeloAnim.lerpArgb(0x0CFFFFFF, 0x1FFFFFFF, ht), a);
+				rect(c, x + 14f, iy, w - 28f, 0.5f, 0f, 0x1EFFFFFF, a);
+			}
 			if (on && glass) {
 				rect(c, x + 8f, iy, w - 16f, ih, 7f, toneFill(false), a);
 			} else if (on) {
 				// Velo's mark, as on the title screen: a bar at the left edge
-				rect(c, x + 8f, iy, w - 16f, ih, 6f, raised(), a);
-				rect(c, x + 1f, iy + 3f, 3f, ih - 6f, 1.5f, classic() ? acc() : WHITE, a);
-			} else if (ht > 0.01f) {
+				rect(c, x + 8f, iy, w - 16f, ih, 6f, (acc() & 0x00FFFFFF) | 0xD8000000, a);
+				rect(c, x + 14f, iy, w - 28f, 0.5f, 0f, 0x40FFFFFF, a);
+			} else if (glass && ht > 0.01f) {
 				rect(c, x + 8f, iy, w - 16f, ih, 6f, VeloAnim.lerpArgb(0x00FFFFFF, 0x12FFFFFF, ht), a);
 			}
 			int ink = on && glass ? onTone() : on || hover ? WHITE : TEXT_2;
 			float size = Math.min(12f, ih - 4f);
 			float shift = named ? ht * 1.5f : 0f;
-			icon(c, row[1], (named ? x + 16f + shift : x + (w - size) / 2f), iy + (ih - size) / 2f, size, on && classic() ? acc() : ink, a);
+			icon(c, row[1], (named ? x + 16f + shift : x + (w - size) / 2f), iy + (ih - size) / 2f, size, ink, a);
 			if (named) {
 				text(c, B(row[2]), x + 34f + shift, iy + (ih - 8f) / 2f, ink, a);
 			} else if (hover) {
@@ -2285,11 +2283,12 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float s = Math.min(scroll.getOrDefault(p, 0f), scrollMax.getOrDefault(p, Float.MAX_VALUE));
 		float gx = x + 16f;
 		float gw = pw - 32f;
-		float gap = 9f;
-		int cols = classic() ? Math.max(2, Math.min(6, (int) ((gw + gap) / (124f + gap))))
-				: Math.max(2, Math.min(4, (int) ((gw + gap) / (150f + gap))));
+		float gap = 10f;
+		// Settings > Module tiles: small / medium / large = 6 / 5 / 4 a row, fewer when the menu is narrow
+		int tile = DrawerPrefs.tiles();
+		int cols = Math.max(2, Math.min(new int[] {6, 5, 4}[tile], (int) ((gw + gap) / (96f + gap))));
 		float cw = (gw - gap * (cols - 1)) / cols;
-		float chh = classic() ? 86f : 122f;
+		float chh = classic() ? new float[] {76f, 86f, 100f}[tile] : new float[] {88f, 102f, 122f}[tile];
 		float y = top - s;
 		float y0 = y;
 		List<String> titles = new ArrayList<>();
@@ -2367,8 +2366,10 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		rect(c, x, y, w, h, 18f, VeloAnim.lerpArgb(0x12FFFFFF, classic() ? 0x1CFFFFFF : 0x1FFFFFFF, ht), a);
 		stroke(c, x, y, w, h, 18f, 1f, alpha(classic() ? VeloAnim.lerpArgb(0x17FFFFFF, VeloUi.withAlpha(acc(), 0xB0), ht) : 0x17FFFFFF, a));
 		spot(c, x, y, w, h, 18f, top, height, a, live);
-		rect(c, x + 14f, y + 14f, 32f, 32f, 11f, 0x1FFFFFFF, a);
-		icon(c, f.icon(), x + 22f, y + 22f, 16f, accIcon(), a);
+		float box = h < 96f ? 24f : 32f;
+		float in = h < 96f ? 9f : 14f;
+		rect(c, x + in, y + in, box, box, box / 3f, 0x1FFFFFFF, a);
+		icon(c, f.icon(), x + in + (box - 16f) / 2f, y + in + (box - 16f) / 2f, 16f, accIcon(), a);
 		icon(c, "d_chev_r", x + w - 28f, y + 22f, 14f, hover ? WHITE : TEXT_3, a);
 		text(c, fit(f.name(), true, w - 28f), x + 14f, y + h - 32f, WHITE, a);
 		text(c, fit(f.blurb(), false, w - 28f), x + 14f, y + h - 18f, TEXT_3, a);
@@ -2416,11 +2417,16 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		boolean on = m.isEnabled();
 		boolean hover = live && inside(x, y, w, h) && mouseV >= top && mouseV < top + height;
 		boolean glass = !classic();
-		float sw = glass ? 27f : 22f;
-		float sh = glass ? 15f : 12f;
-		float sx = x + w - sw - (glass ? 10f : 7f);
-		float sy = glass ? y + h - 29f : y + 7f;
-		float switchTop = glass ? y + h - 44f : y;
+		boolean compact = w < 142f;
+		boolean mini = glass && w < 115f;   // the small tiles: switch in the corner, the name gets the whole strip
+		float pad = compact ? 8f : 10f;
+		float strip = mini ? 28f : 44f;
+		boolean low = glass && !mini;
+		float sw = glass && !compact ? 27f : 22f;
+		float sh = glass && !compact ? 15f : 12f;
+		float sx = x + w - sw - (low ? pad : 7f);
+		float sy = low ? y + h - 22f - sh / 2f : y + 7f;
+		float switchTop = low ? y + h - 44f : y;
 		boolean switchHover = hover && inside(sx - 5f, switchTop, sw + 12f, sh + 14f);
 		float ht = animTo("card:" + m.id(), hover && !switchHover ? 1f : 0f, 12f);
 		float ot = animTo("cardOn:" + m.id(), on ? 1f : 0f, 14f);
@@ -2429,8 +2435,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		if (glass) {
 			// a picture on top, name and switch on a strip below
 			rect(c, x, y, w, h, 9f, VeloAnim.lerpArgb(0x14FFFFFF, 0x24FFFFFF, ht), a);
-			clip(c, x, y, w, h - 44f);
-			rect(c, x, y, w, h - 35f, 9f, VeloAnim.lerpArgb(0x24000000, 0x10FFFFFF, ht), a);
+			clip(c, x, y, w, h - strip);
+			rect(c, x, y, w, h - strip + 9f, 9f, VeloAnim.lerpArgb(0x24000000, 0x10FFFFFF, ht), a);
 			unclip(c);
 			stroke(c, x, y, w, h, 9f, 1f, alpha(0x14FFFFFF, a));
 		} else {
@@ -2439,15 +2445,18 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		spot(c, x, y, w, h, 9f, top, height, a, live);
 		knob(c, sx, sy, sw, sh, ot, switchHover, a);
 		boolean blocked = m.blockedReason() != null;
-		float is = glass ? 30f : 24f;
-		float iy = glass ? y + (h - 36f - is) / 2f - ht : y + (h - is) / 2f - 5f - ht;
+		float is = glass ? h < 112f ? 24f : 30f : h < 80f ? 20f : 24f;
+		float iy = y + (h - is) / 2f - 5f - ht;
 		int ink = on ? WHITE : hover ? 0xFFB9BAC0 : glass ? 0x8CFFFFFF : 0xFF77787E;
-		moduleIcon(c, m, x + (w - is) / 2f, glass ? y + (h - 44f - is) / 2f - ht : iy, is, ink, a);
-		if (glass) {
-			float room = w - sw - 28f;
-			text(c, fit(m.displayName(), true, room), x + 10f, y + h - 33f, blocked ? BLOCKED : WHITE, a);
+		moduleIcon(c, m, x + (w - is) / 2f, glass ? y + (h - strip - is) / 2f - ht + (mini ? 2f : 0f) : iy, is, ink, a);
+		if (mini) {
+			Text name = fit(m.displayName(), true, w - 12f);
+			text(c, name, x + (w - tw(name)) / 2f, y + h - 18f, blocked ? BLOCKED : WHITE, a);
+		} else if (glass) {
+			float room = w - sw - 2f * pad - 4f;
+			text(c, fit(m.displayName(), true, room), x + pad, y + h - 33f, blocked ? BLOCKED : WHITE, a);
 			String line = CARD_LINE.getOrDefault(m.id(), net.veloclient.velo.client.gui.widget.ModuleTags.tag(m));
-			text(c, fit(line, false, room), x + 10f, y + h - 18f, TEXT_3, a);
+			text(c, fit(line, false, room), x + pad, y + h - 18f, TEXT_3, a);
 		} else {
 			Text name = fit(m.displayName(), true, w - 14f);
 			text(c, name, x + (w - tw(name)) / 2f, y + h - 17f, blocked ? BLOCKED : on || hover ? WHITE : 0xFF96979E, a);
@@ -2462,7 +2471,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		if (m.isNew()) {
 			Text badge = B("NEW");
 			float bw = tw(badge) + 10f;
-			float bx = glass ? x + w - bw - 7f : x + 22f;   // classic: the switch is top right, so next to the pin
+			float bx = low ? x + w - bw - 7f : x + 22f;   // classic: the switch is top right, so next to the pin
 			rect(c, bx, y + 7f, bw, 13f, 4f, glass ? tone() : acc(), a);
 			text(c, badge, bx + 5f, y + 10f, glass ? onTone() : onAcc(), a);
 		}

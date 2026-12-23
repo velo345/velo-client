@@ -32,8 +32,8 @@ public final class CommunitySchematicsScreen extends VeloWindow {
 
 	private static final ExecutorService IO = Executors.newVirtualThreadPerTaskExecutor();
 	private static final String[][] SORTS = {{"hot", "Recommended"}, {"new", "New"}, {"top", "Top"}, {"mine", "Mine"}};
-	private static final int TILE_WIDTH = 132;
-	private static final int TILE_GAP = 10;
+	private static final int TILE_WIDTH = 86;
+	private static final int TILE_GAP = 6;
 
 	private String sort = "hot";
 	private String query = "";

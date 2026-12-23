@@ -80,6 +80,7 @@ public final class TitleMenu {
 	static HotspotButton jumpCard;
 	/** Easter egg: the logo, clicked 10 times, turns gold for the session. */
 	static HotspotButton logoSpot;
+	private static HotspotButton modsSpot;
 	private static int logoClicks;
 	static HotspotButton storeCard;
 	static HotspotButton friends;
@@ -139,7 +140,9 @@ public final class TitleMenu {
 		discoverRow = new HotspotButton(Text.literal("Discover"),
 				() -> client.setScreen(net.veloclient.velo.client.gui.WorldHostScreen.discover(screen)));
 		logoSpot = new HotspotButton(Text.literal("Velo"), TitleMenu::logoClicked);
-		List<ClickableWidget> out = new ArrayList<>(List.of(storeRow, jumpCard, storeCard, friends, discoverRow, accountPill, logoSpot));
+		modsSpot = new HotspotButton(Text.literal("Mods & Packs"),
+				() -> client.setScreen(net.veloclient.velo.client.gui.window.PageTabs.modsPage(screen)));
+		List<ClickableWidget> out = new ArrayList<>(List.of(storeRow, jumpCard, storeCard, friends, discoverRow, accountPill, logoSpot, modsSpot));
 		out.addAll(GlassTitle.createHotspots(screen));
 		PROXIES.clear();
 		for (String key : MAIN_KEYS) {
@@ -271,7 +274,8 @@ public final class TitleMenu {
 		// ---- Sort the buttons ----
 		java.util.Map<String, ClickableWidget> byKey = new java.util.HashMap<>();
 		List<Row> modRows = new ArrayList<>();
-		Row modsRow = null;
+		// our own Mods & Packs, always there (with or without Mod Menu)
+		Row modsRow = new Row(modsSpot, Text.literal("Mods & Packs"), null, true, false, false);
 		List<Icon> icons = new ArrayList<>();
 		ClickableWidget ukulib = env.ukulib();
 		int columnRight = margin + 260;
@@ -324,7 +328,9 @@ public final class TitleMenu {
 			}
 			// Mod Menu and the replay viewers get real, labelled rows - as small icons nobody recognised them.
 			if (className.startsWith("com.terraformersmc.modmenu")) {
-				modsRow = new Row(widget, Text.literal("Mods"), null, true, false, false);
+				widget.visible = false;   // Mod Menu's own list: ours replaces it
+				widget.setX(-10000);
+				widget.setY(-10000);
 				continue;
 			}
 			if (TitleScreenTheme.matchExtraIcon(TitleScreenTheme.TITLE_SIDE_ICONS, label) != null

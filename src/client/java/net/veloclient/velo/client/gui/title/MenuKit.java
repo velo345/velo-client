@@ -286,11 +286,17 @@ public final class MenuKit {
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, texture, x, y, 0f, 0f, size, size, sourceSize, sourceSize, sourceSize, sourceSize);
 	}
 
-	/** A glass card: soft shadow, dark translucent fill, hairline edge. */
+	/** A glass card: dark translucent fill and a hairline edge (no drop shadow: it read as dirt over the world). */
 	/** When set (the pause menu, while it draws), every panel's rect is collected here - the blur goes behind them. */
 	public static java.util.List<int[]> panelSink;
 	/** The pause menu's slide-in offset while it draws a column: the blur behind a panel follows the panel (VELO-183). */
 	public static int sinkOffsetX;
+
+	/** A navigation row in the title screen's glass: a faint fill and a light along its top edge. */
+	public static void glassRow(DrawContext context, int x, int y, int w, int h, boolean hovered) {
+		VeloDraw.fillRounded(context, x, y, w, h, 7, hovered ? 0x1FFFFFFF : 0x0CFFFFFF);
+		VeloDraw.fillRounded(context, x + 7, y, w - 14, 0.5f, 0f, 0x1EFFFFFF);
+	}
 
 	public static void panel(DrawContext context, int x, int y, int w, int h, int radius) {
 		// only while the pause menu is the open screen: the sink stays set after it, and every Velo screen opened from it
@@ -312,7 +318,6 @@ public final class MenuKit {
 			}
 			return;
 		}
-		VeloDraw.shadow(context, x, y, w, h, radius, 14, 4, 0x55000000);
 		VeloDraw.fillRounded(context, x, y, w, h, radius, PANEL);
 		VeloDraw.strokeRounded(context, x, y, w, h, radius, HAIRLINE);
 	}

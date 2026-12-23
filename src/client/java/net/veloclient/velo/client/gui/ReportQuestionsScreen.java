@@ -117,9 +117,9 @@ public final class ReportQuestionsScreen extends VeloWindow {
 		int navW = all.size() > 1 ? 74 : 0;
 		context.drawTextWithShadow(this.textRenderer, VeloUi.trim("Your report: " + q.title(), w - navW - 6), x, y + 4, VeloStyle.text());
 		if (all.size() > 1) {
-			hits.add(VeloUi.pill(context, x + w - navW, y, 20, 16, "<", 0, mouseX, mouseY, () -> switchTo(all.get((index - 1 + all.size()) % all.size()).id())));
+			hits.add(VeloUi.arrow(context, x + w - navW, y, 20, 16, false, mouseX, mouseY, () -> switchTo(all.get((index - 1 + all.size()) % all.size()).id())));
 			context.drawCenteredTextWithShadow(this.textRenderer, (index + 1) + "/" + all.size(), x + w - navW / 2, y + 4, VeloStyle.textMuted());
-			hits.add(VeloUi.pill(context, x + w - 20, y, 20, 16, ">", 0, mouseX, mouseY, () -> switchTo(all.get((index + 1) % all.size()).id())));
+			hits.add(VeloUi.arrow(context, x + w - 20, y, 20, 16, true, mouseX, mouseY, () -> switchTo(all.get((index + 1) % all.size()).id())));
 		}
 
 		// the conversation, newest at the bottom, as far up as there's room

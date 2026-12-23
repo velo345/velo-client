@@ -509,12 +509,12 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 				continue;
 			}
 			if (active) {
-				VeloDraw.fillRounded(context, r[0], r[1], r[2], r[3], 7, 0xF0FFFFFF);
-			} else if (hovered) {
-				VeloDraw.fillRounded(context, r[0], r[1], r[2], r[3], 7, 0x16FFFFFF);
+				VeloDraw.fillRounded(context, r[0], r[1], r[2], r[3], 7, VeloUi.withAlpha(MenuKit.accent(), 0xD8));
+			} else {
+				MenuKit.glassRow(context, r[0], r[1], r[2], r[3], hovered);
 			}
 			boolean none = rows[i][1].equals("None");
-			int ink = active ? 0xFF1A0A10 : hovered ? MenuKit.TEXT : net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(none ? MenuKit.TEXT_3 : 0xFFC8C2C3, none ? 0xFFBDB7B9 : 0xFFF4F1F1);
+			int ink = active ? MenuKit.onAccent() : hovered ? MenuKit.TEXT : net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(none ? MenuKit.TEXT_3 : 0xFFC8C2C3, none ? 0xFFBDB7B9 : 0xFFF4F1F1);
 			MenuKit.icon(context, rows[i][2], r[0] + 8, r[1] + (r[3] - 12) / 2, 12, ink);
 			MenuKit.text(context, font, MenuKit.fit(font, MenuKit.uiBold(rows[i][0]), r[2] - 30), r[0] + 26, r[1] + (r[3] - 8) / 2 + 1, ink);
 			if (hovered) {
@@ -600,7 +600,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		int px = stageX();
 		int py = stageBottom() + 8;
 		// ends on the same line as the columns beside it
-		VeloDraw.fillRounded(context, px, py, showcaseW(), frameBottom - py, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x8C14161C));
+		VeloDraw.fillRounded(context, px, py, showcaseW(), frameBottom + PADDING - py, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x8C14161C));
 		MenuKit.text(context, font, MenuKit.uiBold("Loadouts"), px + 10, py + 9, MenuKit.TEXT);
 		for (int[] c : loadoutChips(font)) {
 			boolean hovered = MenuKit.inside(mouseX, mouseY, c[0], c[1], c[2], c[3]);

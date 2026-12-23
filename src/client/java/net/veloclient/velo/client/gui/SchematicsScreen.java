@@ -58,10 +58,10 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 
 
 	/** The narrowest a schematic card gets before there is one column less. */
-	private static final int CARD_MIN_WIDTH = 108;
-	private static final int SEARCH_TILE_WIDTH = 108;
-	private static final int SEARCH_TILE_HEIGHT = 108;
-	private static final int TILE_GAP = 8;
+	private static final int CARD_MIN_WIDTH = 60;
+	private static final int SEARCH_TILE_WIDTH = 82;
+	private static final int SEARCH_TILE_HEIGHT = 82;
+	private static final int TILE_GAP = 6;
 	private static final int TOGGLE_ROW_HEIGHT = 20;
 	private static final int SEARCH_ROW_HEIGHT = 20;
 
@@ -137,7 +137,7 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 		List<Path> files = browseMode ? List.of() : listFiles(format.folder(), format.extension());
 		empty = !browseMode && files.isEmpty();
 		Path selected = files.contains(lastSelected) ? lastSelected : files.isEmpty() ? null : files.get(0);
-		int panelWidth = selected == null ? 0 : Math.max(150, Math.min(320, contentWidth() * 42 / 100));
+		int panelWidth = selected == null ? 0 : Math.max(128, Math.min(240, contentWidth() * 32 / 100));
 		int listWidth = contentWidth() - (panelWidth == 0 ? 0 : panelWidth + TILE_GAP);
 		gridArea = new int[] {contentX(), areaTop, listWidth, gridHeight};
 		if (browseMode) {
@@ -148,7 +148,7 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 			// room for the scrollbar beside the cards
 			gridColumns = Math.max(1, (listWidth - 8 + TILE_GAP) / (CARD_MIN_WIDTH + TILE_GAP));
 			currentTileWidth = (listWidth - 8 - (gridColumns - 1) * TILE_GAP) / gridColumns;
-			currentTileHeight = currentTileWidth * 2 / 3 + VeloSchematicTile.TEXT_HEIGHT;
+			currentTileHeight = currentTileWidth * 3 / 4 + VeloSchematicTile.TEXT_HEIGHT;
 		}
 		scrollRegion = new VeloScrollRegion(contentX(), areaTop, listWidth, gridHeight);
 		panel = null;

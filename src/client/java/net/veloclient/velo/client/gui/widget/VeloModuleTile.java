@@ -111,7 +111,7 @@ public final class VeloModuleTile extends ClickableWidget {
 		}
 		int card = VeloAnim.lerpArgb(VeloStyle.card(), VeloStyle.cardHover(), hoverProgress);
 		int top = VeloAnim.lerpArgb(card, VeloStyle.accentSoft(0.22f), on);
-		VeloDraw.fillRoundedGradient(context, x, y, w, h, radius, top, card);
+		VeloDraw.fillRounded(context, x, y, w, h, radius, top);
 		int border = VeloAnim.lerpArgb(VeloAnim.lerpArgb(VeloStyle.border(), VeloStyle.borderStrong(), hoverProgress),
 				VeloUi.withAlpha(theme.accentStart(), 0xA0), on);
 		VeloDraw.strokeRounded(context, x, y, w, h, radius, border);

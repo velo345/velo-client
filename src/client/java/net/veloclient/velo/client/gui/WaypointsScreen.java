@@ -100,13 +100,16 @@ public final class WaypointsScreen extends VeloWindow implements net.veloclient.
 		int deathToggleWidth = VeloUi.toggleWidth("Death waypoints");
 		int visibleWidth = showWidth + deathToggleWidth + 14;
 		int pickerWidth = width - visibleWidth - 58;
-		hits.add(VeloUi.pill(context, x, y, 20, 20, "<", 0, mouseX, mouseY, () -> cycleWorld(worldList, -1)));
-		VeloDraw.fillRounded(context, x + 24, y, pickerWidth, 20, 5, VeloUi.withAlpha(0xFF000000, 0x40));
+		// one bar: the world's name between two thin arrows
+		int barWidth = pickerWidth + 48;
+		VeloDraw.fillRounded(context, x, y, barWidth, 20, 7, 0x12FFFFFF);
+		hits.add(VeloUi.arrow(context, x, y, 22, 20, false, mouseX, mouseY, () -> cycleWorld(worldList, -1)));
 		String current = WaypointManager.currentWorldKey();
 		String worldLabel = world == null ? "No waypoints yet" : WaypointManager.worldName(world)
 				+ (world.equals(current) ? "  - you are here" : "");
-		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(worldLabel, pickerWidth - 14), x + 32, y + 6, theme.text());
-		hits.add(VeloUi.pill(context, x + 28 + pickerWidth, y, 20, 20, ">", 0, mouseX, mouseY, () -> cycleWorld(worldList, 1)));
+		String shownWorld = VeloUi.trim(worldLabel, barWidth - 52);
+		context.drawTextWithShadow(this.textRenderer, shownWorld, x + (barWidth - this.textRenderer.getWidth(shownWorld)) / 2, y + 6, theme.text());
+		hits.add(VeloUi.arrow(context, x + barWidth - 22, y, 22, 20, true, mouseX, mouseY, () -> cycleWorld(worldList, 1)));
 
 		// Visibility master switch (the Waypoints module itself).
 		boolean shown = ModuleRegistry.get("waypoints").map(m -> m.isEnabled()).orElse(true);

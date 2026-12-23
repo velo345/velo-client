@@ -573,8 +573,7 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 		int y = top;
 		for (var invite : SocialClient.partyInvites()) {
 			int h = 38;
-			VeloDraw.fillRoundedGradient(context, x + 6, y, width - 12, h, 7, VeloUi.withAlpha(theme.accentStart(), 0x70),
-					VeloUi.withAlpha(theme.accentStart(), 0x28));
+			VeloDraw.fillRounded(context, x + 6, y, width - 12, h, 7, VeloUi.withAlpha(theme.accentStart(), 0x40));
 			PlayerHeads.draw(context, str(invite, "from"), str(invite, "fromName"), x + 12, y + 7, 24);
 			context.drawTextWithShadow(this.textRenderer, VeloUi.trim(str(invite, "fromName") + " invited you", width - 150), x + 42, y + 8, 0xFFFFFFFF);
 			context.drawTextWithShadow(this.textRenderer, VeloUi.trim(str(invite, "leaderName") + "'s party", width - 150), x + 42, y + 21,

@@ -77,7 +77,7 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 			y += ROW_HEIGHT + CARD_PAD + SECTION_GAP;
 		}
 
-		y = section("Controls", y, 4);
+		y = section("Controls", y, 5);
 		var menuKey = net.veloclient.velo.client.keybind.VeloKeybinds.OPEN_MOD_MENU;
 		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Open Velo menu"), VeloValueRow.Kind.KEY,
 				() -> menuKey.getBoundKeyLocalizedText().getString(), null,
@@ -98,6 +98,9 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 				() -> net.veloclient.velo.client.gui.drawer.DrawerPrefs.size() * 100.0,
 				v -> net.veloclient.velo.client.gui.drawer.DrawerPrefs.setSize((float) (v / 100.0)),
 				v -> Math.round(v / 5.0) * 5.0, v -> Math.round(v) + " %").strongLabel());
+		y += ROW_HEIGHT;
+		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Module tiles"), VeloValueRow.Kind.CHOICE,
+				net.veloclient.velo.client.gui.drawer.DrawerPrefs::tilesName, null, b -> net.veloclient.velo.client.gui.drawer.DrawerPrefs.cycleTiles()));
 		y += ROW_HEIGHT + CARD_PAD + SECTION_GAP;
 
 		// One "all" switch, then two columns of single screens.

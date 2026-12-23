@@ -88,7 +88,7 @@ public final class VeloIconButton extends ClickableWidget {
 		int iconColor;
 		if (accentWithLabel) {
 			int top = VeloAnim.lerpArgb(VeloStyle.accent(), 0xFFFFFFFF, 0.12f * hover);
-			VeloDraw.fillRoundedGradient(context, x, y, w, h, 7, top, VeloAnim.lerpArgb(top, 0xFF000000, 0.12f));
+			VeloDraw.fillRounded(context, x, y, w, h, 7, top);
 			iconColor = 0xFFFFFFFF;
 		} else {
 			VeloDraw.fillRounded(context, x, y, w, h, 7, VeloAnim.lerpArgb(VeloStyle.card(), VeloStyle.cardHover(), hover));

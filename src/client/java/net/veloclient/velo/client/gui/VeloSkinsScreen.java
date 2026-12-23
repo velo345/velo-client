@@ -329,7 +329,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 			int edge = selected ? MenuKit.accent() : VeloAnim.lerpArgb(0x17FFFFFF, 0x38FFFFFF, t);
 			VeloDraw.fillRounded(context, cx, cy, cardW, CARD_H, 9, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(VeloAnim.lerpArgb(0xFF18191B, 0xFF212225, t), VeloAnim.lerpArgb(0x12FFFFFF, 0x22FFFFFF, t)));
 			if (selected && !net.veloclient.velo.client.gui.widget.VeloStyle.glass()) {
-				VeloDraw.fillRoundedGradient(context, cx, cy, cardW, CARD_H, 9, VeloUi.withAlpha(MenuKit.accent(), 0x1C), 0x00131318);
+				VeloDraw.fillRounded(context, cx, cy, cardW, CARD_H, 9, VeloUi.withAlpha(MenuKit.accent(), 0x14));
 			}
 			VeloDraw.strokeRounded(context, cx, cy, cardW, CARD_H, 9, edge);
 			// The skin, flat front view, on a soft stage.
@@ -417,9 +417,6 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		}
 		if (!world) {
 			VeloDraw.fillRounded(context, x, y, w, h, 10, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x12FFFFFF));
-			if (!net.veloclient.velo.client.gui.widget.VeloStyle.glass()) {
-				VeloDraw.fillRoundedGradient(context, x, y, w, h, 10, VeloUi.withAlpha(MenuKit.accent(), 0x14), 0x00111116);
-			}
 			VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);
 		}
 		SkinLibrary.Skin skin = previewSkin();

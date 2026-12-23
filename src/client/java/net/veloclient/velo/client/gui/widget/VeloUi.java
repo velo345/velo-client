@@ -51,6 +51,30 @@ public final class VeloUi {
 	 * A rounded pill button; returns its {@link Hit} so the caller can register it. {@code tone}:
 	 * 0 = neutral, 1 = primary (theme colour), 2 = positive (green), 3 = danger (red), 4 = chosen (white).
 	 */
+	/** A step arrow: just a thin chevron, no box; a soft round light while the mouse is on it. */
+	public static Hit arrow(DrawContext context, int x, int y, int width, int height, boolean right, int mouseX, int mouseY, Runnable action) {
+		boolean hovered = inside(mouseX, mouseY, x, y, width, height);
+		chevron(context, x + width / 2f, y + height / 2f, right, hovered);
+		return new Hit(x, y, width, height, action);
+	}
+
+	/** The chevron alone, centred on (cx, cy). */
+	public static void chevron(DrawContext context, float cx, float cy, boolean right, boolean hovered) {
+		if (hovered) {
+			VeloDraw.fillRounded(context, cx - 8f, cy - 8f, 16f, 16f, 8f, 0x1FFFFFFF);
+		}
+		int color = hovered ? 0xFFFFFFFF : 0x99FFFFFF;
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(cx, cy);
+		context.getMatrices().scale(0.25f, 0.25f);
+		int dir = right ? 1 : -1;
+		for (int i = -10; i <= 10; i++) {
+			int px = dir * (5 - Math.abs(i)) - 2;
+			context.fill(px, i, px + 5, i + 1, color);
+		}
+		context.getMatrices().popMatrix();
+	}
+
 	public static Hit pill(DrawContext context, int x, int y, int width, int height, String label, int tone,
 			int mouseX, int mouseY, Runnable action) {
 		Theme theme = ThemeManager.active();
@@ -80,13 +104,19 @@ public final class VeloUi {
 
 	/** One segment of a tab bar, drawn like a category chip on the Modules page. */
 	public static void chip(DrawContext context, int x, int y, int width, int height, String label, boolean on, boolean hovered) {
-		boolean glass = VeloStyle.glass();
-		int fill = on ? 0xFFF5F6F9 : hovered ? (glass ? 0x1CFFFFFF : 0xFF2E2F33) : (glass ? 0x12FFFFFF : 0xFF222326);
-		VeloDraw.fillRounded(context, x, y, width, height, Math.min(height / 2, 5), fill);
 		var textRenderer = MinecraftClient.getInstance().textRenderer;
 		Text shown = MenuKit.fit(textRenderer, MenuKit.uiBold(label), width - 6);
-		MenuKit.text(context, textRenderer, shown, x + (width - textRenderer.getWidth(shown)) / 2, y + (height - 8) / 2,
-				on ? 0xFF141416 : hovered ? 0xFFFFFFFF : muted());
+		int tw = MenuKit.width(textRenderer, shown);
+		MenuKit.text(context, textRenderer, shown, x + (width - tw) / 2, y + (height - 8) / 2,
+				on || hovered ? 0xFFFFFFFF : muted());
+		if (on) {
+			underline(context, x + (width - tw) / 2f, y + height - 2, tw);
+		}
+	}
+
+	/** The one mark of a chosen tab, everywhere: a short line in the theme colour under its label. */
+	public static void underline(DrawContext context, float x, float y, float width) {
+		VeloDraw.fillRounded(context, x, y, width, 2f, 1f, MenuKit.accent());
 	}
 
 	/** The width a {@link #chip} needs, and the gap between two of them. */
