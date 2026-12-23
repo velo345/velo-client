@@ -61,7 +61,7 @@ final class CosmeticsRoutes {
 		}));
 		server.createContext("/v1/cosmetics/file/", ex -> VeloServerApp.handle(ex, "GET", e -> {
 			String sha = e.getRequestURI().getPath().substring("/v1/cosmetics/file/".length());
-			// the website's previews only: no session here, so nothing that has to be owned (see CosmeticsService.openFile)
+			// no session here (website previews): only art of items on sale (see CosmeticsService.openFile)
 			CosmeticsService.FileRef file = sha.matches("[0-9a-f]{64}") && cosmetics.openFile(sha) ? cosmetics.fileRef(sha) : null;
 			if (file == null) {
 				JsonHttp.writeError(e, 404, "No such file");

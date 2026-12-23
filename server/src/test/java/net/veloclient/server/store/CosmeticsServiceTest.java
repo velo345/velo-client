@@ -62,10 +62,10 @@ class CosmeticsServiceTest {
 	}
 
 	@Test
-	void sessionlessDownloadsAreOnlyWhatTheWebsiteShowsOfItemsOnSale() throws Exception {
-		var sold = cosmetics.item("wings_raven").files;
-		assertTrue(sold.entrySet().stream().anyMatch(f -> !f.getKey().equals("mesh") && cosmetics.openFile(f.getValue())));
-		assertFalse(cosmetics.openFile(sold.get("mesh")), "models are never sent without a session");
+	void sessionlessDownloadsAreOnlyArtOfItemsOnSale() throws Exception {
+		for (String sha : cosmetics.item("wings_raven").files.values()) {
+			assertTrue(cosmetics.openFile(sha), "the website's 3D preview needs it");
+		}
 		String testing = seedItemWithStatus("wings", CosmeticsService.STATUS_TESTING);
 		for (String sha : cosmetics.item(testing).files.values()) {
 			assertFalse(cosmetics.openFile(sha), "nothing of an unreleased item");
