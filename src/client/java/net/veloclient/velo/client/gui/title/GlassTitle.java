@@ -176,9 +176,15 @@ final class GlassTitle {
 		TitleMenu.placeLogoSpot(left, Math.round(logoCy - logo / 2f), logo);
 
 		// ---- Singleplayer, Multiplayer, Realms, Modules ----
-		ClickableWidget[] entries = {single, multi, realms, modules};
-		String[] words = {"Singleplayer", "Multiplayer", "Realms", "Modules"};
-		String[] pictures = {"globe", "server", "nav:d_cloud", "grid"};
+		// Mod Menu's button is one of the big ones
+		ClickableWidget mods = modsRow == null ? null : modsRow.widget();
+		if (mods != null) {
+			env.undraw(mods);
+		}
+		ClickableWidget[] entries = {single, multi, realms, modules, mods};
+		String[] words = {"Singleplayer", "Multiplayer", "Realms", "Modules", modsRow == null ? "" : modsRow.label().getString()};
+		String[] pictures = {"globe", "server", "nav:d_cloud", "grid", "nav:d_puzzle"};
+		int below = mods == null ? 0 : 76;   // what follows moves down for it
 		int active = 0;
 		for (int i = 0; i < entries.length; i++) {
 			if (entries[i] != null && mouseX >= left && mouseX < left + r(430) && mouseY >= r(420 + i * 76) + Math.round(shift)
@@ -241,7 +247,7 @@ final class GlassTitle {
 		}
 
 		// ---- Options, Locker, Store ----
-		int rowY = r(730) + Math.round(shift);
+		int rowY = r(730 + below) + Math.round(shift);
 		float rowEnter = travel * (1 - slide(open, 4));
 		int ox = left - Math.round(rowEnter);
 		small(context, renderer, options, ox, rowY, r(138), "gear", options == null ? "Options" : words(options, "Options"), white, mouseX, mouseY);
@@ -252,9 +258,6 @@ final class GlassTitle {
 		int ex = ox;
 		int extraY = rowY + r(54);
 		List<TitleMenu.Row> extras = new ArrayList<>();
-		if (modsRow != null) {
-			extras.add(modsRow);
-		}
 		extras.addAll(modRows);
 		for (TitleMenu.Row row : extras) {
 			Text label = MenuKit.fit(renderer, font(row.label().getString(), "label"), r(180));
