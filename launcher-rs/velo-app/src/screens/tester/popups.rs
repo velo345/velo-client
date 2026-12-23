@@ -92,6 +92,7 @@ pub fn check_update(app_: &Rc<crate::app::App>, ui: &mut Ui) {
         if result.ready {
             let newest = result.newest;
             handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| {
+                crate::app::app().shell().nav_rail.set_highlight(ui, "testing", true);
                 show_update_ready(ui, velo_system::tester_update::ready_version(), newest.as_ref());
             });
         }

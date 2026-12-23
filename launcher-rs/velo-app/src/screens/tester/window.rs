@@ -41,6 +41,7 @@ pub fn theme() -> String {
 
 /// Opens (or shows) the window behind the launcher's own.
 pub fn open(app_: &Rc<App>, ui: &mut Ui) {
+    super::mark_opened(app_, ui);
     let theme = ui.style(app_.shell().layers);
     with(|s| s.theme = theme.clone());
     if let Some(win) = with(|s| s.win) {

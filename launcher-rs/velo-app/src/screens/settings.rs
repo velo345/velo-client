@@ -386,7 +386,7 @@ fn theme_picker(app: &Rc<App>, ui: &mut Ui) -> NodeId {
     }
     let current = app.theme().name;
     for candidate in all {
-        let preview = crate::screens::theme_preview::sample(ui, &candidate, 214.0);
+        let preview = crate::screens::theme_preview::sample(ui, &candidate, 198.0);
         let name = widgets::label(ui, &candidate.name, &["t-strong"]);
         ui.set_style(name, "-fx-font-size: 12px;");
         let label = ui.hbox(6.0, &[name]);
@@ -416,7 +416,7 @@ fn theme_picker(app: &Rc<App>, ui: &mut Ui) -> NodeId {
     let create = ui.vbox(8.0, &[glyph, words]);
     ui.add_class(create, "dashed-tile");
     ui.set_alignment(create, Pos::Center);
-    ui.set_pref_size(create, 226.0, 172.0);
+    ui.set_pref_size(create, 210.0, 164.0);
     ui.on_mouse_clicked(create, |ui, _| crate::app::app().navigate(ui, "themes"));
     ui.add(tiles, create);
     ui.set_padding(tiles, (10.0, 0.0, 4.0, 0.0));

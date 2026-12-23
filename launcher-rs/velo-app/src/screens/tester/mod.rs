@@ -29,9 +29,24 @@ pub(crate) fn time(millis: i64) -> String {
     chrono::Local.timestamp_millis_opt(millis).single().map_or_else(String::new, |t| t.format("%d.%m. %H:%M").to_string())
 }
 
+/// Written once the Tester window was opened on this build; until then the bug in the dock lights up.
+fn marker(app: &crate::app::App) -> std::path::PathBuf {
+    app.env.config().join(format!("tester-opened-{}", crate::VERSION))
+}
+
+/// A tester build whose window was not opened yet.
+pub fn unopened(app: &crate::app::App) -> bool {
+    app.env.dev && !marker(app).exists()
+}
+
+fn mark_opened(app: &crate::app::App, ui: &mut velo_ui::prelude::Ui) {
+    let _ = std::fs::create_dir_all(app.env.config());
+    let _ = std::fs::write(marker(app), "1");
+    app.shell().nav_rail.set_highlight(ui, "testing", false);
+}
+
 /// `Runnable` that starts the tester launcher's start-up work once connected (`LauncherApp.testerStartup`).
 pub fn startup(app: &std::rc::Rc<crate::app::App>, ui: &mut velo_ui::prelude::Ui) {
-    window::open(app, ui);
     popups::maybe_show_whats_new(ui);
     popups::check_update(app, ui);
 }

@@ -117,6 +117,8 @@
 .v-slot .vicon SVGPath { -fx-stroke: #cfccc5; }
 .v-slot:hover .vicon SVGPath { -fx-stroke: #ffffff; }
 .v-slot-on, .v-slot-on:hover { -fx-background-color: -v-text; }
+.v-slot-new, .v-slot-new:hover { -fx-background-color: -v-red; }
+.v-slot-new .vicon SVGPath, .v-slot-new:hover .vicon SVGPath { -fx-stroke: #ffffff; }
 .v-slot-on .vicon SVGPath, .v-slot-on:hover .vicon SVGPath { -fx-stroke: #161718; }
 .v-page { -fx-background-color: -v-solid; -fx-background-radius: 14; -fx-border-color: rgba(255,255,255,0.10); -fx-border-radius: 14; -fx-border-width: 1; }
 .v-where { -fx-font-family: "Onest Medium"; -fx-font-size: 15px; -fx-text-fill: -v-text; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 8, 0.2, 0, 1); }

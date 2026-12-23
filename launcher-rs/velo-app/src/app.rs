@@ -893,6 +893,7 @@ impl App {
     pub fn update_news_badge(&self, ui: &mut Ui) {
         let Some(shell) = self.shell.get().cloned() else { return };
         shell.nav_rail.set_dot(ui, "news", self.unread_news() > 0);
+        shell.nav_rail.set_highlight(ui, "testing", crate::screens::tester::unopened(self));
         self.refresh_notification_dot(ui);
     }
 

@@ -274,6 +274,17 @@ impl NavRail {
         });
     }
 
+    /// Fills a slot with the accent colour: something new there wants a look.
+    pub fn set_highlight(&self, ui: &mut Ui, page: &str, on: bool) {
+        if let Some(button) = self.item_node(page) {
+            if on {
+                ui.add_class(button, "v-slot-new");
+            } else {
+                ui.remove_class(button, "v-slot-new");
+            }
+        }
+    }
+
     /// A small dot on a page's row (unread news, friend requests).
     pub fn set_dot(&self, ui: &mut Ui, page: &str, show: bool) {
         if let Some(item) = self.items.iter().find(|i| i.id == page) {
