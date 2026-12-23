@@ -302,12 +302,8 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 		String detail = !networkOn ? "Friends and messages need Velo Network."
 				: socialError != null ? VeloServerClient.status() + " - friends: " + socialError
 				: VeloServerClient.status();
-		context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(VeloUi.trim(title, contentWidth() - 20)), centerX, y, theme.text());
-		int lineY = y + 16;
-		for (String line : VeloUi.wrap(detail, contentWidth() - 80)) {
-			context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(line), centerX, lineY, VeloUi.muted());
-			lineY += 11;
-		}
+		int lineY = net.veloclient.velo.client.gui.title.MenuKit.emptyState(context, this.textRenderer, "friends", title, detail, centerX, y - 20,
+				contentWidth() - 24);
 		if (!networkOn) {
 			hits.add(VeloUi.pill(context, centerX - 60, lineY + 10, 120, 18, "Turn on Velo Network", 1, mouseX, mouseY,
 					() -> ModuleRegistry.get("velo-network").ifPresent(m -> m.setEnabled(true))));

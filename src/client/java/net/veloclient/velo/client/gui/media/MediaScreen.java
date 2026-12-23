@@ -340,8 +340,9 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 		double maxScroll = Math.max(0, rows * (rowH + GAP) - (bottom - top));
 		scroll = Math.max(0, Math.min(maxScroll, scroll));
 		if (items.isEmpty()) {
-			String empty = clipsTab ? "No clips yet." : "No screenshots yet.";
-			context.drawCenteredTextWithShadow(this.textRenderer, empty, x + width / 2, top + 60, VeloUi.muted());
+			net.veloclient.velo.client.gui.title.MenuKit.emptyState(context, this.textRenderer, clipsTab ? "clips" : "eye",
+					clipsTab ? "No clips yet" : "No screenshots yet",
+					clipsTab ? "Saved clips show up here." : "Screenshots you take show up here.", x + width / 2, top + 36, width - 24);
 			return;
 		}
 		context.enableScissor(x, top, x + width, bottom);

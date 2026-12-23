@@ -308,12 +308,17 @@ public final class CloudSyncScreen extends VeloWindow implements net.veloclient.
 
 	private void pill(DrawContext context, int x, int y, int w, int h, String label, boolean primary, int mouseX, int mouseY, Runnable action) {
 		boolean hovered = MenuKit.inside(mouseX, mouseY, x, y, w, h);
+		if (primary) {
+			MenuKit.whiteButton(context, x, y, w, h, hovered ? 1f : 0f);
+		}
 		int fill = primary ? (hovered ? net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(MenuKit.accent(), 0xFF000000, 0.08f) : MenuKit.accent())
 				: hovered ? 0x2EFFFFFF : 0x16FFFFFF;
-		VeloDraw.fillRounded(context, x, y, w, h, h / 2f, fill);
+		if (!primary) {
+			VeloDraw.fillRounded(context, x, y, w, h, h / 2f, fill);
+		}
 		Text text = MenuKit.uiBold(label);
 		MenuKit.text(context, this.textRenderer, text, x + (w - this.textRenderer.getWidth(text)) / 2, y + (h - 8) / 2 + 1,
-				primary ? MenuKit.onAccent() : MenuKit.TEXT);
+				primary ? MenuKit.DARK_TEXT : MenuKit.TEXT);
 		hits.add(new Hit(x, y, w, h, action));
 	}
 

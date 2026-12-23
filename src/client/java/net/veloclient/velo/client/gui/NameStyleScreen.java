@@ -605,11 +605,14 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 
 	private void button(DrawContext context, int x, int y, int w, int h, String label, boolean primary, int mouseX, int mouseY, Runnable action) {
 		boolean hovered = MenuKit.inside(mouseX, mouseY, x, y, w, h);
-		VeloDraw.fillRounded(context, x, y, w, h, h / 2f, primary ? (hovered ? net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(MenuKit.accent(), 0xFF000000, 0.08f) : MenuKit.accent())
-				: hovered ? 0x2EFFFFFF : 0x16FFFFFF);
+		if (primary) {
+			MenuKit.whiteButton(context, x, y, w, h, hovered ? 1f : 0f);
+		} else {
+			VeloDraw.fillRounded(context, x, y, w, h, h / 2f, hovered ? 0x2EFFFFFF : 0x16FFFFFF);
+		}
 		Text text = MenuKit.uiBold(label);
 		MenuKit.text(context, this.textRenderer, text, x + (w - this.textRenderer.getWidth(text)) / 2, y + (h - 8) / 2,
-				primary ? MenuKit.onAccent() : MenuKit.TEXT);
+				primary ? MenuKit.DARK_TEXT : MenuKit.TEXT);
 		hit(x, y, w, h, 0, action);
 	}
 

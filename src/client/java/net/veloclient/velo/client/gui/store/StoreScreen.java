@@ -777,8 +777,12 @@ public final class StoreScreen extends VeloWindow {
 					tx, y + h / 2 - 11, MenuKit.TEXT);
 			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui("Monthly coins, the + badge and more. Cancel any time."), tw),
 					tx, y + h / 2 + 4, MenuKit.TEXT_2);
-			VeloDraw.fillRounded(context, bx, y + (h - 20) / 2, bw, 20, 6, StoreClient.plus() ? 0x263DDC97 : VeloAnim.lerpArgb(MenuKit.accent(), 0xFFFFFFFF, 0.1f * hover));
-			MenuKit.text(context, this.textRenderer, button, bx + 11, y + (h - 8) / 2, StoreClient.plus() ? MenuKit.GREEN : MenuKit.onAccent());
+			if (StoreClient.plus()) {
+				VeloDraw.fillRounded(context, bx, y + (h - 20) / 2, bw, 20, 6, 0x263DDC97);
+			} else {
+				MenuKit.whiteButton(context, bx, y + (h - 20) / 2, bw, 20, hover);
+			}
+			MenuKit.text(context, this.textRenderer, button, bx + 11, y + (h - 8) / 2, StoreClient.plus() ? MenuKit.GREEN : MenuKit.DARK_TEXT);
 		}, () -> {
 			page = Page.PLUS;
 			restartPageIn();

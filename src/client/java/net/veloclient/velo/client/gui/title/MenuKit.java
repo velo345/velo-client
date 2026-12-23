@@ -264,6 +264,20 @@ public final class MenuKit {
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, goldLogo ? LOGO_GOLD : LOGO, x, y, 0f, 0f, size, size, 500, 500, 500, 500);
 	}
 
+	/** An empty page, the launcher's way: an icon on a soft disc, one line that says what's missing, one that says why. */
+	public static int emptyState(DrawContext context, TextRenderer renderer, String icon, String title, String sub, int centerX, int y, int maxWidth) {
+		VeloDraw.fillCircle(context, centerX, y + 18, 18f, 0x14FFFFFF);
+		icon(context, icon, centerX - 8, y + 10, 16, TEXT_2);
+		Text head = fit(renderer, uiBold(title), maxWidth);
+		text(context, renderer, head, centerX - width(renderer, head) / 2, y + 46, TEXT);
+		int lineY = y + 60;
+		for (Text line : wrap(renderer, sub, MenuKit::ui, Math.min(260, maxWidth))) {
+			text(context, renderer, line, centerX - width(renderer, line) / 2, lineY, TEXT_3);
+			lineY += 11;
+		}
+		return lineY;
+	}
+
 	public static void icon(DrawContext context, String key, int x, int y, int size, int color) {
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, VeloNavIcons.of(key), x, y, 0f, 0f, size, size, 1024, 1024, 1024, 1024, color);
 	}

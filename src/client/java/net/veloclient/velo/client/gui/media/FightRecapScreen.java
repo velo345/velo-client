@@ -79,8 +79,8 @@ public final class FightRecapScreen extends VeloWindow implements net.veloclient
 		int width = contentWidth();
 		int bottom = contentBottom();
 		if (recaps.isEmpty()) {
-			context.drawCenteredTextWithShadow(this.textRenderer, "No fights yet - recaps appear here after you fight a player.",
-					x + width / 2, y + 80, VeloUi.muted());
+			net.veloclient.velo.client.gui.title.MenuKit.emptyState(context, this.textRenderer, "fight_recap", "No fights yet",
+					"A recap shows up here after you fight a player.", x + width / 2, y + 50, width - 24);
 			return;
 		}
 		// Fight list
