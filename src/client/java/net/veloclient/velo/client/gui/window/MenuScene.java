@@ -61,6 +61,11 @@ public final class MenuScene {
 	 * size, and you stand in it when the place has nowhere to stand.
 	 */
 	public static void player(DrawContext context, int width, int height, int[] stage) {
+		player(context, width, height, stage, 1f);
+	}
+
+	/** {@link #player} on a screen that darkens the place behind you to {@code shade} of its light: you darken with it. */
+	public static void player(DrawContext context, int width, int height, int[] stage, float shade) {
 		if (!EntityPreviewWidget.STANDING) {
 			return;
 		}
@@ -98,12 +103,20 @@ public final class MenuScene {
 			shadow(context, cx, cy + half * size, size, 0.2f);
 		}
 		net.veloclient.velo.dev.pets.PetsModule.besideMenuAvatar(ClientCompat.currentScreen());
-		EntityPreviewWidget.tint(picture ? -1 : Lobby.figureTint());
+		EntityPreviewWidget.tint(shaded(picture ? -1 : Lobby.figureTint(), shade));
 		try {
 			EntityPreviewWidget.drawStanding(context, cx - size * 2, cy - size * 8 / 5, cx + size * 2, cy + size * 8 / 5, size, yaw, pitch);
 		} finally {
 			EntityPreviewWidget.tint(-1);
 		}
+	}
+
+	private static int shaded(int argb, float shade) {
+		int out = argb & 0xFF000000;
+		for (int bit = 0; bit < 24; bit += 8) {
+			out |= Math.round(((argb >> bit) & 255) * shade) << bit;
+		}
+		return out;
 	}
 
 	/** A soft patch of shade under the feet, flatter the lower the camera. */

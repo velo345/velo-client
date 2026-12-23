@@ -58,7 +58,7 @@ final class SceneColumn {
 		MenuScene.draw(context, screen.width, screen.height, beside ? 0.8f : 0.5f);
 		context.fill(0, 0, screen.width, screen.height, 0x38000000);   // white text stays readable over a bright sky
 		if (beside) {
-			MenuScene.player(context, screen.width, screen.height, new int[] {area, 0, screen.width - area, screen.height});
+			MenuScene.player(context, screen.width, screen.height, new int[] {area, 0, screen.width - area, screen.height}, 1f - 0x38 / 255f);
 		}
 		int off = (area - screen.width) / 2;
 		int late = -Math.round((1f - ease(BUTTON_DELAY)) * TRAVEL);
