@@ -742,8 +742,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	/** Classic corners: the old menu's small radii instead of glass pills (everything else keeps its place and size). */
-	private static final float CLASSIC_R = 6f;
-	private static final float CLASSIC_PANEL_R = 9f;
+	private static final float CLASSIC_R = 8f;
+	private static final float CLASSIC_PANEL_R = 12f;
 
 	/** A big glass radius (panel, rings) scaled by Settings > Theme > Corners; Classic: the old menu's window corner. */
 	private static float rad(float base) {
@@ -1121,7 +1121,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float y = (H() - h) / 2f;
 		boolean hover = mouseU >= x && mouseV >= y && mouseV <= y + h;
 		VeloDraw.shadow(c, Math.round(x), Math.round(y), Math.round(w + 14), Math.round(h), 12, 12, 3, alpha(0x60000000, a));
-		rect(c, x, y, w + 14f, h, 12f, hover ? 0xE8262629 : classic() ? net.veloclient.velo.client.gui.widget.VeloStyle.classicGround() : GLASS, a);
+		rect(c, x, y, w + 14f, h, 12f, hover ? 0xE8262629 : classic() ? VeloUi.withAlpha(net.veloclient.velo.client.gui.widget.VeloStyle.classicGround(), net.veloclient.velo.client.gui.widget.VeloStyle.CLASSIC_ALPHA) : GLASS, a);
 		stroke(c, x, y, w + 14f, h, 12f, 1f, alpha(GLASS_EDGE, a));
 		img(c, LOGO, x + w / 2f - 8f, y + 14f, 16f, WHITE, a);
 		icon(c, "d_chev_l", x + w / 2f - 7f, y + h / 2f + 2f, 14f, WHITE, a);
@@ -1159,7 +1159,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		if (classic()) {
 			// Classic: a solid warm-black panel with a soft shadow and one hairline edge (the pre-glass menu)
 			VeloDraw.shadow(c, Math.round(x), Math.round(y), Math.round(w), Math.round(h), Math.round(r), 14, 5, alpha(0x70000000, a));
-			VeloDraw.fillRounded(c, x, y, w, h, r, alpha(net.veloclient.velo.client.gui.widget.VeloStyle.classicGround(), a));
+			VeloDraw.fillRounded(c, x, y, w, h, r, alpha(VeloUi.withAlpha(net.veloclient.velo.client.gui.widget.VeloStyle.classicGround(), net.veloclient.velo.client.gui.widget.VeloStyle.CLASSIC_ALPHA), a));
 			VeloDraw.strokeRounded(c, x, y, w, h, r, 1f, alpha(0x1FFFFFFF, a));
 			return;
 		}
@@ -1420,10 +1420,16 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 
 	/** Width of the full menu's left side nav. */
 	private static final float SIDE = 156f;
-	/** The side nav's places (the MenuShell entry id, its icon, its name). Everything else sits behind More. */
+	/** The side nav's places (the MenuShell entry id, its icon, its name): every feature, the list scrolls if it has to. */
 	private static final String[][] NAV_ITEMS = {{"skins", "d_shirt", "Locker"}, {"store", "d_bag", "Store"}, {"friends", "d_users", "Friends"},
 			{"clips", "d_video", "Clips"}, {"map", "d_map", "World Map"}, {"waypoints", "d_waypoint", "Waypoints"},
-			{"schematics", "d_layers", "Schematics"}, {"mods", "d_grid", "Mods"}};
+			{"schematics", "d_layers", "Schematics"}, {"mods", "d_grid", "Mods"}, {"fight_recap", "d_activity", "Fight Recap"},
+			{"redstone", "d_bulb", "Redstone"}, {"queue", "d_clock", "Queue"}, {"party", "d_globe", "Hosting"},
+			{"globe", "d_cloud", "Cloud Sync"}, {"profiles", "d_idcard", "Profiles"}};
+	/** How far the side nav's list is scrolled (its features don't all fit on a small screen). */
+	private float sideScroll;
+	private float sideScrollMax;
+	private float[] sideArea;
 	private static final int DARK_TEXT = 0xFF141416;
 
 	private void renderFull(DrawContext c, float x, float y, float w, float h, float a, boolean live) {
@@ -1468,7 +1474,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 
 	private void renderSideNav(DrawContext c, float x, float y, float h, float a) {
 		clip(c, x, y, SIDE, h);
-		rect(c, x, y, SIDE + 30f, h, rad(24f), classic() ? 0xFF0C0B0D : 0x33000000, a);
+		rect(c, x, y, SIDE + 30f, h, rad(24f), 0x33000000, a);
 		unclip(c);
 		img(c, LOGO, x + 16f, y + 14f, 24f, WHITE, a);
 		text(c, B("Velo"), x + 46f, y + 22f, WHITE, a);
@@ -1484,13 +1490,22 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			}
 		}
 		int active = search.isEmpty() ? tabOf(page()) : -1;
-		float ny = y + 46f;
+		float top = y + 44f;
 		float bottom = y + h - 64f;
-		float rowH = Math.min(22f, (bottom - ny - 9f) / (cats.size() + places.size() + 2));
+		float room = bottom - top;
+		int rows = cats.size() + places.size() + 1;
+		// every row at once when there's room, otherwise readable rows and a scrolling list
+		float rowH = Math.max(18f, Math.min(22f, (room - 9f) / rows));
+		sideScrollMax = Math.max(0f, rows * rowH + 9f - room);
+		sideScroll = Math.max(0f, Math.min(sideScroll, sideScrollMax));
 		int all = 0;
 		for (Cat cat : cats) {
 			all += cat.modules().size();
 		}
+		sideArea = new float[] {x, top, SIDE, room};
+		clip(c, x, top, SIDE, room);
+		int firstHit = hits.size();
+		float ny = top + 2f - sideScroll;
 		ny = navRow(c, "d_grid", "All", String.valueOf(all), active == 0, x, ny, rowH, a, () -> showTab(0));
 		for (int i = 0; i < cats.size(); i++) {
 			Cat cat = cats.get(i);
@@ -1509,7 +1524,18 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 				}
 			});
 		}
-		navRow(c, "d_more", "More", null, active == cats.size() + 1, x, ny, rowH, a, () -> showTab(cats.size() + 1));
+		unclip(c);
+		// rows scrolled out of sight don't take clicks
+		for (int i = hits.size() - 1; i >= firstHit; i--) {
+			Hit hit = hits.get(i);
+			if (hit.y + hit.h / 2f < top || hit.y + hit.h / 2f > bottom) {
+				hits.remove(i);
+			}
+		}
+		if (sideScrollMax > 0f) {
+			float th = Math.max(18f, room * room / (room + sideScrollMax));
+			rect(c, x + SIDE - 5f, top + (room - th) * sideScroll / sideScrollMax, 2f, th, 1f, 0x33FFFFFF, a);
+		}
 
 		navRow(c, "d_gear", "Settings", null, false, x, y + h - 60f, 22f, a, () -> openEntry("settings"));
 		// Edit HUD: the whole screen for moving things - the side panel slides away too (its tab on the
@@ -1570,15 +1596,26 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	/** A module's on/off button: filled while it's on (theme colour in Classic, white in glass), dim while it's off. */
 	private void powerButton(DrawContext c, Object key, float x, float y, float w, float h, boolean on, float a) {
 		boolean hover = inside(x, y, w, h);
-		if (on) {
-			whiteButton(c, x, y, w, h, null, w < 50f ? "ON" : "ENABLED", hover, a);
-		} else {
-			rect(c, x, y, w, h, classic() ? 6f : h / 2f, classic() ? VeloUi.withAlpha(acc(), hover ? 0x48 : 0x2C) : hover ? 0x2EFFFFFF : 0x17FFFFFF, a);
-			Text t = B(w < 50f ? "OFF" : "DISABLED");
-			int word = classic() ? VeloAnim.lerpArgb(acc() | 0xFF000000, WHITE, 0.45f) : TEXT_3;
-			text(c, t, x + (w - tw(t)) / 2f, y + (h - 8f) / 2f, hover ? WHITE : word, a);
+		float r = classic() ? 6f : h / 2f;
+		rect(c, x, y, w, h, r, toggleFill(on, hover), a);
+		Text t = B(w < 50f ? on ? "On" : "Off" : on ? "Enabled" : "Disabled");
+		text(c, t, x + (w - tw(t)) / 2f, y + (h - 8f) / 2f, toggleInk(on, hover), a);
+		glow(c, key.hashCode(), x, y, w, h, r, hover, a);
+	}
+
+	/** An on/off surface: flat theme colour in Classic and white in glass while it's on, a faint veil while it's off. */
+	private int toggleFill(boolean on, boolean hover) {
+		if (!on) {
+			return hover ? 0x26FFFFFF : 0x12FFFFFF;
 		}
-		glow(c, key.hashCode(), x, y, w, h, classic() ? 6f : h / 2f, hover, a);
+		if (!classic()) {
+			return hover ? WHITE : 0xEBF5F6F9;
+		}
+		return VeloUi.withAlpha(hover ? VeloAnim.lerpArgb(acc() | 0xFF000000, WHITE, 0.12f) : acc(), 0xE6);
+	}
+
+	private int toggleInk(boolean on, boolean hover) {
+		return on ? classic() ? onAcc() : DARK_TEXT : hover ? WHITE : TEXT_3;
 	}
 
 	private int tabOf(Page p) {
@@ -1617,7 +1654,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float gap = 9f;
 		int cols = Math.max(2, Math.min(4, (int) ((gw + gap) / (150f + gap))));
 		float cw = (gw - gap * (cols - 1)) / cols;
-		float chh = 102f;
+		float chh = 86f;
 		float y = top - s;
 		float y0 = y;
 		List<String> titles = new ArrayList<>();
@@ -1724,30 +1761,39 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		boolean on = m.isEnabled();
 		boolean hover = live && inside(x, y, w, h) && mouseV >= top && mouseV < top + height;
 		float ht = animTo("card:" + m.id(), hover ? 1f : 0f, 12f);
-		float r = classic() ? 9f : 16f;
-		int bg = classic() ? VeloAnim.lerpArgb(0xFF1A181B, 0xFF211E22, ht) : VeloAnim.lerpArgb(on ? 0x21FFFFFF : 0x0FFFFFFF, on ? 0x2EFFFFFF : 0x1CFFFFFF, ht);
+		float r = classic() ? CLASSIC_PANEL_R : 16f;
+		int bg = VeloAnim.lerpArgb(0x0DFFFFFF, 0x18FFFFFF, ht);
+		float strip = 24f;
+		float sy = y + h - strip;
 		rect(c, x, y, w, h, r, bg, a);
-		stroke(c, x, y, w, h, r, 1f, alpha(classic() ? VeloAnim.lerpArgb(0xFF2A272C, 0xFF4A454D, ht) : on ? 0x45FFFFFF : 0x17FFFFFF, a));
+		boolean overStrip = hover && mouseV >= sy;
+		// the strip is the card's own rounded bottom: the same shape again, shown only below the line
+		clip(c, x, sy, w, strip);
+		rect(c, x, y, w, h, r, toggleFill(on, overStrip), a);
+		unclip(c);
+		stroke(c, x, y, w, h, r, 1f, alpha(VeloAnim.lerpArgb(0x14FFFFFF, 0x38FFFFFF, ht), a));
 		glow(c, glowKey(m.id(), 3), x, y, w, h, r, hover, a);
-		rect(c, x + 10f, y + 10f, 28f, 28f, classic() ? 6f : 10f, badge(on), a);
-		moduleIcon(c, m, x + 16f, y + 16f, 16f, badgeIcon(on), a);
-		float gx = x + w - 26f;
-		boolean gh = live && inside(gx - 4f, y + 8f, 22f, 22f);
-		icon(c, "d_gear", gx, y + 12f, 13f, gh ? WHITE : TEXT_3, a);
+		float badge = 30f;
+		float bx = x + (w - badge) / 2f;
+		float by = y + (h - strip - badge) / 2f;
+		rect(c, bx, by, badge, badge, classic() ? 8f : 10f, badge(on), a);
+		moduleIcon(c, m, bx + 7f, by + 7f, 16f, badgeIcon(on), a);
+		float gx = x + w - 21f;
+		boolean gh = live && inside(gx - 4f, y + 4f, 22f, 22f);
+		icon(c, "d_gear", gx, y + 8f, 12f, gh ? WHITE : TEXT_3, a);
 		boolean pinned = QuickToggles.isFavorite(m.id());
-		float px = gx - 24f;
+		float px = x + 9f;
 		if (pinned || hover) {
-			boolean ph = live && inside(px, y + 8f, 20f, 22f);
-			icon(c, pinned ? "d_pin_on" : "d_pin", px + 4f, y + 12f, 13f, pinned ? (ph ? TEXT_2 : WHITE) : ph ? WHITE : TEXT_3, a);
+			boolean ph = live && inside(px - 4f, y + 4f, 20f, 22f);
+			icon(c, pinned ? "d_pin_on" : "d_pin", px, y + 8f, 12f, pinned ? (ph ? TEXT_2 : WHITE) : ph ? WHITE : TEXT_3, a);
 		}
-		text(c, fit(m.displayName(), true, w - 20f), x + 10f, y + 45f, WHITE, a);
-		String blocked = m.blockedReason();
-		text(c, fit(blocked != null ? blocked : m.description(), false, w - 20f), x + 10f, y + 58f, blocked != null ? BLOCKED : TEXT_3, a);
-		float by = y + h - 29f;
-		powerButton(c, "cardsw:" + m.id(), x + 9f, by, w - 18f, 20f, on, a);
-		hit(live, top, height, x, y, w, h, () -> go(new Page(Kind.MODULE, catOf(m), m)));
-		hit(live, top, height, px, y + 6f, 22f, 26f, () -> QuickToggles.setFavorite(m.id(), !pinned));
-		hit(live, top, height, x + 9f, by, w - 18f, 20f, () -> QuickToggles.toggle(m));
+		boolean blocked = m.blockedReason() != null;
+		Text name = fit(m.displayName(), true, w - 16f);
+		text(c, name, x + (w - tw(name)) / 2f, sy + (strip - 8f) / 2f, blocked ? BLOCKED : on ? toggleInk(true, overStrip) : WHITE, a);
+		hit(live, top, height, x, y, w, h - strip, () -> go(new Page(Kind.MODULE, catOf(m), m)));
+		hit(live, top, height, px - 4f, y + 4f, 22f, 26f, () -> QuickToggles.setFavorite(m.id(), !pinned));
+		hit(live, top, height, gx - 4f, y + 4f, 22f, 22f, () -> go(new Page(Kind.MODULE, catOf(m), m)));
+		hit(live, top, height, x, sy, w, strip, () -> QuickToggles.toggle(m));
 	}
 
 	// ---- header: profile dropdown
@@ -3105,6 +3151,11 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
 		frameCache.invalidate();
 		if (touring()) {
+			return true;
+		}
+		if (sideScrollMax > 0f && sideArea != null && expanded && mouseX / k >= sideArea[0] && mouseX / k < sideArea[0] + sideArea[2]
+				&& mouseY / k >= sideArea[1] && mouseY / k < sideArea[1] + sideArea[3]) {
+			sideScroll = Math.max(0f, Math.min(sideScrollMax, sideScroll - (float) verticalAmount * 24f));
 			return true;
 		}
 		if (overDrawer(mouseX / k, mouseY / k)) {

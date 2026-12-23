@@ -111,8 +111,6 @@ public final class UiShots {
 			shot(client, look + "-rshift-all");
 			add(25, () -> drawer[0].testModule("keystrokes"));
 			shot(client, look + "-rshift-module");
-			add(25, () -> drawer[0].testFeatures());
-			shot(client, look + "-rshift-more");
 			add(8, () -> client.setScreen(null));
 			screen(client, look + "-pause", () -> new net.minecraft.client.gui.screen.GameMenuScreen(true));
 			if (only.equals("core")) {

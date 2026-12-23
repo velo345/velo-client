@@ -25,15 +25,15 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * The pause menu over the game, one calm column (2026-12-23: two columns and a card panel were too much): where you are, a
- * big white "Back to Game", the menu as one short list (Velo menu, Options, Friends, then whatever the server adds -
- * custom options, server links, quick actions, LAN - and buttons other mods put into the menu), everything secondary as
- * one row of small icons (Advancements, Statistics, Store, Report a bug, save a clip, mod icons; the hovered one is
- * named underneath), and Disconnect.
+ * The pause menu over the game, only words (2026-12-23, the owner's pick of three mock-ups): no boxes and no blur, a dark
+ * fade on one side with where you are, a huge "Resume", the menu as a list of big words (Velo menu, Options, Friends,
+ * then whatever the server adds - custom options, server links, quick actions, LAN - and buttons other mods put into the
+ * menu) and Disconnect. Everything secondary is a row of plain icons in the other bottom corner (Advancements,
+ * Statistics, Store, Report a bug, save a clip, mod icons; the hovered one is named above).
  *
  * <p>Other mods: as on the title screen, real buttons stay real widgets, only moved and painted. Buttons a mod puts into
- * vanilla's centre column become rows; icon-like ones join the icon row; anything a mod places elsewhere is left exactly
- * where it is. With Essential installed its own panel and character take the right side.
+ * vanilla's centre column become words in the list; icon-like ones join the icon row; anything a mod places elsewhere is
+ * left exactly where it is. With Essential installed its own panel and character take the right side.
  */
 public final class PauseMenu {
 
@@ -100,7 +100,6 @@ public final class PauseMenu {
 
 	public static List<ClickableWidget> createHotspots(Screen screen) {
 		openedAt = System.nanoTime();
-		GLASS_RECTS.clear();   // the panels of the last time it was open sit where the opening animation isn't yet
 		MinecraftClient client = MinecraftClient.getInstance();
 		veloMenu = new HotspotButton(Text.literal("Velo menu"), () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen()));
 		store = new HotspotButton(Text.literal("Store"), () -> client.setScreen(new StoreScreen(screen)));
@@ -126,28 +125,13 @@ public final class PauseMenu {
 	}
 
 	private static boolean menuWasShown;
-	private static boolean skippedBlur;
-	private static final net.veloclient.velo.client.gui.glass.SharpFrame.Pacer BLUR_PACER = new net.veloclient.velo.client.gui.glass.SharpFrame.Pacer();
 
 	/**
-	 * PauseBlurPaceMixin, before the background: true = skip vanilla's blur this frame (the glass look, the menu fully
-	 * open, panels known from the last frame) - the blur runs for real at most 60 times a second.
+	 * PauseBlurPaceMixin, before the background: true = skip vanilla's blur and dark backdrop. The menu is only words over
+	 * the game, which stays sharp.
 	 */
 	public static boolean skipBlur() {
-		boolean velo = menuWasShown && net.veloclient.velo.client.gui.VeloScreens.pause() && net.veloclient.velo.client.gui.widget.VeloStyle.glass();
-		if (velo && !net.veloclient.velo.client.gui.glass.SharpFrame.blurActive()) {
-			// glass with Blur 0: no blur and no copies - and not vanilla's dark in-world backdrop either (the copy covered it
-			// before): the game stays clear under Velo's own dim
-			skippedBlur = true;
-			return true;
-		}
-		// only Velo's pause menu draws the blurred copy back: with vanilla's screen picked (Settings > Screens) the panels left
-		// over from before would have switched vanilla's blur off on most frames
-		boolean steady = menuWasShown && net.veloclient.velo.client.gui.VeloScreens.pause()
-				&& net.veloclient.velo.client.gui.widget.VeloStyle.glass() && !GLASS_RECTS.isEmpty()
-				&& System.nanoTime() - openedAt > 400_000_000L;
-		skippedBlur = steady && !BLUR_PACER.blurNow(false);
-		return skippedBlur;
+		return menuWasShown && net.veloclient.velo.client.gui.VeloScreens.pause();
 	}
 
 	/**
@@ -159,29 +143,16 @@ public final class PauseMenu {
 			widget.visible = false;
 		}
 		MenuKit.panelSink = null;
-		List<int[]> glassRects = new ArrayList<>(GLASS_RECTS.size() <= MAX_GLASS_RECTS ? GLASS_RECTS : List.of());
-		GLASS_RECTS.clear();
 		if (!menuWasShown) {
 			return;
-		}
-		if (skippedBlur) {
-			// no blur this frame (SharpFrame.Pacer): the live game, and the last blurred copy behind each panel
-			skippedBlur = false;
-			for (int[] r : glassRects) {
-				net.veloclient.velo.client.gui.glass.SharpFrame.drawBlurredInside(context, width, height, r[0], r[1], r[2], r[3], r.length > 4 ? r[4] : 0);
-			}
-		} else if (net.veloclient.velo.client.gui.widget.VeloStyle.glass() && net.veloclient.velo.client.gui.glass.SharpFrame.prepareBoth()) {
-			// the game stays sharp; only behind the panels and buttons it's frosted (rects from the last frame - none yet on
-			// the first frame after opening: then all sharp, not one frame of frost over the whole game)
-			net.veloclient.velo.client.gui.glass.SharpFrame.drawSharpExcept(context, width, height, glassRects);
 		}
 		float open = Math.min(1f, (System.nanoTime() - openedAt) / 320_000_000f);
 		float eased = 1f - (float) Math.pow(1f - open, 3);
 		// Customize: how dark (100 = Velo's default, up to twice as dark), the tint, and the side the menu is on
 		ScreenLook.Pause look = ScreenLook.pause();
-		float k = look.dim / 100f * (net.veloclient.velo.client.gui.widget.VeloStyle.glass() ? 0.45f : 1f);   // glass: the game stays visible
-		int dimA = Math.min(255, Math.round(0xD0 * eased * k));
-		int dimB = Math.min(255, Math.round(0x59 * eased * k * (k > 1f ? k : 1f)));
+		float k = look.dim / 100f;
+		int dimA = Math.min(255, Math.round(0xDC * eased * k));
+		int dimB = Math.min(255, Math.round(0x1C * eased * k * (k > 1f ? k : 1f)));
 		int tint = look.tint & 0xFFFFFF;
 		int split = Math.round(width * 0.55f);
 		boolean rightSide = look.align.equals("right") && !FabricLoader.getInstance().isModLoaded("essential");
@@ -194,28 +165,8 @@ public final class PauseMenu {
 		}
 	}
 
-	/** The glass panels and buttons drawn this frame - next frame the blur goes behind them. */
-	private static final List<int[]> GLASS_RECTS = new ArrayList<>();
-	/** More panels than the pause menu ever has: something else filled the list - drop it rather than freeze. */
-	private static final int MAX_GLASS_RECTS = 64;
-
 	/** Word colour of the menu rows (Customize), set per frame. */
 	private static int navColor = 0xFFE4E4E8;
-
-	/** The menu's panel in the chosen style. */
-	private static void panel(DrawContext context, int x, int y, int w, int h, String style) {
-		switch (style) {
-			case "solid" -> {
-				VeloDraw.shadow(context, x, y, w, h, 9, 14, 4, 0x55000000);
-				VeloDraw.fillRounded(context, x, y, w, h, 9, 0xF40E0C10);
-				VeloDraw.strokeRounded(context, x, y, w, h, 9, MenuKit.HAIRLINE);
-			}
-			case "clear" -> {
-				// just the words over the game
-			}
-			default -> MenuKit.panel(context, x, y, w, h, 9);
-		}
-	}
 
 	private static boolean hovered(int mouseX, int mouseY, ClickableWidget w) {
 		return w.visible && MenuKit.inside(mouseX, mouseY, w.getX(), w.getY(), w.getWidth(), w.getHeight());
@@ -257,7 +208,6 @@ public final class PauseMenu {
 			}
 		}
 		menuWasShown = menuShown;
-		MenuKit.panelSink = GLASS_RECTS;
 		if (!menuShown) {
 			// F3+Esc pauses without a menu: nothing of ours either.
 			for (HotspotButton hotspot : List.of(veloMenu, store, friends, bug, clip)) {
@@ -370,7 +320,6 @@ public final class PauseMenu {
 		int colX = rightSide ? width - margin - colW : margin;
 		navColor = look.color >= 0 ? 0xFF000000 | look.color : 0xFFE4E4E8;
 		context.getMatrices().pushMatrix();
-		MenuKit.sinkOffsetX = Math.round((rightSide ? 30f : -30f) * (1f - eased));   // the blur behind a panel slides with it (VELO-183)
 		context.getMatrices().translate((rightSide ? 30f : -30f) * (1f - eased), 0f);
 		ClickableWidget back = byKey.get("menu.returnToGame");
 		ClickableWidget leave = byKey.containsKey("menu.disconnect") ? byKey.get("menu.disconnect") : byKey.get("menu.returnToMenu");
@@ -419,67 +368,58 @@ public final class PauseMenu {
 			small.add(new Row(widget, MenuKit.plainLabel(real.getMessage().getString(), "More"), iconKeys.get(i), null));
 		}
 
-		int headH = compact ? 24 : 30;
-		int headGap = compact ? 6 : 12;
-		int backH = compact ? 22 : 30;
-		int leaveH = compact ? 18 : 24;
-		int iconSize = compact ? 18 : 22;
-		int perLine = Math.max(1, (colW + 4) / (iconSize + 4));
-		int iconLines = (small.size() + perLine - 1) / perLine;
-		int iconsH = iconLines * (iconSize + 4);
-		int caption = 11;
-		int rowMax = compact ? 18 : 24;
-		int fixed = headH + headGap + backH + 6 + 8 + 6 + iconsH + caption + leaveH;
-		int rowH = clamp((height - 2 * top - fixed) / Math.max(1, rows.size()), 13, rowMax);
-		// the column sits in the middle of the screen's height
-		int y = Math.max(4, (height - fixed - rows.size() * rowH) / 2);
+		int lineH = 14;
+		int backH = compact ? 28 : 34;
+		int gap = compact ? 8 : 14;
+		int rowMax = compact ? 18 : 21;
+		int rowH = clamp((height - 2 * top - lineH - backH - 2 * gap) / (rows.size() + 1), 12, rowMax);
+		// the list sits in the middle of the screen's height
+		int y = Math.max(4, (height - lineH - backH - 2 * gap - (rows.size() + 1) * rowH) / 2);
 
-		// Where you are: the server's icon (a grass block in your own world), its name and address
+		// Where you are: the world, or the server and its ping
 		boolean single = MenuInfo.singleplayer();
 		String place = single ? MenuInfo.worldName() : MenuInfo.serverName();
-		Identifier face = single ? null : LastServer.icon();
-		if (face != null) {
-			MenuKit.texture(context, face, colX, y, headH, 64);
-		} else {
-			MenuKit.tile(context, colX, y, headH, headH, 7);
-			MenuKit.icon(context, "globe", colX + headH / 4, y + headH / 4, headH / 2, MenuKit.TEXT);
-		}
-		int headX = colX + headH + 8;
-		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.displayLg(place == null ? "Paused" : place), colX + colW - headX), headX, y - 3, MenuKit.TEXT);
-		String where = single ? "Singleplayer" : MenuInfo.serverAddress();
 		int ping = MenuInfo.ping();
-		String line = (where == null ? "Paused" : where) + (single || ping < 0 ? "" : "  ·  " + ping + " ms");
-		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(line), colX + colW - headX), headX, y + headH - (compact ? 5 : 6), MenuKit.TEXT_2);
-		y += headH + headGap;
+		String line = (place == null ? "Paused" : place) + "  ·  " + (single ? "Singleplayer" : ping < 0 ? "Multiplayer" : ping + " ms");
+		Text where = MenuKit.fit(renderer, MenuKit.small(line.toUpperCase(java.util.Locale.ROOT)), colW);
+		MenuKit.text(context, renderer, where, rightSide ? colX + colW - MenuKit.width(renderer, where) : colX, y, MenuKit.TEXT_2);
+		y += lineH;
 
 		if (back != null) {
+			Text word = MenuKit.hero("Resume");
+			int wordW = MenuKit.width(renderer, word);
+			int wx = rightSide ? colX + colW - wordW : colX;
 			place(back, colX, y, colW, backH);
-			GLASS_RECTS.add(new int[] {colX + MenuKit.sinkOffsetX, y, colW, backH, net.veloclient.velo.client.gui.widget.VeloStyle.glass() ? backH / 2 : 7});
 			float hover = MenuKit.hover(back, hovered(mouseX, mouseY, back));
-			MenuKit.whiteButton(context, colX, y, colW, backH, hover);
-			Text word = MenuKit.uiBold(label(back));
-			int wx = colX + (colW - MenuKit.width(renderer, word) - 14) / 2;
-			int face2 = backH - 2;
-			MenuKit.icon(context, "play", wx, y + (face2 - 10) / 2, 10, MenuKit.DARK_TEXT);
-			MenuKit.text(context, renderer, word, wx + 14, y + (face2 - MenuKit.H_UI) / 2, MenuKit.DARK_TEXT);
-			MenuKit.keyHint(context, renderer, "ESC", colX + colW - 9, y + (face2 - MenuKit.H_MONO) / 2, 0x80101014);
-			y += backH + 6;
+			MenuKit.text(context, renderer, word, wx, y + 2, VeloAnim.lerpArgb(0xFFF4F2ED, 0xFFFFFFFF, hover));
+			int bar = 20 + Math.round((wordW - 20) * hover);
+			VeloDraw.fillRounded(context, rightSide ? colX + colW - bar : colX, y + MenuKit.H_HERO + 6, bar, 2, 1f, MenuKit.accent());
+			y += backH + gap;
 		}
 
-		int listH = rows.size() * rowH + 8;
-		panel(context, colX, y, colW, listH, look.panel);
-		for (int i = 0; i < rows.size(); i++) {
-			drawRow(context, renderer, rows.get(i), colX + 4, y + 4 + i * rowH, colW - 8, rowH, mouseX, mouseY);
+		for (Row row : rows) {
+			drawRow(context, renderer, row, colX, y, colW, rowH, rightSide, mouseX, mouseY);
+			y += rowH;
 		}
-		y += listH + 6;
+		y += gap;
 
+		if (leave != null) {
+			int ly = Math.min(y, height - 4 - rowH);
+			drawRow(context, renderer, new Row(leave, label(leave), "", null), colX, ly, colW, rowH, rightSide, mouseX, mouseY, true);
+			y = ly + rowH;
+		}
+
+		// Everything secondary: plain icons in the other bottom corner (with Essential, whose menu is there, under the list).
+		int iconSize = compact ? 16 : 20;
+		int rowW = small.size() * (iconSize + 3) - 3;
+		int ix = essentialMode || rightSide ? margin : width - margin - rowW;
+		int iy = height - iconSize - clamp(Math.round(height * 0.05f), 6, 24);
+		if (essentialMode && rightSide) {
+			ix = width - margin - rowW;
+		}
 		String named = null;
-		for (int i = 0; i < small.size(); i++) {
-			Row row = small.get(i);
-			int iconLine = i / perLine;
-			int count = Math.min(perLine, small.size() - iconLine * perLine);
-			int ix = colX + (colW - (count * (iconSize + 4) - 4)) / 2 + (i % perLine) * (iconSize + 4);
-			int iy = y + iconLine * (iconSize + 4);
+		int namedX = 0;
+		for (Row row : small) {
 			ClickableWidget widget = row.widget();
 			if (!(widget instanceof HotspotButton)) {
 				env.undraw(widget);
@@ -487,44 +427,27 @@ public final class PauseMenu {
 			place(widget, ix, iy, iconSize, iconSize);
 			boolean over = hovered(mouseX, mouseY, widget);
 			float hover = MenuKit.hover(widget, widget.active && over);
-			panel(context, ix, iy, iconSize, iconSize, look.panel);
-			VeloDraw.fillRounded(context, ix, iy, iconSize, iconSize, 6, VeloAnim.lerpArgb(0x00FFFFFF, 0x26FFFFFF, hover));
+			VeloDraw.fillRounded(context, ix, iy, iconSize, iconSize, 6, VeloAnim.lerpArgb(0x00000000, 0x99000000, hover));
 			boolean stop = row.icon().equals("record_stop") || row.icon().equals("record_cancel");
-			int color = !widget.active ? 0xFF66666E : stop ? 0xFFFF7A7E : VeloAnim.lerpArgb(0xFFC9C9D1, 0xFFFFFFFF, hover);
+			int color = !widget.active ? 0xFF66666E : stop ? 0xFFFF7A7E : VeloAnim.lerpArgb(0xFFD6D4CF, 0xFFFFFFFF, hover);
 			MenuKit.icon(context, row.icon(), ix + (iconSize - 10) / 2, iy + (iconSize - 10) / 2, 10, color);
 			if (over) {
 				named = row.label();
+				namedX = ix + iconSize / 2;
 			}
+			ix += iconSize + 3;
 		}
-		y += iconsH;
 		if (named == null) {
 			// nothing hovered: a recorder's status, or that the clip was just saved
 			String status = recordingStatus.get();
 			named = status != null && !status.isEmpty() ? status
 					: System.currentTimeMillis() - clipSavedAt < 3000 ? clipMessage : null;
+			namedX = ix - 3 - rowW / 2;
 		}
 		if (named != null) {
 			Text word = MenuKit.ui(named);
-			MenuKit.text(context, renderer, word, colX + (colW - MenuKit.width(renderer, word)) / 2, y - 1, MenuKit.TEXT_2);
-		}
-		y += caption;
-
-		if (leave != null) {
-			int ly = Math.min(y, height - 4 - leaveH);
-			place(leave, colX, ly, colW, leaveH);
-			GLASS_RECTS.add(new int[] {colX + MenuKit.sinkOffsetX, ly, colW, leaveH, leaveH / 2});
-			float hover = MenuKit.hover(leave, hovered(mouseX, mouseY, leave));
-			if (net.veloclient.velo.client.gui.widget.VeloStyle.glass()) {
-				// glass pill; it only warms up red when you point at it
-				// clearly a button, even over the blur: a red-tinted pill with a soft edge, warmer on hover
-				VeloDraw.fillRounded(context, colX, ly, colW, leaveH, leaveH / 2f, VeloAnim.lerpArgb(0xCC2A1618, 0xE0442024, hover));
-				VeloDraw.strokeRounded(context, colX, ly, colW, leaveH, leaveH / 2f, 1f, VeloAnim.lerpArgb(0x55FF5A5F, 0xAAFF5A5F, hover));
-			} else {
-				VeloDraw.fillRounded(context, colX, ly, colW, leaveH, 7, VeloAnim.lerpArgb(0x00000000, 0x24FF5A5F, hover));
-				VeloDraw.strokeRounded(context, colX, ly, colW, leaveH, 7, VeloAnim.lerpArgb(0x59FF5A5F, 0xFFFF5A5F, hover));
-			}
-			Text label = MenuKit.uiBold(label(leave));
-			MenuKit.text(context, renderer, label, colX + (colW - MenuKit.width(renderer, label)) / 2, ly + (leaveH - MenuKit.H_UI) / 2, MenuKit.RED_TEXT);
+			int w = MenuKit.width(renderer, word);
+			MenuKit.text(context, renderer, word, clamp(namedX - w / 2, 4, width - 4 - w), iy - 12, MenuKit.TEXT);
 		}
 		// Vanilla's other leftovers (the other leave button when both exist) go under Disconnect's spot.
 		for (String key : List.of("menu.returnToMenu", "menu.disconnect")) {
@@ -535,7 +458,6 @@ public final class PauseMenu {
 		}
 
 		context.getMatrices().popMatrix();
-		MenuKit.sinkOffsetX = 0;
 
 		if (essentialMode) {
 			// Essential's character goes right next to the menu (see EssentialAnchors), its side menu at the right edge.
@@ -555,7 +477,7 @@ public final class PauseMenu {
 	private static final Map<ClickableWidget, String> KEY_OF = new java.util.WeakHashMap<>();
 	private static final Map<String, String> ENGLISH = Map.ofEntries(
 			Map.entry("menu.returnToGame", "Back to Game"), Map.entry("gui.advancements", "Advancements"),
-			Map.entry("gui.stats", "Statistics"), Map.entry("menu.options", "Options..."),
+			Map.entry("gui.stats", "Statistics"), Map.entry("menu.options", "Options"),
 			Map.entry("menu.custom_options", "Custom Options..."), Map.entry("menu.server_links", "Server Links..."),
 			Map.entry("menu.quick_actions", "Quick Actions..."), Map.entry("menu.shareToLan", "Open to LAN"),
 			Map.entry("menu.returnToMenu", "Save and Quit to Title"), Map.entry("menu.disconnect", "Disconnect"));
@@ -585,25 +507,30 @@ public final class PauseMenu {
 		}
 	}
 
-	private static void drawRow(DrawContext context, TextRenderer renderer, Row row, int x, int y, int w, int h, int mouseX, int mouseY) {
+	private static void drawRow(DrawContext context, TextRenderer renderer, Row row, int x, int y, int w, int h, boolean rightSide,
+			int mouseX, int mouseY) {
+		drawRow(context, renderer, row, x, y, w, h, rightSide, mouseX, mouseY, false);
+	}
+
+	/** One big word of the list: it brightens and steps in when pointed at, with a note (key, friends online) beside it. */
+	private static void drawRow(DrawContext context, TextRenderer renderer, Row row, int x, int y, int w, int h, boolean rightSide,
+			int mouseX, int mouseY, boolean leave) {
 		ClickableWidget widget = row.widget();
 		place(widget, x, y, w, h);
 		float hover = MenuKit.hover(widget, widget.active && hovered(mouseX, mouseY, widget));
-		if (hover > 0.01f) {
-			VeloDraw.fillRounded(context, x, y, w, h, 6, (Math.round(0x22 * hover) << 24) | 0xFFFFFF);
+		int color = leave ? VeloAnim.lerpArgb(MenuKit.RED_TEXT, 0xFFFFA0A3, hover)
+				: widget.active ? VeloAnim.lerpArgb(navColor, 0xFFFFFFFF, hover) : 0xFF6E6E78;
+		Text hint = row.key() == null ? null : MenuKit.small(row.key());
+		int hintW = hint == null ? 0 : MenuKit.width(renderer, hint) + 7;
+		Text word = MenuKit.fit(renderer, MenuKit.display(row.label().replace("...", "")), w - hintW - 4);
+		int wordW = MenuKit.width(renderer, word);
+		int step = Math.round(4 * hover) * (rightSide ? -1 : 1);
+		int tx = (rightSide ? x + w - wordW - hintW : x) + step;
+		MenuKit.text(context, renderer, word, tx, y + (h - MenuKit.H_DISPLAY) / 2, color);
+		if (hint != null) {
+			MenuKit.text(context, renderer, hint, tx + wordW + 7, y + (h - MenuKit.H_DISPLAY) / 2 - 2, MenuKit.TEXT_3);
 		}
-		int size = Math.min(11, h - 4);
-		int color = widget.active ? VeloAnim.lerpArgb(navColor, 0xFFFFFFFF, hover) : 0xFF6E6E78;
-		MenuKit.icon(context, row.icon(), x + 7, y + (h - size) / 2, size, color);
-		int textX = x + 14 + size;
-		int right = x + w - 8;
-		if (row.key() != null) {
-			Text hint = MenuKit.mono(row.key());
-			right -= MenuKit.width(renderer, hint);
-			MenuKit.text(context, renderer, hint, right, y + (h - MenuKit.H_MONO) / 2, MenuKit.TEXT_2);
-			right -= 6;
-		}
-		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.uiBold(row.label()), right - textX), textX, y + (h - MenuKit.H_UI) / 2, color);
+
 	}
 
 	private static void saveClip() {

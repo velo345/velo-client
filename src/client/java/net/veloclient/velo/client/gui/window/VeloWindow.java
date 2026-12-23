@@ -182,9 +182,10 @@ public abstract class VeloWindow extends Screen {
 		int dw = (int) Math.floor(screenW * f);
 		int dh = (int) Math.floor(screenH * f);
 		int w = Math.min(requestedWidth, Math.max(160, dw - 24));
-		int h = Math.min(requestedHeight, Math.max(120, dh - 24));
+		int dock = VeloDock.room(this, dh);
+		int h = Math.min(requestedHeight, Math.max(120, dh - dock - 24));
 		int x = Math.max(0, (dw - w) / 2);
-		int y = Math.max(0, (dh - h) / 2);
+		int y = Math.max(0, (dh - dock - h) / 2);
 		return new int[] {Math.round(x / f), Math.round(y / f), Math.round(w / f), Math.round(h / f)};
 	}
 
@@ -219,9 +220,10 @@ public abstract class VeloWindow extends Screen {
 		int margin = 12;
 		boolean shell = shell();
 		windowWidth = Math.min(shell ? MenuShell.WIDTH : requestedWidth, Math.max(160, this.width - margin * 2));
-		windowHeight = Math.min(shell ? MenuShell.HEIGHT : requestedHeight, Math.max(120, this.height - margin * 2));
+		int dock = VeloDock.room(this, this.height);
+		windowHeight = Math.min(shell ? MenuShell.HEIGHT : requestedHeight, Math.max(120, this.height - dock - margin * 2));
 		windowX = Math.max(0, (this.width - windowWidth) / 2);
-		windowY = Math.max(0, (this.height - windowHeight) / 2);
+		windowY = Math.max(0, (this.height - dock - windowHeight) / 2);
 		if (shell && MenuShell.savedX != Integer.MIN_VALUE) {
 			// every page of the menu sits where the frame was dragged to
 			windowX = Math.max(0, Math.min(MenuShell.savedX, this.width - windowWidth));
@@ -231,7 +233,7 @@ public abstract class VeloWindow extends Screen {
 		if (live) {
 			// docked right, so the world - with you in it - stays clear on the left
 			windowWidth = Math.min(requestedWidth, this.width - 16);
-			windowHeight = this.height - 16;
+			windowHeight = this.height - 16 - dock;
 			windowX = this.width - 8 - windowWidth;
 			windowY = 8;
 		}
@@ -445,7 +447,8 @@ public abstract class VeloWindow extends Screen {
 		};
 		int baseAlpha = switch (style) {
 			case "glass" -> 0xA8;
-			case "solid", "classic" -> 0xFF;
+			case "solid" -> 0xFF;
+			case "classic" -> VeloStyle.CLASSIC_ALPHA;
 			default -> 0xA4;   // frosted glass over the softly blurred game
 		};
 		if (glassLook()) {
@@ -491,7 +494,7 @@ public abstract class VeloWindow extends Screen {
 			context.fillGradient(windowX + 1, windowY + 1, windowX + windowWidth - 1, windowY + HEADER_HEIGHT,
 					(Math.round((style.equals("neon") ? 0x30 : 0x1C) * openProgress) << 24) | accentRgb, accentRgb);
 		}
-		if (!style.equals("minimal") && !glassLook()) {
+		if (style.equals("neon") || style.equals("glow")) {
 			context.fill(windowX + 1, windowY + HEADER_HEIGHT, windowX + windowWidth - 1, windowY + HEADER_HEIGHT + 1,
 					style.equals("neon") ? (Math.round(0x80 * openProgress) << 24) | accentRgb
 							: VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x10 * openProgress)));
@@ -597,6 +600,7 @@ public abstract class VeloWindow extends Screen {
 		}
 
 		context.getMatrices().popMatrix();
+		VeloDock.draw(this, context, this.textRenderer, mouseX, mouseY, openProgress);
 		net.veloclient.velo.client.gui.widget.VeloContextMenu.render(this, context, mouseX, mouseY);
 		lastTabs = headerTabs();
 		lastTab = headerTab();
@@ -763,71 +767,17 @@ public abstract class VeloWindow extends Screen {
 		return tabX.length == 0 || tabW == null || tabW.length != tabX.length ? 0 : tabX[tabX.length - 1] + tabW[tabX.length - 1];
 	}
 	private int[] tabW = new int[0];
-	private float underlineX = -1;
-	private float underlineW;
-	private final java.util.Map<Integer, Float> tabHover = new java.util.HashMap<>();
 
 	private void renderHeader(DrawContext context, int mouseX, int mouseY, int alpha) {
 		String[] tabs = headerTabs();
-		if (glassLook()) {
-			renderGlassHeader(context, mouseX, mouseY, alpha, tabs);
-			return;
-		}
-		Text title = net.veloclient.velo.client.gui.title.MenuKit.display(this.title.getString());
-		// Sora's capitals sit low in its line box: this centres them on the header (measured on screen).
-		int titleY = windowY + (HEADER_HEIGHT - net.veloclient.velo.client.gui.title.MenuKit.H_DISPLAY) / 2 + 5;
-		net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer,
-				net.veloclient.velo.client.gui.title.MenuKit.fit(this.textRenderer, title, windowWidth - PADDING * 2 - 40),
-				windowX + PADDING, titleY, VeloUi.withAlpha(0xFFF4F4F6, alpha));
-		if (tabs == null || tabs.length == 0) {
-			tabX = new int[0];
-			return;
-		}
-		int x = windowX + PADDING + this.textRenderer.getWidth(title) + 18;
-		int textY = windowY + (HEADER_HEIGHT - 8) / 2 + 1;
-		tabX = new int[tabs.length];
-		tabW = new int[tabs.length];
-		int active = headerTab();
-		for (int i = 0; i < tabs.length; i++) {
-			Text label = net.veloclient.velo.client.gui.title.MenuKit.ui(tabs[i]);
-			int w = this.textRenderer.getWidth(label);
-			String badge = headerTabBadge(i);
-			int badgeW = badge == null ? 0 : this.textRenderer.getWidth(net.veloclient.velo.client.gui.title.MenuKit.small(badge)) + 8;
-			tabX[i] = x;
-			tabW[i] = w + (badge == null ? 0 : badgeW + 4);
-			boolean hovered = mouseX >= x - 4 && mouseX < x + tabW[i] + 4 && mouseY >= windowY && mouseY < windowY + HEADER_HEIGHT;
-			float h = tabHover.getOrDefault(i, 0f);
-			h = VeloAnim.step(h, hovered ? 1f : 0f, 0.016f * 6);
-			tabHover.put(i, h);
-			int color = i == active ? 0xFFF4F4F6 : VeloAnim.lerpArgb(0xFF9A9AA6, 0xFFF4F4F6, h);
-			net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, label, x, textY, VeloUi.withAlpha(color, alpha));
-			if (badge != null) {
-				int bx = x + w + 4;
-				VeloDraw.fillRounded(context, bx, textY - 1, badgeW, 10, 3, VeloUi.withAlpha(net.veloclient.velo.client.gui.title.MenuKit.accent(), alpha));
-				net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, net.veloclient.velo.client.gui.title.MenuKit.small(badge),
-						bx + 4, textY + 1, VeloUi.withAlpha(net.veloclient.velo.client.gui.title.MenuKit.onAccent(), alpha));
-			}
-			x += tabW[i] + 16;
-		}
-		if (active >= 0 && active < tabs.length) {
-			// The underline slides to the selected tab.
-			if (underlineX < 0) {
-				underlineX = tabX[active];
-				underlineW = tabW[active];
-			}
-			underlineX += (tabX[active] - underlineX) * 0.25f;
-			underlineW += (tabW[active] - underlineW) * 0.25f;
-			VeloDraw.fillRounded(context, Math.round(underlineX), windowY + HEADER_HEIGHT - 2, Math.round(underlineW), 2, 1,
-					VeloUi.withAlpha(net.veloclient.velo.client.gui.title.MenuKit.accent(), alpha));
-		}
+		renderPillHeader(context, mouseX, mouseY, alpha, tabs);
 	}
 
 	private static final Identifier LOGO = Identifier.of("velo-client", "textures/icon/logo.png");
 	private float pillX = -1;
 	private float pillW;
 
-	/** Glass header: the Velo icon, the title in Geist, and the tabs as pills (the active one white, gliding over). */
-	private void renderGlassHeader(DrawContext context, int mouseX, int mouseY, int alpha, String[] tabs) {
+	private void renderPillHeader(DrawContext context, int mouseX, int mouseY, int alpha, String[] tabs) {
 		// logo, title capitals and tab pills share one centre line: the header's middle (measured on screen 2026-12-05 -
 		// the capitals sat 3.5 px above the logo's centre)
 		int logo = 14;
@@ -892,13 +842,13 @@ public abstract class VeloWindow extends Screen {
 			}
 			pillX += (tabX[active] - pillX) * 0.25f;
 			pillW += (tabW[active] - pillW) * 0.25f;
-			VeloDraw.fillRounded(context, pillX, y + 2, pillW, h - 4, (h - 4) / 2f, VeloUi.withAlpha(net.veloclient.velo.client.gui.title.MenuKit.accent(), alpha));
+			VeloDraw.fillRounded(context, pillX, y + 2, pillW, h - 4, (h - 4) / 2f, VeloUi.withAlpha(0xFFF5F6F9, alpha));
 		}
 		int textY = y + (h - 8) / 2 + 1;
 		for (int i = 0; i < tabs.length; i++) {
 			boolean on = i == active;
 			boolean hovered = !on && mouseX >= tabX[i] && mouseX < tabX[i] + tabW[i] && mouseY >= y && mouseY < y + h;
-			int color = on ? net.veloclient.velo.client.gui.title.MenuKit.onAccent() : hovered ? 0xFFFFFFFF : 0xB8FFFFFF;
+			int color = on ? 0xFF141416 : hovered ? 0xFFFFFFFF : 0xB8FFFFFF;
 			net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, labels[i], tabX[i] + pad, textY,
 					VeloUi.withAlpha(color, Math.round(((color >>> 24) & 0xFF) * alpha / 255f)));
 			String badge = headerTabBadge(i);
@@ -1001,6 +951,10 @@ public abstract class VeloWindow extends Screen {
 			return true;
 		}
 		if (shell() && MenuShell.click(this, shellState, ((MenuPage) this).railId(), click.x(), click.y())) {
+			return true;
+		}
+		boolean overWindow = mouseX >= windowX && mouseX < windowX + windowWidth && mouseY >= windowY && mouseY < windowY + windowHeight;
+		if (!overWindow && click.button() == 0 && VeloDock.click(this, this.textRenderer, click.x(), click.y())) {
 			return true;
 		}
 		if (mouseY >= windowY && mouseY <= windowY + HEADER_HEIGHT) {
