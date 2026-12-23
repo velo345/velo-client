@@ -105,6 +105,13 @@ pub fn build(ui: &mut Ui) -> (NodeId, Vec<NodeId>) {
         move |ui, id| {
             v.clips.set(id == "clips");
             v.render(ui);
+            if let (Some(way), Some(n)) = (parts::turn(), v.n.get()) {
+                let mut pieces = ui.content_children(n.grid);
+                if pieces.is_empty() {
+                    pieces = vec![n.gallery];
+                }
+                crate::shell::motion::swap(ui, &pieces, way);
+            }
         }
     });
     let mut names = vec!["All profiles".to_string()];

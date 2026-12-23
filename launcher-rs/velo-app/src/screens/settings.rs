@@ -131,6 +131,9 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
                 TAB.with(|t| t.set(id));
                 ui.set_vvalue(column_scroll, 0.0);
                 filter(ui);
+                if let Some(way) = parts::turn() {
+                    crate::shell::motion::swap(ui, &cards, way);
+                }
             }
         },
     );

@@ -158,7 +158,10 @@ pub fn load_friends_demo(net: &velo_net::Net) {
         incoming: vec![FriendRequest { uuid: "7125ba8b1c864508b92bb5c042ccfe2b".into(), username: "KrisJelbring".into(), time: now - 300_000 }],
         ..Default::default()
     };
-    net.social.load_demo(state, Default::default());
+    let talk = |from: &str, to: &str, text: &str, ago: i64| serde_json::from_value::<velo_net::social::Message>(serde_json::json!({"from": from, "to": to, "text": text, "time": now - ago * 60_000})).unwrap();
+    let (me, jeb) = ("00000000000040008000000000000001", "853c80ef3c3749fdaa49938b674adae6");
+    let conversation = vec![talk(jeb, me, "you on tonight?", 9), talk(me, jeb, "yeah, give me 10 min", 8), talk(jeb, me, "cool, I'm on Survival Island. Bring the iron we had left over from last time", 2)];
+    net.social.load_demo(state, [(jeb.to_string(), conversation)].into());
 }
 
 fn locker_tab(app: &Rc<App>, ui: &mut Ui, slot: Slot) {

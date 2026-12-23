@@ -395,6 +395,10 @@ pub fn show_in(ui: &mut Ui, instance: Instance, version_changed: Rc<dyn Fn(&mut 
     let tabs = parts::segmented(ui, &[("0", "General"), ("1", "Game"), ("2", "Memory & Java")], "0", move |ui, picked| {
         for (i, page) in pages.into_iter().enumerate() {
             ui.set_shown(page, picked == i.to_string());
+            if let (true, Some(way)) = (picked == i.to_string(), parts::turn()) {
+                let rows = ui.content_children(page);
+                crate::shell::motion::swap(ui, &rows, way);
+            }
         }
         ui.set_vvalue(scroll, 0.0);
     });

@@ -280,3 +280,4 @@
 .server-page .partner-card.disc-world, .partner-card.disc-world:hover { -fx-background-color: -v-s1; -fx-background-radius: 10; -fx-border-radius: 10; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.09); }
 .server-page .partner-card.disc-world:hover { -fx-background-color: -v-s2; }
 .bg-tile-plus { -fx-background-color: rgba(0,0,0,0.45); -fx-background-radius: 7; -fx-padding: 4 6 4 6; }
+.popover.fr-menu { -fx-background-color: rgb(26,24,27); }

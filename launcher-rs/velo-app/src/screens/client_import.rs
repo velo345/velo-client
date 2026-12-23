@@ -441,7 +441,9 @@ fn build_where(ui: &mut Ui, flow: &Rc<Flow>, source: &Source) -> NodeId {
             use_new.set(id == "new");
             let row = if id == "new" { new_row } else { existing_row };
             ui.set_children(target, &[row]);
-            crate::shell::motion::popover(ui, row);
+            if let Some(way) = crate::screens::parts::turn() {
+                crate::shell::motion::swap(ui, &[row], way);
+            }
         })
     };
     // the second tab of the bar, after its gliding pill

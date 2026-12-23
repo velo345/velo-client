@@ -2493,6 +2493,10 @@ fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             }
         }
     }
+    if let Some(way) = parts::turn() {
+        let cells = ui.content_children(grid);
+        crate::shell::motion::swap(ui, &cells, way);
+    }
     let list = scroll(ui, grid);
     // All / Animated / Static, then Newest / Popular; Community's search has a row of its own under them
     let controls = ui.vbox(8.0, &[]);

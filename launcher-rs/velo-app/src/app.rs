@@ -1533,6 +1533,7 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
     top_bar.set_account_chip(ui, nav_rail.account());
     let shell = Shell { win, root, layers, column, content, backdrop: backdrop.clone(), nav_rail, top_bar, world, place };
     let _ = app.shell.set(shell.clone());
+    look_around(ui, &shell);
 
     // the Play card's parts live in a bar that is never shown itself
     let bar = launch_bar::LaunchBar::new(
@@ -2006,4 +2007,28 @@ mod tests {
         assert!(message.contains("velo-test-background"), "{message}");
         assert!(!on_ui_thread());
     }
+}
+
+/// Dragging on empty space turns the camera around you on every page, as on Home (whose stage, like the Locker's,
+/// does it itself: a node with its own mouse handlers is not empty space).
+fn look_around(ui: &mut Ui, shell: &Shell) {
+    let frame = [shell.layers, shell.root, shell.column];
+    let scenery = [shell.place.node, shell.backdrop.node()];
+    let last: Rc<Cell<Option<(f64, f64)>>> = Rc::default();
+    let from = last.clone();
+    ui.add_event_handler(shell.layers, EventType::MousePressed, move |ui, e| {
+        let mut at = Some(e.target);
+        let mut empty = e.button == MouseButton::Primary;
+        while let Some(node) = at.filter(|n| empty && !frame.contains(n) && !scenery.contains(n)) {
+            empty = ui.is_bare(node);
+            at = ui.parent(node);
+        }
+        from.set(empty.then_some((e.scene_x, e.scene_y)));
+    });
+    let place = shell.place.clone();
+    ui.add_event_handler(shell.layers, EventType::MouseDragged, move |ui, e| {
+        let Some((x, y)) = last.get() else { return };
+        last.set(Some((e.scene_x, e.scene_y)));
+        place.orbit_by(ui, e.scene_x - x, e.scene_y - y);
+    });
 }

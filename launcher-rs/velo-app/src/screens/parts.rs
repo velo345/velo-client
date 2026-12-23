@@ -169,6 +169,20 @@ struct Segmented {
     pill: NodeId,
     current: RefCell<String>,
     glide: Cell<Option<AnimationId>>,
+    /// A bar rebuilt by its own switch: the pill waits on the tab it came from until the first frame.
+    from: RefCell<Option<String>>,
+}
+
+/// The last switch of tabs: from, to, which way, when.
+type Turn = (String, String, i32, std::time::Instant);
+
+thread_local! {
+    static TURN: RefCell<Option<Turn>> = RefCell::default();
+}
+
+/// Which way the tabs were just switched (1 = to the right), for the content that comes with the new tab.
+pub fn turn() -> Option<i32> {
+    TURN.with_borrow(|t| t.as_ref().filter(|t| t.3.elapsed().as_millis() < 300).map(|t| t.2))
 }
 
 /// Tabs in one bar with a pill that glides to the picked one: `items` = (id, text).
@@ -188,12 +202,19 @@ pub fn segmented(ui: &mut Ui, items: &[(&str, &str)], current: &str, on_change: 
         ui.add(bar, b);
         buttons.push((id.to_string(), b));
     }
-    let seg = Rc::new(Segmented { items: buttons, pill, current: RefCell::new(current.to_string()), glide: Cell::new(None) });
+    let has = |id: &str| buttons.iter().any(|(i, _)| i == id);
+    let from = TURN.with_borrow(|t| t.as_ref().filter(|t| t.3.elapsed().as_millis() < 300 && t.1 == current && has(&t.0)).map(|t| t.0.clone()));
+    let from = from.filter(|_| !crate::shell::motion::off());
+    let seg = Rc::new(Segmented { items: buttons, pill, current: RefCell::new(current.to_string()), glide: Cell::new(None), from: RefCell::new(from.clone()) });
     let change = Rc::new(on_change);
     for (id, b) in seg.items.clone() {
         let (seg, change) = (seg.clone(), change.clone());
         ui.on_action(b, move |ui, _| {
             if *seg.current.borrow() != id {
+                let old = seg.current.borrow().clone();
+                let at = |x: &str| seg.items.iter().position(|i| i.0 == x);
+                let way = if at(&id) > at(&old) { 1 } else { -1 };
+                TURN.set(Some((old, id.clone(), way, std::time::Instant::now())));
                 select(ui, &seg, &id, true);
                 change(ui, &id);
             }
@@ -213,6 +234,15 @@ pub fn segmented(ui: &mut Ui, items: &[(&str, &str)], current: &str, on_change: 
     }
     ui.set_data(bar, seg.clone());
     select(ui, &seg, current, false);
+    if from.is_some() {
+        let current = current.to_string();
+        ui.after_first_frame(move |ui| {
+            seg.from.take();
+            if ui.exists(seg.pill) {
+                select(ui, &seg, &current, true);
+            }
+        });
+    }
     bar
 }
 
@@ -242,7 +272,7 @@ fn select(ui: &mut Ui, seg: &Rc<Segmented>, id: &str, animate: bool) {
         ui.dispose_animation(old);
     }
     let target = seg.items.iter().find(|i| i.0 == id).map(|i| i.1);
-    let Some(b) = target.filter(|b| animate && !app().tour && ui.width(*b) > 0.0 && ui.width(seg.pill) > 0.0) else {
+    let Some(b) = target.filter(|b| animate && !crate::shell::motion::off() && ui.width(*b) > 0.0 && ui.width(seg.pill) > 0.0) else {
         place(ui, seg);
         return;
     };

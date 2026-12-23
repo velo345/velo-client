@@ -436,11 +436,15 @@ pub fn build(ui: &mut Ui, back: Rc<dyn Fn(&mut Ui)>, detail: &Project, versions:
     for (i, tab) in tabs.iter().enumerate() {
         let (tabs, nodes) = (tabs.clone(), nodes.clone());
         ui.on_action(*tab, move |ui, _| {
+            let old = tabs.iter().position(|t| ui.has_class(*t, "segment-on")).unwrap_or(0);
             for (j, (tab, node)) in tabs.iter().zip(nodes.iter()).enumerate() {
                 ui.toggle_class(*tab, "segment-on", i == j);
                 ui.set_shown(*node, i == j);
             }
             ui.set_vvalue(scroll, 0.0);
+            if old != i {
+                crate::shell::motion::swap(ui, &[nodes[i]], if i > old { 1 } else { -1 });
+            }
         });
     }
     let root = ui.vbox(14.0, &[back_button, header, segments, scroll]);

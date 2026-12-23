@@ -42,6 +42,39 @@ pub fn slide_in_painted(ui: &mut Ui, node: NodeId, dx: f64, then: impl FnOnce(&m
     });
 }
 
+/// What belongs to a picked in-page tab comes in from that tab's side (`direction` 1 = it is further right), one piece
+/// shortly after the other.
+pub fn swap(ui: &mut Ui, pieces: &[NodeId], direction: i32) {
+    if off() {
+        return;
+    }
+    let dx = 26.0 * f64::from(direction.signum());
+    let pieces: Vec<NodeId> = pieces.iter().copied().filter(|n| ui.is_visible(*n)).collect();
+    for &node in &pieces {
+        ui.set_opacity(node, 0.0);
+        ui.set_translate_x(node, dx);
+    }
+    // a freshly built list waits for its first painted frame, so that long frame doesn't eat the move
+    ui.after_first_frame(move |ui| {
+        for (i, node) in pieces.into_iter().enumerate() {
+            if !ui.exists(node) {
+                continue;
+            }
+            let fade = ui.fade(150.0, node, Some(0.0), Some(1.0));
+            let slide = ui.translate(190.0, node, (Some(dx), None), (Some(0.0), None));
+            ui.set_interpolator(slide, ui_motion::EASE_OUT);
+            let all = ui.parallel(vec![fade, slide]);
+            ui.set_delay(all, (i as f64 * 18.0).min(90.0));
+            ui.set_on_finished(all, move |ui| {
+                ui.dispose_animation(fade);
+                ui.dispose_animation(slide);
+                ui.dispose_animation(all);
+            });
+            ui.play(all);
+        }
+    });
+}
+
 /// Fades and slides `node` in from `dx` px to the side.
 pub fn slide_in(ui: &mut Ui, node: NodeId, dx: f64) {
     if off() {

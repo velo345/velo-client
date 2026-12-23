@@ -249,6 +249,10 @@ fn list(app: &Rc<App>, ui: &mut Ui, feed: &Value) -> NodeId {
         move |ui, id| {
             state.borrow_mut().kind = id.to_string();
             render(ui);
+            if let Some(way) = parts::turn() {
+                let pieces: Vec<NodeId> = ui.content_children(body).into_iter().flat_map(|main| ui.content_children(main)).collect();
+                crate::shell::motion::swap(ui, &pieces, way);
+            }
         }
     });
     let (search_box, _field) = parts::search(ui, "Search the changelog", {

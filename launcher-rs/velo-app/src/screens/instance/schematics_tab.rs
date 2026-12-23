@@ -644,12 +644,18 @@ pub fn build(ui: &mut Ui, instance: &Instance, overlay_host: NodeId) -> NodeId {
         let tab = tab.clone();
         let view = views[i].0;
         ui.on_action(button, move |ui, _| {
+            let old = buttons.iter().position(|b| ui.has_class(*b, "segment-on")).unwrap_or(0);
             for (j, other) in buttons.into_iter().enumerate() {
                 ui.toggle_class(other, "segment-on", i == j);
             }
             tab.view.set(view);
             sync(ui, view);
             show(ui, &tab);
+            if old != i {
+                let mut pieces = ui.content_children(tab.note);
+                pieces.extend(ui.content_children(tab.list));
+                crate::shell::motion::swap(ui, &pieces, if i > old { 1 } else { -1 });
+            }
         });
     }
     sync(ui, start);

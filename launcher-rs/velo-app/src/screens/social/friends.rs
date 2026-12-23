@@ -6,6 +6,7 @@ use super::{party, report_dialog};
 #[path = "friends_stage.rs"]
 mod stage;
 use crate::shell::motion;
+use crate::shell::popover::{self, Side};
 use crate::app::{app, App};
 use crate::screens::{kit, parts};
 use crate::widgets;
@@ -265,6 +266,8 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
     ui.set_vgrow(low, Priority::Always);
     let stage = stage::build(ui, Rc::new(party_panel), Rc::new(party_invite));
     let listing = !view.borrow().chat_open;
+    // an open chat brings its own header
+    ui.set_shown(header, listing);
     ui.set_shown(stage, listing);
     ui.set_shown(add_row, listing);
     let wrapper = ui.vbox(12.0, &[header, add_row, stage, low]);
@@ -725,53 +728,13 @@ fn build_chat(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
     let text_color = widgets::argb(app().theme().text);
     let chat = ui.vbox(10.0, &[]);
 
-    // header
-    let name = ui.label(&friend.username);
-    ui.set_font(name, FontSpec::new("Geist", 16.0).weight(700));
-    ui.set_text_fill(name, text_color);
-    let where_ = widgets::label(ui, &describe(&friend), &["friend-status"]);
-    ui.set_text_fill(where_, text_color);
-    let who = ui.vbox(2.0, &[name, where_]);
-    ui.set_hgrow(who, Priority::Always);
-    let head = widgets::head(ui, &friend.uuid, &friend.username, 40.0);
-    let back = parts::icon_button(ui, "chevron-left", "Back to friends", move |ui, _| back_to_list(ui, root));
-    ui.add_class(back, "fr-back");
-    ui.set_min_width(back, USE_PREF_SIZE);
-    let header = ui.hbox(10.0, &[back, head, who]);
-    ui.set_alignment(header, Pos::CenterLeft);
-
-    // The actions get their own row under the name, at full size.
-    let actions = ui.flow(8.0, 8.0, &[]);
-    if let Some(address) = joinable(&friend) {
-        let join = widgets::button(ui, &format!("Join {}", friend.username), &["v-btn", "v-btn-small", "v-primary"]);
-        widgets::tooltip(ui, join, &format!("Launch your last profile straight into {address}"));
-        ui.on_action(join, move |ui, _| crate::app::app().join_friend_server(ui, &address));
-        ui.set_min_width(join, USE_PREF_SIZE);
-        ui.add(actions, join);
-    }
-    let (uuid, username) = (friend.uuid.clone(), friend.username.clone());
-    let unfriend = confirm_button(ui, "Unfriend", move |ui| {
-        let uuid = uuid.clone();
-        act(ui, root, move |s| s.unfriend(&uuid), format!("Removed {username}"));
-    });
-    let (uuid, username) = (friend.uuid.clone(), friend.username.clone());
-    let block = confirm_button(ui, "Block", move |ui| {
-        let uuid = uuid.clone();
-        act(ui, root, move |s| s.block(&uuid), format!("Blocked {username}"));
-    });
-    let report = widgets::button(ui, "Report", &["v-btn", "v-btn-small", "v-danger"]);
-    let (uuid, username) = (friend.uuid.clone(), friend.username.clone());
-    ui.on_action(report, move |ui, _| report_dialog::show(ui, &uuid, &username, "dm"));
-    for b in [unfriend, block, report] {
-        ui.set_min_width(b, USE_PREF_SIZE);
-        ui.add(actions, b);
-    }
-    ui.set_min_width(who, 0.0);
-    ui.add_all(chat, &[header, actions]);
+    let header = chat_header(ui, root, &friend);
+    let rule = parts::line(ui);
+    ui.add_all(chat, &[header, rule]);
 
     // messages
     let messages = ui.vbox(6.0, &[]);
-    ui.set_padding(messages, (6.0, 4.0, 6.0, 4.0));
+    ui.set_padding(messages, (4.0, 0.0, 4.0, 0.0));
     let conversation = social.conversation(&friend.uuid);
     let me = state.me.as_ref().map(|m| m.uuid.clone()).unwrap_or_default();
     for message in &conversation {
@@ -884,26 +847,116 @@ fn waypoint_card(ui: &mut Ui, message: &Message) -> NodeId {
     card
 }
 
-/// Destructive buttons need a second click ("Sure?") within 3 seconds.
-fn confirm_button(ui: &mut Ui, label: &'static str, action: impl Fn(&mut Ui) + 'static) -> NodeId {
-    let button = widgets::button(ui, label, &["v-btn", "v-btn-small"]);
+/// Back, who it is, and everything you can do about them behind one button.
+fn chat_header(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
+    let text_color = widgets::argb(app().theme().text);
+    let back = parts::icon_button(ui, "chevron-left", "Back to friends", move |ui, _| back_to_list(ui, root));
+    ui.add_class(back, "fr-back");
+    ui.set_min_width(back, USE_PREF_SIZE);
+
+    let head = widgets::head(ui, &friend.uuid, &friend.username, 36.0);
+    let avatar = ui.stack(&[head]);
+    widgets::fixed(ui, avatar, 36.0, 36.0);
+    if friend.online {
+        let dot = ui.stack(&[]);
+        widgets::fixed(ui, dot, 11.0, 11.0);
+        ui.set_style(dot, "-fx-background-color: #3ddc84; -fx-background-radius: 6; -fx-border-color: -v-solid; -fx-border-width: 2; -fx-border-radius: 6;");
+        ui.set_translate_x(dot, 3.0);
+        ui.set_translate_y(dot, 3.0);
+        ui.set_child_alignment(dot, Pos::BottomRight);
+        ui.add(avatar, dot);
+    }
+
+    let name = ui.label(&friend.username);
+    ui.set_font(name, FontSpec::new("Geist", 15.0).weight(700));
+    ui.set_text_fill(name, text_color);
+    let status = widgets::label(ui, &describe(friend), &["friend-status"]);
+    ui.set_text_fill(status, text_color);
+    let who = ui.vbox(1.0, &[name, status]);
+    ui.set_alignment(who, Pos::CenterLeft);
+    ui.set_hgrow(who, Priority::Always);
+    ui.set_min_width(who, 0.0);
+
+    let header = ui.hbox(10.0, &[back, avatar, who]);
+    ui.set_alignment(header, Pos::CenterLeft);
+    if let Some(address) = joinable(friend) {
+        let join = widgets::button(ui, "Join", &["v-btn", "v-btn-small", "v-primary"]);
+        widgets::tooltip(ui, join, &format!("Launch your last profile straight into {address}"));
+        ui.on_action(join, move |ui, _| crate::app::app().join_friend_server(ui, &address));
+        ui.set_min_width(join, USE_PREF_SIZE);
+        ui.add(header, join);
+    }
+    let (uuid, username) = (friend.uuid.clone(), friend.username.clone());
+    let more = parts::icon_button(ui, "more", "More", move |ui, anchor| friend_menu(ui, root, anchor, &uuid, &username));
+    // the stock stroke leaves the three dots almost invisible
+    let dots = icons::icon_width(ui, "more", 18.0, Rgba::web("#C9C2C3"), 3.0);
+    ui.set_graphic(more, Some(dots));
+    ui.set_min_width(more, USE_PREF_SIZE);
+    ui.add(header, more);
+    header
+}
+
+/// Unfriend, Block, Report in a popover under the three dots.
+fn friend_menu(ui: &mut Ui, root: NodeId, anchor: NodeId, uuid: &str, username: &str) {
+    let (id, name) = (uuid.to_string(), username.to_string());
+    let unfriend = confirm_row(ui, "Unfriend", move |ui| {
+        let id = id.clone();
+        act(ui, root, move |s| s.unfriend(&id), format!("Removed {name}"));
+    });
+    let (id, name) = (uuid.to_string(), username.to_string());
+    let block = confirm_row(ui, "Block", move |ui| {
+        let id = id.clone();
+        act(ui, root, move |s| s.block(&id), format!("Blocked {name}"));
+    });
+    let (report, _) = menu_row(ui, "Report");
+    ui.add_class(report, "v-menu-bad");
+    let (id, name) = (uuid.to_string(), username.to_string());
+    ui.on_mouse_clicked(report, move |ui, _| {
+        popover::hide_current(ui);
+        report_dialog::show(ui, &id, &name, "dm");
+    });
+    let list = ui.vbox(0.0, &[unfriend, block, report]);
+    ui.set_min_width(list, 160.0);
+    popover::show(ui, anchor, list, Side::BelowRight, 0.0);
+    // the stock popover lets the messages under it show through
+    if let Some(card) = ui.parent(list) {
+        ui.add_class(card, "fr-menu");
+    }
+}
+
+fn menu_row(ui: &mut Ui, text: &str) -> (NodeId, NodeId) {
+    let label = ui.label(text);
+    let row = ui.hbox(0.0, &[label]);
+    ui.add_class(row, "v-menu-item");
+    (row, label)
+}
+
+/// Destructive rows need a second click ("Sure?") within 3 seconds.
+fn confirm_row(ui: &mut Ui, text: &'static str, action: impl Fn(&mut Ui) + 'static) -> NodeId {
+    let (row, label) = menu_row(ui, text);
     let armed = Rc::new(Cell::new(false));
-    ui.on_action(button, move |ui, _| {
+    ui.on_mouse_clicked(row, move |ui, e| {
+        if e.button != MouseButton::Primary {
+            return;
+        }
         if armed.get() {
+            popover::hide_current(ui);
             action(ui);
             return;
         }
         armed.set(true);
-        ui.set_text(button, "Sure?");
-        ui.add_class(button, "button-danger");
+        ui.set_text(label, "Sure?");
+        ui.add_class(row, "v-menu-bad");
         let armed = armed.clone();
         widgets::later(ui, 3000.0, move |ui| {
             armed.set(false);
-            ui.set_text(button, label);
-            ui.remove_class(button, "button-danger");
+            if ui.exists(row) {
+                ui.set_text(label, text);
+                ui.remove_class(row, "v-menu-bad");
+            }
         });
     });
-    button
+    row
 }
 
 /// `act(future, success)`: the action on its own thread, then the feedback line and a rebuild.

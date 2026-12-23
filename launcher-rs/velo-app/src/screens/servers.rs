@@ -128,6 +128,9 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
         ui.add_class(page, "page");
         app.set_content(ui, page);
         app.shell().top_bar.set_own_search(ui, true);
+        if let Some(way) = parts::turn() {
+            crate::shell::motion::swap(ui, &[discover], way);
+        }
         return;
     }
     let servers = data::servers(&app.env);
@@ -249,6 +252,13 @@ fn show_filter(app: &Rc<App>, ui: &mut Ui, filter: &'static str) {
     ui.add_class(page, "page");
     app.set_content(ui, page);
     app.shell().top_bar.set_own_search(ui, true);
+    if let Some(way) = parts::turn() {
+        let mut pieces = ui.content_children(grid);
+        if rows.is_empty() {
+            pieces = ui.content_children(list);
+        }
+        crate::shell::motion::swap(ui, &pieces, way);
+    }
 }
 
 /// A message in the middle of an empty list, on its own glass so it stays readable over the place.

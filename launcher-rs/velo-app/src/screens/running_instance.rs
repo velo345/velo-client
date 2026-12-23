@@ -504,10 +504,17 @@ pub fn build(ui: &mut Ui, running: Arc<RunningInstance>, on_back: Rc<dyn Fn(&mut
         ui.remove_class(mods_tab, "segmented-button-active");
         ui.set_children(body, &[logs]);
     };
-    ui.on_action(logs_tab, move |ui, _| show_logs(ui));
+    ui.on_action(logs_tab, move |ui, _| {
+        let switched = !ui.has_class(logs_tab, "segmented-button-active");
+        show_logs(ui);
+        if switched {
+            crate::shell::motion::swap(ui, &[logs], -1);
+        }
+    });
     {
         let instance = running.instance.clone();
         ui.on_action(mods_tab, move |ui, _| {
+            let switched = !ui.has_class(mods_tab, "segmented-button-active");
             ui.add_class(mods_tab, "segmented-button-active");
             ui.remove_class(logs_tab, "segmented-button-active");
             let view = match mods.get() {
@@ -519,7 +526,9 @@ pub fn build(ui: &mut Ui, running: Arc<RunningInstance>, on_back: Rc<dyn Fn(&mut
                 }
             };
             ui.set_children(body, &[view]);
-            crate::shell::motion::popover(ui, view);
+            if switched {
+                crate::shell::motion::swap(ui, &[view], 1);
+            }
         });
     }
     show_logs(ui);

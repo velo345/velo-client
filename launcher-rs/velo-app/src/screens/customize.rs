@@ -262,12 +262,18 @@ fn build(app: &Rc<App>, ui: &mut Ui) -> NodeId {
         }
         let page = page.clone();
         ui.on_action(b, move |ui, _| {
+            let old = TABS.iter().position(|t| t.0 == tab());
+            let new = TABS.iter().position(|t| t.0 == id);
             tour_tab(id);
             for n in ui.children(tabs) {
                 ui.remove_class(n, "segmented-button-active");
             }
             ui.add_class(b, "segmented-button-active");
             refresh(ui, &page);
+            if old != new {
+                let cards = ui.content_children(page.settings);
+                crate::shell::motion::swap(ui, &cards, if new > old { 1 } else { -1 });
+            }
         });
         ui.add(tabs, b);
     }

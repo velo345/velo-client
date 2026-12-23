@@ -248,6 +248,17 @@ impl Ui {
     pub fn type_name(&self, id: NodeId) -> &'static str {
         self.get(id).map_or("", |n| n.type_name)
     }
+    /// Empty space: a layout node or plain text with nothing painted and nothing that reacts to the mouse.
+    pub fn is_bare(&self, id: NodeId) -> bool {
+        use crate::event::EventType as E;
+        use crate::node::Kind as K;
+        let Some(n) = self.get(id) else { return false };
+        let layout = matches!(n.kind, K::Region | K::Pane | K::Group | K::HBox { .. } | K::VBox { .. } | K::StackPane | K::Flow(_) | K::Grid(_) | K::BorderPane(_) | K::Scroll(_));
+        (layout || matches!(n.type_name, "Label" | "StackPane"))
+            && !n.handlers.iter().any(|h| matches!(h.ty, E::MousePressed | E::MouseReleased | E::MouseClicked | E::MouseDragged))
+            && n.style.background.iter().all(|f| f.paint.is_invisible())
+            && n.style.border.iter().all(|b| b.paints.iter().zip(b.widths).all(|(p, w)| w <= 0.0 || p.is_invisible()))
+    }
     /// `setStyle("...")`
     pub fn set_style(&mut self, id: NodeId, css: &str) {
         let Some(n) = self.get_mut(id) else { return };
