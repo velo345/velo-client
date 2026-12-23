@@ -111,7 +111,7 @@ public final class AntiCrasherModule extends AbstractModule implements Configura
 
 	// per-second window, only touched from the network thread of the active connection
 	private long windowStart;
-	private long particleSum;
+	private final ParticleBudget particleBudget = new ParticleBudget();
 	private final int[] counts = new int[CATEGORIES];
 	private final HashMap<Class<?>, int[]> perType = new HashMap<>();
 	private volatile int blockedTotal;
@@ -137,7 +137,7 @@ public final class AntiCrasherModule extends AbstractModule implements Configura
 		long now = System.nanoTime();
 		if (now - windowStart > 1_000_000_000L) {
 			windowStart = now;
-			particleSum = 0;
+			particleBudget.reset();
 			java.util.Arrays.fill(counts, 0);
 			perType.clear();
 		}
@@ -172,8 +172,7 @@ public final class AntiCrasherModule extends AbstractModule implements Configura
 		if (cat == C_PARTICLE) {
 			if (particles) {
 				int count = particleCount(packet);
-				particleSum += Math.max(1, count);
-				if (count > maxParticlesPerPacket || count < 0 || particleSum > maxParticlesPerSecond) {
+				if (!particleBudget.accept(count, maxParticlesPerPacket, maxParticlesPerSecond)) {
 					return NAMES[C_PARTICLE];
 				}
 			}
