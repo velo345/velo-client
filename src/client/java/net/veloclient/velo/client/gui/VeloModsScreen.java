@@ -38,9 +38,6 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 	private static final Map<String, Identifier> ICONS = new HashMap<>();
 	private static final Map<String, Integer> ICON_SIZES = new HashMap<>();
 
-	private enum Filter { ALL, SETTINGS, OFF, LIBRARIES }
-
-	private static Filter filter = Filter.ALL;
 	private TextFieldWidget searchField;
 	private String search = "";
 	private double scroll;
@@ -88,13 +85,7 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 			if (!match) {
 				continue;
 			}
-			boolean keep = switch (filter) {
-				case ALL -> !mod.library() || !needle.isEmpty();
-				case SETTINGS -> ModConfigs.configFor(mod.id()) != null;
-				case OFF -> !ModConfigs.enabledNextStart(mod);
-				case LIBRARIES -> mod.library();
-			};
-			if (keep) {
+			if (!mod.library() || !needle.isEmpty()) {
 				out.add(mod);
 			}
 		}
@@ -119,40 +110,15 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 		hits.add(VeloUi.pill(context, x + searchW + 6, y, folderW, 20, "Open mods folder", 0, mouseX, mouseY,
 				() -> FileManagerOpener.open(net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods").toFile(), this::flash)));
 
-		// Filters.
-		int chipY = y + 28;
-		int chipX = x;
-		long settings = mods.stream().filter(m -> ModConfigs.configFor(m.id()) != null).count();
-		long libs = mods.stream().filter(ModConfigs.Mod::library).count();
-		String[] labels = {"All  " + (mods.size() - libs), "With settings  " + settings, "Off", "Libraries  " + libs};
-		for (Filter f : Filter.values()) {
-			String label = labels[f.ordinal()];
-			int w = this.textRenderer.getWidth(label) + 20;
-			boolean active = f == filter;
-			boolean hovered = VeloUi.inside(mouseX, mouseY, chipX, chipY, w, 18);
-			VeloDraw.fillRounded(context, chipX, chipY, w, 18, 9, active ? 0xFFF5F6F9 : hovered ? VeloUi.withAlpha(0xFFFFFFFF, 0x18)
-					: VeloUi.withAlpha(0xFF000000, 0x40));
-			if (active) {
-				net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, net.minecraft.text.Text.literal(label), chipX + 10, chipY + 5, 0xFF16171A);
-			} else {
-				context.drawTextWithShadow(this.textRenderer, label, chipX + 10, chipY + 5, theme.text());
-			}
-			hits.add(new VeloUi.Hit(chipX, chipY, w, 18, () -> {
-				filter = f;
-				scroll = 0;
-			}));
-			chipX += w + 4;
-		}
-
 		// List.
-		int listTop = chipY + 26;
+		int listTop = y + 28;
 		int listBottom = contentBottom() - 18;
 		List<ModConfigs.Mod> list = shown();
 		int contentHeight = list.size() * (ROW + 3);
 		int listHeight = listBottom - listTop;
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, contentHeight - listHeight)));
 		if (list.isEmpty()) {
-			String empty = filter == Filter.OFF ? "No mods switched off." : "No mods match \"" + search + "\".";
+			String empty = "No mods match \"" + search + "\".";
 			context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(empty), x + width / 2, listTop + 30, VeloUi.muted());
 		}
 		context.enableScissor(x, listTop, x + width, listBottom);

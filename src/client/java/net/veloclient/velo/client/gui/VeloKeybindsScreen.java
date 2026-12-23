@@ -105,6 +105,16 @@ public final class VeloKeybindsScreen extends VeloWindow {
 		client.execute(() -> client.setScreen(new VeloKeybindsScreen(parent)));
 	}
 
+	/** Draws list and keyboard once on the loading screen, so opening Keybinds the first time doesn't stall. */
+	public static void warm(java.util.function.Consumer<Screen> draw) {
+		boolean before = mapView;
+		for (boolean map : new boolean[] {false, true}) {
+			mapView = map;
+			draw.accept(new VeloKeybindsScreen(null));
+		}
+		mapView = before;
+	}
+
 	/** Dev-only (screenshot tour): open the list on Movement and Gameplay. */
 	public void keyboardForTour(String keyId, boolean setup) {
 		mapView = true;
@@ -177,7 +187,14 @@ public final class VeloKeybindsScreen extends VeloWindow {
 		int y = contentY();
 		int width = contentWidth();
 		List<KeyBinding> all = BindingAccess.all();
-		int conflictCount = (int) all.stream().filter(b -> !BindingAccess.conflicts(b).isEmpty()).count();
+		// Once a frame: with a few hundred binds, asking each one again and again made this page stutter.
+		java.util.Set<KeyBinding> conflicting = new java.util.HashSet<>();
+		for (KeyBinding binding : all) {
+			if (!BindingAccess.conflicts(binding).isEmpty()) {
+				conflicting.add(binding);
+			}
+		}
+		int conflictCount = conflicting.size();
 
 		// Top bar: search, keyboard/list, conflicts, reset all, vanilla view.
 		// Right to left: Vanilla view, Reset all, Conflicts; Keyboard / List right after the search box.
@@ -212,7 +229,7 @@ public final class VeloKeybindsScreen extends VeloWindow {
 				conflictsOnly ? 3 : 0, mouseX, mouseY, () -> {
 					if (mapView) {
 						// Jump to the next key two actions fight over.
-						all.stream().filter(b -> !BindingAccess.conflicts(b).isEmpty()).findFirst()
+						all.stream().filter(conflicting::contains).findFirst()
 								.ifPresent(b -> map.select(BindingAccess.keyId(b)));
 						return;
 					}
@@ -276,7 +293,7 @@ public final class VeloKeybindsScreen extends VeloWindow {
 				if (!BindingAccess.categoryId(binding).equals(id)) {
 					continue;
 				}
-				boolean conflict = !BindingAccess.conflicts(binding).isEmpty();
+				boolean conflict = conflicting.contains(binding);
 				if (conflict) {
 					groupConflicts++;
 				}

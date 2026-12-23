@@ -56,6 +56,9 @@ public abstract class VeloWindow extends Screen {
 	/** Arrived at the Locker/Store from a page without a stage: their panels come in from the sides. */
 	private boolean stageArrival;
 	private static boolean lastHadStage;
+	/** Right edge of the last drawn page's body: the next page's body grows or shrinks from there. */
+	private static int lastBodyRight;
+	private int bodyFrom;
 	/** The page entrance counts from the end of the first frame, so a slow first frame doesn't swallow it. */
 	private boolean settleClock;
 	/** The shared rail's drawing state while this window is a page of the one-window menu. */
@@ -441,9 +444,6 @@ public abstract class VeloWindow extends Screen {
 
 	/** Where this window will sit on a screen of that size {x, y, w, h} (as init() places it). */
 	public int[] plannedRect(int screenW, int screenH) {
-		if (hasStage()) {
-			return new int[] {OPEN_MARGIN, OPEN_MARGIN, screenW - 2 * OPEN_MARGIN, screenH - 2 * OPEN_MARGIN};
-		}
 		if (framed()) {
 			int[] frame = net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.frame(screenW, screenH);
 			return new int[] {frame[0], frame[1], frame[2], frame[3]};
@@ -550,17 +550,9 @@ public abstract class VeloWindow extends Screen {
 		return false;
 	}
 
-	/** Gap to the screen's edge and the icon-only navigation of the open pages (Locker, Store), GUI px. */
-	private static final int OPEN_MARGIN = 8;
-	private static final int OPEN_RAIL = 30;
-
 	private int[] navFrame() {
+		// Locker and Store stand in the same frame and beside the same side bar as every other page
 		float f = dense();
-		if (hasStage()) {
-			// open like the launcher: the whole screen, the navigation folded to its icons
-			return new int[] {OPEN_MARGIN, OPEN_MARGIN, Math.round(this.width / f) - 2 * OPEN_MARGIN,
-					Math.round(this.height / f) - 2 * OPEN_MARGIN, OPEN_RAIL};
-		}
 		return net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.frame(Math.round(this.width / f), Math.round(this.height / f));
 	}
 
@@ -643,6 +635,7 @@ public abstract class VeloWindow extends Screen {
 				handedOff = true;
 				openProgress = 1f;
 				stageArrival = hasStage() && !lastHadStage;
+				bodyFrom = framed() ? lastBodyRight : 0;
 				restartPageIn();
 				net.veloclient.velo.client.sound.VeloUiSounds.tab();
 			} else if (springAnimation() || shell()) {
@@ -769,6 +762,10 @@ public abstract class VeloWindow extends Screen {
 		int accentRgb = net.veloclient.velo.client.gui.title.MenuKit.accent() & 0xFFFFFF;
 		// glass: one clean edge, no coloured glow; Classic: the solid window from before the glass look
 		String style = glassLook() ? "velo" : VeloStyle.classic() ? "classic" : look.style;
+		int fullWidth = windowWidth;
+		if (open == null && !bare && framed()) {
+			windowWidth = bodyRight(windowX + windowWidth) - windowX;
+		}
 		if (open == null && !bare) {
 		switch (style) {
 			case "minimal" -> {
@@ -878,6 +875,7 @@ public abstract class VeloWindow extends Screen {
 		} else if (!bare) {
 			drawSheets(context, open, navWidth, radius, panelPush());
 		}
+		windowWidth = fullWidth;
 
 		windowX += navWidth;
 		windowWidth -= navWidth;
@@ -933,8 +931,7 @@ public abstract class VeloWindow extends Screen {
 				context.getMatrices().translate(pageOffsetX, pageOffsetY);
 			}
 			context.getMatrices().pushMatrix();
-			// a stage on the right means the whole page is one panel on the left: it comes in with its sheet
-			context.getMatrices().translate(sideDx - (stageRight() ? panelPush() : 0f), 0f);
+			context.getMatrices().translate(sideDx, 0f);
 			try {
 				if (showingSkeleton()) {
 					if (!scene) {
@@ -978,7 +975,7 @@ public abstract class VeloWindow extends Screen {
 		if (navWidth > 0) {
 			float f = dense();
 			net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.drawNav(context, VeloDock.active(this), mouseX / f, mouseY / f,
-					navFrame(), windowY / f, f, openProgress, open != null);
+					navFrame(), windowY / f, f, openProgress, false);
 		}
 		context.getMatrices().popMatrix();
 		net.veloclient.velo.client.gui.title.TitleKit.floating = false;
@@ -993,25 +990,35 @@ public abstract class VeloWindow extends Screen {
 	}
 
 	/** The two sheets of an open page: categories left of the stage, items right of it (the navigation is its own). */
+	/** Where the body's right edge is this frame, on its way from the last page's to {@code target}. */
+	private int bodyRight(int target) {
+		float t = pageIn();
+		lastBodyRight = bodyFrom > 0 && t < 1f ? Math.round(bodyFrom + (target - bodyFrom) * t) : target;
+		return lastBodyRight;
+	}
+
 	private void drawSheets(DrawContext context, int[] stage, int navWidth, int radius, float push) {
-		int color = VeloUi.withAlpha(VeloStyle.panel(), Math.round((VeloStyle.panel() >>> 24) * openProgress));
-		int left = windowX + navWidth + 4;
+		// one body with every other page: side bar and content, only narrower so you see yourself beside it
+		int ground = glassLook() ? net.veloclient.velo.client.gui.glass.GlassPrefs.tint(0xA4000000) & 0xFF000000 | 0x141418
+				: VeloStyle.CLASSIC_ALPHA << 24 | VeloStyle.classicGround() & 0x00FFFFFF;
+		int color = VeloUi.withAlpha(ground, Math.round((ground >>> 24) * openProgress));
 		int right = windowX + windowWidth;
 		int itemsX = stage[0] + stage[2] + STAGE_GAP - 6;
 		if (overScene()) {
 			color = VeloUi.withAlpha(net.veloclient.velo.client.gui.title.TitleKit.SHEET, Math.round(0x94 * openProgress));
 			radius = Math.max(radius, 12);
 		}
-		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(-push, 0f);
-		if (stageRight()) {
-			VeloDraw.fillRounded(context, left, windowY, stage[0] - 4 - left, windowHeight, radius, color);
-		} else {
-			VeloDraw.fillRounded(context, left, windowY, stage[0] - STAGE_GAP + 6 - left, windowHeight, radius, color);
-			context.getMatrices().translate(2f * push, 0f);
+		int edge = VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x38 * openProgress));
+		int bodyWidth = bodyRight(stageRight() ? stage[0] - 4 : stage[0] - STAGE_GAP + 6) - windowX;
+		VeloDraw.fillRounded(context, windowX, windowY, bodyWidth, windowHeight, radius, color);
+		VeloDraw.strokeRounded(context, windowX, windowY, bodyWidth, windowHeight, radius, edge);
+		if (!stageRight()) {
+			context.getMatrices().pushMatrix();
+			context.getMatrices().translate(push, 0f);
 			VeloDraw.fillRounded(context, itemsX, windowY, right - itemsX, windowHeight, radius, color);
+			VeloDraw.strokeRounded(context, itemsX, windowY, right - itemsX, windowHeight, radius, edge);
+			context.getMatrices().popMatrix();
 		}
-		context.getMatrices().popMatrix();
 	}
 
 	/** How far (px) the Locker's/Store's panels are still out to their sides after arriving from another page. */

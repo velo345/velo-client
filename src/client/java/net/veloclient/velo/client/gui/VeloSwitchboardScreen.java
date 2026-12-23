@@ -27,7 +27,7 @@ import java.util.Locale;
 
 /**
  * The Mods page when LiveSwitch (by urivo) is installed: a switchboard. Every mod carries a coloured edge - green switches
- * while you play, amber waits for a restart, grey stays - with a search on top and filters for exactly those groups. A click
+ * while you play, amber waits for a restart, grey stays - with a search on top. A click
  * opens the mod's own page ({@link ModPage}), which also says what switching it would do. Settings screens, profiles and
  * dropping in new jars are here too. The profile menu on top picks whose mods are shown: the running game's (switched
  * through LiveSwitch) or another launcher profile's, edited as files while the game stays as it is. Several mods can be
@@ -43,13 +43,11 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	private static final int SWITCHER = 156;
 	private static final long REFRESH_MILLIS = 3000;
 
-	private enum Filter { ALL, INSTANT, RESTART, OFF, PENDING, LIBRARIES }
 
 	/** A switch that needs a yes first. */
 	private record Asking(LiveSwitchBridge.Entry mod, boolean on, LiveSwitchBridge.Preview preview) {
 	}
 
-	private static Filter filter = Filter.ALL;
 
 	private List<LiveSwitchBridge.Entry> mods = List.of();
 	private long readAt;
@@ -199,9 +197,6 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		picked.clear();
 		page = null;
 		toTop = true;
-		if (filter == Filter.INSTANT || filter == Filter.RESTART || filter == Filter.PENDING) {
-			filter = Filter.ALL;
-		}
 		refresh();
 	}
 
@@ -213,26 +208,19 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		return mod.file() ? mod.on() && !mod.locked() ? INSTANT : LOCKED : mod.locked() ? LOCKED : instant(mod) ? INSTANT : RESTART;
 	}
 
-	private boolean matches(LiveSwitchBridge.Entry mod, Filter f, String needle) {
+	private boolean matches(LiveSwitchBridge.Entry mod, String needle) {
 		if (!needle.isEmpty() && !mod.name().toLowerCase(Locale.ROOT).contains(needle) && !mod.id().contains(needle)
 				&& !mod.description().toLowerCase(Locale.ROOT).contains(needle)) {
 			return false;
 		}
-		return switch (f) {
-			case ALL -> !mod.library() || !needle.isEmpty();
-			case INSTANT -> !mod.library() && instant(mod);
-			case RESTART -> !mod.library() && !mod.locked() && !instant(mod);
-			case OFF -> !mod.on();
-			case PENDING -> mod.pending();
-			case LIBRARIES -> mod.library();
-		};
+		return !mod.library() || !needle.isEmpty();
 	}
 
 	private List<LiveSwitchBridge.Entry> shown() {
 		String needle = searchField == null ? "" : searchField.getText().strip().toLowerCase(Locale.ROOT);
 		List<LiveSwitchBridge.Entry> out = new ArrayList<>();
 		for (LiveSwitchBridge.Entry mod : mods) {
-			if (matches(mod, filter, needle)) {
+			if (matches(mod, needle)) {
 				out.add(mod);
 			}
 		}
@@ -291,43 +279,12 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 			hits.add(VeloUi.pill(context, searchX + searchW + 96, y + 2, 94, 20, "Mods folder", 0, mx, my, () -> FileManagerOpener.open(
 					(viewing == null ? gameMods() : viewing.folder().resolve("mods")).toFile(), this::flash)));
 
-			int chipY = y + 32;
-			int chipX = x;
-			for (Filter f : Filter.values()) {
-				if (viewing != null && (f == Filter.INSTANT || f == Filter.RESTART || f == Filter.PENDING)) {
-					continue;
-				}
-				long count = mods.stream().filter(m -> matches(m, f, "")).count();
-				String label = switch (f) {
-					case ALL -> "All";
-					case INSTANT -> "Instant";
-					case RESTART -> "Restart";
-					case OFF -> "Off";
-					case PENDING -> "Waiting";
-					case LIBRARIES -> "Libraries";
-				} + "  " + count;
-				int dot = f == Filter.INSTANT ? INSTANT : f == Filter.RESTART ? RESTART : 0;
-				int w = this.textRenderer.getWidth(label) + (dot != 0 ? 28 : 18);
-				boolean active = f == filter;
-				VeloDraw.fillRounded(context, chipX, chipY, w, 18, 9, active ? 0xFFF5F6F9
-						: VeloUi.inside(mx, my, chipX, chipY, w, 18) ? 0x22FFFFFF : VeloStyle.glassOr(0xFF1C1A1C, 0x14FFFFFF));
-				if (dot != 0) {
-					VeloDraw.fillRounded(context, chipX + 9, chipY + 6, 6, 6, 3, dot);
-				}
-				if (active) {
-				net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, net.minecraft.text.Text.literal(label), chipX + (dot != 0 ? 19 : 9), chipY + 5, 0xFF16171A);
-			} else {
-				context.drawTextWithShadow(this.textRenderer, label, chipX + (dot != 0 ? 19 : 9), chipY + 5, theme.text());
+			// A second row only when there is something to say about the profile on screen.
+			boolean note = viewing != null || LauncherProfiles.using() != null && launcherProfiles.stream().anyMatch(LauncherProfiles.Profile::current);
+			if (note) {
+				drawViewNote(context, x + 8, y + 32, width - 8, mx, my);
 			}
-				hits.add(new VeloUi.Hit(chipX, chipY, w, 18, () -> {
-					filter = f;
-					toTop = true;
-				}));
-				chipX += w + 4;
-			}
-
-			drawViewNote(context, chipX + 8, chipY, x + width - chipX - 8, mx, my);
-			int top = chipY + 26;
+			int top = y + (note ? 58 : 32);
 			int bottom = contentBottom() - 16;
 			drawList(context, x, top, width, bottom - top, mx, my);
 			if (picked.isEmpty()) {
@@ -666,8 +623,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 			toTop = false;
 		}
 		if (list.isEmpty()) {
-			context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(filter == Filter.PENDING ? "Nothing is waiting for a restart."
-					: "No mods here."), x + width / 2, top + 30, VeloUi.muted());
+			context.drawCenteredTextWithShadow(this.textRenderer, Text.literal("No mods here."), x + width / 2, top + 30, VeloUi.muted());
 			return;
 		}
 		int offset = listRegion.manualOffset(total);
@@ -1287,7 +1243,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 
 	// ---- What is shown ----
 
-	/** Beside the filters: whose mods these are, and the way to use them here or go back. */
+	/** Under the search: whose mods these are, and the way to use them here or go back. */
 	private void drawViewNote(DrawContext context, int x, int y, int width, int mouseX, int mouseY) {
 		String using = LauncherProfiles.using();
 		if (viewing != null) {
