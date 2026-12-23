@@ -9,7 +9,19 @@ use velo_core::env::EnvRef;
 use velo_ui::place::{assets::Assets, mesh, scene::Scene, PlaceView};
 use velo_ui::prelude::*;
 
+/// The grove, which is also the cherry background.
 const DEFAULT: &[u8] = include_bytes!("default.scene");
+
+/// The built-in place behind a background other than the grove (`places/make_places.py` writes these).
+fn built(id: &str) -> Option<&'static [u8]> {
+    Some(match id {
+        "nether" => include_bytes!("places/nether.scene"),
+        "end" => include_bytes!("places/end.scene"),
+        "reef" => include_bytes!("places/reef.scene"),
+        "trial" => include_bytes!("places/trial.scene"),
+        _ => return None,
+    })
+}
 
 /// What the Home headline says about the place on screen.
 #[derive(Clone, Default, PartialEq)]
@@ -79,18 +91,14 @@ pub fn show(ui: &mut Ui, env: &EnvRef, view: &PlaceView, address: Option<&str>, 
     if let Some(path) = &own {
         about.left = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
     }
-    // the bundled grove is the cherry place: picking it must not swap it for itself
-    let remade = Some(world).filter(|&id| own.is_none() && id != "cherry");
-    let key = remade.map_or_else(|| scene_key(own.as_deref()), |id| format!("world:{id}"));
+    // the grove keeps the default key: picking it must not swap it for itself
+    let place = built(world).filter(|_| own.is_none());
+    let key = if place.is_some() { format!("world:{world}") } else { scene_key(own.as_deref()) };
     view.load(ui, &key, move || {
         let scene = own
             .and_then(|p| std::fs::read(p).ok())
             .and_then(|bytes| Scene::read(&bytes).ok())
-            .map_or_else(|| Scene::read(DEFAULT), Ok)?;
-        let scene = match remade {
-            Some(id) => super::scenes::remake(scene, id),
-            None => scene,
-        };
+            .map_or_else(|| Scene::read(place.unwrap_or(DEFAULT)), Ok)?;
         let mut assets = Assets::open(&jar)?;
         Ok(mesh::build(&scene, &mut assets))
     });
@@ -123,5 +131,14 @@ mod tests {
     #[test]
     fn bundled_place_reads() {
         assert!(Scene::read(DEFAULT).is_ok());
+    }
+
+    #[test]
+    fn every_background_has_its_place() {
+        for world in &velo_ui::world::ALL {
+            let scene = Scene::read(built(world.id).unwrap_or(DEFAULT)).unwrap();
+            assert!(scene.blocks.iter().all(|&b| (b as usize) < scene.palette.len()), "{}", world.id);
+            assert_eq!(built(world.id).is_none(), world.id == "cherry", "{}", world.id);
+        }
     }
 }

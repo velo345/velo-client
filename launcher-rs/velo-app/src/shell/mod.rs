@@ -10,7 +10,6 @@ pub mod offline_banner;
 pub mod party_presence;
 pub mod cast;
 pub mod place;
-mod scenes;
 pub mod popover;
 pub mod scroll_keeper;
 pub mod splash;

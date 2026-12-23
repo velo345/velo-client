@@ -7,7 +7,7 @@ use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::Arc;
 
 use super::mesh::{PlaceMesh, Vertex};
-use super::scene::Dimension;
+use super::scene::{Atmosphere, Dimension};
 use crate::scene3d::Texture;
 
 type Enum = u32;
@@ -117,6 +117,7 @@ gl_fns! {
     glUniform1i: fn(i32, i32);
     glUniform1f: fn(i32, f32);
     glUniform3f: fn(i32, f32, f32, f32);
+    glUniform2f: fn(i32, f32, f32);
     glUniformMatrix4fv: fn(i32, i32, u8, *const f32);
     glGenVertexArrays: fn(i32, *mut u32);
     glBindVertexArray: fn(u32);
@@ -291,6 +292,17 @@ pub struct Look {
     ambient: [f32; 3],
     fog: [f32; 3],
     cloud: [f32; 3],
+    sky_below: [f32; 3],
+    ground: [f32; 3],
+    glow: [f32; 3],
+    shaft: [f32; 3],
+    /// where the fog begins and where it is all
+    fog_range: [f32; 2],
+    /// 1 = fog by the distance in space, not only across the ground
+    fog_3d: f32,
+    stars: f32,
+    caustics: f32,
+    shadows: f32,
 }
 
 fn linear(c: u32, k: f32) -> [f32; 3] {
@@ -304,10 +316,15 @@ fn srgb(c: u32) -> [f32; 3] {
 impl Look {
     /// Part of the way from this look to `to`.
     fn mix(mut self, to: &Look, k: f32) -> Look {
-        for (a, b) in [(&mut self.sun_colour, to.sun_colour), (&mut self.sky_top, to.sky_top), (&mut self.sky_low, to.sky_low), (&mut self.ambient, to.ambient), (&mut self.fog, to.fog), (&mut self.cloud, to.cloud)] {
+        for (a, b) in [(&mut self.sky_below, to.sky_below), (&mut self.ground, to.ground), (&mut self.glow, to.glow), (&mut self.shaft, to.shaft), (&mut self.sun_colour, to.sun_colour), (&mut self.sky_top, to.sky_top), (&mut self.sky_low, to.sky_low), (&mut self.ambient, to.ambient), (&mut self.fog, to.fog), (&mut self.cloud, to.cloud)] {
             *a = [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * k);
         }
         self.sun = to.sun;
+        self.fog_range = [0, 1].map(|i| self.fog_range[i] + (to.fog_range[i] - self.fog_range[i]) * k);
+        self.fog_3d = to.fog_3d;
+        self.shadows += (to.shadows - self.shadows) * k;
+        self.stars += (to.stars - self.stars) * k;
+        self.caustics += (to.caustics - self.caustics) * k;
         self
     }
 
@@ -321,6 +338,15 @@ impl Look {
             ambient: linear(amb, amb_i / std::f32::consts::PI),
             fog: srgb(fog),
             cloud: srgb(cloud),
+            sky_below: srgb(sky[1]),
+            ground: [0.26, 0.23, 0.2],
+            glow: [0.95, 0.627, 0.323],
+            shaft: [0.0; 3],
+            fog_range: [92.0, 245.0],
+            fog_3d: 0.0,
+            stars: 0.0,
+            caustics: 0.0,
+            shadows: 1.0,
         };
         match dimension {
             Dimension::Nether => make([0.3, 0.9, -0.3], 0xffb090, 1.2, [0x2a0d0a, 0x5a1d14], 0xc08070, 2.2, 0x4a1a12, 0x000000),
@@ -334,6 +360,46 @@ impl Look {
         }
     }
 }
+
+impl Look {
+    /// The look of a place: its own when it brings one, else that of its hour.
+    fn at(mesh: &PlaceMesh) -> Look {
+        let mut look = Look::of(mesh.time, mesh.dimension);
+        let Some(a) = mesh.look else { return look };
+        let pi = std::f32::consts::PI;
+        look.sun = a.sun;
+        look.sun_colour = linear(a.sun_colour, a.sun_power / pi);
+        look.sky_top = srgb(a.sky_top);
+        look.sky_low = srgb(a.sky_low);
+        look.sky_below = srgb(a.sky_below);
+        look.ambient = linear(a.ambient, a.ambient_power / pi);
+        look.ground = [a.ground >> 16 & 255, a.ground >> 8 & 255, a.ground & 255].map(|v| v as f32 / 255.0);
+        look.fog = srgb(a.fog);
+        look.glow = linear(a.glow, a.glow_power);
+        look.shaft = linear(a.shaft, a.shaft_power);
+        look.fog_range = [a.fog_near, a.fog_far.max(a.fog_near + 1.0)];
+        look.fog_3d = 1.0;
+        look.stars = if a.flags & Atmosphere::STARS != 0 { 1.0 } else { 0.0 };
+        look.shadows = if a.flags & Atmosphere::FILL != 0 { 0.0 } else { 1.0 };
+        look.caustics = if a.flags & Atmosphere::SUBMERGED != 0 { 1.0 } else { 0.0 };
+        look
+    }
+}
+
+/// Light shafts falling in from above and ahead, shared by the sky and the blocks: `ray` from the eye.
+const SHAFTS: &str = "
+uniform vec3 uShaft, uShaftDir; uniform float uTime;
+float shafts(vec3 ray) {
+  if (dot(uShaft, uShaft) <= 0.0) return 0.0;
+  vec3 d = normalize(ray);
+  float toward = max(dot(d, uShaftDir), 0.0);
+  vec3 a = normalize(cross(uShaftDir, vec3(0.0, 0.0, 1.0) + uShaftDir.zxy * 0.3));
+  vec3 b = cross(uShaftDir, a);
+  float ang = atan(dot(d, a), dot(d, b));
+  float n = sin(ang * 17.0 + uTime * 0.21) * 0.5 + sin(ang * 29.0 - uTime * 0.17) * 0.35 + sin(ang * 7.0 + 1.7) * 0.4;
+  return smoothstep(0.05, 0.95, n) * pow(toward, 2.0) + pow(toward, 7.0) * 0.45;
+}
+";
 
 /// A run of figure triangles sharing one picture.
 pub struct ActorDraw {
@@ -404,8 +470,15 @@ const FRAG: &str = "
 centroid in vec2 vUv; centroid in vec4 vColor; in vec3 vNormal; centroid in vec3 vPos; centroid in vec4 vShadow; in float vNew; in vec4 vReveal;
 uniform sampler2D uMap; uniform sampler2DShadow uDepth;
 uniform vec3 uSun, uSunColour, uAmbient, uGround, uFog, uEye;
-uniform float uAlpha, uScroll, uFrames, uGlass;
+uniform float uAlpha, uScroll, uFrames, uGlass, uFog3d, uCaustic, uShadows;
+uniform vec3 uGlow; uniform vec2 uFogRange;
 out vec4 frag;
+//SHAFTS
+float caustic(vec2 p) {
+  float t = uTime * 0.6;
+  vec2 q = p * 1.3 + vec2(sin(p.y * 0.9 + t), cos(p.x * 0.8 - t * 0.8)) * 1.1;
+  return pow(1.0 - abs(sin(q.x + t * 0.3) * sin(q.y - t * 0.4)), 6.0);
+}
 float blockStart(vec3 at) {
   vec3 blockPos = floor(at * 4.0);
   float order = fract(dot(blockPos, vec3(0.37, 0.13, 0.61)));
@@ -435,13 +508,16 @@ void main() {
     shade = (texture(uDepth, vec3(s.xy, z)) * 2.0 + texture(uDepth, vec3(s.xy + vec2(e, e), z)) + texture(uDepth, vec3(s.xy - vec2(e, e), z))
       + texture(uDepth, vec3(s.xy + vec2(e, -e), z)) + texture(uDepth, vec3(s.xy + vec2(-e, e), z))) / 6.0;
   }
+  shade = mix(1.0, shade, uShadows);
   vec3 hemi = mix(uAmbient * uGround, uAmbient, n.y * 0.5 + 0.5);
   vec3 lit = albedo * (hemi + uSunColour * max(dot(n, uSun), 0.0) * shade);
-  lit += albedo * vec3(1.0, 0.66, 0.34) * vColor.a * vColor.a * 0.95;
+  lit += albedo * uGlow * vColor.a * vColor.a;
+  if (uCaustic > 0.0) lit += albedo * vec3(0.45, 0.9, 1.0) * caustic(vPos.xz + vPos.y * 0.4) * uCaustic * (0.25 + 0.75 * max(n.y, 0.0)) * 0.9;
   lit += albedo * vNew * vNew * 0.6;
   if (vReveal.w >= 0.0 && vReveal.w < 1.0) lit += albedo * (1.0 - smoothstep(0.0, 0.12, vReveal.w - blockStart(vReveal.xyz - normalize(vNormal) * 0.02))) * 0.9;
-  float f = smoothstep(92.0, 245.0, distance(vPos.xz, uEye.xz));
-  lit = mix(lit, uFog, f);
+  float far = uFog3d > 0.0 ? distance(vPos, uEye) : distance(vPos.xz, uEye.xz);
+  lit = mix(lit, uFog, smoothstep(uFogRange.x, uFogRange.y, far));
+  lit += uShaft * shafts(vPos - uEye) * clamp((far - 5.0) / 20.0, 0.0, 1.0);
   frag = vec4(pow(lit, vec3(1.0 / 2.2)), 1.0) * (uGlass > 0.0 ? t.a : uAlpha);
 }";
 
@@ -470,11 +546,27 @@ void main() {
 
 const SKY_FRAG: &str = "
 in vec3 vRay;
-uniform vec3 uTop, uLow;
+uniform vec3 uTop, uLow, uBelow;
+uniform float uStars;
 out vec4 frag;
+//SHAFTS
+float speck(vec3 d, float scale) {
+  vec3 p = d * scale, cell = floor(p);
+  float r = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  return step(0.985, r) * smoothstep(0.42, 0.12, length(fract(p) - 0.5)) * fract(r * 91.7);
+}
 void main() {
-  float h = clamp(normalize(vRay).y * 2.2, 0.0, 1.0);
+  vec3 d = normalize(vRay);
+  float h = clamp(d.y * 2.2, 0.0, 1.0);
   vec3 c = mix(uLow, uTop, pow(h, 0.8));
+  c = mix(c, uBelow, clamp(-d.y * 3.0, 0.0, 1.0));
+  if (uStars > 0.0) {
+    float cloud = sin(d.x * 5.0 + sin(d.y * 7.0 + d.z * 3.0) * 1.6) * sin(d.y * 9.0 + d.z * 4.0 + sin(d.x * 6.0));
+    float band = exp(-pow((d.y - 0.22 - d.x * 0.25) * 4.0, 2.0));
+    c += uTop * (smoothstep(0.0, 0.9, cloud) * 1.4 + 2.2 * band * (0.6 + 0.4 * cloud)) * uStars;
+    c += vec3(0.75, 0.62, 1.0) * (speck(d, 110.0) + speck(d.zxy, 230.0) * 0.6) * uStars;
+  }
+  c += uShaft * shafts(vRay);
   frag = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
 }";
 
@@ -651,7 +743,7 @@ impl Renderer {
                     }
                     Ok(sh)
                 };
-                let (v, fr) = (compile(VERTEX_SHADER, vert)?, compile(FRAGMENT_SHADER, frag)?);
+                let (v, fr) = (compile(VERTEX_SHADER, vert)?, compile(FRAGMENT_SHADER, &frag.replace("//SHAFTS", SHAFTS))?);
                 let id = (f.glCreateProgram)();
                 (f.glAttachShader)(id, v);
                 (f.glAttachShader)(id, fr);
@@ -669,7 +761,7 @@ impl Renderer {
                     (f.glGetProgramInfoLog)(id, 1024, std::ptr::null_mut(), log.as_mut_ptr());
                     return Err(CStr::from_ptr(log.as_ptr()).to_string_lossy().into_owned());
                 }
-                let names = ["uViewProj", "uShadow", "uTime", "uBuild", "uMap", "uDepth", "uSun", "uSunColour", "uAmbient", "uGround", "uFog", "uEye", "uAlpha", "uScroll", "uFrames", "uSwap", "uSide", "uSpot", "uModel", "uGlass", "uRight", "uUp", "uForward", "uTop", "uLow", "uCentre", "uColour"];
+                let names = ["uViewProj", "uShadow", "uTime", "uBuild", "uMap", "uDepth", "uSun", "uSunColour", "uAmbient", "uGround", "uFog", "uEye", "uAlpha", "uScroll", "uFrames", "uSwap", "uSide", "uSpot", "uModel", "uGlass", "uRight", "uUp", "uForward", "uTop", "uLow", "uCentre", "uColour", "uBelow", "uStars", "uShaft", "uShaftDir", "uFogRange", "uFog3d", "uCaustic", "uGlow", "uShadows"];
                 let at = names
                     .iter()
                     .map(|&n| {
@@ -902,7 +994,7 @@ impl Renderer {
         let fbo = self.target(w, h)?;
         let textures: Vec<u32> = p.draws.iter().map(|d| self.actor_texture(&d.texture)).collect();
         self.index_quads(1);
-        let look = Look::of(mesh.time, mesh.dimension);
+        let look = Look::at(mesh);
         // the light turns with the camera's first view, so the shadow always falls the same way
         let yaw = mesh.yaw.to_radians();
         let (fwd, right) = ([-yaw.sin(), yaw.cos()], [-yaw.cos(), -yaw.sin()]);
@@ -917,7 +1009,7 @@ impl Renderer {
         let side = if old.is_some() { 1.0f32 } else { 0.0 };
         // sky and light turn into the new place's while the blocks change
         let look = match &old {
-            Some((_, s, ..)) => Look::of(s.from.time, s.from.dimension).mix(&look, (s.time / 1.1).clamp(0.0, 1.0)),
+            Some((_, s, ..)) => Look::at(&s.from).mix(&look, (s.time / 1.1).clamp(0.0, 1.0)),
             None => look,
         };
         let f = &self.f;
@@ -1009,6 +1101,11 @@ impl Renderer {
             (f.glUniform3f)(s.at["uForward"], fw[0], fw[1], fw[2]);
             (f.glUniform3f)(s.at["uTop"], look.sky_top[0], look.sky_top[1], look.sky_top[2]);
             (f.glUniform3f)(s.at["uLow"], look.sky_low[0], look.sky_low[1], look.sky_low[2]);
+            (f.glUniform3f)(s.at["uBelow"], look.sky_below[0], look.sky_below[1], look.sky_below[2]);
+            (f.glUniform1f)(s.at["uStars"], look.stars);
+            (f.glUniform3f)(s.at["uShaft"], look.shaft[0], look.shaft[1], look.shaft[2]);
+            (f.glUniform3f)(s.at["uShaftDir"], fwd[0] * 0.8, 0.6, fwd[1] * 0.8);
+            (f.glUniform1f)(s.at["uTime"], p.time);
             (f.glBindVertexArray)(self.shapes.vao);
             (f.glDrawArrays)(TRIANGLES, 0, 3);
             (f.glEnable)(DEPTH_TEST);
@@ -1025,7 +1122,14 @@ impl Renderer {
             (f.glUniform3f)(l.at["uSun"], sun[0], sun[1], sun[2]);
             (f.glUniform3f)(l.at["uSunColour"], look.sun_colour[0], look.sun_colour[1], look.sun_colour[2]);
             (f.glUniform3f)(l.at["uAmbient"], look.ambient[0], look.ambient[1], look.ambient[2]);
-            (f.glUniform3f)(l.at["uGround"], 0.26, 0.23, 0.2);
+            (f.glUniform3f)(l.at["uGround"], look.ground[0], look.ground[1], look.ground[2]);
+            (f.glUniform3f)(l.at["uGlow"], look.glow[0], look.glow[1], look.glow[2]);
+            (f.glUniform3f)(l.at["uShaft"], look.shaft[0], look.shaft[1], look.shaft[2]);
+            (f.glUniform3f)(l.at["uShaftDir"], fwd[0] * 0.8, 0.6, fwd[1] * 0.8);
+            (f.glUniform2f)(l.at["uFogRange"], look.fog_range[0], look.fog_range[1]);
+            (f.glUniform1f)(l.at["uFog3d"], look.fog_3d);
+            (f.glUniform1f)(l.at["uCaustic"], look.caustics);
+            (f.glUniform1f)(l.at["uShadows"], look.shadows);
             (f.glUniform3f)(l.at["uFog"], look.fog[0], look.fog[1], look.fog[2]);
             (f.glUniform3f)(l.at["uEye"], p.eye[0], p.eye[1], p.eye[2]);
             (f.glUniform1f)(l.at["uAlpha"], 1.0);
@@ -1118,7 +1222,7 @@ impl Renderer {
                 (f.glUniform1f)(l.at["uSide"], 0.0);
             }
             through(m);
-            if mesh.dimension == Dimension::Overworld {
+            if mesh.dimension == Dimension::Overworld && !mesh.look.is_some_and(|l| l.flags & (Atmosphere::NO_CLOUDS | Atmosphere::SUBMERGED) != 0) {
                 let c = &self.cloud;
                 (f.glUseProgram)(c.id);
                 (f.glUniformMatrix4fv)(c.at["uViewProj"], 1, 0, view.as_ptr());

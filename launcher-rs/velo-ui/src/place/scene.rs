@@ -18,8 +18,47 @@ pub enum Dimension {
     End,
 }
 
+/// Sky, fog and light of its own, an optional trailer of the bundled places (colours are 0xRRGGBB).
+#[derive(Clone, Copy, Debug)]
+pub struct Atmosphere {
+    pub flags: u32,
+    /// toward the sun: (right, up, forward) of the first view
+    pub sun: [f32; 3],
+    pub sun_colour: u32,
+    pub sun_power: f32,
+    pub sky_top: u32,
+    /// at the horizon
+    pub sky_low: u32,
+    pub sky_below: u32,
+    pub ambient: u32,
+    pub ambient_power: f32,
+    /// how the ambient light looks from below (a multiplier, 0x80 = one half)
+    pub ground: u32,
+    pub fog: u32,
+    pub fog_near: f32,
+    pub fog_far: f32,
+    /// the colour of block light
+    pub glow: u32,
+    pub glow_power: f32,
+    /// light shafts from above, ahead
+    pub shaft: u32,
+    pub shaft_power: f32,
+}
+
+impl Atmosphere {
+    /// Under water: waterlogged blocks draw no water of their own, and caustics play over the floor.
+    pub const SUBMERGED: u32 = 1;
+    pub const NO_CLOUDS: u32 = 2;
+    pub const STARS: u32 = 4;
+    /// The sun casts no shadow: a fill light for places under a roof.
+    pub const FILL: u32 = 8;
+}
+
+const ATMOSPHERE: i32 = 0x4C4F4F4B;
+
 #[derive(Clone)]
 pub struct Scene {
+    pub look: Option<Atmosphere>,
     pub name: String,
     pub server: bool,
     pub saved_at: i64,
@@ -53,6 +92,32 @@ impl<'a> In<'a> {
     }
     fn f32(&mut self) -> Result<f32, String> {
         Ok(f32::from_be_bytes(self.take(4)?.try_into().unwrap()))
+    }
+    fn atmosphere(&mut self) -> Option<Atmosphere> {
+        if self.i32().ok()? != ATMOSPHERE {
+            return None;
+        }
+        let colour = |p: &mut Self| p.i32().ok().map(|v| v as u32);
+        let number = |p: &mut Self| p.f32().ok().filter(|v| v.is_finite());
+        Some(Atmosphere {
+            flags: colour(self)?,
+            sun: [number(self)?, number(self)?, number(self)?],
+            sun_colour: colour(self)?,
+            sun_power: number(self)?,
+            sky_top: colour(self)?,
+            sky_low: colour(self)?,
+            sky_below: colour(self)?,
+            ambient: colour(self)?,
+            ambient_power: number(self)?,
+            ground: colour(self)?,
+            fog: colour(self)?,
+            fog_near: number(self)?,
+            fog_far: number(self)?,
+            glow: colour(self)?,
+            glow_power: number(self)?,
+            shaft: colour(self)?,
+            shaft_power: number(self)?,
+        })
     }
     fn utf(&mut self) -> Result<String, String> {
         let n = u16::from_be_bytes(self.take(2)?.try_into().unwrap()) as usize;
@@ -108,7 +173,8 @@ impl Scene {
         if p.i32()? != MAGIC {
             return Err("cut short".into());
         }
-        Ok(Scene { name, server, saved_at, dimension, time, spot, yaw, palette, blocks, light, tints, far_y, far_block, far_tint })
+        let look = p.atmosphere();
+        Ok(Scene { look, name, server, saved_at, dimension, time, spot, yaw, palette, blocks, light, tints, far_y, far_block, far_tint })
     }
 
     pub fn block(&self, x: i32, y: i32, z: i32) -> u16 {

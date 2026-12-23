@@ -196,13 +196,13 @@ impl LaunchBar {
         ui.set_alignment(quick, Pos::CenterLeft);
         ui.set_max_width(quick, USE_PREF_SIZE);
         let bar_row = ui.hbox(8.0, &[area, name, mods]);
-        ui.set_alignment(bar_row, Pos::Center);
+        ui.set_alignment(bar_row, Pos::CenterLeft);
         let block = ui.vbox(0.0, &[where_line, place, quick, bar_row]);
         ui.set_margin(place, (4.0, 0.0, 14.0, -3.0));
         ui.set_margin(quick, (0.0, 0.0, 12.0, 0.0));
         ui.set_max_size(block, 720.0, USE_PREF_SIZE);
-        // Home stands the block in the middle of the picture
-        ui.set_alignment(block, Pos::TopCenter);
+        // Home stands the block at the bottom left: headline, hotbar and Play row share one left edge
+        ui.set_alignment(block, Pos::TopLeft);
         ui.set_pick_on_bounds(block, false);
         let node = ui.vbox(0.0, &[block]);
 

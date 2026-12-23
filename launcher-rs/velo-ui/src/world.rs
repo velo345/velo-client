@@ -1,4 +1,4 @@
-//! The places behind Home: still pictures rendered in the game itself (`assets/places`, 1600 x 900), one per place and time of day.
+//! The places behind Home: still pictures rendered in the game itself (`assets/places`, 1600 x 900), one per place.
 
 use crate::image::Image;
 use skia_safe::{surfaces, Canvas, CubicResampler, Paint, Rect, SamplingOptions};
@@ -23,13 +23,12 @@ macro_rules! place {
     };
 }
 
-pub static ALL: [World; 6] = [
-    place!("meadow", "Meadow"),
-    place!("meadow-dusk", "Meadow at dusk"),
+pub static ALL: [World; 5] = [
     place!("cherry", "Cherry grove"),
-    place!("lake-dusk", "Mountain lake"),
-    place!("snow", "Snowy village"),
-    place!("snow-dusk", "Snowy village at dusk"),
+    place!("nether", "Nether"),
+    place!("end", "The End"),
+    place!("reef", "Coral reef"),
+    place!("trial", "Trial Chamber"),
 ];
 
 /// The place called `id`; the first one for a name nobody knows.

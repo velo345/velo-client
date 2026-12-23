@@ -67,7 +67,7 @@ fn surfaces(t: &Palette, darkness: f64) -> String {
         c(t.s1, solid),
         c(t.s3, (solid + 0.03).min(1.0)),
         // a side column lets a little of the world through, without any blur
-        c(t.ground, 0.62 + 0.32 * v),
+        c(t.ground, 0.80 + 0.16 * v),
     )
 }
 

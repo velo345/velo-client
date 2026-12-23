@@ -202,7 +202,7 @@
 .run-card .run-icon { -fx-padding: 0; -fx-min-width: 28; -fx-pref-width: 28; -fx-min-height: 28; -fx-pref-height: 28; }
 
 /* ---- home (agent): block-like materials - solid sheets for content, glass only for chrome ---- */
-/* Home: the headline over the player, a hotbar and the Play row in the middle above the bar */
+/* Home: the headline over the player, a hotbar and the Play row at the bottom left */
 .home-shade { -fx-background-color: linear-gradient(to bottom, rgba(10,10,12,0) 58%, rgba(10,10,12,0.62) 100%); }
 .v-place.home-headline { -fx-font-size: 58px; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.65), 14, 0.2, 0, 3); }
 .v-place.v-place-long.home-headline { -fx-font-size: 44px; }

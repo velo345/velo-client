@@ -92,7 +92,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
             ui.add_class(import, "home-chip");
             ui.on_action(import, |ui, _| crate::app::app().navigate(ui, "client-import"));
             let row = ui.hbox(0.0, &[import]);
-            ui.set_alignment(row, Pos::Center);
+            ui.set_alignment(row, Pos::CenterLeft);
             row
         }
         // where Play leads (title screen or a server) sits in Play's arrow menu: one clean row, not a second one of chips

@@ -35,7 +35,7 @@ macro_rules! font_file {
         include_bytes!(concat!("../../../../launcher/src/main/resources/net/veloclient/launcher/fonts/", $file)) as &[u8]
     };
 }
-const PANORAMA: &[u8] = include_bytes!("../../../velo-ui/assets/places/meadow.jpg");
+const PANORAMA: &[u8] = include_bytes!("../../../velo-ui/assets/places/cherry.jpg");
 
 thread_local! {
     static TAB: RefCell<String> = RefCell::new("title".into());

@@ -2,7 +2,7 @@
 //! further out and the water. Every vertex knows its block and when that block arrives in the build-up animation.
 
 use super::assets::{props, Assets, Quad, GRID};
-use super::scene::{Scene, FAR, FAR_START, HEIGHT, NO_HEIGHT, SIZE};
+use super::scene::{Atmosphere, Scene, FAR, FAR_START, HEIGHT, NO_HEIGHT, SIZE};
 
 /// One vertex, the layout the shaders read.
 #[repr(C)]
@@ -43,6 +43,7 @@ pub struct PlaceMesh {
     pub spot: [f32; 3],
     pub yaw: f32,
     pub time: u32,
+    pub look: Option<Atmosphere>,
     pub dimension: super::scene::Dimension,
     /// when the last block has arrived (seconds)
     pub built_after: f32,
@@ -202,6 +203,7 @@ fn clear_view(scene: &Scene, info: &[Info]) -> f32 {
 }
 
 pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
+    let submerged = scene.look.is_some_and(|l| l.flags & Atmosphere::SUBMERGED != 0);
     let info: Vec<Info> = scene
         .palette
         .iter()
@@ -224,7 +226,7 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
                 sides.dedup();
                 sides.len() == 6
             });
-            Info { name: name.to_string(), air, water: water || logged, full, leaf: name.contains("leaves"), q }
+            Info { name: name.to_string(), air, water: water || (logged && !submerged), full, leaf: name.contains("leaves"), q }
         })
         .collect();
     let lava = assets.texture("block/lava_still");
@@ -516,6 +518,7 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
         spot,
         yaw: turned,
         time: scene.time,
+        look: scene.look,
         dimension: scene.dimension,
     }
 }

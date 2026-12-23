@@ -80,12 +80,10 @@ pub fn of_profile(id: &str) -> &'static World {
 /// The picked background: a place, one of the older scene names (its nearest place), or None = every profile has its own.
 pub fn picked(backdrop: &str) -> Option<&'static World> {
     let id = match backdrop {
-        "sunset" | "crimson" | "ember" | "nether" => "meadow-dusk",
-        "space" | "ocean" | "night" => "snow-dusk",
-        "sakura" => "cherry",
-        "verdant" => "meadow",
-        "amethyst" | "end" => "lake-dusk",
-        "aurora" | "snow" | "frost" => "snow",
+        "crimson" => "nether",
+        "amethyst" => "end",
+        "ocean" => "reef",
+        "sunset" | "ember" | "sakura" | "verdant" | "space" | "night" | "aurora" | "frost" | "meadow" | "meadow-dusk" | "lake-dusk" | "snow" | "snow-dusk" => "cherry",
         other => other,
     };
     world::ALL.iter().find(|w| w.id == id)
