@@ -59,6 +59,8 @@ const COLOR: Enum = 0x1800;
 const DEPTH: Enum = 0x1801;
 const COLOR_BUFFER_BIT: u32 = 0x4000;
 const NEAREST: i32 = 0x2600;
+const NEAREST_MIPMAP_LINEAR: i32 = 0x2702;
+const TEXTURE_MAX_LEVEL: Enum = 0x813D;
 const LINEAR: i32 = 0x2601;
 const REPEAT: i32 = 0x2901;
 const CLAMP_TO_EDGE: i32 = 0x812F;
@@ -200,6 +202,59 @@ fn look_at(eye: [f32; 3], to: [f32; 3]) -> Mat {
 }
 
 const IDENTITY: Mat = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+
+/// The atlas premultiplied, then halved until a tile is one pixel. Cut-out tiles (leaves, plants) stay cut out and
+/// keep how much of them is covered, so they neither thin out nor grow with distance.
+fn atlas_levels(side: usize, rgba: &[u8]) -> Vec<Vec<u8>> {
+    let mut first = rgba.to_vec();
+    for p in first.chunks_exact_mut(4) {
+        for c in 0..3 {
+            p[c] = (p[c] as u32 * p[3] as u32 / 255) as u8;
+        }
+    }
+    let tile = super::assets::TILE;
+    // per tile: the share of solid pixels, or None when it has in-between alpha (glass)
+    let cover: Vec<Option<f32>> = (0..(side / tile).pow(2))
+        .map(|i| {
+            let (x0, y0) = (i % (side / tile) * tile, i / (side / tile) * tile);
+            let alphas = (0..tile * tile).map(|k| rgba[((y0 + k / tile) * side + x0 + k % tile) * 4 + 3]);
+            alphas.clone().all(|a| a <= 5 || a >= 250).then(|| alphas.filter(|a| *a >= 250).count() as f32 / (tile * tile) as f32)
+        })
+        .collect();
+    let mut levels = vec![first];
+    for n in 1..=tile.trailing_zeros() as usize {
+        let (from, s, t) = (&levels[n - 1], side >> n, tile >> n);
+        let mut to = vec![0u8; s * s * 4];
+        for y in 0..s {
+            for x in 0..s {
+                for c in 0..4 {
+                    let at = |dx: usize, dy: usize| from[((y * 2 + dy) * s * 2 + x * 2 + dx) * 4 + c] as u32;
+                    to[(y * s + x) * 4 + c] = ((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1) + 2) / 4) as u8;
+                }
+            }
+        }
+        for (i, cover) in cover.iter().enumerate() {
+            let Some(cover) = *cover else { continue };
+            let (x0, y0) = (i % (side / tile) * t, i / (side / tile) * t);
+            let mut pixels: Vec<usize> = (0..t * t).map(|k| ((y0 + k / t) * s + x0 + k % t) * 4).collect();
+            pixels.sort_by_key(|&p| std::cmp::Reverse(to[p + 3]));
+            let solid = (cover * (t * t) as f32).round() as usize;
+            for (rank, &p) in pixels.iter().enumerate() {
+                let a = to[p + 3] as u32;
+                if rank < solid && a > 0 {
+                    for c in 0..3 {
+                        to[p + c] = (to[p + c] as u32 * 255 / a).min(255) as u8;
+                    }
+                    to[p + 3] = 255;
+                } else {
+                    to[p..p + 4].fill(0);
+                }
+            }
+        }
+        levels.push(to);
+    }
+    levels
+}
 
 /// Lays place `from` onto place `onto` so that their blocks share one grid: turned by quarter turns to look about the
 /// same way, then moved by whole blocks until the two player spots (nearly) meet.
@@ -367,7 +422,7 @@ void main() {
   // glass in two goes: its solid pixels (uGlass 2, they hide what is behind), then the see-through ones (1)
   if (uGlass > 1.5 ? t.a < 0.99 : uGlass > 0.5 && t.a >= 0.99) discard;
   // glass keeps its own colour and how much it covers
-  vec3 albedo = pow(uGlass > 0.0 ? t.rgb : t.rgb / max(t.a, 0.001), vec3(2.2));
+  vec3 albedo = pow(t.rgb / max(t.a, 0.001), vec3(2.2));
   vec3 tint = vColor.rgb * vColor.rgb;
   if (uFrames > 0.0) tint *= 1.5;
   albedo *= tint;
@@ -385,7 +440,7 @@ void main() {
   lit += albedo * vec3(1.0, 0.66, 0.34) * vColor.a * vColor.a * 0.95;
   lit += albedo * vNew * vNew * 0.6;
   if (vReveal.w >= 0.0 && vReveal.w < 1.0) lit += albedo * (1.0 - smoothstep(0.0, 0.12, vReveal.w - blockStart(vReveal.xyz - normalize(vNormal) * 0.02))) * 0.9;
-  float f = smoothstep(62.0, 195.0, distance(vPos.xz, uEye.xz));
+  float f = smoothstep(92.0, 245.0, distance(vPos.xz, uEye.xz));
   lit = mix(lit, uFog, f);
   frag = vec4(pow(lit, vec3(1.0 / 2.2)), 1.0) * (uGlass > 0.0 ? t.a : uAlpha);
 }";
@@ -669,6 +724,23 @@ impl Renderer {
         id
     }
 
+    /// The block atlas with smaller versions for the distance (without them leaves sparkle and draw bright seams).
+    fn atlas_texture(&self, side: usize, rgba: &[u8]) -> u32 {
+        let levels = atlas_levels(side, rgba);
+        let id = self.texture(side, side, &levels[0], false);
+        let f = &self.f;
+        // SAFETY: level n holds (side >> n) squared pixels
+        unsafe {
+            for (n, pixels) in levels.iter().enumerate().skip(1) {
+                let s = (side >> n) as i32;
+                (f.glTexImage2D)(TEXTURE_2D, n as i32, RGBA8 as i32, s, s, 0, RGBA, UNSIGNED_BYTE, pixels.as_ptr() as *const c_void);
+            }
+            (f.glTexParameteri)(TEXTURE_2D, TEXTURE_MAX_LEVEL, levels.len() as i32 - 1);
+            (f.glTexParameteri)(TEXTURE_2D, TEXTURE_MIN_FILTER, NEAREST_MIPMAP_LINEAR);
+        }
+        id
+    }
+
     fn drop_mesh(&mut self, m: Option<Uploaded>) {
         let Some(m) = m else { return };
         let f = &self.f;
@@ -715,7 +787,7 @@ impl Renderer {
         let gone = if keep { std::mem::replace(&mut self.old, before) } else { before };
         self.drop_mesh(gone);
         let side = super::assets::GRID * super::assets::TILE;
-        let atlas = self.texture(side, side, &geometry.atlas, false);
+        let atlas = self.atlas_texture(side, &geometry.atlas);
         let (water_tex, frames) = match &geometry.water_tex {
             Some((w, h, px)) => (self.texture(*w, *h, px, true), (*h / (*w).max(1)).max(1) as f32),
             None => (self.texture(1, 1, &[255; 4], true), 1.0),

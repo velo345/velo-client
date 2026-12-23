@@ -175,6 +175,8 @@ pub struct Actor {
 }
 
 /// How long one place takes to turn into the next (seconds): as long as the ring in the shader needs.
+/// How fast the blocks arrive (the meshes' delays are some 3.5 s deep: built in about 1.5 s).
+const BUILD_PACE: f32 = 2.2;
 const SWAP: f32 = 1.75;
 
 /// How long a figure takes to come and to go (seconds).
@@ -188,6 +190,8 @@ struct Track {
     gone: Option<Instant>,
     /// where it was drawn last: the feet in the world and how it is turned
     placed: Option<([f32; 3], f32)>,
+    /// where it stood as a place change began (in the coming place's grid): it glides over from there
+    from: Option<([f32; 3], f32)>,
 }
 
 struct State {
@@ -243,7 +247,8 @@ thread_local! {
 }
 
 /// The first view: the player a bit right of the middle, seen whole.
-pub const HOME: Shot = Shot { eye: [-1.5, -6.2, 1.55], to: [-1.25, 0.0, 1.45], fov: 42.0 };
+// you in the middle of the picture, high enough to clear Home's Play row
+pub const HOME: Shot = Shot { eye: [-0.25, -6.4, 1.2], to: [0.0, 0.0, 1.0], fov: 42.0 };
 
 impl PlaceView {
     pub fn new(ui: &mut Ui) -> PlaceView {
@@ -393,11 +398,18 @@ impl PlaceView {
         gl::ready() && (s.mesh.is_some() || s.loading.is_some())
     }
 
+    /// A place is still being read and meshed.
+    pub fn loading(&self) -> bool {
+        self.state.borrow().loading.is_some()
+    }
+
     /// Plays the build-up again.
     pub fn rebuild(&self, ui: &mut Ui) {
         let canvas = {
             let mut s = self.state.borrow_mut();
             s.since = Instant::now();
+            s.swap = None;
+            s.swapped = false;
             s.cast.clear();
             s.dirty = true;
             s.canvas
@@ -786,6 +798,17 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
         let mut eye = place_at(&mesh, shot.eye[0], shot.eye[1], shot.eye[2]);
         let mut to = place_at(&mesh, shot.to[0], shot.to[1], shot.to[2]);
         let spot = mesh.spot;
+        // a place change begins: everyone is carried over into the coming place's grid, where they are seen now
+        if s.swapped {
+            let s = &mut *s;
+            if let Some((w, _)) = s.swap.as_ref() {
+                let fit = gl::grid_fit(&w.from, &mesh);
+                for t in &mut s.cast {
+                    t.placed = t.placed.map(|(p, angle)| ([0, 1, 2].map(|r| fit[r] * p[0] + fit[4 + r] * p[1] + fit[8 + r] * p[2] + fit[12 + r]), angle - fit[2].atan2(fit[0])));
+                    t.from = t.placed;
+                }
+            }
+        }
         let (sin, cos) = (-s.orbit.0).sin_cos();
         for v in [&mut eye, &mut to] {
             let (x, z) = (v[0] - spot[0], v[2] - spot[2]);
@@ -830,9 +853,11 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
         }
         // while a place change runs, the one camera glides from where the leaving place was seen to where the coming one is
         let mut fov = shot.fov;
+        let mut glide = None;
         if let Some((w, began)) = s.swap.as_ref() {
             let t = if swapped { 0.0 } else { (began.elapsed().as_secs_f32() / SWAP).min(1.0) };
             let a = t * t * (3.0 - 2.0 * t);
+            glide = Some(a);
             let fit = gl::grid_fit(&w.from, &mesh);
             let moved = |p: [f32; 3]| [0, 1, 2].map(|r| fit[r] * p[0] + fit[4 + r] * p[1] + fit[8 + r] * p[2] + fit[12 + r]);
             let (was_eye, was_to) = (moved(w.eye), moved(w.to));
@@ -842,7 +867,7 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
         }
         s.used = Some((eye, to, fov, pw as f32 / ph as f32));
 
-        let time = s.since.elapsed().as_secs_f32();
+        let time = s.since.elapsed().as_secs_f32() * BUILD_PACE;
         let yaw = mesh.yaw.to_radians();
         // who is here now: new ones arrive, missing ones leave
         let now = Instant::now();
@@ -857,7 +882,7 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                         }
                         t.actor = (*actor).clone();
                     }
-                    None => s.cast.push(Track { actor: (*actor).clone(), born: None, gone: None, placed: None }),
+                    None => s.cast.push(Track { actor: (*actor).clone(), born: None, gone: None, placed: None, from: None }),
                 }
             }
             for t in s.cast.iter_mut().filter(|t| t.gone.is_none()) {
@@ -888,9 +913,18 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                 continue;
             };
             taken.push((right, forward));
-            let at = place_at(&mesh, right, forward, level);
+            let mut at = place_at(&mesh, right, forward, level);
             // facing back toward the first view's camera
-            let angle = std::f32::consts::PI - yaw + a.turn;
+            let mut angle = std::f32::consts::PI - yaw + a.turn;
+            match (t.from, glide) {
+                // position, height and facing move with the camera
+                (Some((was, turned)), Some(g)) => {
+                    use std::f32::consts::{PI, TAU};
+                    at = [0, 1, 2].map(|i| was[i] + (at[i] - was[i]) * g);
+                    angle = turned + ((angle - turned + PI).rem_euclid(TAU) - PI) * g;
+                }
+                _ => t.from = None,
+            }
             t.placed = Some((at, angle));
             let (ts, tc) = angle.sin_cos();
             let base = vertices.len();

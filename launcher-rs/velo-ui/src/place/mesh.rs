@@ -411,6 +411,9 @@ pub fn build(scene: &Scene, assets: &mut Assets) -> PlaceMesh {
                             } else if full[index(cx, cy, cz)] || !open[index(cx, cy, cz)] {
                                 hidden.push(q);
                                 continue;
+                            } else if i.leaf && c[0] + c[1] + c[2] < 0 && info[scene.block(cx, cy, cz) as usize].leaf {
+                                // two leaf blocks share this face and nothing is culled: one of them draws it, or they flicker
+                                continue;
                             }
                             (cx, cy, cz)
                         }
