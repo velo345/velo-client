@@ -136,10 +136,9 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 			context.fill(x + width - 3, thumbY, x + width - 1, thumbY + thumb, VeloUi.withAlpha(theme.accentStart(), 0xAA));
 		}
 
-		// Footer.
+		// Footer: only when something just happened or a restart is due.
 		String footer = System.currentTimeMillis() < feedbackUntil ? feedback
-				: ModConfigs.restartNeeded() ? "Changes apply when you restart the game."
-				: list.size() + " mod" + (list.size() == 1 ? "" : "s") + "  -  everything Mod Menu did, built into Velo";
+				: ModConfigs.restartNeeded() ? "Changes apply when you restart the game." : "";
 		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(footer, width), x, contentBottom() - 10,
 				ModConfigs.restartNeeded() ? theme.accentStart() : VeloUi.muted());
 	}

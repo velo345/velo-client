@@ -16,7 +16,7 @@ import java.util.List;
 
 /**
  * Video Settings &gt; Shader Packs...: the packs in this profile's shaderpacks folder (zips and folders, where the
- * launcher's Shaders tab installs them) with Off on top. Pick one, Apply (or Done) runs it through the Shader Packs
+ * launcher's Shaders tab installs them) with Off on top. Pick one, Apply runs it through the Shader Packs
  * module and remembers it for this profile ({@link ShaderPackSelection}); the module's status line says whether it
  * runs, runs partly, or why not. Velo Shaders turn off while a pack runs (the module does that).
  */
@@ -100,13 +100,13 @@ public final class ShaderPacksScreen extends VeloWindow {
 		int y = contentY();
 		int w = contentWidth();
 		int bottom = contentBottom();
-		int buttonsY = bottom - 20;
+		int listTop = y + 28;
 
 		// left: Off + the packs
 		listX = x;
-		listY = y;
+		listY = listTop;
 		listW = Math.max(140, (w - 12) * 58 / 100);
-		listH = buttonsY - 10 - y;
+		listH = bottom - listTop;
 		VeloDraw.fillRounded(context, listX, listY, listW, listH, 8, VeloUi.withAlpha(0xFFFFFFFF, 0x08));
 		VeloDraw.strokeRounded(context, listX, listY, listW, listH, 8, VeloUi.withAlpha(0xFFFFFFFF, 0x14));
 		List<String> rows = new ArrayList<>();
@@ -122,17 +122,17 @@ public final class ShaderPacksScreen extends VeloWindow {
 				boolean sel = pack.equals(selected);
 				boolean hover = VeloUi.inside(mouseX, mouseY, listX + 4, ry, listW - 8, ROW_H - 2) && mouseY >= listY && mouseY < listY + listH;
 				if (sel) {
-					VeloDraw.fillRounded(context, listX + 4, ry, listW - 8, ROW_H - 2, 6, VeloStyle.accent());
+					VeloDraw.fillRounded(context, listX + 4, ry, listW - 8, ROW_H - 2, 6, VeloUi.withAlpha(0xFFFFFFFF, 0x1C));
+					VeloDraw.strokeRounded(context, listX + 4, ry, listW - 8, ROW_H - 2, 6, VeloStyle.accent());
 				} else if (hover) {
 					VeloDraw.fillRounded(context, listX + 4, ry, listW - 8, ROW_H - 2, 6, VeloUi.withAlpha(0xFFFFFFFF, 0x12));
 				}
 				String name = pack.isEmpty() ? "Off" : display(pack);
-				int color = sel ? VeloStyle.onAccent() : pack.isEmpty() ? VeloUi.muted() : text();
+				int color = sel ? 0xFFFFFFFF : pack.isEmpty() ? VeloUi.muted() : text();
 				Text t = MenuKit.fit(this.textRenderer, sel ? MenuKit.uiBold(name) : MenuKit.ui(name), listW - 40);
 				MenuKit.text(context, this.textRenderer, t, listX + 12, ry + (ROW_H - 2 - 8) / 2, color);
 				if (pack.equals(applied) && !pack.isEmpty()) {
-					int dotColor = sel ? VeloStyle.onAccent() : 0xFF3BD16F;
-					VeloDraw.fillCircle(context, listX + listW - 16, ry + (ROW_H - 2) / 2, 3, dotColor);
+					VeloDraw.fillCircle(context, listX + listW - 16, ry + (ROW_H - 2) / 2, 3, 0xFF3BD16F);
 				}
 				int rowY = ry;
 				hits.add(new VeloUi.Hit(listX + 4, Math.max(rowY, listY), listW - 8, Math.min(rowY + ROW_H - 2, listY + listH) - Math.max(rowY, listY),
@@ -148,7 +148,7 @@ public final class ShaderPacksScreen extends VeloWindow {
 		// right: what's selected, what runs, why not
 		int rx = listX + listW + 12;
 		int rw = x + w - rx;
-		int sy = y + 2;
+		int sy = listTop + 2;
 		MenuKit.text(context, this.textRenderer, MenuKit.small("SELECTED"), rx, sy, VeloUi.muted());
 		sy += 11;
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(selected.isEmpty() ? "Off" : display(selected)), rw),
@@ -157,51 +157,34 @@ public final class ShaderPacksScreen extends VeloWindow {
 		MenuKit.text(context, this.textRenderer, MenuKit.small("STATUS"), rx, sy, VeloUi.muted());
 		sy += 11;
 		for (Text line : MenuKit.wrap(this.textRenderer, statusLine(), MenuKit::ui, rw)) {
-			if (sy > buttonsY - 40) {
+			if (sy > bottom - 30) {
 				break;
 			}
 			MenuKit.text(context, this.textRenderer, line, rx, sy, statusColor());
 			sy += 10;
 		}
-		sy += 6;
-		if (sy < buttonsY - 30) {
-			for (Text line : MenuKit.wrap(this.textRenderer, "Experimental: packs run on the Vulkan renderer. Velo Shaders turn off while a pack runs.",
-					MenuKit::ui, rw)) {
-				if (sy > buttonsY - 14) {
-					break;
-				}
-				MenuKit.text(context, this.textRenderer, line, rx, sy, VeloUi.muted());
-				sy += 10;
-			}
-		}
+		boolean dirty = !selected.equals(applied);
+		int aw = Math.max(64, VeloUi.pillWidth("Apply", 1) + 8);
+		hits.add(VeloUi.pill(context, rx, sy + 8, aw, 20, "Apply", dirty ? 1 : 0, mouseX, mouseY, this::applyNow));
 
-		// buttons: Browse, Import, Open Folder left; Apply, Done right
-		int bx = x;
+		// actions: top right
+		int bx = x + w;
 		String browse = "Browse Online";
 		int bw = VeloUi.pillWidth(browse, 1) + 8;
-		hits.add(VeloUi.pill(context, bx, buttonsY, bw, 20, browse, 1, mouseX, mouseY,
+		bx -= bw;
+		hits.add(VeloUi.pill(context, bx, y, bw, 20, browse, 1, mouseX, mouseY,
 				() -> this.client.setScreen(new net.veloclient.velo.client.gui.packs.PackLibraryScreen(this, true))));
-		bx += bw + 6;
 		String add = "+ Import";
 		int iw = VeloUi.pillWidth(add, 0) + 8;
-		hits.add(VeloUi.pill(context, bx, buttonsY, iw, 20, add, 0, mouseX, mouseY, this::pickFile));
-		bx += iw + 6;
+		bx -= iw + 6;
+		hits.add(VeloUi.pill(context, bx, y, iw, 20, add, 0, mouseX, mouseY, this::pickFile));
 		String folder = "Open Folder";
 		int fw = VeloUi.pillWidth(folder, 0) + 8;
-		hits.add(VeloUi.pill(context, bx, buttonsY, fw, 20, folder, 0, mouseX, mouseY, this::openFolder));
+		bx -= fw + 6;
+		hits.add(VeloUi.pill(context, bx, y, fw, 20, folder, 0, mouseX, mouseY, this::openFolder));
 		if (!notice.isEmpty() && System.currentTimeMillis() - noticeAt < 6000) {
-			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(notice), w), x, buttonsY - 9, VeloUi.muted());
+			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(notice), bx - x - 8), x, y + 6, VeloUi.muted());
 		}
-		String done = "Done";
-		int dw = Math.max(64, VeloUi.pillWidth(done, 1) + 8);
-		hits.add(VeloUi.pill(context, x + w - dw, buttonsY, dw, 20, done, 1, mouseX, mouseY, () -> {
-			applyNow();
-			this.close();
-		}));
-		String apply = "Apply";
-		int aw = Math.max(64, VeloUi.pillWidth(apply, 0) + 8);
-		boolean dirty = !selected.equals(applied);
-		hits.add(VeloUi.pill(context, x + w - dw - 6 - aw, buttonsY, aw, 20, apply, dirty ? 1 : 0, mouseX, mouseY, this::applyNow));
 	}
 
 	private void applyNow() {

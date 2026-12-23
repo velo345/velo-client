@@ -103,13 +103,13 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 		this.clearChildren();
 
 		int toggleY = contentY();
-		int toggleWidth = (contentWidth() - 16) / 3;
-		addDrawableChild(new VeloButton(contentX(), toggleY, toggleWidth, TOGGLE_ROW_HEIGHT,
-				Text.literal("Litematica"), b -> selectFormat(SchematicFormat.LITEMATICA)).selected(format == SchematicFormat.LITEMATICA));
-		addDrawableChild(new VeloButton(contentX() + toggleWidth + 8, toggleY, toggleWidth, TOGGLE_ROW_HEIGHT,
-				Text.literal("WorldEdit"), b -> selectFormat(SchematicFormat.WORLDEDIT)).selected(format == SchematicFormat.WORLDEDIT));
-		addDrawableChild(new VeloButton(contentX() + (toggleWidth + 8) * 2, toggleY, toggleWidth, TOGGLE_ROW_HEIGHT,
-				Text.literal("Velo"), b -> selectFormat(SchematicFormat.VELO)).selected(format == SchematicFormat.VELO));
+		int tabX = contentX();
+		for (SchematicFormat f : new SchematicFormat[] {SchematicFormat.LITEMATICA, SchematicFormat.WORLDEDIT, SchematicFormat.VELO}) {
+			int tabW = net.veloclient.velo.client.gui.widget.VeloUi.chipWidth(f.displayName());
+			addDrawableChild(new VeloButton(tabX, toggleY + 1, tabW, TOGGLE_ROW_HEIGHT - 2, Text.literal(f.displayName()),
+					b -> selectFormat(f)).tab(format == f));
+			tabX += tabW + net.veloclient.velo.client.gui.widget.VeloUi.CHIP_GAP;
+		}
 
 		int areaTop = toggleY + TOGGLE_ROW_HEIGHT + 6;
 
@@ -133,7 +133,7 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 			areaTop += 24;
 		}
 
-		int gridHeight = contentBottom() - areaTop - 36;
+		int gridHeight = contentBottom() - areaTop - 12;
 		List<Path> files = browseMode ? List.of() : listFiles(format.folder(), format.extension());
 		empty = !browseMode && files.isEmpty();
 		Path selected = files.contains(lastSelected) ? lastSelected : files.isEmpty() ? null : files.get(0);
@@ -185,25 +185,25 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 
 		scrollRegion.layoutGrid(gridColumns, currentTileWidth, currentTileHeight, TILE_GAP);
 
-		int bottomY = contentBottom() - 20;
-		int count = browseMode ? 4 : 5;
-		int bottomWidth = (contentWidth() - (count - 1) * 8) / count;
-		int x = contentX();
-		addDrawableChild(new VeloButton(x, bottomY, bottomWidth, 20, Text.literal("Open Folder"), b -> openFolder()));
-		x += bottomWidth + 8;
+		// actions: top right, on the row of the format tabs (no bottom button row, the X closes)
+		int right = contentX() + contentWidth();
+		right = action(right, "Community", () -> this.client.setScreen(new CommunitySchematicsScreen(this)), true);
+		right = action(right, browseMode ? "My Schematics" : "Browse Online", this::toggleBrowseMode, false);
 		if (!browseMode) {
-			addDrawableChild(new VeloButton(x, bottomY, bottomWidth, 20, Text.literal("+ Import"), b -> pickFile()));
-			x += bottomWidth + 8;
+			right = action(right, "+ Import", this::pickFile, false);
 		}
-		addDrawableChild(new VeloButton(x, bottomY, bottomWidth, 20,
-				Text.literal(browseMode ? "My Schematics" : "Browse Online"), b -> toggleBrowseMode()));
-		x += bottomWidth + 8;
-		VeloButton community = new VeloButton(x, bottomY, bottomWidth, 20, Text.literal("Community"),
-				b -> this.client.setScreen(new CommunitySchematicsScreen(this)));
-		community.primary();
-		addDrawableChild(community);
-		x += bottomWidth + 8;
-		addDrawableChild(new VeloButton(x, bottomY, bottomWidth, 20, Text.literal("Done"), b -> requestClose()));
+		action(right, "Open Folder", this::openFolder, false);
+	}
+
+	/** A button that ends at {@code right}, as wide as its words; returns where the next one ends. */
+	private int action(int right, String label, Runnable run, boolean primary) {
+		int width = this.textRenderer.getWidth(label) + 18;
+		VeloButton button = new VeloButton(right - width, contentY(), width, TOGGLE_ROW_HEIGHT, Text.literal(label), b -> run.run());
+		if (primary) {
+			button.primary();
+		}
+		addDrawableChild(button);
+		return right - width - 6;
 	}
 
 	/** The selected schematic on the right: large preview, numbers, what can be done with it. */
@@ -530,7 +530,7 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 			scrollRegion.renderRows(context, mouseX, mouseY, delta);
 			scrollRegion.renderScrollbarGrid(context, gridColumns, currentTileHeight, TILE_GAP);
 		}
-		context.drawTextWithShadow(this.textRenderer, status, contentX(), contentBottom() - 32, VeloStyle.text());
+		context.drawTextWithShadow(this.textRenderer, status, contentX(), contentBottom() - 8, VeloStyle.text());
 	}
 
 	@Override

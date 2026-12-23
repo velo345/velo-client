@@ -283,21 +283,18 @@ public final class VeloPacksScreen extends VeloWindow {
 				VeloUi.inside(mouseX, mouseY, x, y, searchWidth(), 24));
 		VeloDraw.searchGlyph(context, x + 11, y + 12, 10, MenuKit.TEXT_3);
 		int bx = x + w;
-		bx -= 86;
-		hits.add(PackUi.button(context, bx, y + 3, 86, 18, "Reload", 0, true, mouseX, mouseY, this::applyAndReload));
-		bx -= 92;
-		hits.add(PackUi.button(context, bx, y + 3, 88, 18, "New pack", 0, true, mouseX, mouseY, this::promptNewPack));
-		bx -= 92;
-		hits.add(PackUi.button(context, bx, y + 3, 88, 18, "Open folder", 0, true, mouseX, mouseY,
-				() -> FileManagerOpener.open(PackBridge.packDir().toFile(), this::setStatus)));
-		bx -= 100;
+		bx = action(context, bx, y, "Reload", 0, mouseX, mouseY, this::applyAndReload);
+		bx = action(context, bx, y, "New pack", 0, mouseX, mouseY, this::promptNewPack);
+		bx = action(context, bx, y, "Open folder", 0, mouseX, mouseY,
+				() -> FileManagerOpener.open(PackBridge.packDir().toFile(), this::setStatus));
+		bx = action(context, bx, y, "Classic screen", 0, mouseX, mouseY, this::openVanilla);
 		// Modrinth's resource packs, installed straight into the folder this screen watches.
-		hits.add(PackUi.button(context, bx, y + 3, 96, 18, "Get packs", 1, true, mouseX, mouseY,
-				() -> this.client.setScreen(new PackLibraryScreen(this))));
+		action(context, bx, y, "Get packs", 1, mouseX, mouseY, () -> this.client.setScreen(new PackLibraryScreen(this)));
 
 		// Two lists + details.
 		int listTop = y + 34;
-		int listBottom = bottom - 28;
+		boolean showStatus = !status.isEmpty() && System.currentTimeMillis() - statusAt < 6000;
+		int listBottom = showStatus ? bottom - 14 : bottom;
 		int detailsW = w >= 640 ? Math.min(230, w / 4) : 0;
 		int gap = 12;
 		int listW = (w - detailsW - (detailsW > 0 ? gap : 0) - gap) / 2;
@@ -309,12 +306,16 @@ public final class VeloPacksScreen extends VeloWindow {
 			drawDetails(context, x + w - detailsW, listTop, detailsW, listBottom - listTop, mouseX, mouseY);
 		}
 
-		// Footer.
-		String hint = !status.isEmpty() && System.currentTimeMillis() - statusAt < 6000 ? status
-				: "Drag packs between the lists, or drop .zip files and folders onto this window to add them.";
-		MenuKit.text(context, this.textRenderer, MenuKit.ui(VeloUi.trim(hint, w - 200)), x, bottom - 13, MenuKit.TEXT_3);
-		hits.add(PackUi.button(context, x + w - 86, bottom - 19, 86, 19, "Done", 1, true, mouseX, mouseY, this::requestClose));
-		hits.add(PackUi.button(context, x + w - 178, bottom - 19, 86, 19, "Classic screen", 0, true, mouseX, mouseY, this::openVanilla));
+		if (showStatus) {
+			MenuKit.text(context, this.textRenderer, MenuKit.ui(VeloUi.trim(status, w)), x, bottom - 9, MenuKit.TEXT_3);
+		}
+	}
+
+	/** A toolbar button that ends at {@code right}, as wide as its words; returns where the next one ends. */
+	private int action(DrawContext context, int right, int y, String label, int tone, int mouseX, int mouseY, Runnable run) {
+		int width = VeloUi.pillWidth(label, tone) + 4;
+		hits.add(PackUi.button(context, right - width, y + 2, width, 20, label, tone, true, mouseX, mouseY, run));
+		return right - width - 6;
 	}
 
 	@Override
@@ -332,7 +333,7 @@ public final class VeloPacksScreen extends VeloWindow {
 	}
 
 	private void drawList(DrawContext context, int list, String title, List<Object> entries, int x, int y, int w, int h, int mouseX, int mouseY) {
-		PackUi.heading(context, title + "  " + entries.size(), x + 2, y);
+		PackUi.heading(context, title, x + 2, y);
 		int top = y + 12;
 		int height = h - 12;
 		listArea[list] = new int[] {x, top, w, height};

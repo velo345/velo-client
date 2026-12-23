@@ -49,7 +49,7 @@ public final class VeloUi {
 
 	/**
 	 * A rounded pill button; returns its {@link Hit} so the caller can register it. {@code tone}:
-	 * 0 = neutral, 1 = primary / chosen (white), 2 = positive (green), 3 = danger (red).
+	 * 0 = neutral, 1 = primary (theme colour), 2 = positive (green), 3 = danger (red), 4 = chosen (white).
 	 */
 	public static Hit pill(DrawContext context, int x, int y, int width, int height, String label, int tone,
 			int mouseX, int mouseY, Runnable action) {
@@ -57,8 +57,9 @@ public final class VeloUi {
 		boolean hovered = inside(mouseX, mouseY, x, y, width, height);
 		int radius = Math.min(height / 2, 6);
 		int base = switch (tone) {
-			// The active choice of a group (tab, filter) or the main action: white, like the menus' buttons.
-			case 1 -> 0xFFF1EFF2;
+			case 1 -> MenuKit.accent();
+			// the active choice of a group: white, like the Modules page's chips
+			case 4 -> 0xFFF1EFF2;
 			case 2 -> 0xFF2E9E5B;
 			case 3 -> 0xFFC24242;
 			default -> withAlpha(0xFFFFFFFF, 0x0D);
@@ -73,8 +74,40 @@ public final class VeloUi {
 		Text shown = MenuKit.fit(textRenderer,
 				tone == 0 ? MenuKit.ui(label) : MenuKit.uiBold(label), width - 8);
 		MenuKit.text(context, textRenderer, shown, x + (width - textRenderer.getWidth(shown)) / 2,
-				y + (height - 8) / 2, tone == 0 ? theme.text() : tone == 1 ? 0xFF17141A : 0xFFFFFFFF);
+				y + (height - 8) / 2, tone == 0 ? theme.text() : tone == 1 ? MenuKit.onAccent() : tone == 4 ? 0xFF17141A : 0xFFFFFFFF);
 		return new Hit(x, y, width, height, action);
+	}
+
+	/** One segment of a tab bar, drawn like a category chip on the Modules page. */
+	public static void chip(DrawContext context, int x, int y, int width, int height, String label, boolean on, boolean hovered) {
+		boolean glass = VeloStyle.glass();
+		int fill = on ? 0xFFF5F6F9 : hovered ? (glass ? 0x1CFFFFFF : 0xFF2E2F33) : (glass ? 0x12FFFFFF : 0xFF222326);
+		VeloDraw.fillRounded(context, x, y, width, height, Math.min(height / 2, 5), fill);
+		var textRenderer = MinecraftClient.getInstance().textRenderer;
+		Text shown = MenuKit.fit(textRenderer, MenuKit.uiBold(label), width - 6);
+		MenuKit.text(context, textRenderer, shown, x + (width - textRenderer.getWidth(shown)) / 2, y + (height - 8) / 2,
+				on ? 0xFF141416 : hovered ? 0xFFFFFFFF : muted());
+	}
+
+	/** The width a {@link #chip} needs, and the gap between two of them. */
+	public static int chipWidth(String label) {
+		return MenuKit.width(MinecraftClient.getInstance().textRenderer, MenuKit.uiBold(label)) + 18;
+	}
+
+	public static final int CHIP_GAP = 3;
+
+	/** A labelled switch (white when on), the Modules page's toggle; the whole of it is clickable. */
+	public static Hit toggle(DrawContext context, int x, int y, String label, boolean on, int mouseX, int mouseY, Runnable action) {
+		int width = toggleWidth(label);
+		boolean hovered = inside(mouseX, mouseY, x, y, width, 20);
+		var textRenderer = MinecraftClient.getInstance().textRenderer;
+		MenuKit.text(context, textRenderer, MenuKit.ui(label), x, y + 6, hovered ? 0xFFFFFFFF : ThemeManager.active().text());
+		VeloToggle.drawSwitch(context, x + width - 20, y + 4, 20, 11, on ? 1f : 0f, hovered ? 1f : 0f);
+		return new Hit(x, y, width, 20, action);
+	}
+
+	public static int toggleWidth(String label) {
+		return MenuKit.width(MinecraftClient.getInstance().textRenderer, MenuKit.ui(label)) + 28;
 	}
 
 	/** The width a {@link #pill} needs to show {@code label} whole (never cut: pills are sized to their words). */

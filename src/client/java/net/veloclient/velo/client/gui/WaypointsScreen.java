@@ -95,7 +95,10 @@ public final class WaypointsScreen extends VeloWindow implements net.veloclient.
 			worlds.add(world);
 		}
 		final List<String> worldList = worlds;
-		int visibleWidth = Math.min(146, width / 3);
+		boolean deathOn = net.veloclient.velo.client.modules.hud.WaypointsModule.deathWaypointsEnabled();
+		int showWidth = VeloUi.toggleWidth("Show");
+		int deathToggleWidth = VeloUi.toggleWidth("Death waypoints");
+		int visibleWidth = showWidth + deathToggleWidth + 14;
 		int pickerWidth = width - visibleWidth - 58;
 		hits.add(VeloUi.pill(context, x, y, 20, 20, "<", 0, mouseX, mouseY, () -> cycleWorld(worldList, -1)));
 		VeloDraw.fillRounded(context, x + 24, y, pickerWidth, 20, 5, VeloUi.withAlpha(0xFF000000, 0x40));
@@ -107,8 +110,10 @@ public final class WaypointsScreen extends VeloWindow implements net.veloclient.
 
 		// Visibility master switch (the Waypoints module itself).
 		boolean shown = ModuleRegistry.get("waypoints").map(m -> m.isEnabled()).orElse(true);
-		hits.add(VeloUi.pill(context, x + width - visibleWidth, y, visibleWidth, 20, shown ? "Waypoints visible" : "Waypoints hidden", shown ? 1 : 0,
+		hits.add(VeloUi.toggle(context, x + width - visibleWidth, y, "Show", shown,
 				mouseX, mouseY, () -> ModuleRegistry.get("waypoints").ifPresent(m -> m.setEnabled(!shown))));
+		hits.add(VeloUi.toggle(context, x + width - deathToggleWidth, y, "Death waypoints", deathOn,
+				mouseX, mouseY, () -> net.veloclient.velo.client.modules.hud.WaypointsModule.setDeathWaypoints(!deathOn)));
 
 		// Search + actions.
 		int rowY = y + 28;
@@ -149,25 +154,15 @@ public final class WaypointsScreen extends VeloWindow implements net.veloclient.
 		int tabX = x;
 		int maxTabWidth = (width - 4 * (dimensions.size() - 1)) / dimensions.size();
 		for (String dim : dimensions) {
-			int count = world == null ? 0 : WaypointManager.inWorldAndDimension(world, dim).size();
-			String fullLabel = WaypointManager.dimensionLabel(dim) + (count > 0 ? "  " + count : "");
-			int tabWidth = Math.min(this.textRenderer.getWidth(fullLabel) + 22, maxTabWidth);
-			String label = VeloUi.trim(fullLabel, tabWidth - 20);
-			boolean active = dim.equals(dimension);
-			boolean hovered = VeloUi.inside(mouseX, mouseY, tabX, tabY, tabWidth, 20);
-			int bg = active ? 0xFFF5F6F9 : hovered ? VeloUi.withAlpha(0xFFFFFFFF, 0x18) : VeloUi.withAlpha(0xFF000000, 0x40);
-			VeloDraw.fillRounded(context, tabX, tabY, tabWidth, 20, 6, bg);
-			VeloDraw.fillCircle(context, tabX + 8, tabY + 10, 2, dimensionColor(dim));
-			if (active) {
-				net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, net.minecraft.text.Text.literal(label), tabX + 14, tabY + 6, 0xFF16171A);
-			} else {
-				context.drawTextWithShadow(this.textRenderer, label, tabX + 14, tabY + 6, theme.text());
-			}
+			String label = WaypointManager.dimensionLabel(dim);
+			int tabWidth = Math.min(VeloUi.chipWidth(label), maxTabWidth);
+			VeloUi.chip(context, tabX, tabY + 1, tabWidth, 18, label, dim.equals(dimension),
+					VeloUi.inside(mouseX, mouseY, tabX, tabY + 1, tabWidth, 18));
 			hits.add(new VeloUi.Hit(tabX, tabY, tabWidth, 20, () -> {
 				dimension = dim;
 				scroll = 0;
 			}));
-			tabX += tabWidth + 4;
+			tabX += tabWidth + VeloUi.CHIP_GAP;
 		}
 
 		// Legacy import banner.
@@ -185,7 +180,7 @@ public final class WaypointsScreen extends VeloWindow implements net.veloclient.
 		}
 
 		// List.
-		int listBottom = contentBottom() - 16;
+		int listBottom = contentBottom() - 12;
 		List<Waypoint> waypoints = filtered();
 		int contentHeight = waypoints.size() * (ROW_HEIGHT + 3);
 		int listHeight = listBottom - listTop;
@@ -215,15 +210,9 @@ public final class WaypointsScreen extends VeloWindow implements net.veloclient.
 			context.fill(x + width - 3, thumbY, x + width - 1, thumbY + thumb, VeloUi.withAlpha(theme.accentStart(), 0xAA));
 		}
 
-		// Footer.
-		String footer = System.currentTimeMillis() < feedbackUntil ? feedback
-				: waypoints.size() + " waypoint" + (waypoints.size() == 1 ? "" : "s") + " shown  -  click one to edit";
-		boolean deathOn = net.veloclient.velo.client.modules.hud.WaypointsModule.deathWaypointsEnabled();
-		String deathLabel = deathOn ? "Auto death waypoints: on" : "Auto death waypoints: off";
-		int deathWidth = this.textRenderer.getWidth(deathLabel) + 16;
-		hits.add(VeloUi.pill(context, x + width - deathWidth, contentBottom() - 12, deathWidth, 14, deathLabel, deathOn ? 1 : 0,
-				mouseX, mouseY, () -> net.veloclient.velo.client.modules.hud.WaypointsModule.setDeathWaypoints(!deathOn)));
-		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(footer, width - deathWidth - 8), x, contentBottom() - 8, VeloUi.muted());
+		if (System.currentTimeMillis() < feedbackUntil) {
+			context.drawTextWithShadow(this.textRenderer, VeloUi.trim(feedback, width), x, contentBottom() - 8, VeloUi.muted());
+		}
 	}
 
 	private void drawRow(DrawContext context, Waypoint waypoint, int x, int y, int width, int mouseX, int mouseY, int clipTop, int clipBottom) {
@@ -237,8 +226,8 @@ public final class WaypointsScreen extends VeloWindow implements net.veloclient.
 		// Enabled switch.
 		int trackX = x + 10;
 		int trackY = y + 8;
-		VeloDraw.fillRounded(context, trackX, trackY, 24, 14, 7, waypoint.enabled ? (waypoint.color | 0xFF000000) : 0xFF3A3A40);
-		VeloDraw.fillRounded(context, waypoint.enabled ? trackX + 12 : trackX + 2, trackY + 2, 10, 10, 5, 0xFFFFFFFF);
+		net.veloclient.velo.client.gui.widget.VeloToggle.drawSwitch(context, trackX, trackY, 24, 14, waypoint.enabled ? 1f : 0f,
+				rowVisible && VeloUi.inside(mouseX, mouseY, trackX - 2, y, 30, ROW_HEIGHT) ? 1f : 0f);
 		if (rowVisible) {
 			hits.add(new VeloUi.Hit(trackX - 2, y, 30, ROW_HEIGHT, () -> {
 				waypoint.enabled = !waypoint.enabled;

@@ -121,12 +121,12 @@ public final class StaffScreen extends VeloWindow {
 		int y = contentY();
 		int width = contentWidth();
 		String level = SocialClient.staffLevel();
-		hits.add(VeloUi.pill(context, x, y, 70, 16, "Player", tab == Tab.PLAYER ? 1 : 0, mouseX, mouseY, () -> {
+		hits.add(VeloUi.pill(context, x, y, 70, 16, "Player", tab == Tab.PLAYER ? 4 : 0, mouseX, mouseY, () -> {
 			tab = Tab.PLAYER;
 			layoutContent();
 		}));
 		if (admin()) {
-			hits.add(VeloUi.pill(context, x + 74, y, 70, 16, "Reports", tab == Tab.REPORTS ? 1 : 0, mouseX, mouseY, () -> {
+			hits.add(VeloUi.pill(context, x + 74, y, 70, 16, "Reports", tab == Tab.REPORTS ? 4 : 0, mouseX, mouseY, () -> {
 				tab = Tab.REPORTS;
 				scroll = 0;
 				layoutContent();
@@ -230,7 +230,7 @@ public final class StaffScreen extends VeloWindow {
 		for (String[] s : new String[][] {{"friends", "Friends"}, {"capes", "Cloaks"}, {"parties", "Parties"}}) {
 			int w = this.textRenderer.getWidth(s[1]) + 14;
 			boolean on = services.contains(s[0]);
-			hits.add(VeloUi.pill(context, sx, by + 14, w, 16, s[1], on ? 1 : 0, mouseX, mouseY, () -> {
+			hits.add(VeloUi.pill(context, sx, by + 14, w, 16, s[1], on ? 4 : 0, mouseX, mouseY, () -> {
 				if (!services.remove(s[0])) {
 					services.add(s[0]);
 				}
@@ -241,7 +241,7 @@ public final class StaffScreen extends VeloWindow {
 		for (int d : new int[] {1, 7, 30, 0}) {
 			String label = d == 0 ? "Forever" : d + (d == 1 ? " day" : " days");
 			int w = this.textRenderer.getWidth(label) + 14;
-			hits.add(VeloUi.pill(context, sx, by + 34, w, 16, label, days == d ? 1 : 0, mouseX, mouseY, () -> days = d));
+			hits.add(VeloUi.pill(context, sx, by + 34, w, 16, label, days == d ? 4 : 0, mouseX, mouseY, () -> days = d));
 			sx += w + 4;
 		}
 		if (reasonField != null) {

@@ -303,14 +303,17 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 		int x = contentX();
 		int y = contentY();
 		int width = contentWidth();
-		hits.add(VeloUi.pill(context, x, y, 110, 20, "Clips (" + clips.size() + ")", clipsTab ? 1 : 0, mouseX, mouseY, () -> {
-			clipsTab = true;
-			scroll = 0;
-		}));
-		hits.add(VeloUi.pill(context, x + 116, y, 130, 20, "Screenshots (" + screenshots.size() + ")", clipsTab ? 0 : 1, mouseX, mouseY, () -> {
-			clipsTab = false;
-			scroll = 0;
-		}));
+		int tabX = x;
+		for (boolean clipsChip : new boolean[] {true, false}) {
+			String name = clipsChip ? "Clips" : "Screenshots";
+			int tabW = VeloUi.chipWidth(name);
+			VeloUi.chip(context, tabX, y + 1, tabW, 18, name, clipsTab == clipsChip, VeloUi.inside(mouseX, mouseY, tabX, y + 1, tabW, 18));
+			hits.add(new VeloUi.Hit(tabX, y + 1, tabW, 18, () -> {
+				clipsTab = clipsChip;
+				scroll = 0;
+			}));
+			tabX += tabW + VeloUi.CHIP_GAP;
+		}
 		hits.add(VeloUi.pill(context, x + width - 100, y, 100, 20, "Open folder", 0, mouseX, mouseY,
 				() -> openFolder(clipsTab ? ClipRecorder.clipsDir() : net.veloclient.velo.client.util.ScreenshotFolder.dir())));
 		if (!clipsTab) {
@@ -321,13 +324,12 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 				reload();
 			}));
 		}
-		String hint = clipsTab
-				? (!net.veloclient.velo.client.clips.ProClipRecorder.status().isEmpty() ? net.veloclient.velo.client.clips.ProClipRecorder.status()
-						: ClipRecorder.active() ? String.format(Locale.ROOT, "%s - %.0fs buffered. Save with the Clips key.",
-								net.veloclient.velo.client.clips.ProClipRecorder.active() ? "Clips Pro recording" : "Recording", ClipRecorder.bufferedSeconds())
-						: "Turn on the Clips module to keep the last 30 seconds ready to save.")
-				: "F2 takes a screenshot.";
-		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(hint, width - (clipsTab ? 360 : 496)), x + 256, y + 6, VeloUi.muted());
+		// only what the recorder is doing right now, never a how-to line
+		String hint = !clipsTab ? "" : !net.veloclient.velo.client.clips.ProClipRecorder.status().isEmpty()
+				? net.veloclient.velo.client.clips.ProClipRecorder.status()
+				: ClipRecorder.active() ? String.format(Locale.ROOT, "%s - %.0fs buffered",
+						net.veloclient.velo.client.clips.ProClipRecorder.active() ? "Clips Pro recording" : "Recording", ClipRecorder.bufferedSeconds()) : "";
+		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(hint, x + width - 110 - tabX - 12), tabX + 12, y + 6, VeloUi.muted());
 
 		List<Item> items = clipsTab ? clips : screenshots;
 		int top = y + 30;
@@ -342,7 +344,7 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 		if (items.isEmpty()) {
 			net.veloclient.velo.client.gui.title.MenuKit.emptyState(context, this.textRenderer, clipsTab ? "clips" : "eye",
 					clipsTab ? "No clips yet" : "No screenshots yet",
-					clipsTab ? "Saved clips show up here." : "Screenshots you take show up here.", x + width / 2, top + 36, width - 24);
+					"", x + width / 2, top + 36, width - 24);
 			return;
 		}
 		context.enableScissor(x, top, x + width, bottom);

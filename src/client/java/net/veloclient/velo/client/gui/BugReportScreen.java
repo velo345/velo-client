@@ -140,7 +140,7 @@ public final class BugReportScreen extends VeloWindow {
 
 		int rowY = contentBottom() - 58;
 		hits.add(VeloUi.pill(context, x, rowY, 150, 16, includeLogs ? "Log & crash report: on" : "Log & crash report: off",
-				includeLogs ? 1 : 0, mouseX, mouseY, () -> includeLogs = !includeLogs));
+				includeLogs ? 4 : 0, mouseX, mouseY, () -> includeLogs = !includeLogs));
 		hits.add(VeloUi.pill(context, x + 156, rowY, 110, 16, showDetails ? "Hide details" : "What gets sent", 0, mouseX, mouseY,
 				() -> showDetails = !showDetails));
 		if (crashFile == null) {
@@ -148,7 +148,7 @@ public final class BugReportScreen extends VeloWindow {
 			String spikeLabel = SpikeRecorder.busy() ? (SpikeRecorder.secondsLeft() >= 0 ? "Recording... " + SpikeRecorder.secondsLeft() + " s" : "Analysing...")
 					: spikes != null ? (attachSpikes ? "Lag spikes: attached (" + spikes.spikes() + ")" : "Lag spikes: not attached")
 					: "Record lag spikes (60 s)";
-			hits.add(VeloUi.pill(context, x + 272, rowY, Math.min(w - 272, 160), 16, spikeLabel, spikes != null && attachSpikes ? 1 : 0, mouseX, mouseY, () -> {
+			hits.add(VeloUi.pill(context, x + 272, rowY, Math.min(w - 272, 160), 16, spikeLabel, spikes != null && attachSpikes ? 4 : 0, mouseX, mouseY, () -> {
 				if (SpikeRecorder.busy()) {
 					return;
 				}

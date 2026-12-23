@@ -155,7 +155,7 @@ public final class VeloAdvancementsScreen extends VeloWindow {
 				case TODO -> "To do";
 			};
 			int w = this.textRenderer.getWidth(label) + 16;
-			hits.add(VeloUi.pill(context, px, contentY(), w, 16, label, filter == f ? 1 : 0, mouseX, mouseY, () -> filter = f));
+			hits.add(VeloUi.pill(context, px, contentY(), w, 16, label, filter == f ? 4 : 0, mouseX, mouseY, () -> filter = f));
 			px += w + 4;
 		}
 		int half = (sidebar() - 4) / 2;

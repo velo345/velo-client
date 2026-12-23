@@ -114,9 +114,7 @@ public final class CommunitySchematicsScreen extends VeloWindow {
 				refresh();
 				layoutContent();
 			});
-			if (key.equals(sort)) {
-				tab.primary();
-			}
+			tab.tab(key.equals(sort));
 			addDrawableChild(tab);
 		}
 		VeloButton share = new VeloButton(x + contentWidth() - 110, y, 110, 18, Text.literal("+ Share yours"),

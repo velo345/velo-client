@@ -65,18 +65,17 @@ public final class VeloToggle extends ClickableWidget {
 		drawSwitch(context, getX() + getWidth() - TRACK_WIDTH, getY() + (getHeight() - TRACK_HEIGHT) / 2f, TRACK_WIDTH, TRACK_HEIGHT, knobProgress, hover);
 	}
 
-	/**
-	 * The shared on/off look (also used inside module tiles): a small button reading ON (white) or OFF (dim), the same as
-	 * the R-Shift menu's.
-	 */
+	/** The shared switch (also used inside module tiles), like the R-Shift menu's: white with a dark knob when on. */
 	public static void drawSwitch(DrawContext context, float x, float y, float width, float height, float progress, float hover) {
-		net.veloclient.velo.client.gui.title.MenuKit.onOff(context, MinecraftClient.getInstance().textRenderer,
-				Math.round(x), Math.round(y + (height - Math.max(11f, height - 2f)) / 2f), Math.round(Math.max(22f, width)),
-				Math.round(Math.max(11f, height - 2f)), progress > 0.5f);
-		if (hover > 0.01f) {
-			VeloDraw.strokeRounded(context, Math.round(x), Math.round(y + (height - Math.max(11f, height - 2f)) / 2f), Math.round(Math.max(22f, width)),
-					Math.round(Math.max(11f, height - 2f)), VeloStyle.glass() ? height / 2f : 4f, 1f, VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x80 * hover)));
-		}
+		float p = Math.max(0f, Math.min(1f, progress));
+		float h = Math.max(8f, Math.min(height, 11f));
+		float w = Math.min(width, h * 1.8f);
+		float left = x + width - w;
+		float top = y + (height - h) / 2f;
+		int off = VeloAnim.lerpArgb(0x24FFFFFF, 0x38FFFFFF, hover);
+		VeloDraw.fillRounded(context, left, top, w, h, h / 2f, VeloAnim.lerpArgb(off, 0xFFF5F6F9, p));
+		float knob = h - 4f;
+		VeloDraw.fillRounded(context, left + 2f + (w - h) * p, top + 2f, knob, knob, knob / 2f, VeloAnim.lerpArgb(0xFFB9BAC0, 0xFF141416, p));
 	}
 
 	@Override
