@@ -16,10 +16,10 @@ use velo_ui::prelude::*;
 
 /// The rendered pack pictures, smallest pack first.
 const PACK_ART: [&[u8]; 4] = [
-    include_bytes!("../../../../../design/launcher-redesign/assets/pack_pouch.webp"),
-    include_bytes!("../../../../../design/launcher-redesign/assets/pack_crate.webp"),
-    include_bytes!("../../../../../design/launcher-redesign/assets/pack_chest.webp"),
-    include_bytes!("../../../../../design/launcher-redesign/assets/pack_vault.webp"),
+    include_bytes!("../../../../../design/launcher-redesign/assets/pack_pouch_px.png"),
+    include_bytes!("../../../../../design/launcher-redesign/assets/pack_crate_px.png"),
+    include_bytes!("../../../../../design/launcher-redesign/assets/pack_chest_px.png"),
+    include_bytes!("../../../../../design/launcher-redesign/assets/pack_vault_px.png"),
 ];
 
 /// The picture of the pack at `index` (bigger packs have bigger containers).
