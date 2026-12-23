@@ -518,7 +518,8 @@ fn panel_for(ui: &mut Ui, page: NodeId, current: Slot, player: Option<&str>) -> 
         Slot::Badge => badge_panel(ui, page),
     };
     let slide = with(|s| std::mem::take(&mut s.pending_slide));
-    if slide != 0 {
+    // the staged page already slides its items in sideways: a second fade on top blanks them for a frame
+    if slide != 0 && !stage::world() {
         slide_in(ui, panel, slide);
     }
     panel
@@ -1028,7 +1029,7 @@ fn slide_in(ui: &mut Ui, panel: NodeId, direction: i32) {
     if app().tour {
         return;
     }
-    ui.set_opacity(panel, 0.0);
+    ui.set_opacity(panel, velo_ui::ui_motion::ENTER_OPACITY);
     ui.set_translate_y(panel, 28.0 * f64::from(direction));
     let fade = ui.fade(200.0, panel, None, Some(1.0));
     let glide = ui.translate(300.0, panel, (None, None), (None, Some(0.0)));

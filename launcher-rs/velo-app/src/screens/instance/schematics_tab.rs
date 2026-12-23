@@ -307,7 +307,13 @@ fn show_model(ui: &mut Ui, holder: NodeId, facts: NodeId, format: &'static str, 
         }
         ui.rebuild(facts, &rows);
         let view = schem_preview::viewer(ui, model);
-        ui.rebuild(holder, &[view]);
+        // the 3D view has no picture until it has been laid out once: "Loading..." stays up for that frame
+        ui.rebuild(holder, &[view, loading]);
+        ui.after_first_frame(move |ui| {
+            if ui.exists(holder) && ui.exists(view) {
+                ui.rebuild(holder, &[view]);
+            }
+        });
     });
 }
 

@@ -122,6 +122,10 @@ fn play_once(ui: &mut Ui, all: AnimationId, parts: Vec<AnimationId>) {
     ui.play(all);
 }
 
+/// What has just replaced something on screen starts this visible, not from nothing: it waits a frame or two for its
+/// first paint, and an empty area for that long reads as a flicker.
+pub const ENTER_OPACITY: f64 = 0.35;
+
 /// Page change: the new page slides in from the side its place in the bottom row is on (1 = from the right, -1 = left).
 pub fn enter_from(ui: &mut Ui, node: NodeId, direction: i32) {
     if direction == 0 {
@@ -142,7 +146,7 @@ pub fn enter_from(ui: &mut Ui, node: NodeId, direction: i32) {
 }
 
 pub fn enter(ui: &mut Ui, node: NodeId) {
-    ui.set_opacity(node, 0.0);
+    ui.set_opacity(node, ENTER_OPACITY);
     ui.set_translate_y(node, 10.0);
     let fade = ui.fade(200.0, node, None, Some(1.0));
     let rise = ui.translate(260.0, node, (None, None), (None, Some(0.0)));

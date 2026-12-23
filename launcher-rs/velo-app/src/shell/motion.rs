@@ -3,7 +3,7 @@
 
 use crate::app::app;
 use velo_ui::prelude::*;
-use velo_ui::ui_motion;
+use velo_ui::ui_motion::{self, ENTER_OPACITY};
 
 /// Off in the headless gate (its pictures are taken long after the entrances ended); `-Dvelo.motion=true` keeps them
 /// on there too, for the smoke run.
@@ -33,7 +33,8 @@ pub fn slide_in_painted(ui: &mut Ui, node: NodeId, dx: f64, then: impl FnOnce(&m
         then(ui);
         return;
     }
-    ui.set_opacity(node, 0.0);
+    ui.set_opacity(node, ENTER_OPACITY);
+    ui.set_translate_x(node, dx);
     ui.after_first_frame(move |ui| {
         if ui.exists(node) {
             slide_in(ui, node, dx);
@@ -51,7 +52,7 @@ pub fn swap(ui: &mut Ui, pieces: &[NodeId], direction: i32) {
     let dx = 26.0 * f64::from(direction.signum());
     let pieces: Vec<NodeId> = pieces.iter().copied().filter(|n| ui.is_visible(*n)).collect();
     for &node in &pieces {
-        ui.set_opacity(node, 0.0);
+        ui.set_opacity(node, ENTER_OPACITY);
         ui.set_translate_x(node, dx);
     }
     // a freshly built list waits for its first painted frame, so that long frame doesn't eat the move
@@ -60,7 +61,7 @@ pub fn swap(ui: &mut Ui, pieces: &[NodeId], direction: i32) {
             if !ui.exists(node) {
                 continue;
             }
-            let fade = ui.fade(150.0, node, Some(0.0), Some(1.0));
+            let fade = ui.fade(150.0, node, Some(ENTER_OPACITY), Some(1.0));
             let slide = ui.translate(190.0, node, (Some(dx), None), (Some(0.0), None));
             ui.set_interpolator(slide, ui_motion::EASE_OUT);
             let all = ui.parallel(vec![fade, slide]);
@@ -79,9 +80,9 @@ pub fn slide_in(ui: &mut Ui, node: NodeId, dx: f64) {
     if off() {
         return;
     }
-    ui.set_opacity(node, 0.0);
+    ui.set_opacity(node, ENTER_OPACITY);
     ui.set_translate_x(node, dx);
-    let fade = ui.fade(240.0, node, Some(0.0), Some(1.0));
+    let fade = ui.fade(240.0, node, Some(ENTER_OPACITY), Some(1.0));
     let slide = ui.translate(320.0, node, (Some(dx), None), (Some(0.0), None));
     ui.set_interpolator(slide, ui_motion::EASE_OUT);
     let all = ui.parallel(vec![fade, slide]);
@@ -171,8 +172,10 @@ pub fn panels(ui: &mut Ui, page: NodeId) {
             None => open.extend(ui.children(node)),
         }
     }
-    for &(node, _) in &found {
-        ui.set_opacity(node, 0.0);
+    for &(node, (dx, dy)) in &found {
+        ui.set_opacity(node, 0.0); // the page being left is still on screen, so nothing is blank
+        ui.set_translate_x(node, dx);
+        ui.set_translate_y(node, dy);
     }
     // the first frame of a new page is a long one: the move starts once it is painted
     ui.after_first_frame(move |ui| {

@@ -617,9 +617,10 @@ impl App {
         let rises = !home && from_home && !staged && !self.tour;
         if rises {
             // the panel itself rises out of the place
-            ui.set_opacity(content, 0.0);
+            ui.set_opacity(content, velo_ui::ui_motion::ENTER_OPACITY);
             ui.set_translate_y(content, 34.0);
-            let fade = ui.fade(240.0, content, None, Some(1.0));
+            let fade = ui.fade(200.0, content, None, Some(1.0));
+            ui.set_interpolator(fade, velo_ui::ui_motion::EASE_OUT);
             let rise = ui.translate(420.0, content, (None, None), (None, Some(0.0)));
             ui.set_interpolator(rise, velo_ui::ui_motion::EASE_OUT);
             let both = ui.parallel(vec![fade, rise]);
@@ -668,7 +669,7 @@ impl App {
                     if app.state.borrow().leaving.map(|l| l.0) != Some(leaving) {
                         return;
                     }
-                    let out = ui.fade(140.0, leaving, None, Some(0.0));
+                    let out = ui.fade(90.0, leaving, None, Some(0.0));
                     let app2 = app.clone();
                     ui.set_on_finished(out, move |ui| {
                         if app2.state.borrow().leaving.map(|l| l.0) == Some(leaving) {
@@ -688,8 +689,9 @@ impl App {
         match scroll {
             _ if entering => crate::shell::motion::panels(ui, node),
             Some(saved) => crate::shell::scroll_keeper::restore(ui, node, saved),
-            // the Store and Locker are moved panel by panel, never as a whole
-            None if staged => {}
+            // the Store and Locker are moved panel by panel, never as a whole; a page inside a rising panel moves with
+            // it (a second fade on top left the screen empty for the first frames)
+            None if staged || rises => {}
             None => {
                 let direction = self.state.borrow().nav_direction;
                 crate::shell::motion::page(ui, node, direction);
