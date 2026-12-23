@@ -253,3 +253,20 @@
 .server-page .v-seg.frost { -fx-background-color: rgba(19,20,23,0.9); -fx-background-radius: 5; -fx-border-radius: 5; }
 .server-page .v-seg .button, .server-page .v-seg .toggle-button { -fx-background-radius: 3; }
 .bg-tile-plus { -fx-background-color: rgba(0,0,0,0.45); -fx-background-radius: 7; -fx-padding: 4 6 4 6; }
+
+/* ---- panels: running games ---- */
+.home-card.run-card { -fx-background-color: #17181c; -fx-border-color: rgba(255,255,255,0.14); }
+.run-card .run-row { -fx-background-color: #23252b; -fx-padding: 9 5 9 11; -fx-border-color: transparent; -fx-border-width: 1; }
+.run-card .run-icon { -fx-border-color: transparent; -fx-border-width: 1; }
+.run-card .run-row:hover { -fx-background-color: #2b2e35; }
+.lk-look { -fx-background-radius: 6; -fx-padding: 0 6 0 10; }
+.lk-look:hover { -fx-background-color: rgba(255,255,255,0.09); }
+.lk-look .lk-look-name { -fx-text-fill: #f5f3ee; -fx-font-size: 13px; }
+.lk-look .lk-bin { -fx-background-color: transparent; -fx-border-color: transparent; -fx-border-width: 1; -fx-background-radius: 5; -fx-padding: 0; -fx-min-width: 26; -fx-pref-width: 26; -fx-min-height: 26; -fx-pref-height: 26; }
+.lk-look .lk-bin:hover { -fx-background-color: rgba(255,90,106,0.18); }
+.lk-look .lk-yes, .lk-look .lk-no { -fx-font-size: 12px; -fx-background-radius: 5; -fx-border-color: transparent; -fx-border-width: 1; -fx-padding: 3 9 3 9; -fx-text-fill: #ffffff; }
+.lk-look .lk-yes { -fx-background-color: #c2303f; }
+.lk-look .lk-no { -fx-background-color: rgba(255,255,255,0.12); }
+.run-card .run-name { -fx-text-fill: #ffffff; }
+.run-card .run-sub { -fx-text-fill: #b9bcc4; }
+.run-card .run-icon { -fx-padding: 0; -fx-min-width: 28; -fx-pref-width: 28; -fx-min-height: 28; -fx-pref-height: 28; }
