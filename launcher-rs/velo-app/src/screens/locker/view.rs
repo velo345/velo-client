@@ -8,7 +8,7 @@ use super::{cape_import, name_preview, name_style_editor, skins_section};
 use crate::app::{app, App};
 use crate::screens::store::{art, item_pages, kill_fx_sound, tiles};
 use crate::screens::parts::{self, Kind};
-use crate::screens::{cosmetic_ui, kit, skeleton_more};
+use crate::screens::{categories, cosmetic_ui, kit, skeleton_more};
 use crate::shell::{scroll_keeper, stage, toasts};
 use crate::{res, widgets};
 use std::cell::{Cell, RefCell};
@@ -43,6 +43,8 @@ pub enum Slot {
 
 const MOTIONS: [&str; 6] = ["Idle", "Walk", "Fly", "Glide", "Sneak", "Swim"];
 const MOTION_VALUES: [Motion; 6] = [Motion::Idle, Motion::Walk, Motion::Fly, Motion::Glide, Motion::Sneak, Motion::Swim];
+/// The controls under the figure.
+const DOCK_WIDTH: f64 = 440.0;
 const NONE_TONE: &str = "#8a8a95";
 /// Two columns of items in the right panel.
 const CELL_MIN: f64 = 150.0;
@@ -66,8 +68,6 @@ struct State {
     killfx_sound: bool,
     killfx_card: Option<NodeId>,
     wear_slot: &'static str,
-    /// Hands tab: the hand effects (true) or the watches (false); other slots ignore it.
-    wear_fx: bool,
     selected_wear: Option<String>,
     selected_emote: Option<String>,
     wheel_slot: usize,
@@ -114,7 +114,6 @@ impl Default for State {
             killfx_sound: false,
             killfx_card: None,
             wear_slot: "head",
-            wear_fx: false,
             selected_wear: None,
             selected_emote: None,
             wheel_slot: 0,
@@ -164,6 +163,7 @@ fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
 }
 
 pub fn show_tab(slot: Slot) {
+    categories::choose("locker", None);
     with(|s| s.slot = slot);
 }
 
@@ -515,7 +515,7 @@ fn rail_key() -> String {
     let worn: Vec<Option<String>> = wear::SLOTS.iter().map(|s| wear::equipped(&env, s)).collect();
     let wheel: Vec<Option<String>> = (0..emotes::SLOTS).map(|i| emotes::slot(&env, i)).collect();
     format!(
-        "{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{:?}|{worn:?}|{:?}|{:?}|{:?}|{wheel:?}|{:?}",
+        "{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{:?}|{worn:?}|{:?}|{:?}|{:?}|{wheel:?}|{:?}|{:?}|{}",
         slot(),
         cape_library::equipped_cape_id(&env),
         wings::equipped(&env),
@@ -528,6 +528,8 @@ fn rail_key() -> String {
         shields::equipped(&env),
         widgets::worn_badges(app().net.store.is_plus_cached()),
         kill_fx::equipped(&env).map(|id| kill_fx::color(&env, &id)),
+        categories::chosen("locker"),
+        app().net.store.owned().len(),
     )
 }
 
@@ -566,9 +568,9 @@ fn world_page(ui: &mut Ui, page: NodeId, slots: NodeId, panel: NodeId, player: O
     ui.set_min_height(panel_box, 0.0);
     ui.set_max_height(panel_box, USE_PREF_SIZE);
     let rail = ui.vbox(0.0, &[panel_box]);
-    ui.set_min_width(rail, 212.0);
-    ui.set_pref_width(rail, 212.0);
-    ui.set_max_width(rail, 212.0);
+    ui.set_min_width(rail, 224.0);
+    ui.set_pref_width(rail, 224.0);
+    ui.set_max_width(rail, 224.0);
     ui.set_pick_on_bounds(rail, false);
 
     let (middle, holder) = stage::new(ui, stage::Kind::Locker);
@@ -671,25 +673,30 @@ fn world_stage(ui: &mut Ui, kept: &mut Staged, player: Option<&str>) {
                 refresh(ui, page);
             }
         });
-        ui.set_max_size(toggle, USE_PREF_SIZE, USE_PREF_SIZE);
+        stretch_segments(ui, toggle);
         toggle
     });
 
     let look = world_look();
-    // under the figure: at the top it would sit beneath the name tag
-    let mut under: Vec<NodeId> = toggle.into_iter().collect();
-    if look.wings.is_some() {
-        let chips = motion_chips(ui);
-        ui.set_max_width(chips, USE_PREF_SIZE);
-        under.push(chips);
-    }
+    // under the figure (at the top it would sit beneath the name tag): one dock - view, pose, looks
+    let pose = motion_chips(ui);
+    stretch_segments(ui, pose);
+    let looks = loadouts_card(ui, page, true);
+    let dock = ui.vbox(6.0, &[]);
+    ui.add_all(dock, &toggle.into_iter().chain([pose, looks]).collect::<Vec<_>>());
+    ui.add_classes(dock, &["lk-dock", "v-float"]);
+    ui.set_padding(dock, 8.0);
+    ui.set_min_width(dock, 0.0);
+    ui.set_pref_width(dock, DOCK_WIDTH);
+    ui.set_max_size(dock, DOCK_WIDTH, USE_PREF_SIZE);
+    let mut under: Vec<NodeId> = Vec::new();
     if let Some(id) = look.emote.clone() {
         under.push(parts::button_small(ui, "Play again", Kind::Plain, move |ui| stage::play_emote(ui, holder, &id)));
     }
     if !stage::signed_in() {
         under.push(muted(ui, "Sign in to see everything on your own skin"));
     }
-    under.push(loadouts_card(ui, page, true));
+    under.push(dock);
     ui.rebuild(bottom, &under);
     stage::wear(ui, holder, tag, look);
 }
@@ -723,9 +730,7 @@ fn world_look() -> stage::Look {
         }
         _ => {}
     }
-    if look.wings.is_some() {
-        look.motion = Some(MOTION_VALUES[with(|s| s.motion)]);
-    }
+    look.motion = Some(MOTION_VALUES[with(|s| s.motion)]);
     let back_slot = current == Slot::Wear && with(|s| s.wear_slot) == "back";
     look.back = matches!(current, Slot::Cape | Slot::Wings) || back_slot;
     look
@@ -739,180 +744,143 @@ fn equipped_cape() -> Option<cape_library::CapeEntry> {
     cape_library::list_all(&env).into_iter().find(|c| c.id == id)
 }
 
-/// The kinds as one vertical list in a glass column.
-fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
-    let env = app().env.clone();
-    let mut column = Vec::new();
-    let cape = equipped_cape();
-    let wing = wings::equipped(&env).and_then(|id| wings::by_id(&env, &id));
-    let aura = auras::equipped(&env).and_then(|id| auras::by_id(&env, &id));
-    let session = app().session();
-    let thumb = match &session {
-        None => icons::icon(ui, "skin", 22.0, Rgba::web("#8A8A95")),
-        Some(s) => widgets::head(ui, &s.uuid, &s.username, 38.0),
-    };
-    let name = session.as_ref().map_or_else(|| "Sign in".to_string(), |s| s.username.clone());
-    column.push(slot_button(ui, page, Slot::Skin, "SKIN", &name, thumb));
-    let thumb = cape_thumb(ui, cape.as_ref(), 38.0);
-    column.push(slot_button(ui, page, Slot::Cape, "CLOAKS", cape.as_ref().map_or("None", |c| c.name.as_str()), thumb));
-    let thumb = match &wing {
-        None => icons::icon(ui, "wings", 22.0, Rgba::web("#5A5A63")),
-        Some(w) => art::wing_image_view(ui, &w.id, 32.0),
-    };
-    column.push(slot_button(ui, page, Slot::Wings, "WINGS", wing.as_ref().map_or("None", |w| w.name.as_str()), thumb));
-    let thumb = match &aura {
-        None => icons::icon(ui, "aura", 22.0, Rgba::web("#5A5A63")),
-        // `auraThumb`: `AuraFx.snapshot` with the aura's own settings, `size * 1.3` wide
-        Some(kind) => art::aura_art(ui, kind, 38.0 * 1.3, 38.0),
-    };
-    column.push(slot_button(ui, page, Slot::Aura, "AURAS", aura.as_ref().map_or("None", |a| a.name.as_str()), thumb));
-    let style = name_style_setting::style(&env);
-    let on = name_style_setting::enabled(&env);
-    let label = style.effect.label();
-    // fits the 26 px tab picture
-    let thumb = name_preview::create(ui, "Aa", Rc::new(move || Some(style.clone())), 13.0, 26.0, false);
-    column.push(slot_button(ui, page, Slot::Name, "NAME STYLE", if on { label } else { "None" }, thumb));
-    let mut on_wheel = 0;
-    let mut first_on_wheel = None;
-    for i in 0..emotes::SLOTS {
-        if let Some(id) = emotes::slot(&env, i) {
-            on_wheel += 1;
-            if first_on_wheel.is_none() {
-                first_on_wheel = emotes::by_id(&env, &id);
-            }
-        }
-    }
-    let thumb = match &first_on_wheel {
-        None => icons::icon(ui, "sparkles", 22.0, Rgba::web("#5A5A63")),
-        Some(e) => emote_figure::create(ui, &env, e, 38.0, 38.0),
-    };
-    let words = if on_wheel == 0 { "None".to_string() } else { format!("{on_wheel} on your wheel") };
-    column.push(slot_button(ui, page, Slot::Emotes, "EMOTES", &words, thumb));
-    let effect = kill_fx::equipped(&env);
-    let thumb = match effect.as_deref().and_then(|id| kill_fx::by_id(&env, id)) {
-        Some(kind) => {
-            let settings = kill_fx::settings(&env, &kind.id);
-            let still = velo_ui::effects::killfx::kind(&kind.id).and_then(|k| aura_fx::kill_fx_snapshot(&env, k, settings, 38.0, 38.0));
-            let view = ui.image_view(still);
-            ui.set_fit_width(view, 38.0);
-            ui.set_fit_height(view, 38.0);
-            view
-        }
-        None => icons::icon(ui, "skull", 22.0, Rgba::web(if effect.is_none() { "#5A5A63" } else { "#8A8A95" })),
-    };
-    let words = kill_fx::name(&env, effect.as_deref());
-    column.push(slot_button(ui, page, Slot::KillFx, "KILL EFFECT", &words, thumb));
-    // the wearables as two tabs: what sits on the head, and the rest
-    for (target, kind, icon, head) in [(Slot::Headwear, "HEADWEAR", "hat", true), (Slot::Wear, "BODYWEAR", "shirt", false)] {
-        let worn = wear::SLOTS.iter().filter(|s| wear::headwear(s) == head && wear::equipped(&env, s).is_some_and(|id| !retired_fx(&id))).count();
-        let thumb = icons::icon(ui, icon, 22.0, Rgba::web(if worn == 0 { "#5A5A63" } else { "#8A8A95" }));
-        let words = if worn == 0 { "None".to_string() } else { format!("{worn}{}", if worn == 1 { " item" } else { " items" }) };
-        column.push(slot_button(ui, page, target, kind, &words, thumb));
-    }
-    let pet = pets::equipped(&env);
-    let thumb = match &pet {
-        None => icons::icon(ui, "paw", 22.0, Rgba::web("#5A5A63")),
-        Some(id) => pet_image(ui, id, 38.0),
-    };
-    let words = pets::name(pet.as_deref());
-    column.push(slot_button(ui, page, Slot::Pets, "PETS", &words, thumb));
-    let shield = shields::equipped(&env);
-    let thumb = icons::icon(ui, "shield", 22.0, Rgba::web(if shield.is_none() { "#5A5A63" } else { "#8A8A95" }));
-    let words = shields::name(&env, shield.as_deref());
-    column.push(slot_button(ui, page, Slot::Shield, "SHIELD", &words, thumb));
-    let worn = widgets::worn_badges(app().net.store.is_plus_cached());
-    let words = worn.iter().map(|b| badge_title(b)).collect::<Vec<_>>().join(" + ");
-    let thumb = widgets::badges_image(ui, &worn, 16.0);
-    column.push(slot_button(ui, page, Slot::Badge, "BADGES", &words, thumb));
-    // the design's groups, by the order pushed above
-    let groups: [(&str, &[usize]); 4] = [("On you", &[1, 2, 7, 8, 10]), ("Effects", &[3, 5, 6]), ("More", &[9]), ("Profile", &[0, 11, 4])];
-    let list = ui.vbox(2.0, &[]);
-    for (group, rows) in groups {
-        let head = widgets::label(ui, group, &["shop-group"]);
-        if ui.children(list).is_empty() {
-            ui.add_class(head, "shop-group-first");
-        }
-        ui.add(list, head);
-        for &row in rows {
-            ui.set_max_width(column[row], MAX);
-            ui.add(list, column[row]);
-        }
-    }
-    ui.add_class(list, "locker-kinds");
-    list
-}
-
-fn slot_icon(slot: Slot) -> &'static str {
+/// The slot's key in the category list the Store has too.
+fn category_of(slot: Slot) -> &'static str {
     match slot {
         Slot::Skin => "skin",
-        Slot::Cape => "cape",
+        Slot::Cape => "cloaks",
         Slot::Wings => "wings",
-        Slot::Aura => "aura",
-        Slot::Name => "edit",
-        Slot::Emotes => "user",
-        Slot::KillFx => "sword",
-        Slot::Headwear => "hat",
-        Slot::Wear => "shirt",
-        Slot::Pets => "paw",
-        Slot::Shield => "shield",
-        Slot::Badge => "badge",
+        Slot::Aura => "auras",
+        Slot::Name => "namestyle",
+        Slot::Emotes => "emotes",
+        Slot::KillFx => "killfx",
+        Slot::Headwear => "headwear",
+        Slot::Wear => "bodywear",
+        Slot::Pets => "pets",
+        Slot::Shield => "shields",
+        Slot::Badge => "badges",
     }
 }
 
-/// A slim tab: the kind and the small picture of what is worn; what's equipped shows on hover.
-fn slot_button(ui: &mut Ui, page: NodeId, target: Slot, kind: &str, value: &str, thumb: NodeId) -> NodeId {
-    // the equipped item's own picture on the right; a plain line icon stands for "none" and is left out
-    let picture = !ui.has_class(thumb, "vicon");
-    let thumb_box = ui.stack(&[]);
-    widgets::fixed(ui, thumb_box, 30.0, 30.0);
-    if picture {
-        ui.add(thumb_box, thumb);
-        match ui.type_name(thumb) {
-            "ImageView" => {
-                ui.set_fit_width(thumb, 30.0);
-                ui.set_fit_height(thumb, 30.0);
-                ui.set_preserve_ratio(thumb, true);
-            }
-            "Canvas" => {}
-            _ => {
-                // the explicit pref width, read before the max size caps it (`Region.prefWidth` ignores the max)
-                let pref = ui.pref_width(thumb, -1.0);
-                ui.set_max_size(thumb, 30.0, 30.0);
-                ui.set_scale(thumb, (30.0 / pref.max(30.0)).min(1.0));
-            }
+const SLOTS_LISTED: [Slot; 12] = [
+    Slot::Skin,
+    Slot::Cape,
+    Slot::Wings,
+    Slot::Aura,
+    Slot::Name,
+    Slot::Emotes,
+    Slot::KillFx,
+    Slot::Headwear,
+    Slot::Wear,
+    Slot::Pets,
+    Slot::Shield,
+    Slot::Badge,
+];
+
+/// What a slot's row says: how many you have, what is on (the tooltip), and the groups it unfolds into.
+fn category_row(slot: Slot) -> categories::Row {
+    let env = app().env.clone();
+    let none = || "None".to_string();
+    let (count, worn, subs) = match slot {
+        Slot::Skin => (None, app().session().map_or_else(|| "Sign in".to_string(), |s| s.username), Vec::new()),
+        Slot::Cape => {
+            let velo: Vec<_> = cape_library::list_all(&env).into_iter().filter(|c| !cloak_uploads::is_community(c)).collect();
+            let groups = categories::cloak_groups();
+            let ids: Vec<String> = velo.iter().filter(|c| !cloak_uploads::is_own(c)).map(|c| cape_library::source_item_id(c).unwrap_or_default()).collect();
+            let subs = categories::cloak_subs(&groups, ids.iter().map(String::as_str));
+            (Some(velo.len()), equipped_cape().map_or_else(none, |c| c.name), subs)
         }
-        widgets::round_clip(ui, thumb_box, 30.0, 30.0, 10.0);
-    } else {
-        ui.dispose(thumb);
-    }
-    let mut chars = kind.chars();
-    let name = chars.next().map(|c| c.to_string() + &chars.as_str().to_lowercase()).unwrap_or_default();
-    let label = widgets::label(ui, &name, &["shop-cat-name"]);
-    ui.set_min_width(label, 0.0);
-    let on = slot() == target;
-    let glyph = icons::icon(ui, slot_icon(target), 17.0, Rgba::web(if on { "#161718" } else { "#cfccc5" }));
-    let spacer = widgets::hspacer(ui);
-    let row = ui.hbox(11.0, &[glyph, label, spacer, thumb_box]);
-    ui.set_alignment(row, Pos::CenterLeft);
-    widgets::tooltip(ui, row, &format!("{name}: {value}"));
-    ui.add_class(row, "shop-cat");
-    ui.toggle_class(row, "shop-cat-on", on);
-    ui.set_cursor(row, Cursor::Hand);
-    ui.on_mouse_clicked(row, move |ui, _| {
-        if slot() == target {
+        Slot::Wings => {
+            let owned = owned_wings();
+            let worn = wings::equipped(&env).and_then(|id| wings::by_id(&env, &id)).map_or_else(none, |w| w.name);
+            (Some(owned.len()), worn, categories::wing_subs(owned.iter()))
+        }
+        Slot::Aura => {
+            let worn = auras::equipped(&env).and_then(|id| auras::by_id(&env, &id)).map_or_else(none, |a| a.name);
+            (Some(auras::all(&env).iter().filter(|a| auras::owns(&a.id)).count()), worn, Vec::new())
+        }
+        Slot::Name => {
+            let style = name_style_setting::style(&env);
+            let worn = if name_style_setting::enabled(&env) { style.effect.label().to_string() } else { none() };
+            (None, worn, Vec::new())
+        }
+        Slot::Emotes => {
+            let on_wheel = (0..emotes::SLOTS).filter(|i| emotes::slot(&env, *i).is_some()).count();
+            let worn = if on_wheel == 0 { none() } else { format!("{on_wheel} on your wheel") };
+            (Some(emotes::owned(&env).len()), worn, Vec::new())
+        }
+        Slot::KillFx => {
+            let worn = kill_fx::name(&env, kill_fx::equipped(&env).as_deref());
+            (Some(kill_fx::all(&env).iter().filter(|k| kill_fx::owns(&k.id)).count()), worn, Vec::new())
+        }
+        Slot::Headwear | Slot::Wear => {
+            let head = slot == Slot::Headwear;
+            let on = wear::SLOTS.iter().filter(|s| wear::headwear(s) == head && wear::equipped(&env, s).is_some_and(|id| !retired_fx(&id))).count();
+            let worn = if on == 0 { none() } else { format!("{on}{}", if on == 1 { " item" } else { " items" }) };
+            let listed = listed_wear(head);
+            let count = listed.iter().filter(|w| wear::owns(&w.id)).count();
+            // the groups hold everything listed; their numbers are what you own, like the category's
+            let mut subs = categories::wear_subs(listed.iter());
+            for sub in &mut subs {
+                sub.count = listed.iter().filter(|w| categories::wear_group(w) == sub.key && wear::owns(&w.id)).count();
+            }
+            (Some(count), worn, subs)
+        }
+        Slot::Pets => {
+            let worn = pets::name(pets::equipped(&env).as_deref());
+            (Some(pets::store_pets(&env).iter().filter(|p| pets::owns(p.pet.id)).count()), worn, Vec::new())
+        }
+        Slot::Shield => {
+            let worn = shields::name(&env, shields::equipped(&env).as_deref());
+            (Some(shields::all(&env).iter().filter(|x| shields::owns(&x.id)).count()), worn, Vec::new())
+        }
+        Slot::Badge => {
+            let worn = widgets::worn_badges(app().net.store.is_plus_cached());
+            (None, worn.iter().map(|b| badge_title(b)).collect::<Vec<_>>().join(" + "), Vec::new())
+        }
+    };
+    categories::Row { key: category_of(slot), count, tooltip: Some(format!("Wearing: {worn}")), subs }
+}
+
+/// What the Headwear / Bodywear panel lists: yours; the owner sees every item.
+fn listed_wear(head: bool) -> Vec<wear::WearType> {
+    let owner = app().net.store.is_owner();
+    wear::all(&app().env)
+        .into_iter()
+        .filter(|w| wear::headwear(&w.slot) == head && !retired_fx(&w.id) && (wear::owns(&w.id) || owner))
+        .collect()
+}
+
+/// The kinds as one vertical list in a glass column: the Store's list, with what you own.
+fn slots_grid(ui: &mut Ui, page: NodeId) -> NodeId {
+    let rows = SLOTS_LISTED.into_iter().map(category_row).collect();
+    let pick: categories::Pick = Rc::new(move |ui, key, sub| {
+        let Some(target) = SLOTS_LISTED.into_iter().find(|s| category_of(*s) == key) else {
             return;
-        }
+        };
+        categories::choose("locker", sub.clone());
         // a slot further down slides the new panel up from below, and back
         with(|s| {
-            s.pending_slide = if target > s.slot { 1 } else { -1 };
-            s.slot = target;
+            if s.slot != target {
+                s.pending_slide = if target > s.slot { 1 } else { -1 };
+                s.slot = target;
+            }
+            // the groups sort the Velo cloaks
+            if sub.is_some() && target == Slot::Cape {
+                s.cape_tab = 0;
+            }
+            s.selected_wear = None;
         });
+        wear::clear_preview();
         ui_sounds::tab();
         // another kind: its list starts at the top
         to_top(ui, page);
         refresh(ui, page);
     });
-    row
+    let list = categories::sidebar(ui, "locker", rows, category_of(slot()), pick);
+    ui.set_max_width(list, MAX);
+    ui.add_class(list, "locker-kinds");
+    list
 }
 
 /// The new slot's panel glides in vertically and fades up. Opacity only on the panel - never on the 3D stage.
@@ -934,17 +902,9 @@ fn library_frames(cape: &cape_library::CapeEntry) -> cosmetic_ui::FrameSource {
     Rc::new(move |ui, done| cosmetic_ui::frames_async(ui, &cape, done))
 }
 
-fn cape_thumb(ui: &mut Ui, cape: Option<&cape_library::CapeEntry>, size: f64) -> NodeId {
-    let Some(cape) = cape else { return icons::icon(ui, "cape", 22.0, Rgba::web("#5A5A63")) };
-    let holder = ui.stack(&[]);
-    let source = library_frames(cape);
-    cosmetic_ui::card_picture(ui, holder, holder, &format!("lib:{}", cape.id), &cosmetic_ui::version(cape), 120.0, 120.0, size, source, false, None);
-    holder
-}
-
 /// `compact`: only the chips, floating over the place.
 fn loadouts_card(ui: &mut Ui, page: NodeId, compact: bool) -> NodeId {
-    // under the figure the looks are a third bar like the two above it: same plate, same 30 px items
+    // in the dock the looks are a third bar like the two above it: same plate, same items
     let chips = if compact { ui.flow(0.0, 2.0, &[]) } else { ui.flow(6.0, 6.0, &[]) };
     let list = loadouts::load();
     for loadout in &list {
@@ -1000,20 +960,50 @@ fn loadouts_card(ui: &mut Ui, page: NodeId, compact: bool) -> NodeId {
     let random = look_button(ui, compact, "Surprise me", Kind::Ghost, move |ui| surprise(ui, page));
     let shuffle = icons::icon_width(ui, "refresh", 12.0, Rgba::web("#A9A9B3"), 2.4);
     ui.set_graphic(random, Some(shuffle));
-    ui.add(chips, random);
     let save = look_button(ui, compact, "Save current", Kind::Ghost, move |ui| save_dialog(ui, page, count));
     let plus = icons::icon_width(ui, "plus", 12.0, Rgba::web("#A9A9B3"), 2.4);
     ui.set_graphic(save, Some(plus));
-    ui.add(chips, save);
-    if compact {
-        ui.add_class(chips, "v-seg");
-        // no wider than the two buttons while there are no saved looks
-        ui.set_pref_wrap_length(chips, if count == 0 { 250.0 } else { 420.0 });
-        ui.set_max_width(chips, USE_PREF_SIZE);
-        return chips;
+    if !compact {
+        ui.add_all(chips, &[random, save]);
+        let title = parts::strong(ui, "Loadouts");
+        return parts::card(ui, 10.0, &[title, chips]);
     }
-    let title = parts::strong(ui, "Loadouts");
-    parts::card(ui, 10.0, &[title, chips])
+    let actions = ui.hbox(0.0, &[]);
+    ui.add_class(actions, "v-seg");
+    // up to two looks share the row with the actions, more get rows of their own above
+    if count <= 2 {
+        let looks = ui.children(chips);
+        for chip in looks {
+            ui.remove(chips, chip);
+            ui.add(actions, chip);
+        }
+        ui.add_all(actions, &[random, save]);
+        stretch_segments(ui, actions);
+        return actions;
+    }
+    for chip in ui.children(chips) {
+        ui.set_pref_width(chip, (DOCK_WIDTH - 16.0 - 6.0) / 4.0);
+    }
+    ui.add_class(chips, "v-seg");
+    ui.set_pref_wrap_length(chips, DOCK_WIDTH - 16.0);
+    ui.add_all(actions, &[random, save]);
+    stretch_segments(ui, actions);
+    ui.vbox(6.0, &[chips, actions])
+}
+
+/// A bar that fills the dock, its items all the same width.
+fn stretch_segments(ui: &mut Ui, bar: NodeId) {
+    ui.set_min_width(bar, 0.0);
+    ui.set_max_width(bar, MAX);
+    for item in ui.children(bar) {
+        // the gliding pill is not one of them
+        if ui.is_managed(item) {
+            ui.set_min_width(item, 0.0);
+            ui.set_pref_width(item, 1.0);
+            ui.set_max_width(item, MAX);
+            ui.set_hgrow(item, Priority::Always);
+        }
+    }
 }
 
 /// A button of the looks row: an item of the bar under the figure, else a small button of the card.
@@ -1435,11 +1425,12 @@ fn motion_chips(ui: &mut Ui) -> NodeId {
     let active = with(|s| s.motion);
     let ids: Vec<String> = (0..MOTIONS.len()).map(|i| i.to_string()).collect();
     let items: Vec<(&str, &str)> = ids.iter().map(String::as_str).zip(MOTIONS).collect();
-    parts::segmented(ui, &items, &active.to_string(), |_, id| {
+    parts::segmented(ui, &items, &active.to_string(), |ui, id| {
         let Ok(i) = id.parse::<usize>() else { return };
         with(|s| {
             s.motion = i;
         });
+        stage::set_motion(ui, MOTION_VALUES[i]);
         if let Some(model) = wings_model() {
             model.motion(MOTION_VALUES[i]);
         }
@@ -1607,11 +1598,6 @@ fn badge_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     ];
     let owned = cards.iter().filter(|c| may(c.0)).count();
     let panel = panel_shell(ui, "Badges", owned, &[]);
-    let hint = muted(ui, "Wear up to two. They show next to your name in the tab list, in chat and above your head.");
-    ui.set_wrap_text(hint, true);
-    ui.set_min_height(hint, USE_PREF_SIZE);
-    ui.add(panel, hint);
-
     let slots = ui.hbox(8.0, &[]);
     for i in 0..velo_core::data::badges::MAX_WORN {
         let number = widgets::label(ui, &format!("Slot {}", i + 1), &["badge-preview-tag"]);
@@ -2286,7 +2272,13 @@ fn capes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
                     refresh(ui, page);
                 }));
             ui.add(grid, none);
-            for cape in velo.iter().filter(|c| show(c.animated)) {
+            let only = categories::chosen("locker");
+            let groups = categories::cloak_groups();
+            let wanted = |c: &&cape_library::CapeEntry| {
+                let group = || cape_library::source_item_id(c).and_then(|id| groups.get(&id).cloned()).unwrap_or_default();
+                show(c.animated) && only.as_deref().is_none_or(|g| group() == g)
+            };
+            for cape in velo.iter().filter(wanted) {
                 let node = library_cell(ui, page, cape, equipped.as_ref() == Some(&cape.id), "#5ac8ff");
                 ui.add(grid, node);
             }
@@ -2466,6 +2458,7 @@ fn selected_wings_id() -> String {
 
 fn wings_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let owned = owned_wings();
+    let only = categories::chosen("locker");
     let equipped = wings::equipped(&app().env);
     let selected = selected_wings_id();
     let more = store_link(ui, "Get more");
@@ -2486,7 +2479,7 @@ fn wings_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             refresh(ui, page);
         }));
     ui.add(grid, none);
-    for kind in &owned {
+    for kind in owned.iter().filter(|w| only.as_deref().is_none_or(|g| categories::wing_group(w) == g)) {
         let still = art::wing_image_view(ui, &kind.id, 92.0);
         let picture = ui.stack(&[still]);
         art::fit_to_column(ui, picture, still);
@@ -3139,69 +3132,43 @@ fn kill_fx_panel(ui: &mut Ui, page: NodeId) -> NodeId {
 /// the hand effects (Hand FX); Foot FX is the ankle slot.
 fn wear_panel(ui: &mut Ui, page: NodeId, head: bool) -> NodeId {
     let env = app().env.clone();
-    let (wear_slot, wear_fx) = with(|s| {
+    let all: Vec<_> = wear::all(&env).into_iter().filter(|w| !retired_fx(&w.id)).collect();
+    // the list narrows to the group chosen in the category list
+    let only = categories::chosen("locker");
+    let listed: Vec<_> = listed_wear(head).into_iter().filter(|w| only.as_deref().is_none_or(|g| categories::wear_group(w) == g)).collect();
+    // the slot the colour controls and "None" act on: the pick's, else the group's, else what it was
+    let picked = with(|s| s.selected_wear.clone());
+    let lead = picked.as_deref().and_then(|id| listed.iter().find(|w| w.id == id)).or_else(|| only.as_ref().and_then(|_| listed.first()));
+    let lead = lead.map(|w| w.slot.clone());
+    let wear_slot = with(|s| {
         if wear::headwear(s.wear_slot) != head {
             // coming from the other tab: its first slot
             s.wear_slot = wear::SLOTS.into_iter().find(|slot| wear::headwear(slot) == head).unwrap_or("head");
-            s.wear_fx = false;
             s.selected_wear = None;
         }
-        (s.wear_slot, s.wear_fx && s.wear_slot == "wrist")
+        if let Some(slot) = &lead {
+            s.wear_slot = wear::SLOTS.into_iter().find(|x| x == slot).unwrap_or(s.wear_slot);
+        }
+        s.wear_slot
     });
     // a retired effect still in the slot draws nothing, so it counts as nothing worn
     let equipped = wear::equipped(&env, wear_slot).filter(|id| !retired_fx(id));
     let selected = with(|s| s.selected_wear.clone()).unwrap_or_else(|| equipped.clone().unwrap_or_default());
     wear::set_preview(wear_slot, (!selected.is_empty()).then_some(selected.as_str()));
-    let all: Vec<_> = wear::all(&env).into_iter().filter(|w| !retired_fx(&w.id)).collect();
-    // yours; the owner sees every item (the ones he doesn't own yet are dimmed, like the other kinds)
-    let owner = app().net.store.is_owner();
     let owned: Vec<_> = all.iter().filter(|w| wear::owns(&w.id)).cloned().collect();
-    let listed: Vec<_> = all.iter().filter(|w| wear::owns(&w.id) || owner).cloned().collect();
     let more = store_link(ui, "Get more");
     let title = if head { "Headwear" } else { "Bodywear" };
     let panel = panel_shell(ui, title, owned.iter().filter(|w| wear::headwear(&w.slot) == head).count(), &[more]);
-    // the categories as small icon chips that wrap onto a second row
-    let chips = ui.flow(4.0, 4.0, &[]);
-    ui.add_class(chips, "wear-slot-bar");
-    for (i, slot_id) in wear::SLOTS.into_iter().enumerate() {
-        if wear::headwear(slot_id) != head {
-            continue;
-        }
-        let mut kinds = vec![(wear::SLOT_NAMES[i], wear::SLOT_ICONS[i], false)];
-        if slot_id == "wrist" {
-            kinds.push((wear::HAND_FX_NAME, "sparkles", true));
-        }
-        for (name, icon, fx) in kinds {
-            let active = slot_id == wear_slot && (slot_id != "wrist" || fx == wear_fx);
-            let chip = widgets::button(ui, name, &["v-btn", "v-btn-small", if active { "v-white" } else { "v-ghost" }, "no-motion"]);
-            let glyph = icons::icon_width(ui, icon, 14.0, if active { Rgba::web("#141114") } else { Rgba::web("#A6A6B0") }, 1.8);
-            ui.set_graphic(chip, Some(glyph));
-            ui.set_graphic_text_gap(chip, 5.0);
-            ui.set_min_width(chip, USE_PREF_SIZE);
-            if active {
-                ui.add_class(chip, "wear-slot-chip-active");
-            }
-            ui.on_action(chip, move |ui, _| {
-                wear::clear_preview();
-                with(|s| {
-                    s.wear_slot = slot_id;
-                    s.wear_fx = fx;
-                    s.selected_wear = None;
-                });
-                // another category: its list starts at the top
-                to_top(ui, page);
-                refresh(ui, page);
-            });
-            ui.add(chips, chip);
-        }
-    }
-    let shown = |w: &&wear::WearType| w.slot == wear_slot && (wear_slot != "wrist" || w.is_fx() == wear_fx);
     let grid = tiles::grid(ui, CELL_MIN, 8.0);
     let add = |ui: &mut Ui, id: &str, art_node: NodeId, picture_width: Option<f64>| {
         let kind = all.iter().find(|w| w.id == id);
         let accent = kind.map_or(NONE_TONE, |k| k.accent.as_str());
         let name = if id.is_empty() { "None" } else { kind.map_or(id, |k| k.name.as_str()) };
-        let is_equipped = if id.is_empty() { equipped.is_none() } else { equipped.as_deref() == Some(id) };
+        let is_equipped = match kind {
+            _ if id.is_empty() => equipped.is_none(),
+            Some(k) => wear::equipped(&env, &k.slot).as_deref() == Some(id),
+            None => false,
+        };
         let pick = id.to_string();
         let node = cell(
             ui,
@@ -3222,13 +3189,16 @@ fn wear_panel(ui: &mut Ui, page: NodeId, head: bool) -> NodeId {
         }
         ui.add(grid, node);
     };
-    let x = cross(ui);
-    add(ui, "", x, None);
-    for kind in listed.iter().filter(shown) {
+    // "None" empties one slot, so it needs one group to speak for
+    if only.is_some() {
+        let x = cross(ui);
+        add(ui, "", x, None);
+    }
+    for kind in &listed {
         let picture = art::wear_art(ui, kind, 150.0);
         add(ui, &kind.id, picture, Some(150.0));
     }
-    let content = ui.vbox(16.0, &[chips, grid]);
+    let content = ui.vbox(16.0, &[grid]);
     let selected_type = all.iter().find(|w| w.id == selected);
     let selected_owned = selected_type.is_none_or(|k| wear::owns(&k.id));
     let height = selected_type.is_some_and(|k| wear::owns(&k.id) && wear::adjustable(&k.slot));
@@ -3252,14 +3222,8 @@ fn wear_panel(ui: &mut Ui, page: NodeId, head: bool) -> NodeId {
         ui.set_wrap_text(line, true);
         ui.add(content, line);
     }
-    if !listed.iter().any(|w| shown(&w)) {
-        let none = muted(ui, if head {
-            "Nothing for this slot yet - the Store's Headwear tab has hats, ears, glasses, masks and headbands."
-        } else if wear_fx || wear_slot == "ankle" {
-            "No effects yet - the Store's Bodywear tab has them under Hand FX and Foot FX."
-        } else {
-            "Nothing for this slot yet - the Store's Bodywear tab has chains, watches, shoes and backpacks."
-        });
+    if listed.is_empty() {
+        let none = muted(ui, if head { "Nothing here yet - the Store has hats, ears, glasses, masks and headbands." } else { "Nothing here yet - the Store has scarves, chains, watches, shoes and backpacks." });
         ui.set_wrap_text(none, true);
         ui.add(content, none);
     }
@@ -3331,8 +3295,6 @@ fn emotes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     selected_emote_id();
     let more = store_link(ui, "Get more");
     let panel = panel_shell(ui, "Emotes", owned.len(), &[more]);
-    let hint = muted(ui, "Your emote wheel (hold B in game) - pick a slot, then an emote.");
-    ui.set_wrap_text(hint, true);
     let wheel = ui.flow(8.0, 8.0, &[]);
     let wheel_slot = with(|s| s.wheel_slot);
     for i in 0..emotes::SLOTS {
@@ -3373,7 +3335,7 @@ fn emotes_panel(ui: &mut Ui, page: NodeId) -> NodeId {
             }));
         ui.add(grid, node);
     }
-    let content = ui.vbox(16.0, &[hint, wheel, grid]);
+    let content = ui.vbox(16.0, &[wheel, grid]);
     if owned.is_empty() {
         let empty = empty_state(ui, "No emotes yet", "Wave, dance, flex and celebrate - each emote with its own particles and sounds.", "Browse emotes");
         ui.rebuild(content, &[empty]);
@@ -3400,7 +3362,7 @@ fn skins_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let skins = skin_library::all(&env);
     let equipped = skin_library::equipped_id(&env);
     let panel = panel_shell(ui, "Skins", skins.len() + 1, &[]);
-    let status = muted(ui, "Skins change on your Minecraft account. Rejoin a server to see the new one.");
+    let status = muted(ui, "");
     ui.set_wrap_text(status, true);
 
     let player = ui.text_field("");

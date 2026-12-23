@@ -4,6 +4,7 @@
 
 use super::{art, item_pages, sale, tiles, web_code};
 use crate::app::{app, App};
+use crate::screens::categories;
 use crate::screens::parts::{self, Kind};
 use crate::screens::kit;
 use crate::shell::stage;
@@ -14,6 +15,9 @@ use std::rc::Rc;
 use velo_core::data::store_items::{self, StoreItem};
 use velo_core::data::{auras, badges, emotes, kill_fx, pets, shields, wear, wings};
 use velo_ui::prelude::*;
+
+/// What the list of items shows: the page, an open bundle, the sub-category.
+type View = (Page, Option<String>, Option<String>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
@@ -87,6 +91,7 @@ fn page() -> Page {
 
 fn set_page(p: Page) {
     PAGE.with(|c| c.set(p));
+    categories::choose("store", None);
     close_subpage();
     SELECTED.with(|s| *s.borrow_mut() = None);
 }
@@ -156,7 +161,13 @@ fn rebuild(ui: &mut Ui) {
 }
 
 fn go(ui: &mut Ui, p: Page) {
+    open(ui, p, None);
+}
+
+/// A tab, or one sub-category of it.
+fn open(ui: &mut Ui, p: Page, sub: Option<String>) {
     set_page(p);
+    categories::choose("store", sub);
     // another tab: its list starts at the top (in place, `update` does that itself)
     if staged(ui).is_none() {
         app().scroll_from_top_once();
@@ -275,15 +286,15 @@ struct Staged {
     /// holds the title and the items
     main: NodeId,
     /// the tab and bundle on show
-    view: (Page, Option<String>),
+    view: View,
 }
 
 thread_local! {
     static STAGED: RefCell<Option<Staged>> = const { RefCell::new(None) };
 }
 
-fn view_now() -> (Page, Option<String>) {
-    (page(), OPEN_BUNDLE.with(|b| b.borrow().clone()))
+fn view_now() -> View {
+    (page(), OPEN_BUNDLE.with(|b| b.borrow().clone()), categories::chosen("store"))
 }
 
 /// The Store in the place, while it is the page on show.
@@ -318,8 +329,8 @@ fn world_page(ui: &mut Ui, strip: NodeId, main: NodeId) -> NodeId {
     ui.set_min_height(panel_box, 0.0);
     ui.set_max_height(panel_box, USE_PREF_SIZE);
     let rail = ui.vbox(0.0, &[panel_box]);
-    ui.set_min_width(rail, 196.0);
-    ui.set_max_width(rail, 196.0);
+    ui.set_min_width(rail, 224.0);
+    ui.set_max_width(rail, 224.0);
     ui.set_pick_on_bounds(rail, false);
     let (middle, holder) = stage::new(ui, stage::Kind::Store);
     let tag = stage::tag(ui, middle);
@@ -365,9 +376,9 @@ fn parts_of(ui: &mut Ui) -> (NodeId, NodeId) {
     ui.set_fit_to_width(strip, true);
     ui.set_hbar_policy(strip, ScrollPolicy::Never);
     ui.add_class(strip, "shop-rail-scroll");
-    ui.set_min_width(strip, 180.0);
-    ui.set_pref_width(strip, 180.0);
-    ui.set_max_width(strip, 180.0);
+    ui.set_min_width(strip, 208.0);
+    ui.set_pref_width(strip, 208.0);
+    ui.set_max_width(strip, 208.0);
 
     let list = content(ui, current);
     let holder = ui.vbox(0.0, &[list]);
@@ -433,59 +444,78 @@ fn count(p: Page) -> Option<usize> {
     })
 }
 
-fn rail(ui: &mut Ui, current: Page) -> NodeId {
-    const GROUPS: [(&str, &[Page]); 5] = [
-        ("", &[Page::Featured]),
-        ("On you", &[Page::Wings, Page::Capes, Page::Headwear, Page::Wear, Page::Shields]),
-        ("Effects", &[Page::Auras, Page::Emotes, Page::KillFx]),
-        ("More", &[Page::Pets, Page::Bundles, Page::Plus]),
-        ("", &[Page::Wishlist, Page::Owned]),
-    ];
-    let nav = ui.vbox(2.0, &[]);
-    for (at, (group, pages)) in GROUPS.iter().enumerate() {
-        if !group.is_empty() {
-            let head = widgets::label(ui, group, &["shop-group"]);
-            ui.add(nav, head);
-        } else if at > 0 {
-            let line = parts::line(ui);
-            ui.set_margin(line, (10.0, 10.0, 8.0, 10.0));
-            ui.add(nav, line);
-        }
-        for &target in *pages {
-            let (name, icon) = match target {
-                Page::Featured => ("Discover", "compass"),
-                Page::Wings => ("Wings", "wings"),
-                Page::Capes => ("Cloaks", "cape"),
-                Page::Headwear => ("Headwear", "hat"),
-                Page::Wear => ("Bodywear", "shirt"),
-                Page::Shields => ("Shields", "shield"),
-                Page::Auras => ("Auras", "aura"),
-                Page::Emotes => ("Emotes", "user"),
-                Page::KillFx => ("Kill FX", "sword"),
-                Page::Pets => ("Pets", "paw"),
-                Page::Bundles => ("Bundles", "box"),
-                Page::Plus => ("Velo+", "crown"),
-                Page::Wishlist => ("Saved", "heart"),
-                Page::Owned => ("Owned", "bag"),
-            };
-            let on = target == current;
-            let glyph = icons::icon(ui, icon, 17.0, Rgba::web(if on { "#161718" } else { "#cfccc5" }));
-            let label = widgets::label(ui, name, &["shop-cat-name"]);
-            let spacer = widgets::hspacer(ui);
-            let row = ui.hbox(11.0, &[glyph, label, spacer]);
-            if let Some(n) = count(target).filter(|n| *n > 0) {
-                let n = widgets::label(ui, &n.to_string(), &["shop-cat-count"]);
-                ui.add(row, n);
-            }
-            ui.set_alignment(row, Pos::CenterLeft);
-            ui.add_class(row, "shop-cat");
-            ui.toggle_class(row, "shop-cat-on", on);
-            ui.set_cursor(row, Cursor::Hand);
-            ui.on_mouse_clicked(row, move |ui, _| go(ui, target));
-            ui.add(nav, row);
-        }
+/// The key of a page's row in the shared category list.
+fn category_of(p: Page) -> &'static str {
+    match p {
+        Page::Featured => "discover",
+        Page::Wings => "wings",
+        Page::Capes => "cloaks",
+        Page::Headwear => "headwear",
+        Page::Wear => "bodywear",
+        Page::Shields => "shields",
+        Page::Auras => "auras",
+        Page::Emotes => "emotes",
+        Page::KillFx => "killfx",
+        Page::Pets => "pets",
+        Page::Bundles => "bundles",
+        Page::Plus => "plus",
+        Page::Wishlist => "saved",
+        Page::Owned => "owned",
     }
-    nav
+}
+
+/// The groups a page's items fall into, for the ones that unfold.
+fn subs(p: Page) -> Vec<categories::Sub> {
+    let env = app().env.clone();
+    let owner = app().net.store.is_owner();
+    match p {
+        Page::Wings => categories::wing_subs(wings::for_sale(&env).iter()),
+        Page::Capes => {
+            let items: Vec<_> = store_items::all(&env).into_iter().filter(|i| i.in_store || store_items::owns(&i.id)).collect();
+            categories::cloak_subs(&categories::cloak_groups(), items.iter().map(|i| i.id.as_str()))
+        }
+        Page::Headwear | Page::Wear => {
+            let head = p == Page::Headwear;
+            categories::wear_subs(wear::all(&env).iter().filter(|w| wear::headwear(&w.slot) == head && (w.in_store || wear::owns(&w.id) || owner)))
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The sub-category the items are narrowed to; a search looks through everything.
+fn narrowed() -> Option<String> {
+    if searching() { None } else { categories::chosen("store") }
+}
+
+/// A heading over a grid - none on the category's own page, which has that title already.
+fn heading_on(p: Page, title: &str) -> &str {
+    if page() == p { "" } else { title }
+}
+
+fn rail(ui: &mut Ui, current: Page) -> NodeId {
+    const PAGES_LISTED: [Page; 14] = [
+        Page::Featured,
+        Page::Wings,
+        Page::Capes,
+        Page::Headwear,
+        Page::Wear,
+        Page::Shields,
+        Page::Auras,
+        Page::Emotes,
+        Page::KillFx,
+        Page::Pets,
+        Page::Bundles,
+        Page::Plus,
+        Page::Wishlist,
+        Page::Owned,
+    ];
+    let rows = PAGES_LISTED.into_iter().map(|p| categories::Row { key: category_of(p), count: count(p), tooltip: None, subs: subs(p) }).collect();
+    let pick: categories::Pick = Rc::new(|ui, key, sub| {
+        if let Some(target) = PAGES_LISTED.into_iter().find(|p| category_of(*p) == key) {
+            open(ui, target, sub);
+        }
+    });
+    categories::sidebar(ui, "store", rows, category_of(current), pick)
 }
 
 /// The list under the tabs: the open tab's sections, or - while something is typed - only what matches.
@@ -594,39 +624,19 @@ fn muted(ui: &mut Ui, text: &str) -> NodeId {
     widgets::label(ui, text, &["t-muted"])
 }
 
-/// `section(title, subtitle, linkText, onLink, content)`.
-fn section(ui: &mut Ui, title: &str, subtitle: Option<&str>, link: Option<(&str, Rc<dyn Fn(&mut Ui)>)>, content: NodeId) -> NodeId {
-    let t = widgets::label(ui, title, &["t-title-sm"]);
-    if stage::world() {
-        // beside the figure the line under the title wraps instead of running out
-        ui.set_min_width(t, USE_PREF_SIZE);
-        let top = ui.hbox(12.0, &[t]);
-        ui.set_alignment(top, Pos::BaselineLeft);
-        if let Some((text, on_link)) = link {
-            let spacer = widgets::hspacer(ui);
-            let l = widgets::label(ui, text, &["t-link"]);
-            ui.set_min_width(l, USE_PREF_SIZE);
-            ui.on_mouse_clicked(l, move |ui, _| on_link(ui));
-            ui.add_all(top, &[spacer, l]);
-        }
-        let head = ui.vbox(4.0, &[top]);
-        if let Some(subtitle) = subtitle {
-            let sub = muted(ui, subtitle);
-            ui.set_wrap_text(sub, true);
-            ui.set_min_height(sub, USE_PREF_SIZE);
-            ui.add(head, sub);
-        }
-        return ui.vbox(14.0, &[head, content]);
+/// A grid under its heading and link. No title and no link: just the grid.
+fn section(ui: &mut Ui, title: &str, link: Option<(&str, Rc<dyn Fn(&mut Ui)>)>, content: NodeId) -> NodeId {
+    if title.is_empty() && link.is_none() {
+        return content;
     }
+    let t = widgets::label(ui, title, &["t-title-sm"]);
+    ui.set_min_width(t, USE_PREF_SIZE);
     let head = ui.hbox(12.0, &[t]);
     ui.set_alignment(head, Pos::BaselineLeft);
-    if let Some(subtitle) = subtitle {
-        let sub = muted(ui, subtitle);
-        ui.add(head, sub);
-    }
     if let Some((text, on_link)) = link {
         let spacer = widgets::hspacer(ui);
         let l = widgets::label(ui, text, &["t-link"]);
+        ui.set_min_width(l, USE_PREF_SIZE);
         ui.on_mouse_clicked(l, move |ui, _| on_link(ui));
         ui.add_all(head, &[spacer, l]);
     }
@@ -682,19 +692,19 @@ fn build_featured_rest(ui: &mut Ui, body: NodeId) {
     let auras: Vec<_> = auras::all(&env).into_iter().filter(|a| a.in_store).take(6).collect();
     if !auras.is_empty() {
         let grid = aura_grid(ui, &auras, 180.0);
-        let s = section(ui, "Auras", Some("Animated effects around you \u{b7} your colour, size and speed"), Some(("All auras", jump(Page::Auras))), grid);
+        let s = section(ui, "Auras", Some(("All auras", jump(Page::Auras))), grid);
         ui.add(body, s);
     }
     let emotes: Vec<_> = emotes::for_sale(&env).into_iter().take(6).collect();
     if !emotes.is_empty() {
         let grid = emote_grid(ui, &emotes, 180.0);
-        let s = section(ui, "Emotes", Some("Hold B in game \u{b7} each with its own particles and sounds"), Some(("All emotes", jump(Page::Emotes))), grid);
+        let s = section(ui, "Emotes", Some(("All emotes", jump(Page::Emotes))), grid);
         ui.add(body, s);
     }
     let capes: Vec<_> = store_items::all(&env).into_iter().filter(|i| i.in_store).take(6).collect();
     if !capes.is_empty() {
         let grid = cape_grid(ui, &capes, 180.0);
-        let s = section(ui, "Animated cloaks", None, Some(("All cloaks", jump(Page::Capes))), grid);
+        let s = section(ui, "Animated cloaks", Some(("All cloaks", jump(Page::Capes))), grid);
         ui.add(body, s);
     }
 }
@@ -1112,32 +1122,38 @@ fn empty_note(ui: &mut Ui, body: NodeId, text: &str) {
 
 fn build_wings(ui: &mut Ui, body: NodeId) {
     let env = app().env.clone();
+    let only = narrowed();
+    let wanted = |w: &wings::WingType| hit(&w.name) && only.as_deref().is_none_or(|g| categories::wing_group(w) == g);
     for collection in wings::collections(&env) {
-        let pairs: Vec<_> = wings::in_collection(&env, &collection.id).into_iter().filter(|w| hit(&w.name)).collect();
+        let pairs: Vec<_> = wings::in_collection(&env, &collection.id).into_iter().filter(|w| wanted(w)).collect();
         if !pairs.is_empty() {
             let grid = wing_grid(ui, &pairs);
-            let sub = format!("{} pairs of animated 3D wings", pairs.len());
-            let s = section(ui, &collection.name, Some(&sub), None, grid);
+            let title = if only.is_some() { "" } else { collection.name.as_str() };
+            let s = section(ui, title, None, grid);
             ui.add(body, s);
         }
     }
-    let loose: Vec<_> = wings::for_sale(&env).into_iter().filter(|w| wings::collection(&env, &w.collection).is_none() && hit(&w.name)).collect();
+    let loose: Vec<_> = wings::for_sale(&env).into_iter().filter(|w| wings::collection(&env, &w.collection).is_none() && wanted(w)).collect();
     if !loose.is_empty() {
         let grid = wing_grid(ui, &loose);
-        let sub = format!("{} pairs", loose.len());
-        let s = section(ui, "More wings", Some(&sub), None, grid);
+        let s = section(ui, if only.is_some() { "" } else { "More wings" }, None, grid);
         ui.add(body, s);
     }
 }
 
 fn build_capes(ui: &mut Ui, body: NodeId) {
-    let items: Vec<_> = store_items::all(&app().env).into_iter().filter(|i| (i.in_store || store_items::owns(&i.id)) && hit(&i.name)).collect();
+    let only = narrowed();
+    let groups = if only.is_some() { categories::cloak_groups() } else { Default::default() };
+    let items: Vec<_> = store_items::all(&app().env)
+        .into_iter()
+        .filter(|i| (i.in_store || store_items::owns(&i.id)) && hit(&i.name))
+        .filter(|i| only.as_deref().is_none_or(|g| groups.get(&i.id).map_or("", String::as_str) == g))
+        .collect();
     if items.is_empty() {
         return empty_note(ui, body, "No cloaks in the Store right now - check back soon.");
     }
     let grid = cape_grid(ui, &items, 200.0);
-    let sub = format!("{} cloaks", items.len());
-    let s = section(ui, "Animated cloaks", Some(&sub), None, grid);
+    let s = section(ui, heading_on(Page::Capes, "Animated cloaks"), None, grid);
     ui.add(body, s);
 }
 
@@ -1149,7 +1165,7 @@ fn build_auras(ui: &mut Ui, body: NodeId) {
         return empty_note(ui, body, "No auras in the Store right now - check back soon.");
     }
     let grid = aura_grid(ui, &list, 200.0);
-    let s = section(ui, "Auras", Some("Animated effects around you \u{b7} your colour, size and speed"), None, grid);
+    let s = section(ui, heading_on(Page::Auras, "Auras"), None, grid);
     ui.add(body, s);
 }
 
@@ -1166,7 +1182,7 @@ fn build_kill_fx(ui: &mut Ui, body: NodeId) {
         art::kill_fx_tile(ui, k, move |ui| item_pages::show_kill_fx(&app(), ui, &again))
     });
     kit::fill(ui, grid, cells, 24);
-    let s = section(ui, "Kill effects", Some("Custom particles and sounds where your kills fall \u{b7} your colour"), None, grid);
+    let s = section(ui, heading_on(Page::KillFx, "Kill effects"), None, grid);
     ui.add(body, s);
 }
 
@@ -1182,7 +1198,7 @@ fn build_pets(ui: &mut Ui, body: NodeId) {
         art::pet_tile(ui, p, move |ui| item_pages::show_pet(&app(), ui, &again))
     });
     kit::fill(ui, grid, cells, 24);
-    let s = section(ui, "Pets", Some("They follow you everywhere, do tricks and ride on your shoulder \u{b7} hover to see them move"), None, grid);
+    let s = section(ui, heading_on(Page::Pets, "Pets"), None, grid);
     ui.add(body, s);
 }
 
@@ -1198,24 +1214,25 @@ fn build_shields(ui: &mut Ui, body: NodeId) {
         art::shield_tile(ui, s, move |ui| item_pages::show_shield(&app(), ui, &again))
     });
     kit::fill(ui, grid, cells, 24);
-    let s = section(ui, "Shields", Some("A new look for the shield you hold and block with \u{b7} hover to see both sides"), None, grid);
+    let s = section(ui, heading_on(Page::Shields, "Shields"), None, grid);
     ui.add(body, s);
 }
 
 /// The Headwear tab (hats, ears, glasses, masks) or the Bodywear tab (neck, hands, shoes, back): the same items,
 /// split by slot.
 fn build_wear(ui: &mut Ui, body: NodeId, head: bool) {
+    let only = narrowed();
     let owner = app().net.store.is_owner();
     let all: Vec<_> = wear::all(&app().env)
         .into_iter()
         .filter(|w| wear::headwear(&w.slot) == head && (w.in_store || wear::owns(&w.id) || owner) && hit(&w.name))
+        .filter(|w| only.as_deref().is_none_or(|g| categories::wear_group(w) == g))
         .collect();
     if all.is_empty() {
         let none = if head { "No headwear in the Store right now - check back soon." } else { "No bodywear in the Store right now - check back soon." };
         return empty_note(ui, body, none);
     }
     // one section per slot
-    let mut first = true;
     for (s, slot) in wear::SLOTS.iter().enumerate() {
         // Hands: the watches, then the hand effects as a section of their own
         let parts: &[(&str, bool)] = if *slot == "wrist" { &[(wear::SLOT_NAMES[s], false), (wear::HAND_FX_NAME, true)] } else { &[(wear::SLOT_NAMES[s], false)] };
@@ -1230,9 +1247,7 @@ fn build_wear(ui: &mut Ui, body: NodeId, head: bool) {
                 art::wear_tile(ui, item, move |ui| item_pages::show_wear(&app(), ui, &again))
             });
             kit::fill(ui, grid, cells, 24);
-            let sub = first.then_some("One per slot, all worn at once \u{b7} recolour most of them");
-            first = false;
-            let node = section(ui, name, sub, None, grid);
+            let node = section(ui, if only.is_some() { "" } else { name }, None, grid);
             ui.add(body, node);
         }
     }
@@ -1244,7 +1259,7 @@ fn build_emotes(ui: &mut Ui, body: NodeId) {
         return empty_note(ui, body, "No emotes in the Store right now - check back soon.");
     }
     let grid = emote_grid(ui, &list, 200.0);
-    let s = section(ui, "Emotes", Some("Hold B in game for your emote wheel \u{b7} particles and sounds included"), None, grid);
+    let s = section(ui, heading_on(Page::Emotes, "Emotes"), None, grid);
     ui.add(body, s);
 }
 
@@ -1283,32 +1298,27 @@ fn build_wishlist(ui: &mut Ui, body: NodeId) {
     let c: Vec<_> = store_items::all(&env).into_iter().filter(|i| ids.contains(&i.id)).collect();
     let a: Vec<_> = auras::all(&env).into_iter().filter(|a| ids.contains(&a.item_id())).collect();
     let e: Vec<_> = emotes::all(&env).into_iter().filter(|e| ids.contains(&e.item_id())).collect();
-    let subtitle = format!("{}{} \u{b7} {} coins together", ids.len(), if ids.len() == 1 { " item" } else { " items" }, tiles::format(total));
-    let mut first = true;
+    let summary = format!("{}{} \u{b7} {} coins together", ids.len(), if ids.len() == 1 { " item" } else { " items" }, tiles::format(total));
+    let summary = muted(ui, &summary);
+    ui.add(body, summary);
     if !w.is_empty() {
         let grid = wing_grid(ui, &w);
-        let s = section(ui, "Wishlist", Some(&subtitle), None, grid);
+        let s = section(ui, "Wings", None, grid);
         ui.add(body, s);
-        first = false;
     }
     if !c.is_empty() {
         let grid = cape_grid(ui, &c, 200.0);
-        let sub = if first { subtitle.clone() } else { format!("{} cloaks", c.len()) };
-        let s = section(ui, if first { "Wishlist" } else { "Cloaks" }, Some(&sub), None, grid);
+        let s = section(ui, "Cloaks", None, grid);
         ui.add(body, s);
-        first = false;
     }
     if !a.is_empty() {
         let grid = aura_grid(ui, &a, 200.0);
-        let sub = if first { subtitle.clone() } else { format!("{} auras", a.len()) };
-        let s = section(ui, if first { "Wishlist" } else { "Auras" }, Some(&sub), None, grid);
+        let s = section(ui, "Auras", None, grid);
         ui.add(body, s);
-        first = false;
     }
     if !e.is_empty() {
         let grid = emote_grid(ui, &e, 200.0);
-        let sub = if first { subtitle.clone() } else { format!("{} emotes", e.len()) };
-        let s = section(ui, if first { "Wishlist" } else { "Emotes" }, Some(&sub), None, grid);
+        let s = section(ui, "Emotes", None, grid);
         ui.add(body, s);
     }
 }
@@ -1369,7 +1379,7 @@ fn owned_section(ui: &mut Ui, body: NodeId, title: &str, cells: Vec<kit::GridCel
     }
     let grid = tiles::grid(ui, tile_width(200.0), 16.0);
     kit::fill(ui, grid, cells, 24);
-    let node = section(ui, title, None, None, grid);
+    let node = section(ui, title, None, grid);
     ui.add(body, node);
 }
 
@@ -1542,7 +1552,7 @@ fn build_bundles(ui: &mut Ui, body: NodeId) {
     if ui.children(grid).is_empty() {
         return empty_note(ui, body, "No bundles right now.");
     }
-    let s = section(ui, "Bundles", Some("Whole sets for less"), None, grid);
+    let s = section(ui, heading_on(Page::Bundles, "Bundles"), None, grid);
     ui.add(body, s);
 }
 
@@ -1558,7 +1568,7 @@ fn featured_bundles(ui: &mut Ui) -> Option<NodeId> {
         ui.add(grid, card);
     }
     let link = (all.len() > 3).then(|| ("All bundles", jump(Page::Bundles)));
-    Some(section(ui, "Bundles", Some("Whole sets for less"), link, grid))
+    Some(section(ui, "Bundles", link, grid))
 }
 
 fn separate_price(bundle: &Bundle) -> i64 {
@@ -1715,7 +1725,7 @@ fn bundle_page(ui: &mut Ui, bundle: &Bundle) -> NodeId {
         }
     }
     kit::stagger(ui, grid, 24);
-    let s = section(ui, "In this bundle", Some("Click one to see it up close"), None, grid);
+    let s = section(ui, "In this bundle", None, grid);
     ui.vbox(24.0, &[head, s])
 }
 
@@ -1942,7 +1952,7 @@ fn plus_page(ui: &mut Ui) -> NodeId {
     });
     ui.set_shown(show_plus, false);
     let addons = ui.vbox(14.0, &[perks, show_plus]);
-    let addon_section = section(ui, "What's in Velo+", Some("Everything below switches on the moment you subscribe"), None, addons);
+    let addon_section = section(ui, "What's included", None, addons);
 
     // accounts that never had Velo+ get it free for a week first - one trial per account, no payment involved
     let trial = Rc::new(Cell::new(false));

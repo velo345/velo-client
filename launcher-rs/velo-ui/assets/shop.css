@@ -23,12 +23,22 @@
 
 /* store */
 .shop-rail-scroll { -fx-background-color: transparent; -fx-background: transparent; }
-.shop-group { -fx-font-family: "Onest Medium"; -fx-font-size: 12.5px; -fx-text-fill: -v-dim; -fx-padding: 14 11 6 11; }
-.shop-cat { -fx-background-radius: 8; -fx-padding: 0 11 0 11; -fx-min-height: 38; -fx-pref-height: 38; -fx-max-height: 38; }
+.shop-group { -fx-font-family: "Onest SemiBold"; -fx-font-size: 12.5px; -fx-text-fill: #b4afb7; -fx-padding: 12 11 5 11; }
+.shop-cat { -fx-background-radius: 8; -fx-padding: 0 9 0 11; -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; }
 .shop-cat:hover { -fx-background-color: rgba(255,255,255,0.07); }
 .shop-cat-on, .shop-cat-on:hover { -fx-background-color: #f5f3ee; }
 .shop-cat-name { -fx-font-family: "Onest Medium"; -fx-font-size: 14.5px; -fx-text-fill: #d6d3cc; }
-.shop-cat-count { -fx-font-family: "Onest"; -fx-font-size: 12.5px; -fx-text-fill: -v-dim; }
+.shop-cat-count { -fx-font-family: "Onest Medium"; -fx-font-size: 13px; -fx-text-fill: #b4afb7; }
+.shop-sub { -fx-background-radius: 7; -fx-padding: 0 9 0 38; }
+.shop-sub:hover { -fx-background-color: rgba(255,255,255,0.07); }
+.shop-sub-on, .shop-sub-on:hover { -fx-background-color: rgba(255,255,255,0.14); }
+.shop-sub-name { -fx-font-family: "Onest"; -fx-font-size: 13.5px; -fx-text-fill: #cdc9c3; }
+.shop-sub-on .shop-sub-name { -fx-font-family: "Onest SemiBold"; -fx-text-fill: #ffffff; }
+.shop-sub-on .shop-cat-count { -fx-text-fill: #e4e2dc; }
+
+/* the Locker's controls under the figure: one plate, bars of one width */
+.lk-dock .v-seg { -fx-background-color: rgba(255,255,255,0.06); }
+.lk-dock .v-seg-pill { -fx-background-color: rgba(255,255,255,0.15); }
 .shop-cat-on .shop-cat-name { -fx-font-family: "Onest SemiBold"; -fx-text-fill: #161718; }
 .shop-cat-on .shop-cat-count { -fx-text-fill: #6a6862; }
 .shop-title { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 28px; -fx-text-fill: -v-text; }

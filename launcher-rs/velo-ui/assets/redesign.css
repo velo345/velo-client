@@ -461,7 +461,6 @@
 .v-float { -fx-background-color: rgba(18,19,20,0.86); -fx-background-radius: 12; -fx-border-radius: 12; -fx-border-color: rgba(255,255,255,0.10); -fx-border-width: 1; }
 .scroll-pane.v-float > .viewport { -fx-background-color: transparent; }
 .v-locker .locker-items.v-float { -fx-background-color: rgba(18,19,20,0.86); -fx-border-color: rgba(255,255,255,0.10); -fx-border-width: 1; -fx-border-radius: 12; }
-.v-locker .shop-cat { -fx-min-height: 40; -fx-pref-height: 40; -fx-max-height: 40; }
 .v-float .locker-kinds { -fx-padding: 0 10 10 10; }
 .shop-tile-on, .shop-tile-on:hover { -fx-border-color: white; -fx-border-width: 2; -fx-border-radius: 10; }
 .stage-crumb { -fx-font-family: "Onest Medium"; -fx-font-size: 14px; -fx-text-fill: white; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 8, 0, 0, 1); }

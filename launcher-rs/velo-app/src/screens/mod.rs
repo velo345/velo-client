@@ -18,6 +18,7 @@ pub mod instance;
 pub mod instance_settings;
 pub mod version_migration;
 pub mod social_events;
+pub mod categories;
 pub mod store;
 pub mod locker;
 pub mod media;

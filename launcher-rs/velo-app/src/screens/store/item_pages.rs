@@ -116,16 +116,8 @@ fn item_page(ui: &mut Ui, spec: PageSpec<'_>, purchase: Purchase) -> NodeId {
     ui.set_wrap_text(desc, true);
     let panel = ui.vbox(10.0, &[crumb, badge, name, desc]);
     if !spec.bullets.is_empty() {
-        let list = ui.vbox(8.0, &[]);
-        ui.set_padding(list, (6.0, 0.0, 0.0, 0.0));
-        for bullet in &spec.bullets {
-            let line = parts::text(ui, bullet);
-            ui.set_wrap_text(line, true);
-            let check = icons::icon_width(ui, "check", 15.0, Rgba::web("#3DDC97"), 2.5);
-            ui.set_graphic(line, Some(check));
-            ui.set_graphic_text_gap(line, 10.0);
-            ui.add(list, line);
-        }
+        let list = features(ui, spec.bullets.iter().map(String::as_str));
+        ui.set_margin(list, (6.0, 0.0, 0.0, 0.0));
         ui.add(panel, list);
     }
     if let Some(extra) = spec.extra {
@@ -133,7 +125,7 @@ fn item_page(ui: &mut Ui, spec: PageSpec<'_>, purchase: Purchase) -> NodeId {
         ui.add(panel, extra);
     }
     let grow = widgets::vspacer(ui);
-    let card = purchase_card(ui, purchase, false);
+    let card = purchase_card(ui, purchase, None);
     ui.add_all(panel, &[grow, card]);
     ui.set_padding(panel, 4.0);
     let scroll = kit::page_scroll(ui, panel);
@@ -146,6 +138,46 @@ fn item_page(ui: &mut Ui, spec: PageSpec<'_>, purchase: Purchase) -> NodeId {
     ui.add_classes(page, &["page", "v-store"]);
     ui.set_vgrow(page, Priority::Always);
     page
+}
+
+/// The icon a feature line is listed with.
+fn feature_icon(line: &str) -> &'static str {
+    const BY_WORD: [(&str, &str); 13] = [
+        ("seen by", "users"),
+        ("around you", "users"),
+        ("tricks", "sparkles"),
+        ("shoulder", "paw"),
+        ("sound", "volume"),
+        ("colour", "palette"),
+        ("adjustable", "sliders"),
+        ("elytra", "wings"),
+        ("kill", "sword"),
+        ("hold b", "user"),
+        ("per slot", "box"),
+        ("shield", "shield"),
+        ("animated", "sparkles"),
+    ];
+    let line = line.to_lowercase();
+    BY_WORD.iter().find(|(word, _)| line.contains(word)).map_or("check", |(_, icon)| icon)
+}
+
+/// What the item does: one row per feature, each with its icon.
+fn features<'a>(ui: &mut Ui, lines: impl Iterator<Item = &'a str>) -> NodeId {
+    let list = ui.vbox(8.0, &[]);
+    for line in lines {
+        let glyph = icons::icon(ui, feature_icon(line), 15.0, Rgba::web("#E4E4E8"));
+        let chip = ui.stack(&[glyph]);
+        ui.set_style(chip, "-fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 8;");
+        widgets::fixed(ui, chip, 28.0, 28.0);
+        let words = parts::text(ui, line);
+        ui.set_wrap_text(words, true);
+        ui.set_min_width(words, 0.0);
+        ui.set_hgrow(words, Priority::Always);
+        let row = ui.hbox(10.0, &[chip, words]);
+        ui.set_alignment(row, Pos::CenterLeft);
+        ui.add(list, row);
+    }
+    list
 }
 
 /// With the figure in the place: brings the Store up first if the item was opened from elsewhere.
@@ -173,27 +205,34 @@ struct Info<'a> {
 /// Where the line, the big name and Buy stand under the figure wearing the item.
 fn world_item(ui: &mut Ui, info: Info<'_>, purchase: Purchase, look: stage::Look) {
     view::set_selected(&purchase.item_id);
-    let details = ui.vbox(10.0, &[]);
-    let desc = parts::mute(ui, info.description);
-    ui.set_wrap_text(desc, true);
-    ui.add(details, desc);
-    for bullet in info.bullets {
-        let line = parts::text(ui, bullet);
-        ui.set_wrap_text(line, true);
-        ui.add(details, line);
+    let details = ui.vbox(12.0, &[]);
+    if !info.description.is_empty() {
+        let desc = parts::mute(ui, info.description);
+        ui.set_wrap_text(desc, true);
+        ui.add(details, desc);
+    }
+    if !info.bullets.is_empty() {
+        let list = features(ui, info.bullets.iter().copied());
+        ui.add(details, list);
     }
     let custom = info.extra.is_some();
     if let Some(extra) = info.extra {
         ui.add(details, extra);
     }
     ui.set_padding(details, 14.0);
+    // as tall as what it says; only long ones (colour pickers) scroll
     let sheet = kit::page_scroll(ui, details);
     ui.set_fit_to_width(sheet, true);
     ui.set_hbar_policy(sheet, ScrollPolicy::Never);
-    ui.add_class(sheet, "v-float");
+    ui.set_style(sheet, "-fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 10;");
     ui.set_min_height(sheet, 0.0);
-    ui.set_pref_height(sheet, 250.0);
-    ui.set_max_height(sheet, 250.0);
+    ui.set_max_height(sheet, 320.0);
+    // wrapped lines are only known once laid out: the sheet then takes the content's real height
+    ui.listen(details, Prop::Height, move |ui, n| {
+        let height = ui.height(n);
+        ui.set_pref_height(sheet, height);
+        ui.set_vbar_policy(sheet, if height > 320.0 { ScrollPolicy::AsNeeded } else { ScrollPolicy::Never });
+    });
     ui.set_shown(sheet, false);
 
     let crumb = widgets::label(ui, info.crumb, &["stage-crumb"]);
@@ -201,24 +240,26 @@ fn world_item(ui: &mut Ui, info: Info<'_>, purchase: Purchase, look: stage::Look
     ui.set_wrap_text(name, true);
     ui.set_alignment(name, Pos::Center);
     ui.set_text_alignment(name, TextAlignment::Center);
-    let card = purchase_card(ui, purchase, true);
-    let more = widgets::button(ui, if custom { "Customize" } else { "Details" }, &["v-btn", "v-btn-small"]);
+    let tip = if custom { "Customize" } else { "Details" };
+    let more = parts::button_icon(ui, if custom { "sliders" } else { "info" }, "", Kind::Plain, |_| {});
+    widgets::tooltip(ui, more, tip);
     let open = Cell::new(false);
     ui.on_action(more, move |ui, _| {
         open.set(!open.get());
         ui.set_shown(sheet, open.get());
+        ui.set_style(more, if open.get() { "-fx-background-color: rgba(255,255,255,0.22);" } else { "" });
     });
+    let card = purchase_card(ui, purchase, Some(more));
     let block = ui.vbox(8.0, &[sheet, crumb, name, card]);
     ui.set_alignment(block, Pos::Center);
     ui.set_padding(block, 12.0);
     ui.add_class(block, "shop-item");
     ui.set_style(block, "-fx-background-color: rgba(15,16,20,0.87); -fx-background-radius: 14;");
-    let foot = ui.hbox(8.0, &[more]);
-    ui.set_alignment(foot, Pos::Center);
     if let Some(controls) = info.controls {
-        ui.insert(foot, 0, controls);
+        let foot = ui.hbox(8.0, &[controls]);
+        ui.set_alignment(foot, Pos::Center);
+        ui.add(block, foot);
     }
-    ui.add(block, foot);
     view::show_info(ui, Some(block), look);
 }
 
@@ -234,8 +275,9 @@ fn capitalized(noun: &str) -> String {
     chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
 }
 
-/// `compact`: one row under the item's name, for the block under the figure.
-fn purchase_card(ui: &mut Ui, purchase: Purchase, compact: bool) -> NodeId {
+/// `more` given: one row under the item's name (ending in that button), for the block under the figure.
+fn purchase_card(ui: &mut Ui, purchase: Purchase, more: Option<NodeId>) -> NodeId {
+    let compact = more.is_some();
     let price_row = ui.hbox(0.0, &[]);
     ui.set_alignment(price_row, Pos::CenterLeft);
     let balance = parts::small(ui, "");
@@ -368,6 +410,10 @@ fn purchase_card(ui: &mut Ui, purchase: Purchase, compact: bool) -> NodeId {
         ui.set_min_height(action, 44.0);
         let row = ui.hbox(8.0, &[price_row, action, gift, wish]);
         ui.set_alignment(row, Pos::Center);
+        if let Some(more) = more {
+            ui.set_min_size(more, 44.0, 44.0);
+            ui.add(row, more);
+        }
         let card = ui.vbox(6.0, &[row, status]);
         ui.set_alignment(card, Pos::Center);
         card
