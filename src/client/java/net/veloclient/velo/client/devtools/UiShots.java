@@ -1,0 +1,116 @@
+package net.veloclient.velo.client.devtools;
+
+/**
+ * Dev-only: {@code -Dvelo.uiShots=true} - creates a world from the title screen, then opens the menus one after another in
+ * both looks and saves a screenshot of each (screenshots/ui-*.png in the run folder), then quits.
+ */
+public final class UiShots {
+
+	private UiShots() {
+	}
+
+	//? if >=1.21.10 && <26.1 {
+	private record Step(int pause, Runnable run) {
+	}
+
+	private static final java.util.ArrayDeque<Step> STEPS = new java.util.ArrayDeque<>();
+	private static int countdown = 100;
+	private static int menuTicks;
+	private static boolean planned;
+	//?}
+
+	public static void register() {
+		if (!Boolean.getBoolean("velo.uiShots")) {
+			return;
+		}
+		//? if >=1.21.10 && <26.1 {
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (client.player == null) {
+				createWorld(client);
+				return;
+			}
+			if (!planned) {
+				planned = true;
+				plan(client);
+			}
+			if (--countdown > 0) {
+				return;
+			}
+			Step step = STEPS.poll();
+			if (step == null) {
+				client.scheduleStop();
+				return;
+			}
+			try {
+				step.run().run();
+			} catch (RuntimeException e) {
+				net.veloclient.velo.VeloClient.LOGGER.error("[UiShots] step failed", e);
+			}
+			countdown = step.pause();
+		});
+		//?}
+	}
+
+	//? if >=1.21.10 && <26.1 {
+	private static void createWorld(net.minecraft.client.MinecraftClient client) {
+		if (client.world != null || client.getOverlay() != null) {
+			return;
+		}
+		int m = ++menuTicks;
+		if (m == 120) {
+			net.minecraft.client.gui.screen.Screen title = client.currentScreen;
+			net.minecraft.client.gui.screen.world.CreateWorldScreen.show(client, () -> client.setScreen(title));
+		}
+		if (m >= 180 && m % 40 == 0 && client.currentScreen instanceof net.minecraft.client.gui.screen.world.CreateWorldScreen create) {
+			String label = net.minecraft.client.resource.language.I18n.translate("selectWorld.create");
+			for (var child : create.children()) {
+				if (child instanceof net.minecraft.client.gui.widget.ButtonWidget button && button.getMessage().getString().equals(label)) {
+					button.onPress(null);
+					break;
+				}
+			}
+		}
+	}
+
+	private static void add(int wait, Runnable run) {
+		STEPS.add(new Step(wait, run));
+	}
+
+	private static void shot(net.minecraft.client.MinecraftClient client, String name) {
+		add(6, () -> net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-" + name + ".png",
+				client.getFramebuffer(), 1, msg -> { }));
+	}
+
+	private static void screen(net.minecraft.client.MinecraftClient client, String name,
+			java.util.function.Supplier<net.minecraft.client.gui.screen.Screen> make) {
+		add(35, () -> client.setScreen(make.get()));
+		shot(client, name);
+		add(8, () -> client.setScreen(null));
+	}
+
+	private static void plan(net.minecraft.client.MinecraftClient client) {
+		String only = System.getProperty("velo.uiShots.only", "");
+		for (String look : new String[] {"classic", "glass"}) {
+			add(10, () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(look));
+			net.veloclient.velo.client.gui.drawer.VeloDrawerScreen[] drawer = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen[1];
+			add(30, () -> {
+				drawer[0] = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full();
+				client.setScreen(drawer[0]);
+			});
+			shot(client, look + "-rshift-all");
+			add(25, () -> drawer[0].testModule("keystrokes"));
+			shot(client, look + "-rshift-module");
+			add(25, () -> drawer[0].testFeatures());
+			shot(client, look + "-rshift-more");
+			add(8, () -> client.setScreen(null));
+			screen(client, look + "-pause", () -> new net.minecraft.client.gui.screen.GameMenuScreen(true));
+			if (only.equals("core")) {
+				continue;
+			}
+			for (net.veloclient.velo.client.gui.window.MenuShell.Entry entry : net.veloclient.velo.client.gui.window.MenuShell.entries()) {
+				screen(client, look + "-entry-" + entry.id(), () -> entry.open().apply(null));
+			}
+		}
+	}
+	//?}
+}
