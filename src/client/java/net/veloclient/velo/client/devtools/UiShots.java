@@ -57,6 +57,10 @@ public final class UiShots {
 			return;
 		}
 		int m = ++menuTicks;
+		if (System.getProperty("velo.uiShots.only", "").equals("title")) {
+			titleShot(client, m);
+			return;
+		}
 		if (m == 120) {
 			net.minecraft.client.gui.screen.Screen title = client.currentScreen;
 			net.minecraft.client.gui.screen.world.CreateWorldScreen.show(client, () -> client.setScreen(title));
@@ -69,6 +73,34 @@ public final class UiShots {
 					break;
 				}
 			}
+		}
+	}
+
+	private static boolean mediaWasOn;
+
+	/** only=title: the Glass title screen, with a made-up song (a headless session has no player), then quit. */
+	private static void titleShot(net.minecraft.client.MinecraftClient client, int m) {
+		var media = net.veloclient.velo.client.modules.hud.MediaPlayerModule.get();
+		if (m == 20) {
+			net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride("glass");
+			mediaWasOn = media.isEnabled();
+			media.setEnabled(true);
+		} else if (m == 60) {
+			net.veloclient.velo.client.nowplaying.NowPlaying.stop();
+		} else if (m == 70) {
+			try {
+				var state = net.veloclient.velo.client.nowplaying.NowPlaying.class.getDeclaredField("state");
+				state.setAccessible(true);
+				state.set(null, new net.veloclient.velo.client.nowplaying.MediaState("test", "Midnight Drive", "Neon Harbor", "", null,
+						208_000, 92_000, System.nanoTime(), true, 1, true, true, true));
+			} catch (ReflectiveOperationException e) {
+				net.veloclient.velo.VeloClient.LOGGER.error("[UiShots] no fake song", e);
+			}
+		} else if (m == 260) {
+			net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-title.png", client.getFramebuffer(), 1, msg -> { });
+		} else if (m == 280) {
+			media.setEnabled(mediaWasOn);
+			client.scheduleStop();
 		}
 	}
 

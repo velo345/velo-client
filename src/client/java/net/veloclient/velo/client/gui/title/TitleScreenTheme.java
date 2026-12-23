@@ -411,7 +411,7 @@ public final class TitleScreenTheme {
 				*///?}
 				if (net.veloclient.velo.client.lobby.Lobby.ready()) {
 					// the menu stands on the right: the place moves over to the left
-					net.veloclient.velo.client.lobby.Lobby.focus(0.42f);
+					net.veloclient.velo.client.lobby.Lobby.focus(glassTitle() ? 0.6f : 0.42f);
 					if (net.veloclient.velo.client.lobby.Lobby.draw(context, screenWidth, screenHeight)) {
 						lobbyShown = true;
 						drawShade(context, screenWidth, screenHeight, look);
@@ -430,6 +430,16 @@ public final class TitleScreenTheme {
 			org.slf4j.LoggerFactory.getLogger("velo-client").error("Velo title background failed - using Minecraft's for this session", e);
 			return false;
 		}
+	}
+
+	/** The title screen itself in the Glass look: its menu is on the left (other screens keep the usual picture). */
+	private static boolean glassTitle() {
+		//? if <26.1 {
+		boolean title = net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.minecraft.client.gui.screen.TitleScreen;
+		//?} else {
+		/*boolean title = net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.minecraft.client.gui.screens.TitleScreen;
+		*///?}
+		return title && net.veloclient.velo.client.gui.widget.VeloStyle.glass();
 	}
 
 	private static boolean lobbyShown;
@@ -466,7 +476,8 @@ public final class TitleScreenTheme {
 			context.fill(0, 0, screenWidth, screenHeight, Math.round(look.dim * 2.4f) << 24);
 		}
 		int a = Math.round(0x80 * look.scrim / 100f);
-		if (a > 0) {
+		// the Glass title has its menu on the left and draws its own fade there
+		if (a > 0 && !glassTitle()) {
 			int dark = Math.min(255, a * 13 / 8) << 24;
 			MenuKit.hGradient(context, Math.round(screenWidth * 0.45f), 0, Math.round(screenWidth * 0.82f) - Math.round(screenWidth * 0.45f), screenHeight, 0x00000000, dark);
 			context.fill(Math.round(screenWidth * 0.82f), 0, screenWidth, screenHeight, dark);

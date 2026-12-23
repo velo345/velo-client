@@ -62,7 +62,7 @@ public final class TitleMenu {
 	/** Where each widget was the first time we saw it - decides whether a mod meant it for the menu column. */
 	private static final Map<ClickableWidget, int[]> FIRST_SEEN = new WeakHashMap<>();
 	/** Widgets painted by us this screen: hidden while vanilla draws, visible (clickable) otherwise. */
-	private static final Set<ClickableWidget> RESTYLED = Collections.newSetFromMap(new WeakHashMap<>());
+	static final Set<ClickableWidget> RESTYLED = Collections.newSetFromMap(new WeakHashMap<>());
 
 	/**
 	 * Whether {@code widget} is a real button Velo paints itself here - MenuWidgetDrawMixin skips vanilla's drawing of it
@@ -75,16 +75,16 @@ public final class TitleMenu {
 
 	/** While the Play Deck shows: where its account pill is ({x, y}) - the account list opens above it. */
 	public static int[] deckAccountAnchor;
-	private static HotspotButton accountPill;
-	private static HotspotButton storeRow;
-	private static HotspotButton jumpCard;
+	static HotspotButton accountPill;
+	static HotspotButton storeRow;
+	static HotspotButton jumpCard;
 	/** Easter egg: the logo, clicked 10 times, turns gold for the session. */
-	private static HotspotButton logoSpot;
+	static HotspotButton logoSpot;
 	private static int logoClicks;
-	private static HotspotButton storeCard;
-	private static HotspotButton friends;
+	static HotspotButton storeCard;
+	static HotspotButton friends;
 	/** "Discover": the partner servers. */
-	private static HotspotButton discoverRow;
+	static HotspotButton discoverRow;
 	/**
 	 * With Essential: stand-ins for the vanilla menu buttons (and ukulib's), because those real buttons stay put as
 	 * invisible anchors - Essential lays out its character, wardrobe and side menu around vanilla's buttons, so they
@@ -93,10 +93,10 @@ public final class TitleMenu {
 	private static final Map<String, HotspotButton> PROXIES = new java.util.HashMap<>();
 	private static final String UKULIB = "$ukulib";
 
-	private record Row(ClickableWidget widget, Text label, String badge, boolean main, boolean primary, boolean quit) {
+	record Row(ClickableWidget widget, Text label, String badge, boolean main, boolean primary, boolean quit) {
 	}
 
-	private record Icon(ClickableWidget widget, String key) {
+	record Icon(ClickableWidget widget, String key) {
 	}
 
 	private TitleMenu() {
@@ -138,6 +138,7 @@ public final class TitleMenu {
 				() -> client.setScreen(net.veloclient.velo.client.gui.WorldHostScreen.discover(screen)));
 		logoSpot = new HotspotButton(Text.literal("Velo"), TitleMenu::logoClicked);
 		List<ClickableWidget> out = new ArrayList<>(List.of(storeRow, jumpCard, storeCard, friends, discoverRow, accountPill, logoSpot));
+		out.addAll(GlassTitle.createHotspots(screen));
 		PROXIES.clear();
 		for (String key : MAIN_KEYS) {
 			if (!key.startsWith("$")) {
@@ -170,7 +171,7 @@ public final class TitleMenu {
 		}
 	}
 
-	private static boolean hovered(int mouseX, int mouseY, ClickableWidget w) {
+	static boolean hovered(int mouseX, int mouseY, ClickableWidget w) {
 		return w.visible && MenuKit.inside(mouseX, mouseY, w.getX(), w.getY(), w.getWidth(), w.getHeight());
 	}
 
@@ -247,6 +248,7 @@ public final class TitleMenu {
 		if (accountPill != null) {
 			accountPill.place(0, 0, 0, 0, false);
 		}
+		GlassTitle.hide();
 		TextRenderer renderer = MinecraftClient.getInstance().textRenderer;
 		for (ClickableWidget widget : RESTYLED) {
 			widget.visible = true;
@@ -369,6 +371,10 @@ public final class TitleMenu {
 		// ---- Layout ----
 		// Velo+ Customize: alignment, free offsets per part, word size/font/colours and button style (ScreenLook).
 		ScreenLook.Title look = ScreenLook.title();
+		if (net.veloclient.velo.client.gui.widget.VeloStyle.glass()) {
+			GlassTitle.render(context, renderer, width, height, mouseX, mouseY, env, byKey, modsRow, modRows, icons, essential, open);
+			return;
+		}
 		if (deck(look)) {
 			renderDeck(context, renderer, width, height, mouseX, mouseY, env, byKey, modsRow, modRows, icons, essential, open);
 			return;
@@ -606,7 +612,7 @@ public final class TitleMenu {
 	}
 
 	/** A main menu button as the deck clicks it (with Essential: our proxy, the real one stays its anchor). */
-	private static ClickableWidget deckButton(Map<String, ClickableWidget> byKey, String key, boolean essential) {
+	static ClickableWidget deckButton(Map<String, ClickableWidget> byKey, String key, boolean essential) {
 		ClickableWidget widget = byKey.get(key);
 		if (widget == null) {
 			return null;
@@ -619,7 +625,7 @@ public final class TitleMenu {
 		return widget;
 	}
 
-	private static void deckPlace(ClickableWidget widget, int x, int y, int w, int h) {
+	static void deckPlace(ClickableWidget widget, int x, int y, int w, int h) {
 		if (widget == null) {
 			return;
 		}
@@ -638,21 +644,21 @@ public final class TitleMenu {
 
 	// The D1 mockup was drawn at 1600x900: everything here is in its pixels, times u (GUI units per mockup pixel). The
 	// text has its own fonts per size step (deckK: 8, 9, 10, 12 tenths) and GUI scale, so glyphs stay 1:1 on screen.
-	private static int deckK = 10;
-	private static float deckU = 1f / 3f;
+	static int deckK = 10;
+	static float deckU = 1f / 3f;
 
-	private static float px(float mockup) {
+	static float px(float mockup) {
 		return mockup * deckU;
 	}
 
 	/** {@code s} in a D1 font: title, word, brand, tag, sub or label. */
-	private static Text d1(String s, String style) {
+	static Text d1(String s, String style) {
 		int scale = clamp(net.veloclient.velo.client.util.ClientCompat.guiScale(), 1, 6);
 		return MenuKit.inFont(s, "d1_" + style + "_" + deckK + "_" + scale);
 	}
 
 	/** Text with its capitals ({@code cap} mockup px tall) centred on {@code cy}; {@code shadow}: the mockup's drop shadow. */
-	private static void d1Text(DrawContext context, TextRenderer renderer, Text text, float x, float cy, float cap, int color, float shadow) {
+	static void d1Text(DrawContext context, TextRenderer renderer, Text text, float x, float cy, float cap, int color, float shadow) {
 		context.getMatrices().pushMatrix();
 		context.getMatrices().translate(x, cy + px(cap) / 2f - 7f);
 		if (shadow > 0) {
@@ -665,11 +671,11 @@ public final class TitleMenu {
 		context.getMatrices().popMatrix();
 	}
 
-	private static void d1Box(DrawContext context, float x, float y, float w, float h, float radius, int color) {
+	static void d1Box(DrawContext context, float x, float y, float w, float h, float radius, int color) {
 		VeloDraw.fillRounded(context, x, y, w, h, radius, color);
 	}
 
-	private static void d1Icon(DrawContext context, Identifier texture, int source, float cx, float cy, float size, int color) {
+	static void d1Icon(DrawContext context, Identifier texture, int source, float cx, float cy, float size, int color) {
 		int s = Math.round(size);
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, texture, Math.round(cx - s / 2f), Math.round(cy - s / 2f), 0f, 0f, s, s, source, source, source, source, color);
 	}
@@ -966,7 +972,7 @@ public final class TitleMenu {
 	 * edge - see {@link EssentialAnchors}. On screens too narrow for the character it goes off-screen (its Wardrobe is
 	 * also in the side menu) instead of over our words.
 	 */
-	private static void anchorForEssential(Map<String, ClickableWidget> byKey, int width, int contentRight) {
+	static void anchorForEssential(Map<String, ClickableWidget> byKey, int width, int contentRight) {
 		ClickableWidget top = byKey.get("menu.singleplayer");
 		ClickableWidget second = byKey.get("menu.multiplayer");
 		EssentialAnchors.Plan plan = EssentialAnchors.plan(width, contentRight, top != null && second != null);
@@ -1008,7 +1014,7 @@ public final class TitleMenu {
 		}
 	}
 
-	private static int onlineFriends() {
+	static int onlineFriends() {
 		SocialClient.State state = SocialClient.snapshot();
 		if (state == null || state.friends == null) {
 			return -1;
@@ -1022,14 +1028,14 @@ public final class TitleMenu {
 		return n;
 	}
 
-	private static int clamp(int v, int min, int max) {
+	static int clamp(int v, int min, int max) {
 		return Math.max(min, Math.min(max, v));
 	}
 
-	private static final String VERSION = FabricLoader.getInstance().getModContainer("velo-client")
+	static final String VERSION = FabricLoader.getInstance().getModContainer("velo-client")
 			.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("dev");
 
-	private static void placeLogoSpot(int x, int y, int size) {
+	static void placeLogoSpot(int x, int y, int size) {
 		if (logoSpot != null) {
 			logoSpot.place(x, y, size, size, true);
 		}
