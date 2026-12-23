@@ -13,7 +13,7 @@ use velo_ui::prelude::*;
 use velo_ui::skin3d;
 
 /// Right and forward of the spot, and a turn towards the middle: you, then up to three of the party.
-const SPOTS: [(f32, f32, f32); 4] = [(0.0, 0.0, 0.0), (-1.75, 0.7, 0.3), (1.6, 0.5, -0.2), (-3.2, 1.3, 0.35)];
+const SPOTS: [(f32, f32, f32); 4] = [(0.0, 0.0, 0.0), (-1.75, 0.7, 0.3), (1.6, 0.5, -0.2), (-0.8, 2.1, 0.15)];
 /// Where your pet may stand, best first: beside you and a step nearer the camera, else level with you or behind.
 const PET_SPOTS: [(f32, f32, f32); 4] = [(1.05, -0.5, -0.35), (1.15, 0.35, -0.35), (-1.15, -0.3, 0.35), (-1.15, 0.5, 0.35)];
 const PET_STAGE_SPOT: (f32, f32, f32) = (0.85, -0.9, -0.35);
