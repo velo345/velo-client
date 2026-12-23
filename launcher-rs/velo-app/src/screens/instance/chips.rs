@@ -243,12 +243,14 @@ pub fn graphics_toggle(ui: &mut Ui, instance: &Instance) -> Option<NodeId> {
     let pick = {
         let opengl = opengl.clone();
         move |ui: &mut Ui, to_gl: bool| {
-            if to_gl == opengl.get() {
+            let app = crate::app::app();
+            // 26.2+: "Vulkan" can be lit while the game's option still says "default" - the click must then write it
+            let api = if to_gl { "opengl" } else { "vulkan" };
+            if to_gl == opengl.get() && (!velo_core::graphics::native_vulkan(&mc) || velo_core::graphics::read(&app.env, &id) == api) {
                 return;
             }
-            let app = crate::app::app();
             let running = velo_system::running::count_running(&id) > 0;
-            if let Err(e) = velo_core::graphics::write(&app.env, &id, if to_gl { "opengl" } else { "vulkan" }) {
+            if let Err(e) = velo_core::graphics::write(&app.env, &id, api) {
                 toasts::show(ui, pill, "warning", "#ff9a9a", &format!("Couldn't save: {e}"));
                 return;
             }

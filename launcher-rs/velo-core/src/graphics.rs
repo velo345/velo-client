@@ -9,6 +9,13 @@ pub const VULKAN: &str = "vulkan";
 pub const OPENGL: &str = "opengl";
 pub const DEFAULT: &str = "default";
 const KEY: &str = "preferredGraphicsBackend:";
+/// The game resets the graphics API to "default" in every options.txt older than this data version, or without a
+/// `version:` line at all (26.2's `OptionsForceDefaultGraphicsApiFix`, schema 4892).
+const API_DATA_VERSION: u32 = 4892;
+/// From this data version on there is no other options fix below [`API_DATA_VERSION`], so raising the line skips nothing.
+const SAFE_TO_RAISE: u32 = 4661;
+/// Marks a profile whose lost Vulkan pick has been looked at (once: later "Default" in the game is the player's word).
+const REPAIRED_FILE: &str = "graphics-api-repaired";
 
 /// Mods that draw with OpenGL themselves: a profile that has one doesn't get Velo's Vulkan by default. The game has the
 /// same list and also searches every other mod for OpenGL calls (vulkan/java VkModScan).
@@ -202,13 +209,67 @@ pub fn write(env: &Env, id: &str, value: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Right before a launch: a choice made while the game was open goes in now (once).
-pub fn apply_pending(env: &Env, id: &str) {
-    let file = pending_file(env, id);
-    if let Ok(value) = std::fs::read_to_string(&file) {
-        if write_options(env, id, value.trim()).is_ok() {
-            let _ = std::fs::remove_file(file);
+/// Makes the game keep the API options.txt names. False when the file is so old that the game has to convert it first
+/// (and resets the API while doing so).
+fn keep_api(env: &Env, id: &str) -> io::Result<bool> {
+    let file = options_file(env, id);
+    let mut lines = crate::options::lines(&file)?;
+    if !lines.iter().any(|l| l.starts_with(KEY)) {
+        return Ok(true);
+    }
+    let line = format!("version:{API_DATA_VERSION}");
+    match lines.iter().position(|l| l.starts_with("version:")) {
+        None => lines.insert(0, line),
+        Some(i) => match lines[i]["version:".len()..].trim().parse::<u32>() {
+            Ok(v) if v >= API_DATA_VERSION => return Ok(true),
+            Ok(v) if v >= SAFE_TO_RAISE => lines[i] = line,
+            _ => return Ok(false),
+        },
+    }
+    crate::options::write_lines(&file, &lines)?;
+    Ok(true)
+}
+
+/// Right before a launch: a choice made while the game was open goes in now, and on 26.2+ options.txt is made so that
+/// the game doesn't throw the choice away again.
+pub fn prepare(env: &Env, id: &str, mc: &str) {
+    let run = || -> io::Result<()> {
+        let pending = pending_file(env, id);
+        let waiting = std::fs::read_to_string(&pending).ok();
+        if let Some(value) = &waiting {
+            write_options(env, id, value.trim())?;
         }
+        if !native_vulkan(mc) {
+            if waiting.is_some() {
+                std::fs::remove_file(&pending)?;
+            }
+            return Ok(());
+        }
+        // Vulkan was picked here, but an earlier launcher's options.txt made the game reset it
+        let repaired = env.instance_dir(id).join(REPAIRED_FILE);
+        if !repaired.exists() {
+            if launcher_choice(env, id, mc) == VULKAN && read(env, id) == DEFAULT {
+                write_options(env, id, VULKAN)?;
+            }
+            std::fs::create_dir_all(env.instance_dir(id))?;
+            std::fs::write(&repaired, "1")?;
+        }
+        // too old a file: the choice stays pending and goes in again once the game has converted it
+        if keep_api(env, id)? && waiting.is_some() {
+            std::fs::remove_file(&pending)?;
+        }
+        // After a start that never finished (a closed loading window, a stopped Instant Play game) the game turns
+        // "vulkan" into "default" and "default" into "opengl". Velo's mod tracks real Vulkan crashes itself.
+        if read(env, id) != OPENGL && crate::mods::current_jar_path(env, mc).is_some() {
+            let file = options_file(env, id);
+            if crate::options::lines(&file)?.iter().any(|l| l == "startedCleanly:false") {
+                crate::options::set_line(&file, "startedCleanly:", "startedCleanly:true")?;
+            }
+        }
+        Ok(())
+    };
+    if let Err(e) = run() {
+        crate::log::warn(format!("Couldn't write the graphics API setting: {e}"));
     }
 }
 
@@ -227,6 +288,50 @@ mod tests {
     }
 
     /// 1.21.11: Vulkan only with Velo's renderer in the jar (marker or jar content), never through VulkanMod.
+    #[test]
+    fn vulkan_pick_survives_the_games_start_on_26_2() {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        let dir = home.join(".cache/velo-rs-gate/vulkan-fix").join(format!("prepare-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("res/gamejars")).unwrap();
+        jar(&dir.join("res/gamejars/26.2.jar"), &["fabric.mod.json"]);
+        let mut env = Env::new("1.6.2".into(), true, dir.join("res"), dir.join("nojava"));
+        env.root = dir.join("root");
+        let id = "p";
+        let text = || std::fs::read_to_string(options_file(&env, id)).unwrap().replace('\r', "");
+        // a new profile: the file Velo makes gets a data version, or the game resets the API
+        write(&env, id, VULKAN).unwrap();
+        prepare(&env, id, "26.2");
+        assert_eq!(text(), "version:4892\npreferredGraphicsBackend:\"vulkan\"\n");
+        assert!(!pending_file(&env, id).exists());
+        // a start that never finished must not take the pick away
+        std::fs::write(options_file(&env, id), "version:4903\nstartedCleanly:false\npreferredGraphicsBackend:\"vulkan\"\n").unwrap();
+        prepare(&env, id, "26.2");
+        assert!(text().contains("startedCleanly:true") && text().contains("\"vulkan\""));
+        // "Default" chosen in the game later stays
+        std::fs::write(options_file(&env, id), "version:4903\npreferredGraphicsBackend:\"default\"\n").unwrap();
+        prepare(&env, id, "26.2");
+        assert_eq!(read(&env, id), DEFAULT);
+        // already reset by the game before this fix: put back once
+        std::fs::remove_file(env.instance_dir(id).join(REPAIRED_FILE)).unwrap();
+        prepare(&env, id, "26.2");
+        assert_eq!(read(&env, id), VULKAN);
+        // 26.1's file is raised; an older one is converted by the game first, so the pick goes in again next time
+        std::fs::write(options_file(&env, id), "version:4786\n").unwrap();
+        write(&env, id, VULKAN).unwrap();
+        prepare(&env, id, "26.2");
+        assert!(text().starts_with("version:4892\n"));
+        std::fs::write(options_file(&env, id), "version:4438\n").unwrap();
+        write(&env, id, VULKAN).unwrap();
+        prepare(&env, id, "26.2");
+        assert!(text().starts_with("version:4438\n") && pending_file(&env, id).exists());
+        std::fs::write(options_file(&env, id), "version:4903\npreferredGraphicsBackend:\"default\"\n").unwrap();
+        prepare(&env, id, "26.2");
+        assert_eq!(read(&env, id), VULKAN);
+        assert!(!pending_file(&env, id).exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn vulkan_on_1_21_11_is_velos_own_or_none() {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
