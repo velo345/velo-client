@@ -12,15 +12,15 @@ import net.veloclient.velo.client.gui.widget.VeloUi;
 
 /**
  * The launcher's bottom dock, under Velo's main pages: one click from any of them to the next. The page you are on is
- * a white pill with its name, the others are icons that show their name on hover.
+ * a white square, every icon shows its name on hover.
  */
 final class VeloDock {
 
-	private static final int HEIGHT = 28;
+	private static final int WIDTH = 28;
 	private static final int ITEM = 24;
 	private static final int PAD = 2;
-	/** What the dock takes from the window's room: its height and the gap above it. */
-	static final int ROOM = HEIGHT + 4;
+	/** What the rail takes from the window's room: its width and the gap beside it. */
+	static final int ROOM = WIDTH + 4;
 
 	/** {MenuShell entry id ("store" opens the Store), icon, name}. */
 	private static final String[][] ITEMS = {{"modules", "d_grid", "Modules"}, {"skins", "d_shirt", "Locker"}, {"store", "d_bag", "Store"},
@@ -61,25 +61,17 @@ final class VeloDock {
 		return window instanceof MenuPage ? "" : null;
 	}
 
-	/** Height to keep free under this window on a screen that tall: 0 when it has no dock or the screen is too small. */
+	/** Width to keep free beside this window: 0 when it has no rail or the screen is too small. */
 	static int room(VeloWindow window, int screenHeight) {
-		return active(window) != null && screenHeight >= 250 ? ROOM : 0;
+		return active(window) != null && screenHeight >= 150 ? ROOM : 0;
 	}
 
-	/** {x, width} of every item; the active one is wider for its name. */
-	private static int[][] layout(TextRenderer renderer, String active, int screenWidth) {
-		int[][] out = new int[ITEMS.length][2];
-		int total = PAD * 2;
-		for (int i = 0; i < ITEMS.length; i++) {
-			out[i][1] = ITEMS[i][0].equals(active) ? 30 + MenuKit.width(renderer, MenuKit.uiBold(ITEMS[i][2])) : ITEM;
-			total += out[i][1] + (i == 0 ? 0 : 1);
-		}
-		int x = (screenWidth - total) / 2 + PAD;
-		for (int[] item : out) {
-			item[0] = x;
-			x += item[1] + 1;
-		}
-		return out;
+	/** {x, y, item size}: the rail stands left of the window, centred on its height. */
+	private static int[] place(VeloWindow window) {
+		int item = Math.max(14, Math.min(ITEM, (window.height - 8 - PAD * 2) / ITEMS.length - 1));
+		int total = PAD * 2 + ITEMS.length * (item + 1) - 1;
+		int y = window.windowY + (window.windowHeight - total) / 2;
+		return new int[] {Math.max(0, window.windowX - ROOM), Math.max(2, Math.min(y, window.height - total - 2)), item};
 	}
 
 	static void draw(VeloWindow window, DrawContext context, TextRenderer renderer, int mouseX, int mouseY, float alpha) {
@@ -87,35 +79,32 @@ final class VeloDock {
 		if (active == null || room(window, window.height) == 0) {
 			return;
 		}
-		int[][] items = layout(renderer, active, window.width);
+		int[] at = place(window);
+		int item = at[2];
+		int total = PAD * 2 + ITEMS.length * (item + 1) - 1;
 		int a = Math.round(255 * alpha);
-		int y = window.height - HEIGHT - 4;
-		int left = items[0][0] - PAD;
-		int right = items[items.length - 1][0] + items[items.length - 1][1] + PAD;
-		float radius = VeloStyle.glass() ? HEIGHT / 2f : 7;
-		VeloDraw.fillRounded(context, left, y, right - left, HEIGHT, radius,
+		float radius = VeloStyle.glass() ? WIDTH / 2f : 7;
+		VeloDraw.fillRounded(context, at[0], at[1], WIDTH, total, radius,
 				VeloUi.withAlpha(VeloStyle.glassOr(VeloStyle.classicGround(), 0xFF141418), Math.round(VeloStyle.glassOr(0xF4, 0xB8) * alpha)));
-		VeloDraw.strokeRounded(context, left, y, right - left, HEIGHT, Math.round(radius), VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x1E * alpha)));
+		VeloDraw.strokeRounded(context, at[0], at[1], WIDTH, total, Math.round(radius), VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x1E * alpha)));
+		int x = at[0] + (WIDTH - item) / 2;
 		for (int i = 0; i < ITEMS.length; i++) {
-			int x = items[i][0];
-			int w = items[i][1];
-			int iy = y + (HEIGHT - ITEM) / 2;
+			int y = at[1] + PAD + i * (item + 1);
 			boolean on = ITEMS[i][0].equals(active);
-			boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + HEIGHT;
+			boolean hovered = mouseX >= at[0] && mouseX < at[0] + WIDTH && mouseY >= y && mouseY < y + item + 1;
 			if (on || hovered) {
-				VeloDraw.fillRounded(context, x, iy, w, ITEM, VeloStyle.glass() ? ITEM / 2f : 5,
+				VeloDraw.fillRounded(context, x, y, item, item, VeloStyle.glass() ? item / 2f : 5,
 						on ? VeloUi.withAlpha(0xFFF5F6F9, a) : VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x1C * alpha)));
 			}
 			int ink = VeloUi.withAlpha(on ? 0xFF141416 : hovered ? 0xFFFFFFFF : 0xFFB6B6C0, a);
-			MenuKit.icon(context, ITEMS[i][1], on ? x + 8 : x + (w - 12) / 2, iy + (ITEM - 12) / 2, 12, ink);
-			if (on) {
-				MenuKit.text(context, renderer, MenuKit.uiBold(ITEMS[i][2]), x + 24, iy + (ITEM - 8) / 2, ink);
-			} else if (hovered) {
+			int size = Math.min(14, item - 4);
+			MenuKit.icon(context, ITEMS[i][1], x + (item - size) / 2, y + (item - size) / 2, size, ink);
+			if (hovered) {
 				Text name = MenuKit.ui(ITEMS[i][2]);
 				int tw = MenuKit.width(renderer, name) + 12;
-				int tx = x + (w - tw) / 2;
-				VeloDraw.fillRounded(context, tx, y - 17, tw, 14, 4, VeloUi.withAlpha(0xFF0C0B0D, Math.round(0xF0 * alpha)));
-				MenuKit.text(context, renderer, name, tx + 6, y - 14, VeloUi.withAlpha(0xFFFFFFFF, a));
+				int tx = at[0] + WIDTH + 3;
+				VeloDraw.fillRounded(context, tx, y + (item - 14) / 2, tw, 14, 4, VeloUi.withAlpha(0xFF0C0B0D, Math.round(0xF0 * alpha)));
+				MenuKit.text(context, renderer, name, tx + 6, y + (item - 14) / 2 + 3, VeloUi.withAlpha(0xFFFFFFFF, a));
 			}
 		}
 	}
@@ -123,19 +112,18 @@ final class VeloDock {
 	/** Opens the clicked entry; it closes back to whatever this page would have closed back to. */
 	static boolean click(VeloWindow window, TextRenderer renderer, double mouseX, double mouseY) {
 		String active = active(window);
-		if (active == null || room(window, window.height) == 0 || mouseY < window.height - HEIGHT - 4 || mouseY >= window.height - 4) {
+		if (active == null || room(window, window.height) == 0) {
 			return false;
 		}
-		int[][] items = layout(renderer, active, window.width);
-		for (int i = 0; i < ITEMS.length; i++) {
-			if (mouseX >= items[i][0] && mouseX < items[i][0] + items[i][1]) {
-				if (!ITEMS[i][0].equals(active)) {
-					open(window, ITEMS[i][0]);
-				}
-				return true;
-			}
+		int[] at = place(window);
+		int i = (int) Math.floor((mouseY - at[1] - PAD) / (at[2] + 1));
+		if (mouseX < at[0] || mouseX >= at[0] + WIDTH || i < 0 || i >= ITEMS.length) {
+			return false;
 		}
-		return false;
+		if (!ITEMS[i][0].equals(active)) {
+			open(window, ITEMS[i][0]);
+		}
+		return true;
 	}
 
 	private static void open(VeloWindow window, String id) {

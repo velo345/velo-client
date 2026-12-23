@@ -181,11 +181,11 @@ public abstract class VeloWindow extends Screen {
 		float f = DenseGui.appliesTo(this) ? DenseGui.factor() : 1f;
 		int dw = (int) Math.floor(screenW * f);
 		int dh = (int) Math.floor(screenH * f);
-		int w = Math.min(requestedWidth, Math.max(160, dw - 24));
 		int dock = VeloDock.room(this, dh);
-		int h = Math.min(requestedHeight, Math.max(120, dh - dock - 24));
-		int x = Math.max(0, (dw - w) / 2);
-		int y = Math.max(0, (dh - dock - h) / 2);
+		int w = Math.min(requestedWidth, Math.max(160, dw - dock - 24));
+		int h = Math.min(requestedHeight, Math.max(120, dh - 24));
+		int x = dock + Math.max(0, (dw - dock - w) / 2);
+		int y = Math.max(0, (dh - h) / 2);
 		return new int[] {Math.round(x / f), Math.round(y / f), Math.round(w / f), Math.round(h / f)};
 	}
 
@@ -219,11 +219,11 @@ public abstract class VeloWindow extends Screen {
 		}
 		int margin = 12;
 		boolean shell = shell();
-		windowWidth = Math.min(shell ? MenuShell.WIDTH : requestedWidth, Math.max(160, this.width - margin * 2));
 		int dock = VeloDock.room(this, this.height);
-		windowHeight = Math.min(shell ? MenuShell.HEIGHT : requestedHeight, Math.max(120, this.height - dock - margin * 2));
-		windowX = Math.max(0, (this.width - windowWidth) / 2);
-		windowY = Math.max(0, (this.height - dock - windowHeight) / 2);
+		windowWidth = Math.min(shell ? MenuShell.WIDTH : requestedWidth, Math.max(160, this.width - dock - margin * 2));
+		windowHeight = Math.min(shell ? MenuShell.HEIGHT : requestedHeight, Math.max(120, this.height - margin * 2));
+		windowX = dock + Math.max(0, (this.width - dock - windowWidth) / 2);
+		windowY = Math.max(0, (this.height - windowHeight) / 2);
 		if (shell && MenuShell.savedX != Integer.MIN_VALUE) {
 			// every page of the menu sits where the frame was dragged to
 			windowX = Math.max(0, Math.min(MenuShell.savedX, this.width - windowWidth));
@@ -232,8 +232,8 @@ public abstract class VeloWindow extends Screen {
 		boolean live = liveStage();
 		if (live) {
 			// docked right, so the world - with you in it - stays clear on the left
-			windowWidth = Math.min(requestedWidth, this.width - 16);
-			windowHeight = this.height - 16 - dock;
+			windowWidth = Math.min(requestedWidth, this.width - 16 - dock);
+			windowHeight = this.height - 16;
 			windowX = this.width - 8 - windowWidth;
 			windowY = 8;
 		}
