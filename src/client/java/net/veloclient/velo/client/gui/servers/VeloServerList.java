@@ -186,11 +186,11 @@ public final class VeloServerList extends ClickableWidget {
 	}
 
 	private int gridW() {
-		return Math.min(column.areaW(getWidth()) - 24, MAX_GRID_W);
+		return column.colW(getWidth(), MAX_GRID_W);
 	}
 
 	private int gridX() {
-		return getX() + (column.areaW(getWidth()) - gridW()) / 2 + column.slideX(getWidth());
+		return getX() + column.colX(getWidth(), gridW());
 	}
 
 	private int columns() {
@@ -553,9 +553,12 @@ public final class VeloServerList extends ClickableWidget {
 		// a wide partner card has room for a real button
 		if (wide) {
 			boolean over = hovered && onJoin(mouseX, mouseY, x, y, w);
-			VeloDraw.fillRounded(context, x + w - 56, y + row.h - 25, 48, 17, 6, over ? 0xFFFFFFFF : 0xE6ECECEF);
+			boolean themed = SceneColumn.available();
+			VeloDraw.fillRounded(context, x + w - 56, y + row.h - 25, 48, 17, 6, themed
+					? (over ? 0xFF000000 : 0xD0000000) | net.veloclient.velo.client.gui.title.TitleKit.accent() & 0xFFFFFF
+					: over ? 0xFFFFFFFF : 0xE6ECECEF);
 			Text join = MenuKit.uiBold("Join");
-			MenuKit.text(context, textRenderer, join, x + w - 32 - MenuKit.width(textRenderer, join) / 2, y + row.h - 20, 0xFF0F0F14);
+			MenuKit.text(context, textRenderer, join, x + w - 32 - MenuKit.width(textRenderer, join) / 2, y + row.h - 20, themed ? 0xFFFFFFFF : 0xFF0F0F14);
 		}
 	}
 

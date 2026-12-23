@@ -61,6 +61,7 @@
 		"EmptyScissorGuardMixin",
 		"PipSizeGuardMixin",
 		"PipTintMixin",
+		"ListLeaveMixin",
 		"EnemyTotemMixin",
 		"EntityDetailLodMixin",
 		"EntityDetailItemsMixin",

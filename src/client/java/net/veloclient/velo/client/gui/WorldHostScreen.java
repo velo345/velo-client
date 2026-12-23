@@ -839,7 +839,11 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		boolean hot = visible(mouseX, mouseY, x, y, w, h);
 		float hv = ease("pill:" + label + ":" + x + ":" + (y - (int) Math.round(scroll)), hot, dt);
 		int lift = Math.round(hv);
-		if (primary) {
+		boolean themed = primary && net.veloclient.velo.client.gui.window.MenuScene.available();
+		if (themed) {
+			int accent = net.veloclient.velo.client.gui.title.TitleKit.accent() & 0xFFFFFF;
+			VeloDraw.fillRounded(context, x, y - lift, w, h, h / 2f, VeloAnim.lerpArgb(0xD0000000 | accent, 0xFF000000 | accent, hv));
+		} else if (primary) {
 			MenuKit.whiteButton(context, x, y - lift, w, h, hv);
 		} else {
 			VeloDraw.fillRounded(context, x, y - lift, w, h, h / 2f, VeloAnim.lerpArgb(0x0AFFFFFF, 0x1EFFFFFF, hv));
@@ -847,7 +851,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		}
 		Text text = MenuKit.uiBold(label);
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, text, w - 6), x + Math.max(3, (w - this.textRenderer.getWidth(text)) / 2),
-				y - lift + (h - 8) / 2, primary ? MenuKit.DARK_TEXT : MenuKit.TEXT);
+				y - lift + (h - 8) / 2, primary && !themed ? MenuKit.DARK_TEXT : MenuKit.TEXT);
 		hit(x, y, w, h, action);
 	}
 

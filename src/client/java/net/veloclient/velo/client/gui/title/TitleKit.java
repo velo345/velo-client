@@ -1,0 +1,101 @@
+package net.veloclient.velo.client.gui.title;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.text.Text;
+import net.veloclient.velo.client.gui.glass.GlassPrefs;
+import net.veloclient.velo.client.gui.widget.VeloAnim;
+import net.veloclient.velo.client.gui.widget.VeloDraw;
+import net.veloclient.velo.client.util.ClientCompat;
+
+/**
+ * The title screen's own material and type, for the menus opened from it: sheets of dark glass with the light on their
+ * top edge, the theme colour flowing onto what you point at, the same big heading.
+ */
+public final class TitleKit {
+
+	/** A sheet at rest, and the same with a finger's weight of white in it. */
+	public static final int SHEET = 0x9411131A;
+	private static final int RED = 0xFFE8283C;
+
+	private TitleKit() {
+	}
+
+	/** Picks the title's type size for a screen {@code height} GUI pixels tall. */
+	private static void size() {
+		int height = MinecraftClient.getInstance().getWindow().getScaledHeight();
+		TitleMenu.deckK = height < 255 ? 8 : height < 285 ? 9 : height < 330 ? 10 : 12;
+		TitleMenu.deckU = TitleMenu.deckK / 30f;
+	}
+
+	/** Title mockup pixels in GUI pixels. */
+	private static float m(float mockup) {
+		return TitleMenu.px(mockup / 1.2f);
+	}
+
+	/** The colour the title screen marks things with. */
+	public static int accent() {
+		ScreenLook.Title look = ScreenLook.title();
+		return look.accent >= 0 ? MenuKit.accent() : GlassPrefs.accent() != GlassPrefs.DEFAULT_ACCENT ? 0xFF000000 | GlassPrefs.accent() : RED;
+	}
+
+	/** The left edge the title screen's column stands on. */
+	public static int margin() {
+		size();
+		return Math.round(m(112));
+	}
+
+	/** A sheet of the title's glass. */
+	public static void sheet(DrawContext context, int x, int y, int w, int h, float radius, int fill) {
+		VeloDraw.fillRounded(context, x, y, w, h, radius, fill);
+		float line = 1f / Math.max(1, ClientCompat.guiScale());   // one screen pixel
+		VeloDraw.fillRounded(context, x + radius, (float) y, w - 2 * radius, line, 0f, 0x1EFFFFFF);
+	}
+
+	/** The corner radius of the title's big rows. */
+	public static float radius() {
+		size();
+		return m(14);
+	}
+
+	/** A big heading with its capitals centred on {@code cy}, starting at {@code x}. */
+	public static void heading(DrawContext context, String words, float x, float cy, int color) {
+		size();
+		var renderer = MinecraftClient.getInstance().textRenderer;
+		TitleMenu.d1Text(context, renderer, TitleMenu.d1(words, "velo"), x, cy, 43f, color, 7);
+	}
+
+	public static int headingWidth(String words) {
+		size();
+		return MenuKit.width(MinecraftClient.getInstance().textRenderer, TitleMenu.d1(words, "velo"));
+	}
+
+	/** One of the title's buttons: glass, and the theme colour with a passing glint under the pointer (or if primary). */
+	public static void button(DrawContext context, ClickableWidget widget, String words, int mouseX, int mouseY, boolean primary) {
+		size();
+		var renderer = MinecraftClient.getInstance().textRenderer;
+		int x = widget.getX(), y = widget.getY(), w = widget.getWidth(), h = widget.getHeight();
+		boolean over = widget.active && (widget.isMouseOver(mouseX, mouseY) || widget.isFocused());
+		float grow = MenuKit.hover(widget, over);
+		float radius = Math.min(h / 2f, m(14));
+		int accent = accent() & 0xFFFFFF;
+		boolean main = primary && widget.active;
+		sheet(context, x, y, w, h, radius, !widget.active ? 0x5A11131A : main ? 0xC8000000 | accent : SHEET);
+		if (grow > 0.01f) {
+			int alpha = Math.round(grow * (main ? 0x37 : 0xD0));
+			VeloDraw.fillRounded(context, x, y, w, h, radius, alpha << 24 | accent);
+			// the glint runs across once as the colour arrives
+			float glint = (float) Math.sin(Math.PI * grow);
+			int gw = Math.round(m(90)), gx = x + Math.round(radius + (w - 2 * radius - gw) * grow);
+			if (glint > 0.02f && gw < w - 2 * radius) {
+				int light = Math.round(glint * 0x48) << 24 | 0xFFFFFF;
+				MenuKit.hGradient(context, gx, y, gw / 2, h, 0x00FFFFFF, light);
+				MenuKit.hGradient(context, gx + gw / 2, y, gw / 2, h, light, 0x00FFFFFF);
+			}
+		}
+		Text label = MenuKit.fit(renderer, TitleMenu.d1(words, "label"), w - 8);
+		int color = widget.active ? VeloAnim.lerpArgb(0xFFE6E7EC, 0xFFFFFFFF, grow) : 0xFF8A8C94;
+		MenuKit.text(context, renderer, label, x + (w - MenuKit.width(renderer, label)) / 2, y + (h - 8) / 2, color);
+	}
+}

@@ -885,6 +885,10 @@ public abstract class VeloWindow extends Screen {
 		int left = windowX + navWidth + 4;
 		int right = windowX + windowWidth;
 		int itemsX = stage[0] + stage[2] + STAGE_GAP - 6;
+		if (overScene()) {
+			color = VeloUi.withAlpha(net.veloclient.velo.client.gui.title.TitleKit.SHEET, Math.round(0x94 * openProgress));
+			radius = Math.max(radius, 12);
+		}
 		if (stageRight()) {
 			VeloDraw.fillRounded(context, left, windowY, stage[0] - 4 - left, windowHeight, radius, color);
 			return;
@@ -1107,17 +1111,24 @@ public abstract class VeloWindow extends Screen {
 					logo * gs, logo * gs, VeloUi.withAlpha(0xFFFFFFFF, alpha));
 			context.getMatrices().popMatrix();
 		}
+		boolean scene = overScene();
 		Text title = net.veloclient.velo.client.gui.title.MenuKit.title13(this.title.getString());
 		int tx = windowX + PADDING + logo + 7;
 		int titleY = windowY + (HEADER_HEIGHT - 10) / 2 + 1;
 		// Geist 13's capitals sit high in the line: 2.5 px down, snapped to whole screen pixels so the text stays crisp
 		float drop = Math.round(2.5f * gs) / (float) gs;
-		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(0f, drop);
-		net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer,
-				net.veloclient.velo.client.gui.title.MenuKit.fit(this.textRenderer, title, windowWidth - PADDING * 2 - 60), tx, titleY,
-				VeloUi.withAlpha(0xFFFFFFFF, alpha));
-		context.getMatrices().popMatrix();
+		int titleW = this.textRenderer.getWidth(title);
+		if (scene) {
+			net.veloclient.velo.client.gui.title.TitleKit.heading(context, this.title.getString(), tx, windowY + HEADER_HEIGHT / 2f, VeloUi.withAlpha(0xFFFFFFFF, alpha));
+			titleW = net.veloclient.velo.client.gui.title.TitleKit.headingWidth(this.title.getString());
+		} else {
+			context.getMatrices().pushMatrix();
+			context.getMatrices().translate(0f, drop);
+			net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer,
+					net.veloclient.velo.client.gui.title.MenuKit.fit(this.textRenderer, title, windowWidth - PADDING * 2 - 60), tx, titleY,
+					VeloUi.withAlpha(0xFFFFFFFF, alpha));
+			context.getMatrices().popMatrix();
+		}
 		if (tabs == null || tabs.length == 0 || tabsInColumn()) {
 			tabX = new int[0];
 			if (tabs != null && tabsInColumn()) {
@@ -1127,7 +1138,7 @@ public abstract class VeloWindow extends Screen {
 		}
 		int h = 18;
 		int y = windowY + (HEADER_HEIGHT - h) / 2;
-		int x = tx + this.textRenderer.getWidth(title) + 14;
+		int x = tx + titleW + 14;
 		tabX = new int[tabs.length];
 		tabW = new int[tabs.length];
 		Text[] labels = new Text[tabs.length];
@@ -1160,13 +1171,13 @@ public abstract class VeloWindow extends Screen {
 			}
 			pillX += (tabX[active] - pillX) * 0.25f;
 			pillW += (tabW[active] - pillW) * 0.25f;
-			VeloDraw.fillRounded(context, pillX, y + 2, pillW, h - 4, (h - 4) / 2f, VeloUi.withAlpha(0xFFF5F6F9, alpha));
+			VeloDraw.fillRounded(context, pillX, y + 2, pillW, h - 4, (h - 4) / 2f, VeloUi.withAlpha(scene ? net.veloclient.velo.client.gui.title.TitleKit.accent() : 0xFFF5F6F9, alpha));
 		}
 		int textY = y + (h - 8) / 2 + 1;
 		for (int i = 0; i < tabs.length; i++) {
 			boolean on = i == active;
 			boolean hovered = !on && mouseX >= tabX[i] && mouseX < tabX[i] + tabW[i] && mouseY >= y && mouseY < y + h;
-			int color = on ? 0xFF141416 : hovered ? 0xFFFFFFFF : 0xB8FFFFFF;
+			int color = on ? scene ? 0xFFFFFFFF : 0xFF141416 : hovered ? 0xFFFFFFFF : 0xB8FFFFFF;
 			net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, labels[i], tabX[i] + pad, textY,
 					VeloUi.withAlpha(color, Math.round(((color >>> 24) & 0xFF) * alpha / 255f)));
 			String badge = headerTabBadge(i);

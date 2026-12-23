@@ -102,6 +102,17 @@ public final class VeloSkin {
 		if (!(widget instanceof ClickableWidget w) || !SKINNED.contains(w) || !w.visible) {
 			return false;
 		}
+		boolean scene = net.veloclient.velo.client.gui.window.MenuScene.available();
+		if (w instanceof TextFieldWidget && scene) {
+			int fx = w.getX() - 7;
+			int fy = w.getY() - 6;
+			float r = Math.min(10f, net.veloclient.velo.client.gui.title.TitleKit.radius());
+			net.veloclient.velo.client.gui.title.TitleKit.sheet(context, fx, fy, w.getWidth() + 14, w.getHeight() + 6, r, 0xB411131A);
+			if (w.isFocused()) {
+				VeloDraw.strokeRounded(context, fx, fy, w.getWidth() + 14, w.getHeight() + 6, r, 1f, net.veloclient.velo.client.gui.title.TitleKit.accent());
+			}
+			return false;
+		}
 		if (w instanceof TextFieldWidget) {
 			int fx = w.getX() - 7;
 			int fy = w.getY() - 6;
@@ -111,11 +122,24 @@ public final class VeloSkin {
 			VeloStyle.drawInputField(context, fx, fy, fw, fh, w.isFocused(), over);
 			return false;
 		}
+		if (isTitle(w) && scene) {
+			String words = MenuKit.plainLabel(w.getMessage().getString(), "");
+			float cy = w.getY() + w.getHeight() / 2f;
+			float x = SceneColumn.HEADINGS.contains(w) ? w.getX() : w.getX() + w.getWidth() / 2f - words.length() * 4f;
+			// the list screens say it the title screen's way
+			String said = words.equals("Play Multiplayer") ? "Multiplayer" : words.equals("Select World") ? "Singleplayer" : words;
+			net.veloclient.velo.client.gui.title.TitleKit.heading(context, said, x, cy, 0xFFFFFFFF);
+			return true;
+		}
 		if (isTitle(w)) {
 			var textRenderer = MinecraftClient.getInstance().textRenderer;
 			Text title = MenuKit.uiBold(MenuKit.plainLabel(w.getMessage().getString(), ""));   // never cut: labels are sized to vanilla's narrower font
 			MenuKit.text(context, textRenderer, title, w.getX() + (w.getWidth() - MenuKit.width(textRenderer, title)) / 2,
 					w.getY() + (w.getHeight() - 8) / 2, MenuKit.TEXT);
+			return true;
+		}
+		if (scene) {
+			net.veloclient.velo.client.gui.title.TitleKit.button(context, w, MenuKit.plainLabel(w.getMessage().getString(), ""), mouseX, mouseY, PRIMARY.contains(w));
 			return true;
 		}
 		boolean hovered = w.active && (w.isMouseOver(mouseX, mouseY) || w.isFocused());

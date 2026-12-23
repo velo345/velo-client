@@ -61,11 +61,11 @@ public final class VeloWorldList extends ClickableWidget {
 	private final SceneColumn column = new SceneColumn();
 
 	private int cardW() {
-		return Math.min(column.areaW(getWidth()) - 24, 420);
+		return column.colW(getWidth(), 420);
 	}
 
 	private int cardX() {
-		return getX() + (column.areaW(getWidth()) - cardW()) / 2 + column.slideX(getWidth());
+		return getX() + column.colX(getWidth(), cardW());
 	}
 
 	@Override
