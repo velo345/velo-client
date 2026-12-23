@@ -895,11 +895,13 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
         let mut vertices = Vec::new();
         let mut draws = Vec::new();
         let mut taken = Vec::new();
+        // the spots still held by someone on the way out: their successor comes once they are gone, not beside them
+        let leaving: Vec<(f32, f32)> = s.cast.iter().filter(|t| t.gone.is_some()).map(|t| (t.actor.right, t.actor.forward)).collect();
         for (i, t) in s.cast.iter_mut().enumerate() {
             let a = &t.actor;
             // figures arrive once the ground under them stands
             if t.born.is_none() {
-                if time < 0.9 + i as f32 * 0.15 {
+                if time < 0.9 + i as f32 * 0.15 || leaving.contains(&(a.right, a.forward)) {
                     continue;
                 }
                 t.born = Some(now);
