@@ -86,6 +86,23 @@ public final class MouseDeck {
 		}
 
 		float[] shell = spline(kind == MouseKind.SYMMETRIC || kind == MouseKind.PLAIN ? SYMMETRIC : ERGONOMIC, bx, by, bodyW, bodyH);
+		// The cord leaves the nose and bends away.
+		float lead = by - y;
+		if (lead > 5) {
+			float thick = Math.max(2f, bodyW * 0.04f);
+			float fromX = bx + bodyW * 0.5f;
+			float lastX = fromX;
+			float lastY = by + 2;
+			for (int i = 1; i <= 10; i++) {
+				float t = i / 10f;
+				float nextX = fromX + bodyW * 0.3f * t * t;
+				float nextY = by + 2 - (lead + 2) * t;
+				VeloDraw.line(context, lastX, lastY, nextX, nextY, thick, 0xFF2A2A31);
+				lastX = nextX;
+				lastY = nextY;
+			}
+			VeloDraw.fillRounded(context, fromX - thick, by - thick * 1.6f, thick * 2, thick * 2.6f, thick * 0.7f, 0xFF1A1A20);
+		}
 		// Ground shadow and the shell.
 		VeloDraw.shadow(context, Math.round(bx + bodyW * 0.14f), Math.round(by + bodyH * 0.1f), Math.round(bodyW * 0.72f),
 				Math.round(bodyH * 0.82f), Math.round(bodyW * 0.34f), 14, 6, 0x80000000);
@@ -121,19 +138,34 @@ public final class MouseDeck {
 			}
 		}
 
+		// Light falling on the hump, a textured thumb rest and the well the wheel turns in.
+		InputShapes.fill(context, pill(bx + bodyW * 0.22f, by + bodyH * 0.5f, bodyW * 0.3f, bodyH * 0.4f, bodyW * 0.15f), 0x1CFFFFFF, 0x00FFFFFF);
+		if (!grid) {
+			float[] rest = flank(shell, bx, bodyW, by + bodyH * 0.67f, by + bodyH * 0.84f);
+			InputShapes.fill(context, rest, 0x60000000, 0x30000000);
+			for (float ty = by + bodyH * 0.7f; ty < by + bodyH * 0.82f; ty += Math.max(3f, bodyH * 0.03f)) {
+				VeloDraw.fillRounded(context, bx + bodyW * 0.12f, ty, bodyW * 0.08f, px * 2, px, 0x30FFFFFF);
+			}
+		}
+		VeloDraw.fillRounded(context, cx - wheelW / 2 - seam * 1.5f, wheelTop - seam * 2, wheelW + seam * 3, wheelH + seam * 4, wheelW * 0.6f, 0xFF050507);
 		for (Button button : drawn) {
 			paint(context, button.id(), button.outline(), look.apply(button.id()), mouseX, mouseY, click, hits, placed, px);
 		}
-		// Wheel tread.
-		int tread = look.apply(MIDDLE).selected() ? 0x70FFFFFF : 0x38FFFFFF;
-		for (float ty = wheelTop + wheelH * 0.2f; ty < wheelTop + wheelH * 0.82f; ty += Math.max(px * 4, wheelH * 0.13f)) {
-			VeloDraw.fillRounded(context, cx - wheelW * 0.28f, ty, wheelW * 0.56f, px * 1.5f, px * 0.75f, tread);
+		// Wheel: a ridged metal roller, brightest down its middle.
+		VeloDraw.fillRounded(context, cx - wheelW * 0.2f, wheelTop + wheelH * 0.08f, wheelW * 0.4f, wheelH * 0.84f, wheelW * 0.2f, 0x24FFFFFF);
+		int tread = look.apply(MIDDLE).selected() ? 0x90FFFFFF : 0x60FFFFFF;
+		float step = Math.max(px * 5, wheelH * 0.11f);
+		for (float ty = wheelTop + wheelH * 0.16f; ty < wheelTop + wheelH * 0.84f; ty += step) {
+			VeloDraw.fillRounded(context, cx - wheelW * 0.34f, ty, wheelW * 0.68f, px * 2, px, 0xA0000000);
+			VeloDraw.fillRounded(context, cx - wheelW * 0.34f, ty + px * 2, wheelW * 0.68f, px, px / 2, tread);
 		}
-		// Accent light on the palm.
+		// Velo's V on the palm.
 		if (kind != MouseKind.PLAIN) {
-			float dot = bodyW * 0.11f;
-			VeloDraw.fillRounded(context, cx - dot / 2, by + bodyH * 0.8f, dot, dot, dot / 2, VeloUi.withAlpha(MenuKit.accent(), 0xB0));
-			VeloDraw.fillRounded(context, cx - dot * 0.3f, by + bodyH * 0.8f + dot * 0.2f, dot * 0.6f, dot * 0.6f, dot * 0.3f, SHELL_BOTTOM);
+			float s = bodyW * 0.08f;
+			float ly = by + bodyH * 0.8f;
+			int accent = VeloUi.withAlpha(MenuKit.accent(), 0xE0);
+			VeloDraw.line(context, cx - s, ly, cx, ly + s * 1.6f, Math.max(1.5f, s * 0.35f), accent);
+			VeloDraw.line(context, cx, ly + s * 1.6f, cx + s, ly, Math.max(1.5f, s * 0.35f), accent);
 		}
 		for (Button button : drawn) {
 			if (button.id().equals(LEFT) || button.id().equals(RIGHT)) {

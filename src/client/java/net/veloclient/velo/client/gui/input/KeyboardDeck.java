@@ -136,17 +136,24 @@ public final class KeyboardDeck {
 		float bh = board.height() * u;
 		float ox = snap(x + (w - bw) / 2f, px);
 		float oy = snap(y + (h - bh) / 2f, px);
-		float pad = Math.min(6f, u * 0.3f);
+		float pad = snap(Math.min(9f, u * 0.5f), px);
+		float well = snap(pad * 0.45f, px);
+		float depth = Math.max(px * 4, snap(u * 0.22f, px));
 
-		// The case: a dark plate with a soft shadow and a lit top edge.
-		VeloDraw.shadow(context, Math.round(ox - pad), Math.round(oy - pad), Math.round(bw + pad * 2), Math.round(bh + pad * 2), 9, 9, 4, 0x70000000);
-		VeloDraw.fillRounded(context, ox - pad, oy - pad, bw + pad * 2, bh + pad * 2 + 2, pad + 3, 0xFF0A0A0D);
-		VeloDraw.fillRounded(context, ox - pad, oy - pad, bw + pad * 2, bh + pad * 2, pad + 3, 0xF026262D);
-		VeloDraw.fillRounded(context, ox - pad, oy - pad + px, bw + pad * 2, bh + pad * 2 - px, pad + 3, 0xF0141418);
+		// The case: a frame with a front edge, and the sunken plate the switches sit in.
+		VeloDraw.shadow(context, Math.round(ox - pad), Math.round(oy - pad), Math.round(bw + pad * 2), Math.round(bh + pad * 2 + depth), 9, 14, 6, 0x90000000);
+		float cr = pad + 2;
+		VeloDraw.fillRounded(context, ox - pad, oy - pad, bw + pad * 2, bh + pad * 2 + depth, cr, 0xFF0C0C10);
+		VeloDraw.fillRounded(context, ox - pad, oy - pad, bw + pad * 2, bh + pad * 2, cr, 0xFF4A4A55);
+		VeloDraw.fillRounded(context, ox - pad, oy - pad + px * 2, bw + pad * 2, bh + pad * 2 - px * 2, cr, 0xFF2A2A32);
+		VeloDraw.fillRounded(context, ox - well, oy - well, bw + well * 2, bh + well * 2, well + 2, 0xFF08080B);
+		VeloDraw.fillRounded(context, ox - well, oy - well + px * 2, bw + well * 2, bh + well * 2 - px * 2, well + 2, 0xFF121217);
 
-		float gap = Math.max(px * 2, snap(u * 0.08f, px));
+		float gap = Math.max(px * 2, snap(u * 0.06f, px));
 		float radius = Math.max(1.5f, u * 0.14f);
-		float lip = Math.max(px * 2, snap(u * 0.13f, px));
+		float side = Math.max(px * 2, snap(u * 0.09f, px));
+		float back = Math.max(px, snap(u * 0.04f, px));
+		float front = Math.max(px * 3, snap(u * 0.18f, px));
 		List<Runnable> legendsLater = new ArrayList<>();
 		List<Runnable> tallLater = new ArrayList<>();
 		VeloDraw.beginBatch();
@@ -159,43 +166,45 @@ public final class KeyboardDeck {
 			float kh = snap(cap.h() * u - gap, px);
 			boolean hover = VeloUi.inside(mouseX, mouseY, Math.round(kx), Math.round(ky), Math.round(kw), Math.round(kh));
 			boolean down = isDown(id);
-			float sink = down ? snap(lip * 0.6f, px) : 0;
+			float sink = down ? snap(front * 0.6f, px) : 0;
 			int face = face(state, hover, down);
+			int skirt = VeloAnim.lerpArgb(face, 0xFF000000, 0.42f);
+			// the sculpted top, smaller than the cap's footprint: what's left around it is the cap's sides
+			float fx = kx + side;
+			float fy = ky + back + sink;
+			float fw = kw - side * 2;
+			float fh = kh - back - front;
 			if (cap.isoEnter()) {
 				float notch = snap(0.25f * u, px);
 				float mid = snap(oy + (cap.y() + 1) * u - gap / 2, px);
 				tallLater.add(() -> {
-					InputShapes.fill(context, isoOutline(kx, ky, kw, kh, notch, mid, radius), 0xFF0B0B0E, 0xFF0B0B0E);
-					InputShapes.fill(context, isoOutline(kx + px, ky + sink, kw - px * 2, kh - lip, notch, mid - lip, radius),
-							lighten(face, 0.05f), face);
+					InputShapes.fill(context, isoOutline(kx, ky + sink, kw, kh - sink, notch, mid, radius), skirt, skirt);
+					float[] top = isoOutline(fx, fy, fw, fh, notch, mid - front, radius);
+					InputShapes.fill(context, top, lighten(face, 0.09f), face);
 					if (state.conflict() || state.selected() || state.free()) {
-						InputShapes.stroke(context, isoOutline(kx + px, ky + sink, kw - px * 2, kh - lip, notch, mid - lip, radius),
-								state.selected() ? 1.2f : 1f, ring(state));
+						InputShapes.stroke(context, top, state.selected() ? 1.2f : 1f, ring(state));
 					}
 				});
 			} else {
-				VeloDraw.fillRounded(context, kx, ky, kw, kh, radius, 0xFF0B0B0E);
-				float fx = kx + px;
-				float fy = ky + sink;
-				float fw = kw - px * 2;
-				float fh = kh - lip;
-				// a light rim along the top of the cap, then the face
-				VeloDraw.fillRounded(context, fx, fy, fw, fh, radius, lighten(face, state.dim() ? 0.02f : 0.13f));
+				VeloDraw.fillRounded(context, kx, ky + px * 3, kw, kh, radius + 1, 0x90000000);
+				VeloDraw.fillRounded(context, kx, ky + sink, kw, kh - sink, radius + 1, lighten(skirt, 0.08f));
+				VeloDraw.fillRounded(context, kx, ky + sink + px * 2, kw, kh - sink - px * 2, radius + 1, skirt);
+				// a light rim along the back of the top, then the face
+				VeloDraw.fillRounded(context, fx, fy, fw, fh, radius, lighten(face, state.dim() ? 0.03f : 0.18f));
 				VeloDraw.fillRounded(context, fx, fy + px, fw, fh - px, radius, face);
 				if (state.tint() != 0 && !state.dim()) {
 					float bar = Math.max(px * 2, snap(u * 0.07f, px));
-					VeloDraw.fillRounded(context, fx + fw * 0.22f, fy + fh - bar - px * 2, fw * 0.56f, bar, bar / 2,
+					VeloDraw.fillRounded(context, fx + fw * 0.22f, ky + kh - front / 2 - bar / 2, fw * 0.56f, bar, bar / 2,
 							state.conflict() ? CONFLICT : state.tint());
 				}
 				if (state.conflict() || state.free()) {
 					VeloDraw.strokeRounded(context, fx, fy, fw, fh, radius, 1f, state.conflict() ? CONFLICT : 0x803DDC97);
 				}
 				if (state.selected()) {
-					VeloDraw.strokeRounded(context, kx - 1, ky - 1, kw + 2, kh + 2, radius + 1, 1.2f, MenuKit.accent());
+					VeloDraw.strokeRounded(context, kx - 1, ky - 1, kw + 2, kh + 2, radius + 2, 1.2f, MenuKit.accent());
 				}
 			}
-			float legendTop = ky + sink;
-			legendsLater.add(() -> legend(context, renderer, legends, cap, state, kx, legendTop, kw, kh - lip, u));
+			legendsLater.add(() -> legend(context, renderer, legends, cap, state, fx, fy, fw, fh, u));
 			placed.at(id, kx, ky, kw, kh);
 			hits.add(new VeloUi.Hit(Math.round(kx), Math.round(ky), Math.round(kw), Math.round(kh), () -> click.accept(id)));
 		}
@@ -238,28 +247,54 @@ public final class KeyboardDeck {
 
 	private static void legend(DrawContext context, TextRenderer renderer, KeyLegends legends, Cap cap, KeyLook state,
 			float x, float y, float w, float h, float u) {
-		int colour = state.dim() ? 0xFF4C4C56 : state.reserved() ? 0xFF6E6E78 : 0xFFF2F2F5;
+		int colour = state.dim() ? 0xFF4C4C56 : state.reserved() ? 0xFF77777F : 0xFFF2F2F5;
 		if (cap.isoEnter()) {
-			label(context, renderer, MenuKit.uiBold("Enter"), x + 2, y + u * 0.25f, w - 4, colour);
+			word(context, renderer, "Enter", x + 1, y + u * 0.3f, w - 2, u * 0.7f, colour);
 			return;
 		}
 		String id = cap.id();
 		String main = legends.main(id);
 		String shifted = legends.shifted(id);
-		boolean tagged = state.tag() != null && u >= 26 && h >= 22 && !state.dim()
-				&& MenuKit.width(renderer, MenuKit.small(state.tag())) <= w - 4;
-		float room = tagged ? h - 9 : h - (state.tint() != 0 ? 2 : 0);
-		if (shifted != null && !shifted.equals(main) && room >= MenuKit.H_UI * 2 + 2) {
+		boolean tagged = state.tag() != null && u >= 26 && h >= 20 && !state.dim()
+				&& MenuKit.width(renderer, MenuKit.small(state.tag())) <= w - 2;
+		float room = tagged ? h - 8 : h;
+		if (shifted != null && !shifted.equals(main) && room >= MenuKit.H_UI * 2 + 3) {
 			float step = Math.min(10f, room / 2f);
 			float top = y + (room - step - MenuKit.H_UI) / 2f;
 			label(context, renderer, MenuKit.ui(shifted), x, top, w, state.dim() ? 0xFF3E3E47 : 0xFF9A9AA6);
 			label(context, renderer, MenuKit.uiBold(main), x, top + step, w, colour);
 		} else {
-			label(context, renderer, MenuKit.uiBold(main), x, y + (room - MenuKit.H_UI) / 2f, w, colour);
+			word(context, renderer, main, x, y, w, room, colour);
 		}
 		if (tagged) {
-			label(context, renderer, MenuKit.small(state.tag()), x, y + h - 10, w, state.conflict() ? 0xFFFFB0B2 : 0xFFC4C4CE);
+			label(context, renderer, MenuKit.small(state.tag()), x, y + h - 8, w, state.conflict() ? 0xFFFFB0B2 : 0xFFC4C4CE);
 		}
+	}
+
+	/** A key's name: full size if it fits, else the small font, else on two lines like printed keycaps. */
+	private static void word(DrawContext context, TextRenderer renderer, String name, float x, float y, float w, float h, int colour) {
+		Text big = MenuKit.uiBold(name);
+		if (MenuKit.width(renderer, big) <= w - 2) {
+			label(context, renderer, big, x, y + (h - MenuKit.H_UI) / 2f, w, colour);
+			return;
+		}
+		Text small = MenuKit.small(name);
+		String[] lines = switch (name) {
+			case "PrtSc" -> new String[] {"Prt", "Sc"};
+			case "ScrLk" -> new String[] {"Scr", "Lk"};
+			case "Pause" -> new String[] {"Pau", "se"};
+			case "PgUp" -> new String[] {"Pg", "Up"};
+			case "PgDn" -> new String[] {"Pg", "Dn"};
+			case "Home" -> new String[] {"Ho", "me"};
+			default -> null;
+		};
+		if (lines != null && !name.equals("Pause") && !name.equals("Home") && MenuKit.width(renderer, small) > w - 2 && h >= 11) {
+			float top = y + (h - 12) / 2f;
+			label(context, renderer, MenuKit.small(lines[0]), x, top, w, colour);
+			label(context, renderer, MenuKit.small(lines[1]), x, top + 6, w, colour);
+			return;
+		}
+		label(context, renderer, small, x, y + (h - 6) / 2f, w, colour);
 	}
 
 	/** Centred on [x, x + w]; shrinks to fit rather than being cut off. */

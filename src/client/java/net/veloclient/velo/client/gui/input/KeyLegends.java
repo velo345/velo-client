@@ -84,10 +84,12 @@ public final class KeyLegends {
 			case "left.win", "right.win" -> mac ? "Cmd" : windows ? "Win" : "Super";
 			case "space" -> "Space";
 			case "enter", "keypad.enter" -> "Enter";
-			case "backspace" -> "⌫";
+			case "backspace" -> "Back";
 			case "menu" -> "Menu";
-			case "print.screen" -> "Print";
-			case "scroll.lock" -> "Scroll";
+			// the extra key beside the left Shift on ISO boards, which the game only calls "World 2"
+			case "world.1", "world.2" -> family() == Family.UK ? "\\" : "<";
+			case "print.screen" -> "PrtSc";
+			case "scroll.lock" -> "ScrLk";
 			case "pause" -> "Pause";
 			case "insert" -> "Ins";
 			case "delete" -> "Del";

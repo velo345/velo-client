@@ -177,7 +177,7 @@ final class KeyboardMapView {
 		int stripH = h >= 190 ? 56 : 46;
 		int stageY = y + 21;
 		int stageH = h - 21 - stripH - 5;
-		int mouseW = Math.max(96, Math.min(240, Math.round(w * 0.26f)));
+		int mouseW = Math.max(96, Math.min(240, Math.round(w * 0.23f)));
 		int boardW = w - mouseW - 6;
 		int boardH = stageH - (elsewhere.isEmpty() ? 0 : 15);
 		String query = host.query().trim().toLowerCase(Locale.ROOT);
