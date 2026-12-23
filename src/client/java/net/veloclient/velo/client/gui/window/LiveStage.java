@@ -276,7 +276,8 @@ public final class LiveStage {
 	private static double[] offset(float yawDegrees, float pitchDegrees, double from, double e) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		double half = Math.tan(Math.toRadians(client.options.getFov().getValue()) / 2.0);
-		double full = Math.max(1.9, Math.min(4.0, 1.8 / half)) * zoom;
+		// 1.3: you stand clear of the loadouts and the header buttons of the short window
+		double full = Math.max(1.9, Math.min(4.0, 1.8 / half)) * 1.3 * zoom;
 		double aspect = client.getWindow().getScaledWidth() / (double) Math.max(1, client.getWindow().getScaledHeight());
 		double side = (1.0 - 2.0 * centre) * full * half * aspect * e;
 		double distance = from + (full - from) * e;

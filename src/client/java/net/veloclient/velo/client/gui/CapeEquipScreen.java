@@ -599,15 +599,8 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		var looks = net.veloclient.velo.client.cosmetics.Loadouts.all();
 		int px = stageX();
 		int py = stageBottom() + 8;
-		// only as tall as its chips: the world stays visible under it
-		int ph = frameBottom - py;
-		var chips = loadoutChips(font);
-		if (!chips.isEmpty()) {
-			int[] last = chips.get(chips.size() - 1);
-			ph = Math.min(ph, last[1] + last[3] + 8 - py);
-		}
-		VeloDraw.fillRounded(context, px, py, showcaseW(), ph, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x8C14161C));
-		VeloDraw.strokeRounded(context, px, py, showcaseW(), ph, 8, 0x10FFFFFF);
+		// ends on the same line as the columns beside it
+		VeloDraw.fillRounded(context, px, py, showcaseW(), frameBottom - py, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x8C14161C));
 		MenuKit.text(context, font, MenuKit.uiBold("Loadouts"), px + 10, py + 9, MenuKit.TEXT);
 		for (int[] c : loadoutChips(font)) {
 			boolean hovered = MenuKit.inside(mouseX, mouseY, c[0], c[1], c[2], c[3]);
@@ -669,14 +662,9 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		int x = showcaseX();
 		int y = contentY();
 		int h = stageBottom() - y;
-		// launcher stage: the same dark panel with a soft light on the floor under the player
+		// launcher stage: the same flat dark panel as the columns beside it
 		VeloDraw.fillRounded(context, x, y, showcaseW(), h, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x12FFFFFF));
 		VeloDraw.strokeRounded(context, x, y, showcaseW(), h, 8, 0x10FFFFFF);
-		int fy = y + h - 46;
-		if (!net.veloclient.velo.client.gui.widget.VeloStyle.glass()) {
-			// (glass: no floor glow - with the white accent it was a stray white line)
-			VeloDraw.fillRoundedGradient(context, x + showcaseW() / 6, fy, showcaseW() * 2 / 3, 18, 9, 0x00000000, VeloUi.withAlpha(MenuKit.accent(), 0x18));
-		}
 	}
 
 	@Override
@@ -686,13 +674,10 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		if (!live) {
 			renderStage(context);
 		} else {
-			// over the world: a soft plate behind the name and the loadouts under it keeps them readable
+			// over the world: a soft plate behind the name keeps it readable
 			if (!aurasTab && !wingsTab && !wearTab && selectedId != null) {
 				VeloDraw.fillRounded(context, showcaseX(), stageBottom() - 76, showcaseW(), 44, 8, 0x99121315);
 			}
-			if (!net.veloclient.velo.client.gui.title.TitleKit.floating) {
-					VeloDraw.fillRounded(context, stageX(), stageBottom() + 8, showcaseW(), contentBottom() - stageBottom() - 8, 8, 0xD9121315);
-				}
 		}
 		renderSlots(context, mouseX, mouseY);
 		if (!live) {
@@ -1175,10 +1160,10 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		int showcaseX = showcaseX();
 		addStagePreview(showcaseX);
 
-		// Right: the collection - Velo Cloaks | My Uploads | Community, the All / Animated / Static chips on every tab.
+		// Right: the collection - Velo Cloaks | My Uploads | Community, underline tabs on top.
 		int gridX = rightX();
 		int listWidth = rightW();
-		int gridTop = rightTop() + (cloakTab == 2 ? CLOAK_GRID_TOP_COMMUNITY : CLOAK_GRID_TOP) + cloakExtra();
+		int gridTop = rightTop() + (cloakTab == 2 ? CLOAK_GRID_TOP_COMMUNITY : CLOAK_GRID_TOP);
 		int gridHeight = contentBottom() - gridTop - 14;
 		gridColumns = Math.max(3, (listWidth + TILE_GAP) / (104 + TILE_GAP));
 		int capeTileW = (listWidth - 6 - (gridColumns - 1) * TILE_GAP) / gridColumns;
@@ -1208,9 +1193,6 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 			scrollRegion.addRow(importTile);
 		}
 		for (CapeDefinition definition : cloaksOf(cloakTab)) {
-			if (cloakFilter == 1 && !definition.animated() || cloakFilter == 2 && definition.animated()) {
-				continue;
-			}
 			boolean equipped = definition.id().equals(equippedId);
 			VeloCapeTile tile = new VeloCapeTile(0, 0, capeTileW, capeIconH, definition, equipped,
 					() -> this.client.setScreen(new CapeEditScreen(this, definition)),
@@ -1240,10 +1222,9 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 			menus.put(tile, () -> cloakMenu(definition, equipped, upload, plus));
 		}
 		if (cloakTab == 0 && scrollRegion.rowsSnapshot().isEmpty()) {
-			VeloButton get = new VeloButton(0, 0, capeTileW, regionTileH, Text.literal("Store"),
-					b -> this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this)));
-			addSelectableChild(get);
-			scrollRegion.addRow(get);
+			// nothing owned yet: one inviting card instead of a lone tile
+			addDrawableChild(new net.veloclient.velo.client.gui.store.StoreTeaser(gridX, gridTop, listWidth, Math.min(gridHeight, 190),
+					() -> this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this))));
 		}
 
 		scrollRegion.layoutGrid(gridColumns, regionTileW, regionTileH, TILE_GAP);
@@ -1253,14 +1234,14 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 
 	/** 0 Velo Cloaks (bought, event), 1 My Uploads, 2 Community - kept while the game runs. */
 	private static int cloakTab;
-	/** 0 All, 1 Animated, 2 Static (every tab). */
-	private static int cloakFilter;
+	private static float cloakLineX = -1;
+	private static float cloakLineW;
 	private static String communitySort = "new";
 	private static String communityQuery = "";
 	private static final int CLOAK_GRID_TOP = 42;
 	private static final int CLOAK_GRID_TOP_COMMUNITY = 64;
 	private static final String[] CLOAK_TABS = {"Velo Cloaks", "My Uploads", "Community"};
-	private static final String[] CLOAK_FILTERS = {"All", "Animated", "Static"};
+	private static final String[] CLOAK_TABS_SHORT = {"Velo", "Uploads", "Community"};
 	private net.minecraft.client.gui.widget.TextFieldWidget communitySearch;
 	private long seenCloakChanges = -1;
 	/** Velo Cloaks / My Uploads counts for the switch (counted at layout, drawn every frame). */
@@ -1338,9 +1319,6 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		int tileH = tileW * 5 / 4 + VeloCapeTile.NAME_H + 9;
 		regionTileH = tileH;
 		for (CloakLibraryClient.Community cloak : CloakLibraryClient.community()) {
-			if (cloakFilter == 1 && !cloak.animated() || cloakFilter == 2 && cloak.animated()) {
-				continue;
-			}
 			boolean locked = cloak.animated() && !plus;
 			var tile = new net.veloclient.velo.client.gui.widget.VeloCommunityCloakTile(tileW, tileH, cloak, cloak.capeId().equals(wornRef), locked,
 					() -> wearCommunity(cloak, locked));
@@ -1374,7 +1352,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 				() -> CloakLibraryClient.report(cloak, "Reported from the Locker", error -> status = Text.literal(error == null ? "Reported - thanks" : error))));
 	}
 
-	/** The switch row (tabs + chips) and Community's sort pills: returns true when a click hit one of them. */
+	/** The tab row and Community's sort pills: returns true when a click hit one of them. */
 	private boolean cloakControlsClick(double mouseX, double mouseY) {
 		if (aurasTab || wingsTab || wearTab) {
 			return false;
@@ -1385,16 +1363,6 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 				if (cloakTab != i) {
 					cloakTab = i;
 					selectedId = null;
-					layoutContent();
-				}
-				return true;
-			}
-		}
-		for (int i = 0; i < CLOAK_FILTERS.length; i++) {
-			int[] box = cloakFilterBox(i);
-			if (MenuKit.inside((int) mouseX, (int) mouseY, box[0], box[1], box[2], box[3])) {
-				if (cloakFilter != i) {
-					cloakFilter = i;
 					layoutContent();
 				}
 				return true;
@@ -1416,48 +1384,18 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		return false;
 	}
 
-	/** Still too narrow without the counts: the filter chips get their own row. */
-	private int cloakExtra() {
-		return cloakRowWidth() > rightW() ? 18 : 0;
-	}
-
-	private int cloakRowWidth() {
-		int needed = 3 + 6;
-		for (int k = 0; k < CLOAK_TABS.length; k++) {
-			needed += this.textRenderer.getWidth(MenuKit.ui(CLOAK_TABS[k])) + 16;
-		}
-		for (String filter : CLOAK_FILTERS) {
-			needed += this.textRenderer.getWidth(MenuKit.ui(filter)) + 14 + 4;
-		}
-		return needed;
-	}
-
-	/** The segmented switch under the title: one pill track, three equal-padded segments. */
+	/** Three equal columns across the panel. */
 	private int[] cloakTabBox(int i) {
-		int x = rightX() + 3;
-		for (int k = 0; k < i; k++) {
-			x += cloakTabWidth(k);
-		}
-		return new int[] {x, rightTop() + 21, cloakTabWidth(i), 14};
+		int w = rightW() / CLOAK_TABS.length;
+		return new int[] {rightX() + i * w, rightTop() + 21, w, 16};
 	}
 
-	/** Text plus the same padding on every segment; the padding shrinks so the row never leaves the panel. */
-	private int cloakTabWidth(int i) {
-		int text = 0;
+	private String cloakTabLabel(int i) {
+		int widest = 0;
 		for (String tab : CLOAK_TABS) {
-			text += this.textRenderer.getWidth(MenuKit.ui(tab));
+			widest = Math.max(widest, this.textRenderer.getWidth(MenuKit.uiBold(tab)));
 		}
-		int pad = Math.max(4, Math.min(16, (rightW() - 6 - text) / CLOAK_TABS.length));
-		return this.textRenderer.getWidth(MenuKit.ui(CLOAK_TABS[i])) + pad;
-	}
-
-	private int[] cloakFilterBox(int i) {
-		int right = rightX() + rightW();
-		for (int k = CLOAK_FILTERS.length - 1; k > i; k--) {
-			right -= this.textRenderer.getWidth(MenuKit.ui(CLOAK_FILTERS[k])) + 14 + 4;
-		}
-		int w = this.textRenderer.getWidth(MenuKit.ui(CLOAK_FILTERS[i])) + 14;
-		return new int[] {right - w, rightTop() + 21 + cloakExtra(), w, 14};
+		return widest + 4 > rightW() / CLOAK_TABS.length ? CLOAK_TABS_SHORT[i] : CLOAK_TABS[i];
 	}
 
 	private int[] sortBox(int i) {
@@ -1465,52 +1403,44 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		if (i == 1) {
 			x += this.textRenderer.getWidth(MenuKit.ui("Newest")) + 14 + 4;
 		}
-		return new int[] {x, rightTop() + 41 + cloakExtra(), this.textRenderer.getWidth(MenuKit.ui(i == 0 ? "Newest" : "Popular")) + 14, 14};
+		return new int[] {x, rightTop() + 43, this.textRenderer.getWidth(MenuKit.ui(i == 0 ? "Newest" : "Popular")) + 14, 14};
 	}
 
 	private void renderCloakControls(DrawContext context, int mouseX, int mouseY) {
-		// the switch: a dark pill track with the active segment lifted
+		// underline tabs: the line glides to the chosen one
 		int[] first = cloakTabBox(0);
-		int[] last = cloakTabBox(CLOAK_TABS.length - 1);
-		VeloDraw.fillRounded(context, first[0] - 3, first[1] - 3, last[0] + last[2] - first[0] + 6, first[3] + 6, 10, net.veloclient.velo.client.gui.title.TitleKit.floating ? net.veloclient.velo.client.gui.title.TitleKit.SHEET : 0x40000000);
-		VeloDraw.strokeRounded(context, first[0] - 3, first[1] - 3, last[0] + last[2] - first[0] + 6, first[3] + 6, 10, 0x14FFFFFF);
+		VeloDraw.fillRounded(context, first[0], first[1] + first[3], first[2] * CLOAK_TABS.length, 1f, 0f, 0x18FFFFFF);
 		for (int i = 0; i < CLOAK_TABS.length; i++) {
 			int[] b = cloakTabBox(i);
 			boolean active = cloakTab == i;
 			boolean hovered = MenuKit.inside(mouseX, mouseY, b[0], b[1], b[2], b[3]);
+			Text label = MenuKit.uiBold(cloakTabLabel(i));
+			int tw = this.textRenderer.getWidth(label);
+			MenuKit.text(context, this.textRenderer, label, b[0] + (b[2] - tw) / 2, b[1] + 3, active || hovered ? MenuKit.TEXT : MenuKit.TEXT_3);
 			if (active) {
-				VeloDraw.fillRounded(context, b[0], b[1], b[2], b[3], 7, net.veloclient.velo.client.gui.title.TitleKit.floating ? 0xD8000000 | net.veloclient.velo.client.gui.title.TitleKit.accent() & 0xFFFFFF : 0x26FFFFFF);
-			} else if (hovered) {
-				VeloDraw.fillRounded(context, b[0], b[1], b[2], b[3], 7, 0x0FFFFFFF);
+				float target = b[0] + (b[2] - tw) / 2f;
+				cloakLineX = cloakLineX < 0 || Math.abs(cloakLineX - target) > rightW() ? target : cloakLineX + (target - cloakLineX) * 0.25f;
+				cloakLineW = cloakLineW <= 0 ? tw : cloakLineW + (tw - cloakLineW) * 0.25f;
+				net.veloclient.velo.client.gui.widget.VeloUi.underline(context, cloakLineX, b[1] + b[3] - 1, cloakLineW);
 			}
-			Text label = MenuKit.ui(CLOAK_TABS[i]);
-			MenuKit.text(context, this.textRenderer, label, b[0] + (b[2] - this.textRenderer.getWidth(label)) / 2, b[1] + 3, active || net.veloclient.velo.client.gui.title.TitleKit.floating ? MenuKit.TEXT : hovered ? MenuKit.TEXT_2 : MenuKit.TEXT_3);
-		}
-		for (int i = 0; i < CLOAK_FILTERS.length; i++) {
-			chip(context, cloakFilterBox(i), CLOAK_FILTERS[i], cloakFilter == i, mouseX, mouseY);
 		}
 		if (cloakTab == 2) {
-			chip(context, sortBox(0), "Newest", "new".equals(communitySort), mouseX, mouseY);
-			chip(context, sortBox(1), "Popular", "popular".equals(communitySort), mouseX, mouseY);
+			for (int i = 0; i < 2; i++) {
+				int[] b = sortBox(i);
+				net.veloclient.velo.client.gui.widget.VeloUi.chip(context, b[0], b[1], b[2], b[3], i == 0 ? "Newest" : "Popular",
+						(i == 0 ? "new" : "popular").equals(communitySort), MenuKit.inside(mouseX, mouseY, b[0], b[1], b[2], b[3]));
+			}
 			if (CloakLibraryClient.community().isEmpty()) {
 				String note = CloakLibraryClient.communityLoading() ? "Loading Community cloaks..."
 						: CloakLibraryClient.communityError() != null ? CloakLibraryClient.communityError()
 						: communityQuery.isBlank() ? "No Community cloaks yet - approved uploads others share show up here" : "Nothing found";
 				Text t = MenuKit.fit(this.textRenderer, MenuKit.ui(note), rightW() - 10);
-				MenuKit.text(context, this.textRenderer, t, rightX() + (rightW() - this.textRenderer.getWidth(t)) / 2, rightTop() + CLOAK_GRID_TOP_COMMUNITY + cloakExtra() + 30, MenuKit.TEXT_3);
+				MenuKit.text(context, this.textRenderer, t, rightX() + (rightW() - this.textRenderer.getWidth(t)) / 2, rightTop() + CLOAK_GRID_TOP_COMMUNITY + 30, MenuKit.TEXT_3);
 			}
 		} else if (cloakTab == 1 && !CloakLibraryClient.signedIn()) {
 			Text t = MenuKit.fit(this.textRenderer, MenuKit.ui("Sign in to Velo Network to see the review state of your uploads"), rightW() - 10);
 			MenuKit.text(context, this.textRenderer, t, rightX(), contentBottom() - 12, MenuKit.TEXT_3);
 		}
-	}
-
-	private void chip(DrawContext context, int[] b, String text, boolean active, int mouseX, int mouseY) {
-		boolean hovered = MenuKit.inside(mouseX, mouseY, b[0], b[1], b[2], b[3]);
-		VeloDraw.fillRounded(context, b[0], b[1], b[2], b[3], 7, net.veloclient.velo.client.gui.title.TitleKit.floating ? active ? 0xD8000000 | net.veloclient.velo.client.gui.title.TitleKit.accent() & 0xFFFFFF : hovered ? 0xC0262830 : net.veloclient.velo.client.gui.title.TitleKit.SHEET
-				: active ? 0x2EFFFFFF : hovered ? 0x14FFFFFF : 0x0AFFFFFF);
-		VeloDraw.strokeRounded(context, b[0], b[1], b[2], b[3], 7, active ? 0x4DFFFFFF : 0x17FFFFFF);
-		MenuKit.text(context, this.textRenderer, MenuKit.ui(text), b[0] + 7, b[1] + 3, active ? MenuKit.TEXT : MenuKit.TEXT_2);
 	}
 
 	@Override
