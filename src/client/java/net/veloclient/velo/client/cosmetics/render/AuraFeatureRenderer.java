@@ -28,25 +28,25 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 	private static final int LIGHT = 0xF000F0;
 
 	/** Geometry for one player: x y z u v color per vertex, 4 vertices per quad - every quad both ways round (the render type culls). */
-	static final class Mesh implements AuraEffects.Out {
-		float[] data = new float[6 * 4 * 1024];
-		int size;
+	public static final class Mesh implements AuraEffects.Out {
+		public float[] data = new float[6 * 4 * 1024];
+		public int size;
 		/** Unit x/z direction from the player towards the viewer, for {@link AuraEffects#FACING} sprites. */
-		float faceX;
-		float faceZ = 1;
+		public float faceX;
+		public float faceZ = 1;
 		/**
 		 * Rise per block towards +z for things lying flat (tan of the tilt). 0 in the world; GUI previews look at the
 		 * player dead level, which showed a halo or a ground ring only as a line or from below - there they lean
 		 * towards the viewer so their top shows.
 		 */
-		float flatTilt;
+		public float flatTilt;
 		/** Where the viewer is, in the aura's space (blocks from the feet): decides which sides of a box show ({@link AuraEffects#ONE_SIDED}). */
-		float camX;
-		float camY = 1.6f;
-		float camZ = 4;
+		public float camX;
+		public float camY = 1.6f;
+		public float camZ = 4;
 
 		/** Empties the mesh for reuse (keeps its buffer, so building a frame allocates nothing). */
-		Mesh reset() {
+		public Mesh reset() {
 			size = 0;
 			return this;
 		}

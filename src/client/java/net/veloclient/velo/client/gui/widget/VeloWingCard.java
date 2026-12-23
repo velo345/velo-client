@@ -65,7 +65,8 @@ public final class VeloWingCard extends ClickableWidget {
 		int ph = pw * 3 / 4;
 		int px = x + (w - pw) / 2;
 		int py = y - lift + 3 + (area - ph) / 2 + Math.round(bob);
-		Identifier picture = previewImage(type.id());
+		boolean real = ItemArt.wings(context, type.id(), x + 5, y - lift + 5 + bob, w - 10, area - 6);
+		Identifier picture = real ? null : previewImage(type.id());
 		if (picture != null) {
 			context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, picture, px, py, 0f, 0f, pw, ph, pw, ph, pw, ph);
 		}

@@ -9,6 +9,7 @@ import net.veloclient.velo.client.cosmetics.killfx.KillFxEffects;
 import net.veloclient.velo.client.cosmetics.killfx.KillFxManager;
 import net.veloclient.velo.client.emotes.EmoteSounds;
 import net.veloclient.velo.client.gui.title.MenuKit;
+import net.veloclient.velo.client.gui.widget.FreeKillFxPreview;
 import net.veloclient.velo.client.gui.widget.KillFxGuiRenderer;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.gui.widget.VeloSlider;
@@ -241,9 +242,13 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 			KillFxGuiRenderer.draw(context, loop(selected), KillFxManager.settings(selected), x + w / 2f, y + h * 0.72f, Math.min(w / 5.2f, h / 5.4f),
 					0.45 + System.currentTimeMillis() / 9000.0);
 			context.disableScissor();
+		} else if (KillFxManager.FREE.containsKey(selected)) {
+			context.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
+			FreeKillFxPreview.draw(context, selected, x + w / 2f, y + h * 0.72f, Math.min(w / 5.2f, h / 5.4f), 0.5);
+			context.disableScissor();
 		} else if (!liveStage()) {
-			String line = selected.isEmpty() ? "No kill effect" : "Vanilla particles";
-			String hint = selected.isEmpty() ? "Pick one on the right" : "Press \"Try it in the world\"";
+			String line = "No kill effect";
+			String hint = "Pick one on the right";
 			MenuKit.icon(context, "skull", x + w / 2 - 12, y + h / 2 - 30, 24, MenuKit.TEXT_3);
 			MenuKit.text(context, this.textRenderer, MenuKit.uiBold(line), x + (w - this.textRenderer.getWidth(MenuKit.uiBold(line))) / 2, y + h / 2 + 2, MenuKit.TEXT_2);
 			MenuKit.text(context, this.textRenderer, MenuKit.ui(hint), x + (w - this.textRenderer.getWidth(MenuKit.ui(hint))) / 2, y + h / 2 + 14, MenuKit.TEXT_3);
@@ -296,11 +301,13 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 			KillFxGuiRenderer.draw(context, loop("tile:" + id, id), owned ? KillFxManager.settings(id) : AuraEffects.Settings.DEFAULT, x + TILE / 2f, y + TILE * 0.78f,
 					TILE / 5.4f, 0.5);
 			context.disableScissor();
+		} else if (id.isEmpty()) {
+			MenuKit.icon(context, "close", x + TILE / 2 - 9, y + TILE / 2 - 9, 18, MenuKit.TEXT_3);
 		} else {
-			MenuKit.icon(context, freeIcon(id), x + TILE / 2 - 9, y + TILE / 2 - 12, 18, id.isEmpty() ? MenuKit.TEXT_3 : MenuKit.TEXT_2);
-			if (!id.isEmpty()) {
-				context.drawTextWithShadow(this.textRenderer, "FREE", x + (TILE - this.textRenderer.getWidth("FREE")) / 2, y + TILE - 14, 0xFF7BE07B);
-			}
+			context.enableScissor(x + 1, Math.max(y + 1, clipTop), x + TILE - 1, y + TILE - 1);
+			FreeKillFxPreview.draw(context, id, x + TILE / 2f, y + TILE * 0.78f, TILE / 5.4f, 0.5);
+			context.disableScissor();
+			context.drawTextWithShadow(this.textRenderer, "FREE", x + TILE - 4 - this.textRenderer.getWidth("FREE"), y + 4, 0xFF7BE07B);
 		}
 		if (worn) {
 			VeloDraw.fillCircle(context, x + 8f, y + 8f, 3f, MenuKit.GREEN);
@@ -313,19 +320,6 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 		context.drawTextWithShadow(this.textRenderer, name, x + (TILE - this.textRenderer.getWidth(name)) / 2, y + TILE + 3, owned ? 0xFFE8E8F0 : 0xFF8A8A95);
 		int top = Math.max(y, clipTop);
 		hits.add(new Hit(x, top, TILE, Math.max(0, y + TILE + 14 - top), () -> select(id)));
-	}
-
-	private static String freeIcon(String id) {
-		return switch (id) {
-			case "" -> "close";
-			case "free_lightning", "free_surge" -> "bolt";
-			case "free_burst" -> "theme_editor";
-			case "free_totem" -> "trophy";
-			case "free_firework" -> "party";
-			case "free_void" -> "teleport";
-			case "free_confetti" -> "gift";
-			default -> "skull";
-		};
 	}
 
 	/** A small looping preview per tile (its own loop, apart from the stage's). */

@@ -72,6 +72,9 @@ public final class VeloCosmeticTile extends ClickableWidget {
 		int area = h - nameH - 4;
 		if (id.isEmpty()) {
 			VeloDraw.cross(context, x + w / 2f, y + 3 + area / 2f, 6, 1.3f, 0xFF6A6A7A);
+		} else if (kind == Kind.WINGS && ItemArt.wings(context, id, x + 6, y + 6, w - 12, area - 6)
+				|| kind == Kind.WEAR && ItemArt.wear(context, id, x + 6, y + 6, w - 12, area - 6)) {
+			// drawn: the real mesh
 		} else if (kind == Kind.WINGS || kind == Kind.WEAR) {
 			Identifier picture = kind == Kind.WINGS ? VeloWingCard.previewImage(id) : net.veloclient.velo.client.cosmetics.wear.WearManager.previewTexture(id);
 			if (picture != null) {
