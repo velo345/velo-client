@@ -93,10 +93,10 @@ pub fn present(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>, main: NodeId)
     let list = side(app, ui, selected);
     ui.set_hgrow(main, Priority::Always);
     ui.set_min_width(main, 0.0);
-    let page = ui.hbox(12.0, &[list, main]);
+    let page = ui.hbox(0.0, &[list, main]);
     ui.add_class(page, "pf-split");
     app.set_content(ui, page);
-    // the list and the profile are panels of their own, side by side
+    // one window: the list column and the open profile share its frame
     ui.remove_class(app.content(), "v-page");
     app.shell().top_bar.set_title(ui, "");
     ui.set_padding(app.content(), (0.0, 0.0, 0.0, 0.0));
@@ -150,10 +150,10 @@ fn side(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>) -> NodeId {
     ui.set_vgrow(scroll, Priority::Always);
 
     let create = parts::button_icon(ui, "plus", "New profile", Kind::White, |ui| crate::app::app().navigate(ui, "new-profile"));
-    let import = parts::button_icon(ui, "download", "", Kind::Plain, |_| {});
+    let import = parts::button_icon(ui, "download", "Import", Kind::Plain, |_| {});
     widgets::tooltip(ui, import, "Import a profile");
     ui.on_action(import, move |ui, _| import_menu(ui, import));
-    // both fit the column exactly: the white one takes what Import leaves
+    // both fit the column: the white one takes what Import leaves
     ui.add_class(create, "pl-add");
     ui.add_class(import, "pl-add");
     ui.set_hgrow(create, Priority::Always);

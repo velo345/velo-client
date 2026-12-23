@@ -165,7 +165,6 @@
 
 /* Servers: no page panel, the cards and buttons float over the place as frosted glass */
 .v-page.server-page { -fx-background-color: transparent; -fx-border-color: transparent; }
-.server-page .frost { -fx-background-color: -v-solid; }
 /* A date field is one box, as tall as the fields beside it. */
 .date-picker { -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; }
 .date-picker .text-field, .date-picker .text-field:hover, .date-picker .text-field:focused { -fx-background-color: transparent; -fx-border-color: transparent; }
@@ -219,18 +218,14 @@
     -fx-background-color: -v-solid; -fx-background-radius: 7; -fx-border-radius: 7;
     -fx-border-color: rgba(255,255,255,0.13) rgba(255,255,255,0.05) rgba(0,0,0,0.55) rgba(255,255,255,0.05); -fx-border-width: 1 1 3 1;
 }
-/* Servers has no pane at all: solid cards straight on the place */
+/* Servers has no pane at all: glass cards straight on the place */
 .v-page.server-page { -fx-background-color: transparent; -fx-border-color: transparent; }
-.server-page .srv-row.server-glass, .server-page .partner-card.frost, .server-page .srv-note.frost {
-    -fx-background-color: -v-solid; -fx-background-radius: 6; -fx-border-radius: 6; -fx-border-width: 1 1 3 1;
-    -fx-border-color: rgba(255,255,255,0.14) rgba(255,255,255,0.05) rgba(0,0,0,0.6) rgba(255,255,255,0.05);
-}
-.server-page .srv-row.server-glass:hover { -fx-background-color: -v-solid-hi; }
-.server-page .v-search.frost, .server-page .srv-refresh.frost { -fx-background-color: -v-solid; -fx-background-radius: 5; -fx-border-radius: 5; }
+.server-page .srv-row.server-glass, .server-page .v-search.frost, .server-page .v-seg.frost, .server-page .srv-refresh.frost,
+.server-page .partner-card.frost, .server-page .srv-note.frost { -fx-background-color: rgba(12,14,20,0.80); }
 
-/* Profiles: a slightly see-through list column and, apart from it, the open profile */
-.pf-split .pl-side { -fx-background-color: -v-side; -fx-background-radius: 10; -fx-border-radius: 10; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.09); -fx-padding: 16 10 10 10; }
-.pf-split .pf-main { -fx-background-color: -v-s1; -fx-background-radius: 10; -fx-border-radius: 10; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.09); -fx-padding: 0; }
+/* Profiles: one window; its list column is slightly see-through, the open profile opaque beside it */
+.pf-split .pl-side { -fx-background-color: -v-side; -fx-background-radius: 10 0 0 10; -fx-border-radius: 10 0 0 10; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.09); -fx-padding: 16 10 10 10; }
+.pf-split .pf-main { -fx-background-color: -v-s1; -fx-background-radius: 0 10 10 0; -fx-border-radius: 0 10 10 0; -fx-border-width: 1 1 1 0; -fx-border-color: rgba(255,255,255,0.09); -fx-padding: 0; }
 .pf-split .pf-main .pf-chrome { -fx-padding: 16 20 0 20; -fx-border-width: 0 0 1 0; -fx-border-color: transparent transparent rgba(255,255,255,0.09) transparent; }
 .pf-split .pf-body { -fx-padding: 12 20 12 20; }
 .pf-split .pf-title { -fx-font-size: 27px; }
@@ -264,14 +259,19 @@
 .pf-split .pk-hit:hover, .pf-split .pf-main .mod-card:hover { -fx-background-color: -v-s3; }
 .pf-split .pf-main .mod-card.mod-row-selected { -fx-border-color: rgba(255,255,255,0.55); }
 
-/* Discover: the spawn as a big picture, its facts on a solid foot under it */
-.disc-card { -fx-background-color: -v-solid; -fx-background-radius: 7; -fx-border-radius: 7; -fx-border-width: 1 1 3 1; -fx-border-color: rgba(255,255,255,0.16) rgba(255,255,255,0.06) rgba(0,0,0,0.6) rgba(255,255,255,0.06); -fx-padding: 6; }
-.disc-card .disc-foot { -fx-padding: 14 12 8 12; }
-.disc-card .disc-thumbs { -fx-background-color: -v-glass; -fx-background-radius: 5; -fx-padding: 6; }
-.disc-card .disc-thumb { -fx-background-radius: 3; -fx-border-radius: 3; }
-.disc-card .disc-join, .disc-card .disc-copy { -fx-background-radius: 5; -fx-border-radius: 5; }
-.disc-card .disc-join { -fx-border-color: rgba(255,255,255,0.28) rgba(0,0,0,0.3) rgba(0,0,0,0.42) rgba(255,255,255,0.14); -fx-border-width: 1 1 4 1; }
-.disc-card .disc-chip { -fx-background-radius: 4; -fx-border-radius: 4; }
-.server-page .v-seg.frost { -fx-background-color: -v-solid; -fx-background-radius: 5; -fx-border-radius: 5; }
-.server-page .v-seg .button, .server-page .v-seg .toggle-button { -fx-background-radius: 3; }
+/* ---- home (agent): Discover - one window per partner, built like Profiles ---- */
+.disc-card .disc-side { -fx-background-color: -v-side; -fx-background-radius: 10 0 0 10; -fx-border-radius: 10 0 0 10; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.09); -fx-padding: 24 20 20 20; }
+.disc-card .disc-main { -fx-background-color: -v-s1; -fx-background-radius: 0 10 10 0; -fx-border-radius: 0 10 10 0; -fx-border-width: 1 1 1 0; -fx-border-color: rgba(255,255,255,0.09); -fx-padding: 12; }
+.disc-card .disc-name { -fx-font-size: 34px; }
+.disc-card .disc-row { -fx-padding: 11 0 11 0; -fx-min-height: 56; -fx-border-width: 1 0 0 0; -fx-border-color: rgba(255,255,255,0.09) transparent transparent transparent; }
+.disc-card .disc-fact-word { -fx-font-family: "Onest"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
+.disc-card .disc-fact { -fx-font-family: "Onest Medium"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
+.disc-card .disc-copy { -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 5; -fx-border-width: 0; -fx-padding: 0; -fx-min-width: 32; -fx-pref-width: 32; -fx-max-width: 32; -fx-min-height: 32; -fx-pref-height: 32; -fx-max-height: 32; -fx-cursor: hand; }
+.disc-card .disc-copy:hover { -fx-background-color: rgba(255,255,255,0.14); }
+.disc-card .disc-thumb { -fx-background-radius: 5; -fx-border-radius: 5; -fx-border-width: 2; -fx-padding: 1; -fx-border-color: transparent; }
+.disc-card .disc-thumb:hover { -fx-border-color: rgba(255,255,255,0.45); }
+.disc-card .disc-thumb-on, .disc-card .disc-thumb-on:hover { -fx-border-color: #ffffff; }
+.disc-card .disc-join { -fx-background-radius: 5; -fx-border-radius: 5; -fx-border-color: rgba(255,255,255,0.28) rgba(0,0,0,0.3) rgba(0,0,0,0.42) rgba(255,255,255,0.14); -fx-border-width: 1 1 4 1; -fx-min-height: 54; -fx-pref-height: 54; -fx-max-height: 54; }
+.server-page .partner-card.disc-world, .partner-card.disc-world:hover { -fx-background-color: -v-s1; -fx-background-radius: 10; -fx-border-radius: 10; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.09); }
+.server-page .partner-card.disc-world:hover { -fx-background-color: -v-s2; }
 .bg-tile-plus { -fx-background-color: rgba(0,0,0,0.45); -fx-background-radius: 7; -fx-padding: 4 6 4 6; }

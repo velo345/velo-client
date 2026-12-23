@@ -82,15 +82,17 @@ pub fn build(ui: &mut Ui, joiner: Rc<Joiner>) -> NodeId {
     // no bar beside the cards: they keep the toolbar's right edge
     ui.set_vbar_policy(scroll, ScrollPolicy::Never);
     let heroes: Rc<RefCell<Vec<NodeId>>> = Rc::default();
-    // a partner card is as tall as the page
+    // a partner window is as tall as the page; with worlds under it, their first row shows too
+    let below: Rc<Cell<bool>> = Rc::default();
     let size = {
-        let heroes = heroes.clone();
+        let (heroes, below) = (heroes.clone(), below.clone());
         move |ui: &mut Ui| {
             let h = ui.height(scroll);
             if h <= 0.0 {
                 return;
             }
-            let h = (h - 2.0).floor().clamp(380.0, 720.0);
+            let under = if below.get() { 14.0 + 32.0 + 14.0 + WORLD_H } else { 0.0 };
+            let h = (h - under - 2.0).floor().clamp(HERO_MIN, 720.0);
             for &hero in heroes.borrow().iter() {
                 ui.set_min_height(hero, h);
                 ui.set_pref_height(hero, h);
@@ -116,7 +118,7 @@ pub fn build(ui: &mut Ui, joiner: Rc<Joiner>) -> NodeId {
             heroes.borrow_mut().push(hero);
             ui.add(content, hero);
         }
-        let worlds = ui.flow(12.0, 12.0, &[]);
+        let worlds = ui.flow(GAP, GAP, &[]);
         let mut shown = std::collections::HashSet::new();
         for w in array(friends, "worlds") {
             shown.insert(s(w, "id").to_string());
@@ -134,7 +136,9 @@ pub fn build(ui: &mut Ui, joiner: Rc<Joiner>) -> NodeId {
                 ui.add(worlds, card);
             }
         }
-        if !ui.children(worlds).is_empty() {
+        below.set(!ui.children(worlds).is_empty());
+        if below.get() {
+            equal_columns(ui, worlds);
             let title = widgets::label(ui, "Worlds", &["t-title-sm", "frost", "disc-head"]);
             ui.set_max_width(title, USE_PREF_SIZE);
             ui.add(content, title);
@@ -168,6 +172,29 @@ pub fn build(ui: &mut Ui, joiner: Rc<Joiner>) -> NodeId {
         },
     );
     scroll
+}
+
+const GAP: f64 = 12.0;
+const WORLD_H: f64 = 150.0;
+const HERO_MIN: f64 = 440.0;
+
+/// The world cards share the row's width in equal columns, so both edges line up with the window above.
+fn equal_columns(ui: &mut Ui, grid: NodeId) {
+    let place = move |ui: &mut Ui| {
+        let w = ui.width(grid);
+        if w <= 0.0 {
+            return;
+        }
+        let columns = ((w + GAP) / (320.0 + GAP)).floor().max(1.0);
+        let each = ((w - GAP * (columns - 1.0)) / columns).floor();
+        for card in ui.children(grid) {
+            ui.set_min_width(card, each);
+            ui.set_pref_width(card, each);
+            ui.set_max_width(card, each);
+        }
+    };
+    place(ui);
+    ui.listen(grid, Prop::Width, move |ui, _| place(ui));
 }
 
 /// Crops the view's picture evenly to `w` x `h`, never stretched.
@@ -208,15 +235,30 @@ fn set_cover(ui: &mut Ui, view: NodeId, frame: NodeId, image: &Image) {
     }
 }
 
-fn chip(ui: &mut Ui, icon: &str, text: &str, ink: &str) -> NodeId {
-    let glyph = icons::icon(ui, icon, 15.0, Rgba::web(ink));
-    let chip = widgets::label(ui, text, &["disc-chip"]);
-    ui.set_graphic(chip, Some(glyph));
-    ui.set_min_width(chip, USE_PREF_SIZE);
-    chip
+/// One fact in the partner's column: a small grey word over the value, a rule above it.
+fn fact(ui: &mut Ui, icon: &str, ink: &str, word: &str, value: &str, action: Option<NodeId>) -> NodeId {
+    let glyph = icons::icon(ui, icon, 17.0, Rgba::web(ink));
+    let slot = ui.stack(&[glyph]);
+    widgets::fixed(ui, slot, 20.0, 20.0);
+    let word = widgets::label(ui, word, &["disc-fact-word"]);
+    let value = widgets::label(ui, value, &["disc-fact"]);
+    ui.set_wrap_text(value, true);
+    let words = ui.vbox(1.0, &[word, value]);
+    ui.set_min_width(words, 0.0);
+    ui.set_hgrow(words, Priority::Always);
+    let row = ui.hbox(12.0, &[slot, words]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    if let Some(action) = action {
+        ui.add(row, action);
+    }
+    ui.add_class(row, "disc-row");
+    row
 }
 
-/// A partner server: its spawn across the whole card, name, who is playing, Join.
+const SIDE_W: f64 = 312.0;
+const THUMB_H: f64 = 84.0;
+
+/// A partner server: one window with who and Join in a see-through column, its spawn pictures on the solid side.
 fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
     let id = s(p, "id").to_string();
     let accent = text(p, "accent", "#ff2d3c").to_string();
@@ -224,7 +266,7 @@ fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
 
     let frame = ui.pane(&[]);
     ui.set_min_size(frame, 0.0, 0.0);
-    widgets::follow_clip(ui, frame, 8.0);
+    widgets::follow_clip(ui, frame, 5.0);
     let pictures: Vec<Image> = art(&id).iter().filter_map(|b| Image::from_bytes(b)).collect();
     let views = pictures.first().map(|first| (cover(ui, frame, first), cover(ui, frame, first)));
     if views.is_none() {
@@ -233,13 +275,13 @@ fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
 
     // name, live count, perks
     let icon_box = ui.stack(&[]);
-    ui.set_min_size(icon_box, 76.0, 76.0);
-    ui.set_max_size(icon_box, 76.0, 76.0);
-    widgets::round_clip(ui, icon_box, 76.0, 76.0, 8.0);
+    ui.set_min_size(icon_box, 64.0, 64.0);
+    ui.set_max_size(icon_box, 64.0, 64.0);
+    widgets::round_clip(ui, icon_box, 64.0, 64.0, 6.0);
     let set_icon = move |ui: &mut Ui, image: Image| {
         let view = ui.image_view(Some(image));
-        ui.set_fit_width(view, 76.0);
-        ui.set_fit_height(view, 76.0);
+        ui.set_fit_width(view, 64.0);
+        ui.set_fit_height(view, 64.0);
         ui.set_smooth(view, true);
         ui.rebuild(icon_box, &[view]);
     };
@@ -250,7 +292,7 @@ fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
         None => {
             let letter: String = s(p, "name").chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
             let letter = ui.label(&letter);
-            ui.set_style(letter, &format!("-fx-text-fill: {accent}; -fx-font-size: 36px; -fx-font-weight: 900;"));
+            ui.set_style(letter, &format!("-fx-text-fill: {accent}; -fx-font-size: 30px; -fx-font-weight: 900;"));
             ui.add(icon_box, letter);
             if let (Some(base), Some(v)) = (base, p.get("icon").and_then(Value::as_str)) {
                 let url = format!("{base}/v1/partners/icon/{id}?s=128&v={v}");
@@ -264,20 +306,15 @@ fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
         }
     }
     let name = widgets::label(ui, s(p, "name"), &["disc-name"]);
+    ui.set_wrap_text(name, true);
     let dot = widgets::region(ui, &["status-square"]);
     let players = widgets::label(ui, "", &["disc-live"]);
     let live = ui.hbox(8.0, &[dot, players]);
     ui.set_alignment(live, Pos::CenterLeft);
     ui.set_min_height(live, 20.0);
-    let versions = text(p, "versions", "");
-    if !versions.is_empty() {
-        let v = widgets::label(ui, &format!("\u{b7}  {versions}"), &["disc-dim"]);
-        ui.add(live, v);
-    }
-    let words = ui.vbox(2.0, &[name, live]);
-    ui.set_alignment(words, Pos::CenterLeft);
-    let who = ui.hbox(16.0, &[icon_box, words]);
-    ui.set_alignment(who, Pos::CenterLeft);
+    let who = ui.vbox(6.0, &[icon_box, name, live]);
+    ui.set_alignment(who, Pos::TopLeft);
+    ui.set_margin(icon_box, (0.0, 0.0, 8.0, 0.0));
     let api = p.get("online").is_some();
     if p.get("online").and_then(Value::as_bool) == Some(true) {
         ui.set_text(players, &format!("{} playing", grouped(n(p, "players"))));
@@ -299,41 +336,57 @@ fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
         });
     }
 
-    let perks = ui.hbox(8.0, &[]);
+    let copy = widgets::button(ui, "", &["disc-copy"]);
+    let glyph = icons::icon(ui, "copy", 15.0, Rgba::web("#cfccc5"));
+    ui.set_graphic(copy, Some(glyph));
+    widgets::tooltip(ui, copy, "Copy the address");
+    {
+        let address = address.clone();
+        ui.on_action(copy, move |ui, _| {
+            ui.set_clipboard_text(&address);
+            crate::shell::toasts::show(ui, copy, "check", "#3DDC97", "Address copied");
+        });
+    }
+    let facts = ui.vbox(0.0, &[]);
+    let row = fact(ui, "server", "#cfccc5", "Address", &address, Some(copy));
+    ui.add(facts, row);
+    let versions = text(p, "versions", "");
+    if !versions.is_empty() {
+        let row = fact(ui, "layers", "#cfccc5", "Versions", versions, None);
+        ui.add(facts, row);
+    }
     if let Some(reward) = p.get("reward").filter(|r| r.is_object()) {
         let minutes = n(reward, "minutes");
         let line = if minutes > 0 { format!("Free cloak and aura after {minutes} min") } else { "Free cosmetic".into() };
-        let c = chip(ui, "gift", &line, "#f6c94c");
-        ui.add(perks, c);
+        let row = fact(ui, "gift", "#f6c94c", "Reward", &line, None);
+        ui.add(facts, row);
     }
     if let Some(first) = p.get("codes").and_then(Value::as_array).and_then(|c| c.first()) {
         let off = n(first, "percent");
         let line = if off > 0 { format!("{}  \u{b7}  {off}% off coins", s(first, "code")) } else { s(first, "code").to_string() };
-        let c = chip(ui, "ticket", &line, "#f6c94c");
-        ui.add(perks, c);
+        let row = fact(ui, "ticket", "#f6c94c", "Code", &line, None);
+        ui.add(facts, row);
     }
-    let left = ui.vbox(14.0, &[who]);
-    ui.set_alignment(left, Pos::BottomLeft);
-    if !ui.children(perks).is_empty() {
-        ui.add(left, perks);
-    }
-    ui.set_min_width(left, 0.0);
 
     // the other pictures, the address and Join
+    // the other pictures, in equal tiles as wide together as the big one
     let thumbs = ui.hbox(8.0, &[]);
-    ui.set_alignment(thumbs, Pos::CenterRight);
     if let Some((back, front)) = views {
         ui.set_opacity(front, 0.0);
         let picked: Rc<Cell<usize>> = Rc::default();
         let mut tiles = Vec::new();
         for (i, picture) in pictures.iter().enumerate() {
             let holder = ui.pane(&[]);
-            ui.set_min_size(holder, 92.0, 54.0);
-            ui.set_max_size(holder, 92.0, 54.0);
+            ui.set_min_size(holder, 0.0, THUMB_H);
+            ui.set_pref_size(holder, 0.0, THUMB_H);
+            ui.set_max_height(holder, THUMB_H);
             cover(ui, holder, picture);
-            widgets::round_clip(ui, holder, 92.0, 54.0, 6.0);
+            widgets::follow_clip(ui, holder, 3.0);
             let tile = ui.stack(&[holder]);
             ui.add_class(tile, "disc-thumb");
+            ui.set_min_width(tile, 0.0);
+            ui.set_pref_width(tile, 0.0);
+            ui.set_hgrow(tile, Priority::Always);
             if i == 0 {
                 ui.add_class(tile, "disc-thumb-on");
             }
@@ -360,42 +413,31 @@ fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
             });
         }
     }
-    let copy = widgets::button(ui, &address, &["disc-copy"]);
-    let glyph = icons::icon(ui, "copy", 15.0, Rgba::web("#cfccc5"));
-    ui.set_graphic(copy, Some(glyph));
-    ui.set_min_width(copy, USE_PREF_SIZE);
-    widgets::tooltip(ui, copy, "Copy the address");
-    {
-        let address = address.clone();
-        ui.on_action(copy, move |ui, _| {
-            ui.set_clipboard_text(&address);
-            crate::shell::toasts::show(ui, copy, "check", "#3DDC97", "Address copied");
-        });
-    }
     let join = widgets::button(ui, "Join", &["disc-join"]);
     let glyph = icons::icon(ui, "play", 16.0, Rgba::WHITE);
     ui.set_graphic(join, Some(glyph));
-    ui.set_min_width(join, USE_PREF_SIZE);
+    ui.set_max_width(join, f64::MAX);
     {
         let joiner = joiner.clone();
         ui.on_action(join, move |ui, _| (joiner.server)(ui, &address, join));
     }
-    let act = ui.hbox(10.0, &[copy, join]);
-    ui.set_alignment(act, Pos::CenterRight);
-    ui.add_class(thumbs, "disc-thumbs");
-    ui.set_max_size(thumbs, USE_PREF_SIZE, USE_PREF_SIZE);
     ui.set_shown(thumbs, pictures.len() > 1);
 
-    let space = widgets::hspacer(ui);
-    let foot = ui.hbox(16.0, &[left, space, act]);
-    ui.set_alignment(foot, Pos::CenterLeft);
-    ui.add_class(foot, "disc-foot");
-    let picture = ui.stack(&[frame, thumbs]);
-    ui.set_child_alignment(thumbs, Pos::BottomRight);
-    ui.set_margin(thumbs, (0.0, 12.0, 12.0, 0.0));
-    ui.set_min_size(picture, 0.0, 0.0);
-    ui.set_vgrow(picture, Priority::Always);
-    let hero = ui.vbox(0.0, &[picture, foot]);
+    let grow = widgets::vspacer(ui);
+    let side = ui.vbox(18.0, &[who, facts, grow, join]);
+    ui.set_fill(side, true);
+    ui.add_class(side, "disc-side");
+    ui.set_min_width(side, SIDE_W);
+    ui.set_pref_width(side, SIDE_W);
+    ui.set_max_width(side, SIDE_W);
+    ui.set_min_height(side, 0.0);
+    ui.set_vgrow(frame, Priority::Always);
+    let main = ui.vbox(10.0, &[frame, thumbs]);
+    ui.add_class(main, "disc-main");
+    ui.set_min_size(main, 0.0, 0.0);
+    ui.set_pref_width(main, 0.0);
+    ui.set_hgrow(main, Priority::Always);
+    let hero = ui.hbox(0.0, &[side, main]);
     ui.add_class(hero, "disc-card");
     ui.set_min_width(hero, 0.0);
     ui.set_pref_width(hero, 0.0);
@@ -500,9 +542,9 @@ fn card(ui: &mut Ui, kind: &str, accent: &str, name: &str, line: &str, meta: &st
     let bottom = ui.hbox(0.0, &[info, spacer, action]);
     ui.set_alignment(bottom, Pos::CenterLeft);
     let card = ui.vbox(8.0, &[tag, title, description, grow, bottom]);
-    ui.add_classes(card, &["partner-card", "frost"]);
+    ui.add_classes(card, &["partner-card", "frost", "disc-world"]);
     ui.set_padding(card, 14.0);
-    ui.set_pref_size(card, 300.0, 150.0);
+    ui.set_pref_size(card, 300.0, WORLD_H);
     ui.set_min_width(card, 280.0);
     (card, bottom)
 }
