@@ -17,6 +17,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.nio.ByteBuffer;
 *///?}
 import org.spongepowered.asm.mixin.Mixin;
+//? if >=26.4 {
+/*import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.mojang.blaze3d.pipeline.GlslCompiler;
+import com.mojang.blaze3d.pipeline.ShaderSource;
+import com.mojang.renderpearl.api.device.DeviceInfo;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
+import net.minecraft.client.renderer.ShaderDefines;
+import net.veloclient.velo.client.modules.performance.ShaderCache;
+import org.lwjgl.system.MemoryUtil;
+import java.nio.ByteBuffer;
+*///?}
 
 /**
  * Shader Cache, part 1 (Vulkan, 26.2+): vanilla compiles every GLSL shader to SPIR-V with shaderc
@@ -75,6 +87,40 @@ public abstract class VulkanShaderCacheMixin {
 			ShaderCache.writeSpirv(key, bytes);
 		}
 		return original.call(filename, spirv);
+	}
+}
+*///?} else if >=26.4 {
+/*@Mixin(GlslCompiler.class)
+public abstract class VulkanShaderCacheMixin {
+	@org.spongepowered.asm.mixin.Unique
+	private static final String VELO_MC_VERSION = net.fabricmc.loader.api.FabricLoader.getInstance()
+			.getModContainer("minecraft").orElseThrow().getMetadata().getVersion().getFriendlyString();
+
+	@WrapMethod(method = "compileToSpv")
+	private ByteBuffer velo$compile(String name, String source, ShaderType type, ShaderDefines defines,
+			ShaderSource includes, DeviceInfo device, Operation<ByteBuffer> original) {
+		// Includes can change in place without changing pack IDs. Let shaderc resolve those every time.
+		if (!ShaderCache.enabled || source.contains("include") || source.contains("\\")) {
+			return original.call(name, source, type, defines, includes, device);
+		}
+		// Match GlslCompiler.createBaseShaderOptions, including backend-specific defines.
+		String options = device.backendName() + "|" + device.isZZeroToOne() + "|"
+				+ device.hintsAndWorkarounds().isExplicitDepthRequired() + "|" + device.features().shaderDrawParameters();
+		String key = ShaderCache.key(VELO_MC_VERSION, name, type.name() + "|" + options + "|" + defines.asSourceDirectives(), source);
+		byte[] cached = ShaderCache.readSpirv(key);
+		if (cached != null) {
+			ByteBuffer result = MemoryUtil.memCalloc(cached.length);
+			result.put(cached).flip();
+			ShaderCache.recordHit();
+			return result;
+		}
+		long start = System.nanoTime();
+		ByteBuffer result = original.call(name, source, type, defines, includes, device);
+		ShaderCache.recordCompile(System.nanoTime() - start);
+		byte[] bytes = new byte[result.remaining()];
+		result.duplicate().get(bytes);
+		ShaderCache.writeSpirv(key, bytes);
+		return result;
 	}
 }
 *///?} else if >=26.3 {

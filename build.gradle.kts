@@ -285,7 +285,7 @@ dependencies {
 // vanilla paths there. Everything else (HUD, GUI, PvP, utility modules) runs the same code as on the other versions.
 val mixins264Off = listOf(
 	// Still being ported to 26.4's parameterised pipelines (each comes off this list once it is verified in game)
-	"TurboTerrainOcclusionPassMixin", "VulkanShaderCacheMixin", "VeloShadowPackTerrainMixin",
+	"TurboTerrainOcclusionPassMixin", "VeloShadowPackTerrainMixin",
 	"VeloShadowSodiumMixin", "VeloShadersPackWeatherMixin"
 )
 if (sc.current.version == "26.4") {
