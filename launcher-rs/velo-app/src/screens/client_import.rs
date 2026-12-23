@@ -647,15 +647,15 @@ const TILE_GAP: f64 = 14.0;
 /// `ClientImportView.build`.
 pub fn build(ui: &mut Ui, on_back: Rc<dyn Fn(&mut Ui)>, open_profile: Open) -> NodeId {
     let title = widgets::label(ui, "Switch to Velo Client", &["page-title"]);
-    let subtitle = widgets::label(ui, "Bring your keybinds, servers and mods along in a few clicks.", &["page-subtitle"]);
     let back = kit::back_button(ui, "Home", Some(on_back));
-    let words = ui.vbox(2.0, &[title, subtitle]);
-    let header = ui.hbox(14.0, &[back, words]);
+    let header = ui.hbox(14.0, &[back, title]);
     ui.set_alignment(header, Pos::CenterLeft);
+    ui.set_padding(header, (4.0, 4.0, 0.0, 4.0));
+    ui.set_min_height(header, USE_PREF_SIZE);
     let scanning = widgets::label(ui, "Looking for your other launchers...", &["page-subtitle"]);
     let loading = skeleton_more::grid(ui, 9, 234.0, 148.0);
     let steps = ui.vbox(16.0, &[scanning, loading]);
-    let root = ui.vbox(20.0, &[header, steps]);
+    let root = ui.vbox(0.0, &[steps]);
     ui.set_padding(root, (24.0, 4.0, 24.0, 4.0));
     // one column in the middle of the page, four launchers to a row
     ui.set_max_width(root, COLUMN);
@@ -669,7 +669,8 @@ pub fn build(ui: &mut Ui, on_back: Rc<dyn Fn(&mut Ui)>, open_profile: Open) -> N
     ui.set_fit_to_width(scroll, true);
     ui.set_fit_to_height(scroll, true);
     ui.add_class(scroll, "scroll-pane");
-    let wrapper = ui.vbox(0.0, &[scroll]);
+    // the header stays top left like on the other pages; only the steps are centred
+    let wrapper = ui.vbox(0.0, &[header, scroll]);
     ui.set_vgrow(scroll, Priority::Always);
     let env = crate::app::app().env.clone();
     widgets::background(ui, move || client_import::detect(&env), move |ui, sources| {
