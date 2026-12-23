@@ -64,6 +64,17 @@ public final class AccountSwitcher {
 	private static volatile boolean switching;
 	private static boolean broken;
 
+	private static boolean openNext;
+
+	public static boolean available() {
+		return !broken;
+	}
+
+	/** Has the list open on the next title screen (the menu's account card, after leaving a world). */
+	public static void openOnTitle() {
+		openNext = true;
+	}
+
 	/** Opens / closes the account list (the Play Deck's account pill); false when there's no switcher here. */
 	public static boolean toggle() {
 		if (broken) {
@@ -81,7 +92,8 @@ public final class AccountSwitcher {
 			if (!(screen instanceof TitleScreen)) {
 				return;
 			}
-			open = false;
+			open = openNext;
+			openNext = false;
 			ScreenEvents.afterRender(screen).register((s, g, mouseX, mouseY, delta) -> {
 				if (broken) {
 					return;
@@ -501,6 +513,13 @@ public final class AccountSwitcher {
 	private AccountSwitcher() {
 	}
 
+	public static boolean available() {
+		return false;
+	}
+
+	public static void openOnTitle() {
+	}
+
 	public static boolean toggle() {
 		return false;
 	}
@@ -566,6 +585,17 @@ public final class AccountSwitcher {
 	private static volatile boolean switching;
 	private static boolean broken;
 
+	private static boolean openNext;
+
+	public static boolean available() {
+		return !broken;
+	}
+
+	/^* Has the list open on the next title screen (the menu's account card, after leaving a world). *^/
+	public static void openOnTitle() {
+		openNext = true;
+	}
+
 	/^* Opens / closes the account list (the Play Deck's account pill); false when there's no switcher here. *^/
 	public static boolean toggle() {
 		if (broken) {
@@ -583,7 +613,8 @@ public final class AccountSwitcher {
 			if (!(screen instanceof TitleScreen)) {
 				return;
 			}
-			open = false;
+			open = openNext;
+			openNext = false;
 			ScreenEvents.afterRender(screen).register((s, g, mouseX, mouseY, delta) -> {
 				if (broken) {
 					return;

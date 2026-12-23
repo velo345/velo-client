@@ -781,70 +781,6 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		VeloDraw.fillRounded(c, x, y, w, h, cr(r), alpha(color, a));
 	}
 
-	// ---- hover glow: a soft light under the cursor inside the hovered button, clipped to its shape (owner 2026-12-10)
-
-	private static final float GLOW_FADE = 0.12f;   // seconds in and out
-	private static final int GLOW_COLOR = 0x17FFFFFF;   // ~9% white at the centre
-	// two slots: the element under the cursor and the one it just left (fading out); no per-element state otherwise
-	private int glowId;
-	private float glowT;
-	private float glowX;
-	private float glowY;
-	private int glowOldId;
-	private float glowOldT;
-	private float glowOldX;
-	private float glowOldY;
-
-	/**
-	 * Draws the hover glow of one element - call it for every button/card/row after its background, hovered or not
-	 * (a stable {@code id} per element, e.g. its module id's hash), so the light also fades out after the cursor left.
-	 */
-	private void glow(DrawContext c, int id, float x, float y, float w, float h, float r, boolean hover, float a) {
-		float step = dt / GLOW_FADE;
-		float t;
-		float gx;
-		float gy;
-		if (id == glowId && (hover || glowT > 0f)) {
-			glowT = approach(glowT, hover ? 1f : 0f, step);
-			if (hover) {
-				glowX = (float) mouseU;
-				glowY = (float) mouseV;
-			}
-			t = glowT;
-			gx = glowX;
-			gy = glowY;
-		} else if (hover) {
-			// a new element under the cursor: the previous one keeps fading where the cursor left it
-			glowOldId = glowId;
-			glowOldT = glowT;
-			glowOldX = glowX;
-			glowOldY = glowY;
-			glowId = id;
-			glowT = approach(0f, 1f, step);
-			glowX = (float) mouseU;
-			glowY = (float) mouseV;
-			t = glowT;
-			gx = glowX;
-			gy = glowY;
-		} else if (id == glowOldId && glowOldT > 0f) {
-			glowOldT = approach(glowOldT, 0f, step);
-			t = glowOldT;
-			gx = glowOldX;
-			gy = glowOldY;
-		} else {
-			return;
-		}
-		if (t <= 0.004f || a <= 0.004f) {
-			return;
-		}
-		float ease = t * t * (3f - 2f * t);
-		float reach = Math.max(26f, Math.min(90f, Math.max(w, h) * 0.55f));
-		VeloDraw.radialGlow(c, x, y, w, h, cr(r), gx, gy, reach, alpha(GLOW_COLOR, a * ease));
-	}
-
-	private static int glowKey(String s, int salt) {
-		return s.hashCode() * 31 + salt;
-	}
 
 	private void icon(DrawContext c, String key, float x, float y, float size, int color, float a) {
 		img(c, VeloNavIcons.of(key), x, y, size, color, a);
@@ -1149,10 +1085,10 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	/** Glass: tint and a light edge (brighter along the top, like light catching it). */
 	private void glass(DrawContext c, float x, float y, float w, float h, float r, int tint, float a) {
 		if (classic()) {
-			// Classic: a solid warm-black panel with a soft shadow and one hairline edge (the pre-glass menu)
-			VeloDraw.shadow(c, Math.round(x), Math.round(y), Math.round(w), Math.round(h), Math.round(r), 14, 5, alpha(0x70000000, a));
-			VeloDraw.fillRounded(c, x, y, w, h, r, alpha(VeloUi.withAlpha(net.veloclient.velo.client.gui.widget.VeloStyle.classicGround(), net.veloclient.velo.client.gui.widget.VeloStyle.CLASSIC_ALPHA), a));
-			VeloDraw.strokeRounded(c, x, y, w, h, r, 1f, alpha(0x1FFFFFFF, a));
+			// Classic: a solid flat panel, a short soft shadow, one hairline edge - the launcher's surfaces
+			VeloDraw.shadow(c, Math.round(x), Math.round(y), Math.round(w), Math.round(h), Math.round(r), 8, 3, alpha(0x50000000, a));
+			VeloDraw.fillRounded(c, x, y, w, h, r, alpha(PANEL, a));
+			VeloDraw.strokeRounded(c, x, y, w, h, r, 1f, alpha(0x14FFFFFF, a));
 			return;
 		}
 		// no drop shadow: under translucent glass it showed through as a dark band
@@ -1354,8 +1290,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 
 	private void roundButton(DrawContext c, String iconKey, float x, float y, float size, float a, Runnable click) {
 		boolean hover = inside(x, y, size, size);
-		rect(c, x, y, size, size, size / 2f, hover ? 0x2EFFFFFF : 0x1AFFFFFF, a);
-		glow(c, glowKey(iconKey, 4), x, y, size, size, size / 2f, hover, a);
+		rect(c, x, y, size, size, 6f, hover ? raised() : surface(), a);
 		float is = size * 0.55f;
 		icon(c, iconKey, x + (size - is) / 2f, y + (size - is) / 2f, is, WHITE, a);
 		hits.add(new Hit(x, y, size, size, click));
@@ -1367,9 +1302,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		if (inside(x, y, w, h)) {
 			net.veloclient.velo.client.util.IBeamCursor.ibeam(c);
 		}
-		rect(c, x, y, w, h, h / 2f, focused ? 0x22FFFFFF : 0x16FFFFFF, a);
+		rect(c, x, y, w, h, 6f, surface(), a);
 		if (focused) {
-			stroke(c, x, y, w, h, h / 2f, 1f, alpha(0x52FFFFFF, a));
+			stroke(c, x, y, w, h, 6f, 1f, alpha(0x30FFFFFF, a));
 		}
 		float iy = y + (h - 12f) / 2f;
 		icon(c, "d_search", x + 10f, iy, 12f, focused ? WHITE : TEXT_2, a);
@@ -1415,10 +1350,22 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			{"clips", "d_video", "Clips"}, {"mods", "d_puzzle", "Content"}, {"map", "d_map", "Map"}};
 	private static final int DARK_TEXT = 0xFF141416;
 
+	// the launcher's surfaces: side, panel, cards, raised
+	private static final int SIDE = 0xFF0C0B0D;
+	private static final int PANEL = 0xFF141215;
+
+	private static int surface() {
+		return classic() ? 0xFF1C1A1E : 0x12FFFFFF;
+	}
+
+	private static int raised() {
+		return classic() ? 0xFF29262B : 0x1CFFFFFF;
+	}
+
 	private void renderFull(DrawContext c, float x, float y, float w, float h, float a, boolean live) {
 		// the navigation stands on the left (icons only when the menu is narrow); everything else sits beside it
-		float side = w >= 420f ? 112f : 40f;
-		renderSide(c, x + 6f, y + 6f, side - 6f, h - 12f, a);
+		float side = w >= 420f ? 122f : 40f;
+		renderSide(c, x, y, side, h, a);
 		x += side;
 		w -= side;
 		// header: the categories, search, profile, shrink, close
@@ -1449,10 +1396,10 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		}
 		float countW = active >= 0 && active < n ? tw(R(counts[active])) + 5f : 0f;
 		// one header row while the pills leave the search room, else they get a row of their own
-		boolean oneRow = x + 14f + words + countW + n * 22f + 8f + 90f <= profX;
+		boolean oneRow = x + 14f + words + countW + n * 23f + 8f + 90f <= profX;
 		float pad = 10f;
 		if (!oneRow) {
-			float free = w - 28f - words - countW - (n - 1) * 2f;
+			float free = w - 28f - words - countW - (n - 1) * 3f;
 			if (free < n * 6f) {
 				free += countW;
 				countW = 0f;
@@ -1466,16 +1413,15 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			Text label = B(names[i]);
 			float pw = tw(label) + pad * 2f + (on ? countW : 0f);
 			boolean hover = inside(px, py, pw, 22f);
-			if (on || hover) {
-				rect(c, px, py, pw, 22f, 11f, on ? 0xFFF5F6F9 : 0x1AFFFFFF, a);
-			}
-			text(c, label, px + pad, py + 7f, on ? DARK_TEXT : hover ? WHITE : TEXT_2, a);
+			rect(c, px, py, pw, 22f, 6f, on ? classic() ? acc() : 0xFFF5F6F9 : hover ? raised() : surface(), a);
+			int chipInk = on ? classic() ? onAcc() : DARK_TEXT : hover ? WHITE : TEXT_2;
+			text(c, label, px + pad, py + 7f, chipInk, a);
 			if (on && countW > 0f) {
-				text(c, R(counts[i]), px + pad + tw(label) + 5f, py + 7f, 0xFF5F5F66, a);
+				text(c, R(counts[i]), px + pad + tw(label) + 5f, py + 7f, VeloUi.withAlpha(chipInk, 0xA0), a);
 			}
 			int tab = i;
 			hits.add(new Hit(px, py, pw, 22f, () -> showTab(tab)));
-			px += pw + 2f;
+			px += pw + 3f;
 		}
 		float searchLeft = oneRow ? px + 8f : x + 14f;
 		float searchW = Math.max(60f, Math.min(190f, profX - 8f - searchLeft));
@@ -1492,90 +1438,150 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		unclip(c);
 	}
 
-	/** The full menu's navigation: Modules (where you are) and every other place, Settings and Edit HUD at the foot. */
+	/** The full menu's navigation: a flush column - Edit HUD, the game's places, yours, Settings and the account. */
 	private void renderSide(DrawContext c, float x, float y, float w, float h, float a) {
 		boolean named = w > 60f;
-		List<String[]> places = new ArrayList<>();
-		places.add(new String[] {"modules", "d_grid", "Modules"});
+		float r = rad(24f);
+		clip(c, x, y, w, h);
+		rect(c, x, y, w + r, h, r, classic() ? SIDE : 0x33000000, a);
+		unclip(c);
+		rect(c, x + w - 1f, y + 1f, 1f, h - 2f, 0f, 0x12FFFFFF, a);
+
+		img(c, LOGO, x + (named ? 14f : (w - 20f) / 2f), y + 13f, 20f, WHITE, a);
+		if (named) {
+			text(c, B("Velo"), x + 40f, y + 19f, WHITE, a);
+		}
+
 		java.util.Set<String> ids = new java.util.HashSet<>();
 		for (Feature f : features()) {
 			ids.add(f.id());
 		}
-		for (String[] item : NAV_ITEMS) {
-			if (item[0].equals("store") || ids.contains(item[0])) {
-				places.add(item);
+		List<String[]> rows = new ArrayList<>();   // {id, icon, name}; id null = a section heading
+		rows.add(new String[] {"hud", "d_move", "Edit HUD"});
+		rows.add(new String[] {null, null, "GAME"});
+		rows.add(new String[] {"modules", "d_grid", "Modules"});
+		for (String id : new String[] {"mods", "map", "*YOU", "skins", "store", "friends", "clips"}) {
+			if (id.startsWith("*")) {
+				rows.add(new String[] {null, null, id.substring(1)});
+				continue;
+			}
+			for (String[] item : NAV_ITEMS) {
+				if (item[0].equals(id) && (id.equals("store") || ids.contains(id))) {
+					rows.add(item);
+				}
 			}
 		}
-		rect(c, x, y, w, h, 14f, 0x26000000, a);
-		img(c, LOGO, x + (named ? 12f : (w - 20f) / 2f), y + 10f, 20f, WHITE, a);
-		if (named) {
-			text(c, B("Velo"), x + 38f, y + 16f, WHITE, a);
+
+		boolean account = named;
+		float footH = 24f + (account ? 40f : 0f) + 8f;
+		float top = y + 42f;
+		int sections = 0;
+		for (String[] row : rows) {
+			sections += row[0] == null ? 1 : 0;
 		}
-		float foot = y + h - 6f - 28f;
-		float gearY = foot - 4f - 24f;
-		float top = y + 38f;
-		float step = Math.max(15f, Math.min(30f, (gearY - 4f - top) / places.size()));
-		float rowH = step - 2f;
-		float iw = w - 8f;
+		float free = y + h - footH - top;
+		// the headings go first when the menu is short
+		boolean heads = named && free >= (rows.size() - sections) * 20f + sections * 18f;
+		float headH = heads ? 18f : 5f;
+		float step = Math.max(14f, Math.min(25f, (free - sections * headH) / (rows.size() - sections)));
+		float iy = top;
 		String tip = null;
 		float tipY = 0f;
-		for (int i = 0; i < places.size() + 1; i++) {
-			boolean settings = i == places.size();
-			String[] place = settings ? new String[] {"settings", "d_gear", "Settings"} : places.get(i);
-			float iy = settings ? gearY : top + i * step;
-			float ih = settings ? 24f : rowH;
-			boolean on = i == 0 && page().kind() != Kind.MODULE && search.isEmpty();
-			boolean hover = inside(x + 4f, iy, iw, ih);
-			if (on || hover) {
-				rect(c, x + 4f, iy, iw, ih, 8f, on ? 0xFFF5F6F9 : 0x1FFFFFFF, a);
+		for (int i = 0; i <= rows.size(); i++) {
+			boolean settings = i == rows.size();
+			String[] row = settings ? new String[] {"settings", "d_gear", "Settings"} : rows.get(i);
+			if (settings) {
+				iy = y + h - footH;
+				step = 24f;
 			}
-			int ink = on ? DARK_TEXT : hover ? WHITE : TEXT_2;
-			float size = Math.min(14f, ih - 4f);
-			icon(c, place[1], named ? x + 12f : x + (w - size) / 2f, iy + (ih - size) / 2f, size, ink, a);
+			if (row[0] == null) {
+				if (heads) {
+					text(c, R(row[2]), x + 16f, iy + 7f, 0x66FFFFFF, a);
+				}
+				iy += headH;
+				continue;
+			}
+			float ih = step - 2f;
+			String id = row[0];
+			boolean on = id.equals("modules") && page().kind() != Kind.MODULE && search.isEmpty();
+			boolean hover = inside(x + 8f, iy, w - 16f, ih);
+			float ht = animTo("side:" + id, hover ? 1f : 0f, 14f);
+			if (on) {
+				// Velo's mark, as on the title screen: a bar at the left edge
+				rect(c, x + 8f, iy, w - 16f, ih, 6f, raised(), a);
+				rect(c, x + 1f, iy + 3f, 3f, ih - 6f, 1.5f, classic() ? acc() : WHITE, a);
+			} else if (ht > 0.01f) {
+				rect(c, x + 8f, iy, w - 16f, ih, 6f, VeloAnim.lerpArgb(0x00FFFFFF, 0x12FFFFFF, ht), a);
+			}
+			int ink = on || hover ? WHITE : TEXT_2;
+			float size = Math.min(12f, ih - 4f);
+			float shift = named ? ht * 1.5f : 0f;
+			icon(c, row[1], (named ? x + 16f + shift : x + (w - size) / 2f), iy + (ih - size) / 2f, size, on && classic() ? acc() : ink, a);
 			if (named) {
-				text(c, B(place[2]), x + 33f, iy + (ih - 8f) / 2f, ink, a);
+				text(c, B(row[2]), x + 34f + shift, iy + (ih - 8f) / 2f, ink, a);
 			} else if (hover) {
-				tip = place[2];
+				tip = row[2];
 				tipY = iy + (ih - 17f) / 2f;
 			}
-			String id = place[0];
-			hits.add(new Hit(x + 4f, iy, iw, ih, () -> {
-				if (id.equals("modules")) {
-					showTab(0);
-				} else if (id.equals("store")) {
-					this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
-				} else {
-					openEntry(id);
+			hits.add(new Hit(x + 8f, iy, w - 16f, ih, () -> {
+				switch (id) {
+					case "modules" -> showTab(0);
+					case "store" -> this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
+					case "hud" -> {
+						// the whole screen for moving things - the side panel slides away too (its tab on the edge
+						// brings it back; owner 2026-11-25)
+						setExpanded(false);
+						open = false;
+						profileMenu = false;
+						moreMenu = false;
+					}
+					default -> openEntry(id);
 				}
 			}));
+			iy += step;
 		}
 
-		// Edit HUD: the whole screen for moving things - the side panel slides away too (its tab on the
-		// edge brings it back; owner 2026-11-25)
-		boolean eh = inside(x + 4f, foot, iw, 28f);
-		if (named) {
-			whiteButton(c, x + 4f, foot, iw, 28f, "d_move", "Edit HUD", eh, a);
-		} else {
-			whiteButton(c, x + 4f, foot, iw, 28f, null, "", eh, a);
-			icon(c, "d_move", x + (w - 13f) / 2f, foot + 6f, 13f, classic() ? onAcc() : DARK_TEXT, a);
-			if (eh) {
-				tip = "Edit HUD";
-				tipY = foot + 5f;
-			}
+		if (account) {
+			renderAccount(c, x + 8f, y + h - 40f, w - 16f, 32f, a);
 		}
-		hits.add(new Hit(x + 4f, foot, iw, 28f, () -> {
-			setExpanded(false);
-			open = false;
-			profileMenu = false;
-			moreMenu = false;
-		}));
-
 		if (tip != null) {
 			Text t = B(tip);
-			rect(c, x + w + 4f, tipY, tw(t) + 14f, 17f, 8f, 0xF0151518, a);
+			rect(c, x + w + 4f, tipY, tw(t) + 14f, 17f, 6f, 0xF0151518, a);
 			text(c, t, x + w + 11f, tipY + 4.5f, WHITE, a);
 		}
 	}
+
+	/** Who you play as, at the foot of the navigation; a click opens the account list on the title screen. */
+	private void renderAccount(DrawContext c, float x, float y, float w, float h, float a) {
+		boolean can = net.veloclient.velo.devbuild.accounts.AccountSwitcher.available();
+		boolean inWorld = net.veloclient.velo.client.util.ClientCompat.inWorld();
+		boolean armed = System.currentTimeMillis() < leaveArmedUntil;
+		boolean hover = can && inside(x, y, w, h);
+		rect(c, x, y, w, h, 7f, hover ? raised() : surface(), a);
+		String name = net.veloclient.velo.client.util.ClientCompat.sessionName();
+		if (a > 0.5f) {
+			net.veloclient.velo.client.gui.PlayerHeads.draw(c, net.veloclient.velo.client.util.ClientCompat.sessionUuid(), name,
+					Math.round(x + 6f), Math.round(y + 6f), 20);
+		}
+		text(c, fit(name, true, w - 36f), x + 32f, y + 7f, WHITE, a);
+		String sub = armed ? "Click to leave" : can ? "Switch" : "Signed in";
+		text(c, fit(sub, false, w - 36f), x + 32f, y + 18f, armed ? acc() : TEXT_3, a);
+		if (!can) {
+			return;
+		}
+		hits.add(new Hit(x, y, w, h, () -> {
+			// switching needs the title screen: in a world a second click confirms leaving it
+			if (inWorld && System.currentTimeMillis() >= leaveArmedUntil) {
+				leaveArmedUntil = System.currentTimeMillis() + 4000;
+				return;
+			}
+			leaveArmedUntil = 0;
+			net.veloclient.velo.devbuild.accounts.AccountSwitcher.openOnTitle();
+			net.veloclient.velo.client.util.ClientCompat.leaveToTitle();
+		}));
+	}
+
+	private long leaveArmedUntil;
 
 	/** The Edit HUD and "enabled" button: the theme colour with its hard lower edge in Classic, a white pill in glass. */
 	private void whiteButton(DrawContext c, float x, float y, float w, float h, String iconKey, String label, boolean hover, float a) {
@@ -1602,7 +1608,6 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		rect(c, x, y, w, h, r, toggleFill(on, hover), a);
 		Text t = B(w < 50f ? on ? "On" : "Off" : on ? "Enabled" : "Disabled");
 		text(c, t, x + (w - tw(t)) / 2f, y + (h - 8f) / 2f, toggleInk(on, hover), a);
-		glow(c, key.hashCode(), x, y, w, h, r, hover, a);
 	}
 
 	/** An on/off surface: flat theme colour in Classic and white in glass while it's on, a faint veil while it's off. */
@@ -1725,7 +1730,6 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float ht = animTo("feat:" + f.id(), hover ? 1f : 0f, 12f);
 		rect(c, x, y, w, h, 18f, VeloAnim.lerpArgb(0x12FFFFFF, classic() ? 0x1CFFFFFF : 0x1FFFFFFF, ht), a);
 		stroke(c, x, y, w, h, 18f, 1f, alpha(classic() ? VeloAnim.lerpArgb(0x17FFFFFF, VeloUi.withAlpha(acc(), 0xB0), ht) : 0x17FFFFFF, a));
-		glow(c, glowKey(f.id(), 1), x, y, w, h, 18f, hover, a);
 		rect(c, x + 14f, y + 14f, 32f, 32f, 11f, 0x1FFFFFFF, a);
 		icon(c, f.icon(), x + 22f, y + 22f, 16f, accIcon(), a);
 		icon(c, "d_chev_r", x + w - 28f, y + 22f, 14f, hover ? WHITE : TEXT_3, a);
@@ -1750,7 +1754,6 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			}
 			boolean hover = live && inside(tx, ty, tw, th) && mouseV >= top && mouseV < top + height;
 			rect(c, tx, ty, tw, th, 12f, hover ? 0x22FFFFFF : 0x10FFFFFF, a);
-			glow(c, glowKey(f.id(), 2), tx, ty, tw, th, 12f, hover, a);
 			icon(c, f.icon(), tx + (tw - 16f) / 2f, ty + 9f, 16f, accIcon(), a);
 			Text name = fit(f.name(), false, tw - 6f);
 			text(c, name, tx + (tw - tw(name)) / 2f, ty + 33f, TEXT_2, a);
@@ -1763,24 +1766,26 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		boolean on = m.isEnabled();
 		boolean hover = live && inside(x, y, w, h) && mouseV >= top && mouseV < top + height;
 		float ht = animTo("card:" + m.id(), hover ? 1f : 0f, 12f);
-		float r = classic() ? CLASSIC_PANEL_R : 16f;
-		int bg = VeloAnim.lerpArgb(0x0DFFFFFF, 0x18FFFFFF, ht);
+		float r = 8f;
 		float strip = 24f;
 		float sy = y + h - strip;
-		rect(c, x, y, w, h, r, bg, a);
+		rect(c, x, y, w, h, r, VeloAnim.lerpArgb(surface(), raised(), ht), a);
 		boolean overStrip = hover && mouseV >= sy;
-		// the on/off switch: the name on a pill inset into the card's bottom
-		rect(c, x + 5f, sy, w - 10f, strip - 5f, (strip - 5f) / 2f, toggleFill(on, overStrip), a);
-		stroke(c, x, y, w, h, r, 1f, alpha(VeloAnim.lerpArgb(0x14FFFFFF, 0x38FFFFFF, ht), a));
-		glow(c, glowKey(m.id(), 3), x, y, w, h, r, hover, a);
-		float badge = 30f;
-		float bx = x + (w - badge) / 2f;
-		float by = y + (h - strip - badge) / 2f;
-		rect(c, bx, by, badge, badge, classic() ? 8f : 10f, badge(on), a);
-		moduleIcon(c, m, bx + 7f, by + 7f, 16f, badgeIcon(on), a);
+		// the on/off key: a raised button with a lip, like Velo's other main buttons
+		int face = on ? toggleFill(true, overStrip) : overStrip ? 0x2EFFFFFF : classic() ? 0xFF2B282D : 0x1CFFFFFF;
+		int lip = on ? classic() ? VeloAnim.lerpArgb(acc(), 0xFF000000, 0.35f) : 0xFFB9BEC9 : 0x66000000;
+		rect(c, x + 5f, sy, w - 10f, strip - 5f, 5f, lip, a);
+		rect(c, x + 5f, sy, w - 10f, strip - 7f, 5f, face, a);
+		if (ht > 0.01f) {
+			stroke(c, x, y, w, h, r, 1f, alpha(VeloAnim.lerpArgb(0x00FFFFFF, 0x30FFFFFF, ht), a));
+		}
+		float is = 22f;
+		moduleIcon(c, m, x + (w - is) / 2f, y + (h - strip - is) / 2f - ht * 1.5f, is, on ? classic() ? acc() : WHITE : 0xFFA59EA3, a);
 		float gx = x + w - 21f;
 		boolean gh = live && inside(gx - 4f, y + 4f, 22f, 22f);
-		icon(c, "d_gear", gx, y + 8f, 12f, gh ? WHITE : TEXT_3, a);
+		if (hover) {
+			icon(c, "d_gear", gx, y + 8f, 12f, gh ? WHITE : TEXT_3, a);
+		}
 		boolean pinned = QuickToggles.isFavorite(m.id());
 		float px = x + 9f;
 		if (pinned || hover) {
@@ -1789,7 +1794,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		}
 		boolean blocked = m.blockedReason() != null;
 		Text name = fit(m.displayName(), true, w - 20f);
-		text(c, name, x + (w - tw(name)) / 2f, sy + (strip - 5f - 8f) / 2f, blocked ? BLOCKED : on ? toggleInk(true, overStrip) : WHITE, a);
+		text(c, name, x + (w - tw(name)) / 2f, sy + (strip - 7f - 8f) / 2f, blocked ? BLOCKED : on ? toggleInk(true, overStrip) : WHITE, a);
 		hit(live, top, height, x, y, w, h - strip, () -> go(new Page(Kind.MODULE, catOf(m), m)));
 		hit(live, top, height, px - 4f, y + 4f, 22f, 26f, () -> QuickToggles.setFavorite(m.id(), !pinned));
 		hit(live, top, height, gx - 4f, y + 4f, 22f, 22f, () -> go(new Page(Kind.MODULE, catOf(m), m)));
@@ -1804,8 +1809,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float w = tw(t) + 44f;
 		float x = right - w;
 		boolean hover = inside(x, y, w, 22f);
-		rect(c, x, y, w, 22f, 11f, profileMenu ? 0x26FFFFFF : hover ? 0x1EFFFFFF : 0x10FFFFFF, a);
-		stroke(c, x, y, w, 22f, 11f, 1f, alpha(profileMenu ? 0x66FFFFFF : 0x2EFFFFFF, a));
+		rect(c, x, y, w, 22f, 6f, profileMenu || hover ? raised() : surface(), a);
 		icon(c, "d_user", x + 8f, y + 5f, 12f, TEXT_2, a);
 		text(c, t, x + 23f, y + 7f, WHITE, a);
 		float rot = animTo("profChevron", profileMenu ? 1f : 0f, 10f);
@@ -1984,7 +1988,6 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			if (hover) {
 				rect(c, x, y, w, ROW, 9f, HOVER, a);
 			}
-			glow(c, glowKey(cat.name(), 6), x, y, w, ROW, 9f, hover, a);
 			icon(c, cat.icon(), x + 8f, y + 6f, 14f, accIcon(), a);
 			text(c, R(cat.name()), x + 30f, y + 9f, WHITE, a);
 			Text count = Mo(String.valueOf(cat.modules().size()));
@@ -2026,7 +2029,6 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		if (hover) {
 			rect(c, x, y, bw, 20f, 10f, HOVER, a);
 		}
-		glow(c, glowKey(label, 7), x, y, bw, 20f, 10f, hover, a);
 		icon(c, "d_chev_l", x + 4f, y + 4f, 12f, TEXT_2, a);
 		text(c, t, x + 18f, y + 6f, TEXT_2, a);
 		hit(live, top, height, x, y, bw, 20f, this::back);
@@ -2043,7 +2045,6 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		if (hover) {
 			rect(c, x, y, w, ROW, 9f, HOVER, a);
 		}
-		glow(c, glowKey(m.id(), pinnedList ? 9 : 8), x, y, w, ROW, 9f, hover, a);
 		float ix = x + 6f;
 		if (m instanceof HudModule && !pinnedList) {
 			icon(c, "d_grip", x + 1f, y + 7f, 12f, hover ? TEXT_2 : TEXT_3, a);
@@ -2231,7 +2232,6 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			Runnable action) {
 		boolean hover = live && inside(x, y, w, 26f);
 		rect(c, x, y, w, 26f, 13f, hover ? 0x22FFFFFF : 0x12FFFFFF, a);
-		glow(c, glowKey(label, 10), x, y, w, 26f, 13f, hover, a);
 		Text t = fit(label, false, w - 34f);
 		float tx = x + (w - tw(t) - 18f) / 2f;
 		icon(c, iconKey, tx, y + 7f, 12f, TEXT_2, a);
@@ -2355,7 +2355,6 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 				float bx = x + w - bw;
 				boolean hover = live && inside(bx, y, bw, 20f);
 				rect(c, bx, y, bw, 20f, 10f, dropdown == choice ? 0x30FFFFFF : hover ? 0x24FFFFFF : 0x14FFFFFF, a);
-				glow(c, glowKey(f.label(), 11), bx, y, bw, 20f, 10f, hover, a);
 				text(c, vt, bx + 9f, y + 6f, WHITE, a);
 				icon(c, "d_chev_d", bx + bw - 15f, y + 5f, 10f, TEXT_2, a);
 				hit(live, top, height, bx, y, bw, 20f, () -> {
@@ -2445,7 +2444,6 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			boolean hover = live && inside(x, y, w, 24f);
 			rect(c, x, y, w, 24f, 12f, hover ? 0x26FFFFFF : 0x14FFFFFF, a);
 			stroke(c, x, y, w, 24f, 12f, 1f, alpha(hover ? 0x40FFFFFF : 0x1FFFFFFF, a));
-			glow(c, glowKey(act.label(), 12), x, y, w, 24f, 12f, hover, a);
 			Text t = fit(act.label(), true, w - 20f);   // a long label ends in "…" instead of running past the button
 			text(c, t, x + (w - tw(t)) / 2f, y + 8f, WHITE, a);
 			hit(live, top, height, x, y, w, 24f, () -> act.action().run());

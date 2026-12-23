@@ -425,8 +425,8 @@ public abstract class VeloWindow extends Screen {
 				VeloDraw.shadow(context, windowX, windowY, windowWidth, windowHeight, radius, 10, 0,
 						(Math.round(0xA0 * openProgress) << 24) | accentRgb);
 			}
-			case "solid", "classic" -> VeloDraw.shadow(context, windowX, windowY, windowWidth, windowHeight, radius, 24, 10,
-					VeloUi.withAlpha(0xFF000000, Math.round(0xB0 * openProgress)));
+			case "solid", "classic" -> VeloDraw.shadow(context, windowX, windowY, windowWidth, windowHeight, radius, 8, 3,
+					VeloUi.withAlpha(0xFF000000, Math.round(0x50 * openProgress)));
 			default -> {
 				// glass: no drop shadow (it shows through the translucent body as a dark band)
 				if (!glassLook()) {

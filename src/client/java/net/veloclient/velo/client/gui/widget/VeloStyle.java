@@ -13,8 +13,8 @@ import net.veloclient.velo.client.theme.ThemeManager;
 public final class VeloStyle {
 
 	public static final int RADIUS_WINDOW = 13;
-	/** Classic sits between glass and solid: panels let a little of the game through (no blur). */
-	public static final int CLASSIC_ALPHA = 0xE4;
+	/** Classic panels are solid, as in the launcher. */
+	public static final int CLASSIC_ALPHA = 0xFF;
 	public static final int RADIUS_CARD = 8;
 	public static final int RADIUS_CONTROL = 6;
 
@@ -37,7 +37,7 @@ public final class VeloStyle {
 
 	/** Classic: the window ground - the launcher's warm black with a touch of the theme. */
 	public static int classicGround() {
-		return VeloAnim.lerpArgb(0xFF100D0E, theme().surface() | 0xFF000000, 0.06f);
+		return 0xFF141215;
 	}
 
 	/** Classic: the red of the theme (Velo red by default) - toggles, the selected pill, the Edit HUD card. */

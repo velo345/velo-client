@@ -178,6 +178,7 @@ public final class UiShots {
 				screen(client, look + "-tab-pause", () -> new net.minecraft.client.gui.screen.GameMenuScreen(true));
 				screen(client, look + "-tab-invite", () -> new net.veloclient.velo.client.gui.WorldHostScreen(null));
 				screen(client, look + "-tab-zfriends", () -> new net.veloclient.velo.client.gui.FriendsScreen(null));
+				screen(client, look + "-tab-title", () -> new net.minecraft.client.gui.screen.TitleScreen());
 				continue;
 			}
 			screen(client, look + "-pause", () -> new net.minecraft.client.gui.screen.GameMenuScreen(true));

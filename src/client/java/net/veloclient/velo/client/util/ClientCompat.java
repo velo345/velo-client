@@ -148,6 +148,46 @@ public final class ClientCompat {
 				.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("");
 	}
 
+	public static boolean inWorld() {
+		//? if <26.1 {
+		return MinecraftClient.getInstance().world != null;
+		//?} else {
+		/*return MinecraftClient.getInstance().level != null;
+		*///?}
+	}
+
+	public static String sessionName() {
+		//? if <26.1 {
+		return MinecraftClient.getInstance().getSession().getUsername();
+		//?} else {
+		/*return MinecraftClient.getInstance().getUser().getName();
+		*///?}
+	}
+
+	public static String sessionUuid() {
+		//? if <26.1 {
+		return String.valueOf(MinecraftClient.getInstance().getSession().getUuidOrNull());
+		//?} else {
+		/*return String.valueOf(MinecraftClient.getInstance().getUser().getProfileId());
+		*///?}
+	}
+
+	public static void leaveToTitle() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.world != null) {
+			//? if <26.1 {
+			client.disconnect(net.minecraft.text.Text.literal("Leaving"));
+			//?} else {
+			/*client.disconnectFromWorld(net.minecraft.network.chat.Component.literal("Leaving"));
+			*///?}
+		}
+		//? if <26.1 {
+		client.setScreen(new net.minecraft.client.gui.screen.TitleScreen());
+		//?} else {
+		/*client.setScreen(new net.minecraft.client.gui.screens.TitleScreen());
+		*///?}
+	}
+
 	public static void joinServer(String address, String label) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.world != null) {

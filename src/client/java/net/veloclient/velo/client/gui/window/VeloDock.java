@@ -83,20 +83,25 @@ final class VeloDock {
 		int item = at[2];
 		int total = PAD * 2 + ITEMS.length * (item + 1) - 1;
 		int a = Math.round(255 * alpha);
-		float radius = VeloStyle.glass() ? WIDTH / 2f : 7;
+		float radius = VeloStyle.glass() ? 10 : 7;
 		VeloDraw.fillRounded(context, at[0], at[1], WIDTH, total, radius,
-				VeloUi.withAlpha(VeloStyle.glassOr(VeloStyle.classicGround(), 0xFF141418), Math.round(VeloStyle.glassOr(0xF4, 0xB8) * alpha)));
-		VeloDraw.strokeRounded(context, at[0], at[1], WIDTH, total, Math.round(radius), VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x1E * alpha)));
+				VeloUi.withAlpha(VeloStyle.glassOr(0xFF0C0B0D, 0xFF141418), Math.round(VeloStyle.glassOr(0xFF, 0xB8) * alpha)));
+		VeloDraw.strokeRounded(context, at[0], at[1], WIDTH, total, Math.round(radius), VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x14 * alpha)));
 		int x = at[0] + (WIDTH - item) / 2;
 		for (int i = 0; i < ITEMS.length; i++) {
 			int y = at[1] + PAD + i * (item + 1);
 			boolean on = ITEMS[i][0].equals(active);
 			boolean hovered = mouseX >= at[0] && mouseX < at[0] + WIDTH && mouseY >= y && mouseY < y + item + 1;
 			if (on || hovered) {
-				VeloDraw.fillRounded(context, x, y, item, item, VeloStyle.glass() ? item / 2f : 5,
-						on ? VeloUi.withAlpha(0xFFF5F6F9, a) : VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x1C * alpha)));
+				VeloDraw.fillRounded(context, x, y, item, item, 6,
+						VeloUi.withAlpha(VeloStyle.glassOr(0xFF29262B, 0x1CFFFFFF), Math.round(VeloStyle.glassOr(0xFF, on ? 0x2A : 0x1C) * alpha)));
 			}
-			int ink = VeloUi.withAlpha(on ? 0xFF141416 : hovered ? 0xFFFFFFFF : 0xFFB6B6C0, a);
+			if (on) {
+				// the same bar the side navigation marks its page with
+				VeloDraw.fillRounded(context, at[0] + 1, y + 3, 2, item - 6, 1,
+						VeloUi.withAlpha(VeloStyle.glass() ? 0xFFFFFFFF : VeloStyle.accent(), a));
+			}
+			int ink = VeloUi.withAlpha(on || hovered ? 0xFFFFFFFF : 0xFF9A979F, a);
 			int size = Math.min(14, item - 4);
 			MenuKit.icon(context, ITEMS[i][1], x + (item - size) / 2, y + (item - size) / 2, size, ink);
 			if (hovered) {
