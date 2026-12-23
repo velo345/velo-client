@@ -182,24 +182,11 @@ public final class ModMenuScreen extends VeloWindow implements ModuleConfigScree
 		}
 		rail.add(new RailItem("skins", "Locker", () -> this.client.setScreen(CapeEquipScreen.open(this, 1)), () -> false, false));
 		rail.add(new RailItem("friends", "Friends", () -> this.client.setScreen(new FriendsScreen(this)), () -> false, false));
-		rail.add(new RailItem("clips", "Clips & Screenshots", () -> this.client.setScreen(new net.veloclient.velo.client.gui.media.MediaScreen(this)),
+		rail.add(new RailItem("clips", "Clips", () -> this.client.setScreen(new net.veloclient.velo.client.gui.media.MediaScreen(this)),
 				() -> false, false));
-		rail.add(new RailItem("fight_recap", "Fight Recap (K)",
-				() -> this.client.setScreen(new net.veloclient.velo.client.gui.media.FightRecapScreen(this)), () -> false, false));
-		rail.add(new RailItem("map", "World Map (M)", () -> this.client.setScreen(new net.veloclient.velo.client.worldmap.WorldMapScreen(this)),
-				() -> false, false));
-		rail.add(new RailItem("waypoints", "Waypoints", () -> this.client.setScreen(new WaypointsScreen(this)), () -> false, false));
-		rail.add(new RailItem("queue", "Background Queue", () -> this.client.setScreen(new BackgroundQueueSessionsScreen(this, null)),
-				() -> false, false));
-		rail.add(new RailItem("schematics", "Schematics", () -> this.client.setScreen(new SchematicsScreen(this)), () -> false, false));
+		rail.add(new RailItem("mods", "Content", () -> this.client.setScreen(new VeloModsScreen(this)), () -> false, false));
+		rail.add(new RailItem("map", "Map", () -> this.client.setScreen(new WaypointsScreen(this)), () -> false, false));
 		rail.add(new RailItem("settings", "Settings", () -> this.client.setScreen(new SettingsTabScreen(this)), () -> false, true));
-		rail.add(new RailItem("redstone", "Redstone Mode (R)", () -> {
-			this.client.setScreen(null);
-			net.veloclient.velo.client.redstone.RedstoneMode.enter();
-		}, () -> false, true));
-		rail.add(new RailItem("profiles", "Profiles", () -> this.client.setScreen(new ProfileScreen(this)), () -> false, true));
-		rail.add(new RailItem("globe", "Cloud Sync (Velo+)", () -> this.client.setScreen(new CloudSyncScreen(this)), () -> false, true));
-		rail.add(new RailItem("party", "World Hosting", () -> this.client.setScreen(new WorldHostScreen(this)), () -> false, true));
 	}
 
 	private void switchView(View next) {

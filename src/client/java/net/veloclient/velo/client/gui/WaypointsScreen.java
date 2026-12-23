@@ -55,7 +55,7 @@ public final class WaypointsScreen extends VeloWindow implements net.veloclient.
 	private final List<VeloUi.Hit> hits = new ArrayList<>();
 
 	public WaypointsScreen(Screen parent) {
-		super(Text.literal("Waypoints"), 600, 400);
+		super(Text.literal("Map"), 860, 500);
 		returnTo(parent);
 		world = WaypointManager.currentWorldKey();
 		if (world == null) {
@@ -399,4 +399,22 @@ public final class WaypointsScreen extends VeloWindow implements net.veloclient.
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		super.render(context, mouseX, mouseY, delta);
 	}
+
+	@Override
+	protected String[] headerTabs() {
+		return net.veloclient.velo.client.gui.window.PageTabs.MAP.labels();
+	}
+
+	@Override
+	protected int headerTab() {
+		return 0;
+	}
+
+	@Override
+	protected void selectHeaderTab(int index) {
+		if (index != 0) {
+			net.veloclient.velo.client.gui.window.PageTabs.MAP.open(this, index);
+		}
+	}
+
 }

@@ -108,7 +108,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	private String browseError = "";
 
 	public VeloSwitchboardScreen(Screen parent) {
-		super(Text.literal("Mods"), 760, 470);
+		super(Text.literal("Content"), 860, 500);
 		returnTo(parent);
 	}
 
@@ -1420,4 +1420,22 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		}
 		return true;
 	}
+
+	@Override
+	protected String[] headerTabs() {
+		return net.veloclient.velo.client.gui.window.PageTabs.CONTENT.labels();
+	}
+
+	@Override
+	protected int headerTab() {
+		return 0;
+	}
+
+	@Override
+	protected void selectHeaderTab(int index) {
+		if (index != 0) {
+			net.veloclient.velo.client.gui.window.PageTabs.CONTENT.open(this, index);
+		}
+	}
+
 }

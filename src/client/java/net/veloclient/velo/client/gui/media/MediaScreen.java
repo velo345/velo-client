@@ -78,7 +78,7 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 
 	/** Opens straight into the viewer for {@code open} (e.g. a clip from a fight recap). */
 	public MediaScreen(Screen parent, Path open) {
-		super(Text.literal("Clips & Screenshots"), 820, 500);
+		super(Text.literal("Clips"), 820, 500);
 		returnTo(parent);
 		reload();
 		if (open != null) {
@@ -718,4 +718,22 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 		MediaTextures.releaseAll();
 		super.removed();
 	}
+
+	@Override
+	protected String[] headerTabs() {
+		return net.veloclient.velo.client.gui.window.PageTabs.CLIPS.labels();
+	}
+
+	@Override
+	protected int headerTab() {
+		return 0;
+	}
+
+	@Override
+	protected void selectHeaderTab(int index) {
+		if (index != 0) {
+			net.veloclient.velo.client.gui.window.PageTabs.CLIPS.open(this, index);
+		}
+	}
+
 }

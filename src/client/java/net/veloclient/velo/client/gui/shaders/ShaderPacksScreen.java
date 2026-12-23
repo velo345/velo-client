@@ -37,7 +37,7 @@ public final class ShaderPacksScreen extends VeloWindow {
 	private int listH;
 
 	public ShaderPacksScreen(Screen parent) {
-		super(Text.literal("Shader Packs"), 470, 320);
+		super(Text.literal("Content"), 860, 500);
 		returnTo(parent);
 		applied = ShaderPackSelection.saved();
 		selected = applied;
@@ -258,4 +258,22 @@ public final class ShaderPacksScreen extends VeloWindow {
 		}
 		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 	}
+
+	@Override
+	protected String[] headerTabs() {
+		return net.veloclient.velo.client.gui.window.PageTabs.CONTENT.labels();
+	}
+
+	@Override
+	protected int headerTab() {
+		return 2;
+	}
+
+	@Override
+	protected void selectHeaderTab(int index) {
+		if (index != 2) {
+			net.veloclient.velo.client.gui.window.PageTabs.CONTENT.open(this, index);
+		}
+	}
+
 }

@@ -50,7 +50,7 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 	private final List<ModConfigs.Mod> mods = ModConfigs.mods();
 
 	public VeloModsScreen(Screen parent) {
-		super(Text.literal("Mods"), 640, 420);
+		super(Text.literal("Content"), 860, 500);
 		returnTo(parent);
 	}
 
@@ -330,4 +330,22 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 		scroll -= verticalAmount * 20;
 		return true;
 	}
+
+	@Override
+	protected String[] headerTabs() {
+		return net.veloclient.velo.client.gui.window.PageTabs.CONTENT.labels();
+	}
+
+	@Override
+	protected int headerTab() {
+		return 0;
+	}
+
+	@Override
+	protected void selectHeaderTab(int index) {
+		if (index != 0) {
+			net.veloclient.velo.client.gui.window.PageTabs.CONTENT.open(this, index);
+		}
+	}
+
 }

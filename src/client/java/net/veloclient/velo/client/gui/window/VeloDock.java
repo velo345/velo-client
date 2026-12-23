@@ -24,8 +24,8 @@ final class VeloDock {
 
 	/** {MenuShell entry id ("store" opens the Store), icon, name}. */
 	private static final String[][] ITEMS = {{"modules", "d_grid", "Modules"}, {"skins", "d_shirt", "Locker"}, {"store", "d_bag", "Store"},
-			{"friends", "d_users", "Friends"}, {"party", "d_globe", "Worlds"}, {"clips", "d_video", "Clips"},
-			{"profiles", "d_idcard", "Profiles"}, {"settings", "d_gear", "Settings"}};
+			{"friends", "d_users", "Friends"}, {"clips", "d_video", "Clips"}, {"mods", "d_puzzle", "Content"}, {"map", "d_map", "Map"},
+			{"settings", "d_gear", "Settings"}};
 
 	private VeloDock() {
 	}
@@ -42,14 +42,18 @@ final class VeloDock {
 		if (window instanceof net.veloclient.velo.client.gui.FriendsScreen) {
 			return "friends";
 		}
-		if (window instanceof net.veloclient.velo.client.gui.WorldHostScreen) {
-			return "party";
-		}
-		if (window instanceof net.veloclient.velo.client.gui.media.MediaScreen) {
+		if (window instanceof net.veloclient.velo.client.gui.media.MediaScreen
+				|| window instanceof net.veloclient.velo.client.gui.media.FightRecapScreen) {
 			return "clips";
 		}
-		if (window instanceof net.veloclient.velo.client.gui.ProfileScreen) {
-			return "profiles";
+		if (window instanceof net.veloclient.velo.client.gui.VeloModsScreen || window instanceof net.veloclient.velo.client.gui.packs.VeloPacksScreen
+				|| window instanceof net.veloclient.velo.client.gui.shaders.ShaderPacksScreen
+				|| window instanceof net.veloclient.velo.client.gui.SchematicsScreen
+				|| window instanceof net.veloclient.velo.client.gui.VeloSwitchboardScreen) {
+			return "mods";
+		}
+		if (window instanceof net.veloclient.velo.client.gui.WaypointsScreen || window instanceof net.veloclient.velo.client.worldmap.WorldMapScreen) {
+			return "map";
 		}
 		if (window instanceof net.veloclient.velo.client.gui.SettingsTabScreen) {
 			return "settings";

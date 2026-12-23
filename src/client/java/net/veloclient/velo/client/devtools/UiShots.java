@@ -168,6 +168,15 @@ public final class UiShots {
 			add(25, () -> drawer[0].testModule("keystrokes"));
 			shot(client, look + "-rshift-module");
 			add(8, () -> client.setScreen(null));
+			if (only.equals("tabs")) {
+				for (var group : net.veloclient.velo.client.gui.window.PageTabs.values()) {
+					for (int i = 0; i < group.labels().length; i++) {
+						int index = i;
+						screen(client, look + "-tab-" + group.name().toLowerCase(java.util.Locale.ROOT) + "-" + i, () -> group.page(index, null));
+					}
+				}
+				continue;
+			}
 			screen(client, look + "-pause", () -> new net.minecraft.client.gui.screen.GameMenuScreen(true));
 			if (only.equals("core")) {
 				continue;

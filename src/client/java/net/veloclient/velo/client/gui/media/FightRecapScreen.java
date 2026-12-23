@@ -56,7 +56,7 @@ public final class FightRecapScreen extends VeloWindow implements net.veloclient
 	private String status;
 
 	public FightRecapScreen(Screen parent) {
-		super(Text.literal("Fight Recap"), 640, 380);
+		super(Text.literal("Clips"), 820, 500);
 		returnTo(parent);
 		recaps = FightTracker.recaps();
 	}
@@ -188,4 +188,22 @@ public final class FightRecapScreen extends VeloWindow implements net.veloclient
 		}
 		return super.mouseClicked(click, doubled);
 	}
+
+	@Override
+	protected String[] headerTabs() {
+		return net.veloclient.velo.client.gui.window.PageTabs.CLIPS.labels();
+	}
+
+	@Override
+	protected int headerTab() {
+		return 1;
+	}
+
+	@Override
+	protected void selectHeaderTab(int index) {
+		if (index != 1) {
+			net.veloclient.velo.client.gui.window.PageTabs.CLIPS.open(this, index);
+		}
+	}
+
 }

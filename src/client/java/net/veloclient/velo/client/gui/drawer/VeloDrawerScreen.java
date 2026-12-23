@@ -101,17 +101,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	private static final Feature[] FEATURES = {
 			new Feature("skins", "d_shirt", "Locker", "Cloaks, wings, emotes and outfits"),
 			new Feature("friends", "d_users", "Friends", "Friends, party and messages"),
-			new Feature("clips", "d_video", "Clips", "Your clips and screenshots"),
-			new Feature("map", "d_map", "World Map", "The whole map of your world"),
-			new Feature("waypoints", "d_waypoint", "Waypoints", "Your saved places"),
-			new Feature("fight_recap", "d_activity", "Fight Recap", "Replay your last fights"),
-			new Feature("mods", "d_grid", "Mods", "Your other mods and their settings"),
-			new Feature("schematics", "d_layers", "Schematics", "Build from schematics"),
-			new Feature("redstone", "d_bulb", "Redstone", "Tools for redstone builds"),
-			new Feature("queue", "d_clock", "Queue", "Wait in server queues in the background"),
-			new Feature("party", "d_globe", "Hosting", "Open your world to friends"),
-			new Feature("globe", "d_cloud", "Cloud Sync", "Your setup on every PC"),
-			new Feature("profiles", "d_idcard", "Profiles", "Switch and manage profiles"),
+			new Feature("clips", "d_video", "Clips", "Clips, screenshots and fight recaps"),
+			new Feature("mods", "d_puzzle", "Content", "Mods, packs, shaders and schematics"),
+			new Feature("map", "d_map", "Map", "Waypoints and the world map"),
 			new Feature("settings", "d_gear", "Settings", "Velo's own settings")};
 
 	private List<Feature> features() {
@@ -1420,11 +1412,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 
 	/** The dock's places (the MenuShell entry id, its icon, its name); the first {@link #DOCK_CHIPS} carry their name. */
 	private static final String[][] NAV_ITEMS = {{"skins", "d_shirt", "Locker"}, {"store", "d_bag", "Store"}, {"friends", "d_users", "Friends"},
-			{"clips", "d_video", "Clips"}, {"map", "d_map", "Map"}, {"waypoints", "d_waypoint", "Waypoints"},
-			{"schematics", "d_layers", "Schematics"}, {"mods", "d_puzzle", "Mods"}, {"fight_recap", "d_activity", "Fight Recap"},
-			{"redstone", "d_bulb", "Redstone"}, {"queue", "d_clock", "Queue"}, {"party", "d_globe", "Hosting"},
-			{"globe", "d_cloud", "Cloud Sync"}, {"profiles", "d_idcard", "Profiles"}};
-	private static final int DOCK_CHIPS = 5;
+			{"clips", "d_video", "Clips"}, {"mods", "d_puzzle", "Content"}, {"map", "d_map", "Map"}};
+	private static final int DOCK_CHIPS = 6;
 	private static final int DARK_TEXT = 0xFF141416;
 
 	private void renderFull(DrawContext c, float x, float y, float w, float h, float a, boolean live) {
@@ -1490,7 +1479,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		renderSearch(c, profX - 8f - searchW, rowTop, searchW, 24f, a, live, -1e4f, 2e4f);
 
 		float top = (oneRow ? rowTop + 24f : py + 22f) + 10f;
-		float dockY = y + h - 40f;
+		float dockY = y + h - 52f;
 		float bottom = dockY - 6f;
 		if (live) {
 			bodyTop = top;
@@ -1517,57 +1506,57 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			}
 		}
 		int tools = places.size() - chipCount;
-		float modulesW = tw(B("Modules")) + 29f;
+		float modulesW = tw(B("Modules")) + 39f;
 		float chipsW = 0f;
 		for (int i = 0; i < chipCount; i++) {
-			chipsW += tw(B(places.get(i)[2])) + 32f;
+			chipsW += tw(B(places.get(i)[2])) + 42f;
 		}
-		float editW = tw(B("Edit HUD")) + 34f;
-		float step = 24f;
+		float editW = tw(B("Edit HUD")) + 44f;
+		float step = 34f;
 		// pad + Modules + divider + gear + pad
-		float fixed = 4f + modulesW + 4f + 9f + 28f + 4f;
+		float fixed = 4f + modulesW + 4f + 9f + 38f + 4f;
 		boolean named = fixed + chipsW + tools * step + editW <= w;
 		if (!named && fixed + places.size() * step + editW > w) {
-			editW = 30f;
-			step = Math.max(15f, Math.min(24f, (w - fixed - editW) / Math.max(1, places.size())));
+			editW = 36f;
+			step = Math.max(20f, Math.min(34f, (w - fixed - editW) / Math.max(1, places.size())));
 		}
-		rect(c, x, y, w, 32f, 16f, 0x3D000000, a);
-		stroke(c, x, y, w, 32f, 16f, 1f, alpha(0x1EFFFFFF, a));
+		rect(c, x, y, w, 44f, 22f, 0x3D000000, a);
+		stroke(c, x, y, w, 44f, 22f, 1f, alpha(0x1EFFFFFF, a));
 
 		float iy = y + 4f;
 		float ix = x + 4f;
 		boolean onModules = page().kind() != Kind.MODULE && search.isEmpty();
-		boolean mh = inside(ix, iy, modulesW, 24f);
-		rect(c, ix, iy, modulesW, 24f, 12f, onModules ? 0xFFF5F6F9 : mh ? 0x26FFFFFF : 0x12FFFFFF, a);
-		icon(c, "d_grid", ix + 8f, iy + 6f, 12f, onModules ? DARK_TEXT : WHITE, a);
-		text(c, B("Modules"), ix + 23f, iy + 8f, onModules ? DARK_TEXT : WHITE, a);
-		hits.add(new Hit(ix, iy, modulesW, 24f, () -> showTab(0)));
+		boolean mh = inside(ix, iy, modulesW, 36f);
+		rect(c, ix, iy, modulesW, 36f, 18f, onModules ? 0xFFF5F6F9 : mh ? 0x26FFFFFF : 0x12FFFFFF, a);
+		icon(c, "d_grid", ix + 12f, iy + 10f, 16f, onModules ? DARK_TEXT : WHITE, a);
+		text(c, B("Modules"), ix + 32f, iy + 14f, onModules ? DARK_TEXT : WHITE, a);
+		hits.add(new Hit(ix, iy, modulesW, 36f, () -> showTab(0)));
 		ix += modulesW + 4f;
 
 		String tip = null;
 		float tipX = 0f;
 		for (int i = 0; i < places.size(); i++) {
 			if (i == chipCount) {
-				rect(c, ix + 2f, y + 9f, 1f, 14f, 0f, 0x2EFFFFFF, a);
+				rect(c, ix + 2f, y + 13f, 1f, 18f, 0f, 0x2EFFFFFF, a);
 				ix += 9f;
 			}
 			String[] place = places.get(i);
 			boolean chip = named && i < chipCount;
-			float iw = chip ? tw(B(place[2])) + 29f : step;
-			boolean hover = inside(ix, iy, iw, 24f);
+			float iw = chip ? tw(B(place[2])) + 39f : step;
+			boolean hover = inside(ix, iy, iw, 36f);
 			if (chip || hover) {
-				rect(c, ix, iy, iw, 24f, 12f, hover ? 0x26FFFFFF : 0x12FFFFFF, a);
+				rect(c, ix, iy, iw, 36f, 18f, hover ? 0x26FFFFFF : 0x12FFFFFF, a);
 			}
-			float size = Math.min(12f, iw - 3f);
-			icon(c, place[1], chip ? ix + 8f : ix + (iw - size) / 2f, iy + (24f - size) / 2f, size, hover ? WHITE : TEXT_2, a);
+			float size = Math.min(16f, iw - 3f);
+			icon(c, place[1], chip ? ix + 12f : ix + (iw - size) / 2f, iy + (36f - size) / 2f, size, hover ? WHITE : TEXT_2, a);
 			if (chip) {
-				text(c, B(place[2]), ix + 23f, iy + 8f, hover ? WHITE : TEXT_2, a);
+				text(c, B(place[2]), ix + 32f, iy + 14f, hover ? WHITE : TEXT_2, a);
 			} else if (hover) {
 				tip = place[2];
 				tipX = ix + iw / 2f;
 			}
 			String id = place[0];
-			hits.add(new Hit(ix, iy, iw, 24f, () -> {
+			hits.add(new Hit(ix, iy, iw, 36f, () -> {
 				if (id.equals("store")) {
 					this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
 				} else {
@@ -1580,28 +1569,28 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		// Edit HUD: the whole screen for moving things - the side panel slides away too (its tab on the
 		// edge brings it back; owner 2026-11-25)
 		float ex = x + w - 4f - editW;
-		boolean eh = inside(ex, iy, editW, 24f);
-		if (editW > 30f) {
-			whiteButton(c, ex, iy, editW, 24f, "d_move", "Edit HUD", eh, a);
+		boolean eh = inside(ex, iy, editW, 36f);
+		if (editW > 36f) {
+			whiteButton(c, ex, iy, editW, 36f, "d_move", "Edit HUD", eh, a);
 		} else {
-			whiteButton(c, ex, iy, editW, 24f, null, "", eh, a);
-			icon(c, "d_move", ex + 9f, iy + 5f, 12f, classic() ? onAcc() : DARK_TEXT, a);
+			whiteButton(c, ex, iy, editW, 36f, null, "", eh, a);
+			icon(c, "d_move", ex + 10f, iy + 10f, 16f, classic() ? onAcc() : DARK_TEXT, a);
 			if (eh) {
 				tip = "Edit HUD";
 				tipX = ex + editW / 2f;
 			}
 		}
-		hits.add(new Hit(ex, iy, editW, 24f, () -> {
+		hits.add(new Hit(ex, iy, editW, 36f, () -> {
 			setExpanded(false);
 			open = false;
 			profileMenu = false;
 			moreMenu = false;
 		}));
-		float gx = ex - 28f;
-		roundButton(c, "d_gear", gx, iy, 24f, a, () -> openEntry("settings"));
-		if (inside(gx, iy, 24f, 24f)) {
+		float gx = ex - 40f;
+		roundButton(c, "d_gear", gx, iy, 36f, a, () -> openEntry("settings"));
+		if (inside(gx, iy, 36f, 36f)) {
 			tip = "Settings";
-			tipX = gx + 12f;
+			tipX = gx + 18f;
 		}
 
 		if (tip != null) {

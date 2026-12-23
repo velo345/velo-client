@@ -61,24 +61,12 @@ public final class MenuShell {
 		if (net.veloclient.velo.client.gui.ModMenuScreen.addonsAvailable()) {
 			out.add(new Entry("addons", "extensions", "Addons", false, p -> net.veloclient.velo.client.gui.ModMenuScreen.forView(true)));
 		}
-		out.add(new Entry("mods", "mods", "Mods", false, net.veloclient.velo.client.mods.ModConfigs::modList));
 		out.add(new Entry("skins", "skins", "Locker", false, p -> net.veloclient.velo.client.gui.CapeEquipScreen.open(p, 1)));
 		out.add(new Entry("friends", "friends", "Friends", false, p -> new net.veloclient.velo.client.gui.FriendsScreen(p)));
-		out.add(new Entry("clips", "clips", "Clips & Screenshots", false, p -> new net.veloclient.velo.client.gui.media.MediaScreen(p)));
-		out.add(new Entry("fight_recap", "fight_recap", "Fight Recap (K)", false, p -> new net.veloclient.velo.client.gui.media.FightRecapScreen(p)));
-		out.add(new Entry("map", "map", "World Map", false, p -> new net.veloclient.velo.client.worldmap.WorldMapScreen(p)));
-		out.add(new Entry("waypoints", "waypoints", "Waypoints", false, p -> new net.veloclient.velo.client.gui.WaypointsScreen(p)));
-		out.add(new Entry("queue", "queue", "Background Queue", false, p -> new net.veloclient.velo.client.gui.BackgroundQueueSessionsScreen(p, null)));
-		out.add(new Entry("schematics", "schematics", "Schematics", false, p -> new net.veloclient.velo.client.gui.SchematicsScreen(p)));
+		out.add(new Entry("clips", "clips", "Clips", false, p -> new net.veloclient.velo.client.gui.media.MediaScreen(p)));
+		out.add(new Entry("mods", "mods", "Content", false, PageTabs::modsPage));
+		out.add(new Entry("map", "map", "Map", false, p -> new net.veloclient.velo.client.gui.WaypointsScreen(p)));
 		out.add(new Entry("settings", "settings", "Settings", true, p -> new net.veloclient.velo.client.gui.SettingsTabScreen(p)));
-		out.add(new Entry("redstone", "redstone", "Redstone Mode (R)", true, p -> {
-			MinecraftClient.getInstance().setScreen(null);
-			net.veloclient.velo.client.redstone.RedstoneMode.enter();
-			return null;
-		}));
-		out.add(new Entry("profiles", "profiles", "Profiles", true, p -> new net.veloclient.velo.client.gui.ProfileScreen(p)));
-		out.add(new Entry("globe", "globe", "Cloud Sync (Velo+)", true, p -> new net.veloclient.velo.client.gui.CloudSyncScreen(p)));
-		out.add(new Entry("party", "party", "World Hosting", true, p -> new net.veloclient.velo.client.gui.WorldHostScreen(p)));
 		return out;
 	}
 

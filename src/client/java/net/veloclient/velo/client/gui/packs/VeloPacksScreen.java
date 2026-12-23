@@ -82,7 +82,7 @@ public final class VeloPacksScreen extends VeloWindow {
 	private double dragY;
 
 	public VeloPacksScreen(Screen parent) {
-		super(Text.literal("Resource Packs"), 860, 500);
+		super(Text.literal("Content"), 860, 500);
 		returnTo(parent);
 		this.model = PackBridge.newModel(() -> rebuild = true);
 		// Like vanilla's screen: look for packs added since the game started.
@@ -939,4 +939,26 @@ public final class VeloPacksScreen extends VeloWindow {
 			watcher = null;
 		}
 	}
+
+	@Override
+	protected String[] headerTabs() {
+		return net.veloclient.velo.client.gui.window.PageTabs.CONTENT.labels();
+	}
+
+	@Override
+	protected int headerTab() {
+		return 1;
+	}
+
+	@Override
+	protected void selectHeaderTab(int index) {
+		if (index != 1) {
+			if (!finished) {
+				finished = true;
+				PackBridge.commit(model);   // like Done: a changed selection is saved and applied
+			}
+			net.veloclient.velo.client.gui.window.PageTabs.CONTENT.open(this, index);
+		}
+	}
+
 }

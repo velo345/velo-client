@@ -66,7 +66,7 @@ public final class WorldMapScreen extends VeloWindow {
 	private static final float OPEN_ZOOM = 2f;
 
 	public WorldMapScreen(Screen parent) {
-		super(Text.literal("World Map"), 10_000, 10_000);
+		super(Text.literal("Map"), 10_000, 10_000);
 		returnTo(parent);
 		// Every open starts on you: your dimension, following you, at a zoom where you can see what's around you.
 		String current = WorldMap.currentDimension();
@@ -751,4 +751,22 @@ public final class WorldMapScreen extends VeloWindow {
 	public boolean shouldPause() {
 		return false;
 	}
+
+	@Override
+	protected String[] headerTabs() {
+		return net.veloclient.velo.client.gui.window.PageTabs.MAP.labels();
+	}
+
+	@Override
+	protected int headerTab() {
+		return 1;
+	}
+
+	@Override
+	protected void selectHeaderTab(int index) {
+		if (index != 1) {
+			net.veloclient.velo.client.gui.window.PageTabs.MAP.open(this, index);
+		}
+	}
+
 }

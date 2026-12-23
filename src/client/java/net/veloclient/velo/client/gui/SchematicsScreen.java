@@ -79,7 +79,7 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 	private final Set<String> identifyAttempted = new HashSet<>();
 
 	public SchematicsScreen(Screen parent) {
-		super(Text.literal("Schematics"), 520, 460);
+		super(Text.literal("Content"), 860, 500);
 		returnTo(parent);
 	}
 
@@ -353,4 +353,22 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 		Theme theme = ThemeManager.active();
 		context.drawTextWithShadow(this.textRenderer, status, contentX(), contentBottom() - 32, theme.text());
 	}
+
+	@Override
+	protected String[] headerTabs() {
+		return net.veloclient.velo.client.gui.window.PageTabs.CONTENT.labels();
+	}
+
+	@Override
+	protected int headerTab() {
+		return 3;
+	}
+
+	@Override
+	protected void selectHeaderTab(int index) {
+		if (index != 3) {
+			net.veloclient.velo.client.gui.window.PageTabs.CONTENT.open(this, index);
+		}
+	}
+
 }
