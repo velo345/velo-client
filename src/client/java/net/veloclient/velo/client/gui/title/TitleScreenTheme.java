@@ -392,6 +392,7 @@ public final class TitleScreenTheme {
 		if (look.background.equals("vanilla")) {
 			return false;
 		}
+		lobbyShown = false;
 		try {
 			if (look.background.equals("image")) {
 				context.fill(0, 0, screenWidth, screenHeight, 0xFF0B0B10);
@@ -409,9 +410,10 @@ public final class TitleScreenTheme {
 				/*net.veloclient.velo.client.lobby.Lobby.leave(net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.minecraft.client.gui.screens.ConnectScreen);
 				*///?}
 				if (net.veloclient.velo.client.lobby.Lobby.ready()) {
-					// the menu stands on the side of `align`: the place moves over to the other side
-					net.veloclient.velo.client.lobby.Lobby.focus("left".equals(look.align) ? 0.58f : "right".equals(look.align) ? 0.42f : 0.5f);
+					// the menu stands on the right: the place moves over to the left
+					net.veloclient.velo.client.lobby.Lobby.focus(0.42f);
 					if (net.veloclient.velo.client.lobby.Lobby.draw(context, screenWidth, screenHeight)) {
+						lobbyShown = true;
 						drawShade(context, screenWidth, screenHeight, look);
 						return true;
 					}
@@ -428,6 +430,13 @@ public final class TitleScreenTheme {
 			org.slf4j.LoggerFactory.getLogger("velo-client").error("Velo title background failed - using Minecraft's for this session", e);
 			return false;
 		}
+	}
+
+	private static boolean lobbyShown;
+
+	/** The 3D lobby (with its own you in it) was drawn this frame. */
+	static boolean lobbyShown() {
+		return lobbyShown;
 	}
 
 	/** A still picture of Velo's own place: when the 3D one is switched off or can't be shown here. */
@@ -458,7 +467,9 @@ public final class TitleScreenTheme {
 		}
 		int a = Math.round(0x80 * look.scrim / 100f);
 		if (a > 0) {
-			MenuKit.hGradient(context, 0, 0, Math.round(screenWidth * 0.55f), screenHeight, a << 24, 0x00000000);
+			int dark = Math.min(255, a * 13 / 8) << 24;
+			MenuKit.hGradient(context, Math.round(screenWidth * 0.45f), 0, Math.round(screenWidth * 0.82f), screenHeight, 0x00000000, dark);
+			context.fill(Math.round(screenWidth * 0.82f), 0, screenWidth, screenHeight, dark);
 		}
 	}
 

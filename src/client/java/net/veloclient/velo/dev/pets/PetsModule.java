@@ -418,6 +418,13 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 	/** A pet shown on you without owning it, like the Locker's try-on (the cosmetics benchmark). */
 	public static volatile String preview;
 
+	/** The pet you have equipped as its turning picture (title screen); nothing without one. */
+	public static void drawEquipped(net.minecraft.client.gui.DrawContext context, int x, int y, int size) {
+		if (!pet.isEmpty() && owns(pet)) {
+			PetPreviews.draw(context, pet, x, y, size, true);
+		}
+	}
+
 	static String pet() {
 		return pet;
 	}

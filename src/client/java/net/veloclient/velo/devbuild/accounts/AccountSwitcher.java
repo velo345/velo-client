@@ -183,8 +183,8 @@ public final class AccountSwitcher {
 		int h = 22;
 		int x = g.getScaledWindowWidth() - 8 - w;
 		int y = 8;
-		// The Play Deck has its own account pill (bottom left) and Rewind in its bar: no corner chips, the list opens
-		// above the pill instead
+		// The Play Deck has its own account pill (top right) and Rewind in its bar: no corner chips, the list opens
+		// under the pill instead
 		int[] deck = net.veloclient.velo.client.gui.title.TitleMenu.deckAccountAnchor;
 		if (deck != null) {
 			y = -10000;
@@ -228,11 +228,11 @@ public final class AccountSwitcher {
 		int lw = Math.max(170, w);
 		x = g.getScaledWindowWidth() - 8 - lw; // the list hangs from the right edge
 		if (deck != null) {
-			x = deck[0];
+			x = Math.max(8, Math.min(deck[0], g.getScaledWindowWidth() - lw - 8));
 		}
 		int rowH = 20;
 		int lh = Math.max(1, list.size()) * rowH + 18 + 8;
-		int ly = deck != null ? deck[1] - lh - 6 : y + h + (status != null ? 16 : 4);
+		int ly = deck != null ? deck[1] + 6 : y + h + (status != null ? 16 : 4);
 		int a = Math.round(255 * openAnim);
 		int shown = Math.round(lh * openAnim);
 		g.enableScissor(x, ly, x + lw, ly + shown);
@@ -685,8 +685,8 @@ public final class AccountSwitcher {
 		int h = 22;
 		int x = g.guiWidth() - 8 - w;
 		int y = 8;
-		// The Play Deck has its own account pill (bottom left) and Rewind in its bar: no corner chips, the list opens
-		// above the pill instead
+		// The Play Deck has its own account pill (top right) and Rewind in its bar: no corner chips, the list opens
+		// under the pill instead
 		int[] deck = net.veloclient.velo.client.gui.title.TitleMenu.deckAccountAnchor;
 		if (deck != null) {
 			y = -10000;
@@ -730,11 +730,11 @@ public final class AccountSwitcher {
 		int lw = Math.max(170, w);
 		x = g.guiWidth() - 8 - lw; // the list hangs from the right edge
 		if (deck != null) {
-			x = deck[0];
+			x = Math.max(8, Math.min(deck[0], g.guiWidth() - lw - 8));
 		}
 		int rowH = 20;
 		int lh = Math.max(1, list.size()) * rowH + 18 + 8;
-		int ly = deck != null ? deck[1] - lh - 6 : y + h + (status != null ? 16 : 4);
+		int ly = deck != null ? deck[1] + 6 : y + h + (status != null ? 16 : 4);
 		int a = Math.round(255 * openAnim);
 		int shown = Math.round(lh * openAnim);
 		g.enableScissor(x, ly, x + lw, ly + shown);

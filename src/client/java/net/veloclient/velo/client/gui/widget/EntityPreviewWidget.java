@@ -165,6 +165,18 @@ public final class EntityPreviewWidget extends ClickableWidget {
 		}
 	}
 
+	/** False where the game can't draw a player without a world (1.21.1, 1.21.4). */
+	//? if >=1.21.5 {
+	public static final boolean STANDING = true;
+	//?} else {
+	/*public static final boolean STANDING = false;
+	*///?}
+
+	/** You without a world (title screen), with every cosmetic you wear. One per screen. */
+	public static void drawStanding(DrawContext context, int x1, int y1, int x2, int y2, int size, float yawDegrees) {
+		drawMenuAvatar(context, x1, y1, x2, y2, size, yawDegrees, null, false);
+	}
+
 	/** Your player in a module preview box, standing and sized like this widget's; {@code hurtPulse} as {@link #hurtPulse()}. */
 	public static void drawPreviewDoll(DrawContext context, int x, int y, int width, int height, boolean hurtPulse) {
 		hurtNow = hurtPulse && System.currentTimeMillis() % 1400 < 350;

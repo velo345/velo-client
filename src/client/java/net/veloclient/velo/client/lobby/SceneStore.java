@@ -34,7 +34,7 @@ final class SceneStore {
 	private static final class Choice {
 		String selected;
 		/** 0 off, 1 clear, 2 dusk, 3 misty. */
-		int style = 1;
+		int titlePlace = 0;
 	}
 
 	private static List<Info> list;
@@ -178,12 +178,12 @@ final class SceneStore {
 
 	/** How the place looks: 0 off (the normal background), 1 clear, 2 dusk, 3 misty. */
 	static synchronized int style() {
-		int style = choice().style;
-		return style < 0 || style > 3 ? 1 : style;
+		int style = choice().titlePlace;
+		return style < 0 || style > 3 ? 0 : style;
 	}
 
 	static synchronized void style(int style) {
-		choice().style = style;
+		choice().titlePlace = style;
 		saveChoice();
 	}
 
