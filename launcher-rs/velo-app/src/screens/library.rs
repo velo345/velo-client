@@ -152,7 +152,11 @@ fn side(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>) -> NodeId {
     let create = parts::button_icon(ui, "plus", "New profile", Kind::White, |ui| crate::app::app().navigate(ui, "new-profile"));
     let import = parts::button_icon(ui, "download", "Import", Kind::Plain, |_| {});
     ui.on_action(import, move |ui, _| import_menu(ui, import));
+    // both fit the column exactly: the white one takes what Import leaves
+    ui.add_class(create, "pl-add");
+    ui.add_class(import, "pl-add");
     ui.set_hgrow(create, Priority::Always);
+    ui.set_min_width(create, 0.0);
     ui.set_max_width(create, MAX);
     ui.set_min_width(import, USE_PREF_SIZE);
     let add = ui.hbox(8.0, &[create, import]);

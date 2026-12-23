@@ -273,6 +273,8 @@ fn version_column(ui: &mut Ui, chip: NodeId, progress: NodeId) -> NodeId {
 fn update_button(ui: &mut Ui) -> NodeId {
     let button = ui.button("");
     ui.set_classes(button, &["button", "pk-update", "no-motion"]);
+    let glyph = icons::icon(ui, "download", 13.0, Rgba::web("#a59ea3"));
+    ui.set_graphic(button, Some(glyph));
     ui.set_min_width(button, 0.0);
     ui.set_shown(button, false);
     button
@@ -859,7 +861,9 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
     ui.set_min_width(update_all, USE_PREF_SIZE);
     ui.set_min_width(filter_box, 130.0);
     ui.set_hgrow(filter_box, Priority::Always);
-    ui.set_classes(update_all, &["button", "v-btn", "v-white"]);
+    ui.set_classes(update_all, &["button", "v-btn"]);
+    let glyph = icons::icon(ui, "download", 15.0, Rgba::web("#f5f1f0"));
+    ui.set_graphic(update_all, Some(glyph));
     let toolbar = ui.hbox(8.0, &[filter_box, bulk_progress, update_all, add, view_switch]);
     ui.add(toolbar, selection.mode_button);
     ui.set_min_width(selection.mode_button, USE_PREF_SIZE);

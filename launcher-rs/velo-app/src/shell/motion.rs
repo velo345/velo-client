@@ -25,3 +25,39 @@ pub fn popover(ui: &mut Ui, card: NodeId) {
     }
     ui_motion::enter(ui, card);
 }
+
+/// Fades and slides `node` in from `dx` px to the side.
+pub fn slide_in(ui: &mut Ui, node: NodeId, dx: f64) {
+    if off() {
+        return;
+    }
+    ui.set_opacity(node, 0.0);
+    ui.set_translate_x(node, dx);
+    let fade = ui.fade(240.0, node, Some(0.0), Some(1.0));
+    let slide = ui.translate(320.0, node, (Some(dx), None), (Some(0.0), None));
+    ui.set_interpolator(slide, ui_motion::EASE_OUT);
+    let all = ui.parallel(vec![fade, slide]);
+    ui.set_on_finished(all, move |ui| {
+        ui.dispose_animation(fade);
+        ui.dispose_animation(slide);
+    });
+    ui.play(all);
+}
+
+/// The way out: fades and slides `node` towards `dx`, then runs `then`.
+pub fn slide_out(ui: &mut Ui, node: NodeId, dx: f64, then: impl Fn(&mut Ui) + 'static) {
+    if off() {
+        then(ui);
+        return;
+    }
+    let fade = ui.fade(170.0, node, None, Some(0.0));
+    let slide = ui.translate(170.0, node, (None, None), (Some(dx), None));
+    ui.set_interpolator(slide, velo_ui::anim::Interpolator::EaseIn);
+    let all = ui.parallel(vec![fade, slide]);
+    ui.set_on_finished(all, move |ui| {
+        ui.dispose_animation(fade);
+        ui.dispose_animation(slide);
+        then(ui);
+    });
+    ui.play(all);
+}

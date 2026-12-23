@@ -127,14 +127,6 @@ fn chip_style(selected: bool) -> String {
     )
 }
 
-fn segment_style(selected: bool) -> String {
-    format!(
-        "-fx-background-radius: 10; -fx-padding: 7 16 7 16; -fx-cursor: hand; -fx-font-weight: 700; -fx-text-fill: {}; -fx-background-color: {};",
-        if selected { "white" } else { "rgba(255,255,255,0.6)" },
-        if selected { "linear-gradient(to bottom right, #ff4d4d, #b71c1c)" } else { "transparent" }
-    )
-}
-
 fn scale(ui: &mut Ui, node: NodeId, to: f64) {
     let t = ui.scale_transition(140.0, node, (None, None), (Some(to), Some(to)));
     ui.play(t);
@@ -410,15 +402,15 @@ fn add_option(ui: &mut Ui, flow: &Rc<Flow>, pane: NodeId, part: Part, icon: &str
     ui.add(pane, toggle);
 }
 
+/// A real drop-down that opens under the box, eight rows at a time.
+fn dropdown(ui: &mut Ui, combo: NodeId, width: f64) {
+    ui.add_class(combo, "ci-drop");
+    ui.set_pref_width(combo, width);
+    ui.set_visible_row_count(combo, 8);
+}
+
 fn build_where(ui: &mut Ui, flow: &Rc<Flow>, source: &Source) -> NodeId {
     let env = crate::app::app().env.clone();
-    let fresh = ui.button("New profile");
-    ui.set_style(fresh, &segment_style(true));
-    let existing = ui.button("A profile I have");
-    ui.set_style(existing, &segment_style(false));
-    let switcher = ui.hbox(0.0, &[fresh, existing]);
-    ui.set_style(switcher, "-fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 12; -fx-padding: 3;");
-    ui.set_max_width(switcher, USE_PREF_SIZE);
     let default_name = format!("From {}", source.client);
     let name = ui.text_field(&default_name);
     ui.set_pref_width(name, 240.0);
@@ -427,8 +419,8 @@ fn build_where(ui: &mut Ui, flow: &Rc<Flow>, source: &Source) -> NodeId {
     let wanted = source.mc_version.as_deref().filter(|v| ids.contains(v)).unwrap_or("26.2");
     ui.select_index(version_box, ids.iter().position(|v| *v == wanted));
     let name_col = labeled(ui, "Name", name);
-    let version_pick = crate::screens::parts::choice(ui, "Minecraft", version_box);
-    let version_col = labeled(ui, "Minecraft", version_pick);
+    dropdown(ui, version_box, 140.0);
+    let version_col = labeled(ui, "Minecraft", version_box);
     let new_row = ui.hbox(10.0, &[name_col, version_col]);
     let instances = data::instances(&env);
     let labels: Vec<String> = instances.iter().map(|i| format!("{}  \u{b7}  {}", data::name_of(i), data::version_of(i))).collect();
@@ -437,24 +429,25 @@ fn build_where(ui: &mut Ui, flow: &Rc<Flow>, source: &Source) -> NodeId {
     if !instances.is_empty() {
         ui.select_index(profiles_box, Some(0));
     }
-    let profile_pick = crate::screens::parts::choice(ui, "Profile", profiles_box);
-    let profile_col = labeled(ui, "Profile", profile_pick);
+    dropdown(ui, profiles_box, 280.0);
+    let profile_col = labeled(ui, "Profile", profiles_box);
     let existing_row = ui.vbox(0.0, &[profile_col]);
     let target = ui.stack(&[new_row]);
     ui.set_alignment(target, Pos::TopLeft);
     let use_new = Rc::new(Cell::new(true));
-    for (button, is_new) in [(fresh, true), (existing, false)] {
+    let switcher = {
         let use_new = use_new.clone();
-        ui.on_action(button, move |ui, _| {
-            use_new.set(is_new);
-            ui.set_style(fresh, &segment_style(is_new));
-            ui.set_style(existing, &segment_style(!is_new));
-            let row = if is_new { new_row } else { existing_row };
+        crate::screens::parts::segmented(ui, &[("new", "New profile"), ("mine", "A profile I have")], "new", move |ui, id| {
+            use_new.set(id == "new");
+            let row = if id == "new" { new_row } else { existing_row };
             ui.set_children(target, &[row]);
             crate::shell::motion::popover(ui, row);
-        });
+        })
+    };
+    // the second tab of the bar, after its gliding pill
+    if let Some(mine) = ui.children(switcher).get(2).copied() {
+        ui.set_disable(mine, instances.is_empty());
     }
-    ui.set_disable(existing, instances.is_empty());
     let go = widgets::button(ui, "Bring it over", &["primary-button"]);
     ui.set_style(go, "-fx-font-size: 15px; -fx-padding: 12 34 12 34;");
     let flow = flow.clone();

@@ -588,12 +588,9 @@ fn server_row(app: &Rc<App>, ui: &mut Ui, server: &SavedServer, refreshers: &Rc<
     let under = widgets::label(ui, &server.address(), &["srv-address"]);
     ui.set_min_width(under, 0.0);
     let pinging = pinging_text(ui);
-    let motd_flow = ui.text_flow(&[pinging]);
-    ui.add_class(motd_flow, "server-motd");
-    ui.set_max_width(motd_flow, MAX);
-    ui.set_min_height(motd_flow, 34.0);
-    ui.set_max_height(motd_flow, 34.0);
-    ui.set_line_spacing(motd_flow, 1.0);
+    let motd_flow = motd_box(ui, &[pinging]);
+    // as wide as its longest line, so lines the server centred stay centred under each other
+    ui.set_max_width(motd_flow, USE_PREF_SIZE);
     let info = ui.vbox(5.0, &[title_row, under, motd_flow]);
     ui.set_alignment(info, Pos::CenterLeft);
     ui.set_min_height(info, 60.0);
@@ -851,7 +848,7 @@ fn ping_address(ui: &mut Ui, host: String, port: u16, row: PingRow, current: imp
         match result {
             Ok(p) => {
                 let has = !motd::plain_text(&p.motd).trim().is_empty();
-                let texts = if has { motd_texts(ui, &p.motd) } else { Vec::new() };
+                let texts = if has { motd_lines(ui, &p.motd) } else { Vec::new() };
                 ui.rebuild(row.motd, &texts);
                 match row.answer {
                     Some((flag, _)) => ui.set_text(flag, if has { "motd" } else { "" }),
@@ -874,7 +871,9 @@ fn ping_address(ui: &mut Ui, host: String, port: u16, row: PingRow, current: imp
                 };
                 ui.add_class(row.ping, quality);
                 paint_ping_bars(ui, row.bars, lit, color);
-                ui.set_text(row.version, &p.version_name);
+                // some servers colour their version text with legacy codes
+                let version = serde_json::Value::String(p.version_name.clone());
+                ui.set_text(row.version, &motd::plain_text(&motd::parse(Some(&version))));
                 // favicons are 64 px pixel art: decoded at full size, scaled without smoothing
                 let image = p.favicon_png_base64.and_then(|b| widgets::decode_base64(&b)).and_then(|b| Image::from_bytes(&b));
                 ui.set_image(row.icon, image.or_else(widgets::fallback_server_icon));
@@ -898,30 +897,90 @@ fn ping_address(ui: &mut Ui, host: String, port: u16, row: PingRow, current: imp
     });
 }
 
-/// Each MOTD segment as its own styled `Text` run, with Minecraft's quarter-brightness shadow.
-fn motd_texts(ui: &mut Ui, segments: &[Segment]) -> Vec<NodeId> {
-    segments
-        .iter()
-        .map(|segment| {
-            let text = ui.text(&segment.text);
-            let argb = segment.argb_color;
-            let (r, g, b) = ((argb >> 16) as u8, (argb >> 8) as u8, argb as u8);
-            ui.set_shape_fill(text, Some(Paint::Color(Rgba::rgb(r, g, b))));
-            // inline style, not set_font: the root's family is inherited through CSS and beats fonts set in code
-            ui.set_style(
-                text,
-                &format!(
-                    "-fx-font-family: 'Monocraft'; -fx-font-size: 13px; -fx-font-weight: {}; -fx-font-style: {};",
-                    if segment.bold { "bold" } else { "normal" },
-                    if segment.italic { "italic" } else { "normal" }
-                ),
-            );
-            ui.set_effect(text, Some(Effect::Shadow(Shadow { inner: false, color: Rgba::rgb(r >> 2, g >> 2, b >> 2), radius: 0.0, spread: 0.0, dx: 1.5, dy: 1.5 })));
-            ui.set_underline(text, segment.underlined);
-            ui.set_strikethrough(text, segment.strikethrough);
-            text
+/// Width a MOTD line may take before its font shrinks: the game's 45 characters at 13 px.
+const MOTD_WIDTH: f64 = 390.0;
+
+fn motd_box(ui: &mut Ui, children: &[NodeId]) -> NodeId {
+    let b = ui.vbox(2.0, children);
+    ui.set_alignment(b, Pos::CenterLeft);
+    ui.set_min_width(b, 0.0);
+    b
+}
+
+/// The MOTD's two lines, each without the spaces servers pad it with; `true` = it was padded to sit in the middle.
+fn motd_split(segments: &[Segment]) -> Vec<(bool, Vec<Segment>)> {
+    let mut lines: Vec<Vec<Segment>> = vec![Vec::new()];
+    for segment in segments {
+        for (i, part) in segment.text.split('\n').enumerate() {
+            if i > 0 {
+                lines.push(Vec::new());
+            }
+            if let (false, Some(line)) = (part.is_empty(), lines.last_mut()) {
+                line.push(Segment { text: part.to_string(), ..segment.clone() });
+            }
+        }
+    }
+    lines
+        .into_iter()
+        .take(2)
+        .map(|mut line| {
+            let mut padding = 0;
+            while let Some(first) = line.first_mut() {
+                let rest = first.text.trim_start();
+                padding += first.text.chars().count() - rest.chars().count();
+                first.text = rest.to_string();
+                if !first.text.is_empty() {
+                    break;
+                }
+                line.remove(0);
+            }
+            while let Some(last) = line.last_mut() {
+                last.text.truncate(last.text.trim_end().len());
+                if !last.text.is_empty() {
+                    break;
+                }
+                line.pop();
+            }
+            (padding >= 2, line)
         })
         .collect()
+}
+
+/// One row per MOTD line, each segment its own styled `Text` run with Minecraft's quarter-brightness shadow.
+fn motd_lines(ui: &mut Ui, segments: &[Segment]) -> Vec<NodeId> {
+    motd_split(segments)
+        .into_iter()
+        .map(|(centred, line)| {
+            let chars: usize = line.iter().map(|s| s.text.chars().count()).sum();
+            // Monocraft is two thirds of its size wide per character
+            let size = (MOTD_WIDTH * 1.5 / chars.max(1) as f64).clamp(9.0, 13.0);
+            let runs: Vec<NodeId> = line.iter().map(|segment| motd_run(ui, segment, size)).collect();
+            let row = ui.hbox(0.0, &runs);
+            ui.set_alignment(row, if centred { Pos::Center } else { Pos::CenterLeft });
+            ui.set_min_height(row, 17.0);
+            row
+        })
+        .collect()
+}
+
+fn motd_run(ui: &mut Ui, segment: &Segment, size: f64) -> NodeId {
+    let text = ui.text(&segment.text);
+    let argb = segment.argb_color;
+    let (r, g, b) = ((argb >> 16) as u8, (argb >> 8) as u8, argb as u8);
+    ui.set_shape_fill(text, Some(Paint::Color(Rgba::rgb(r, g, b))));
+    // inline style, not set_font: the root's family is inherited through CSS and beats fonts set in code
+    ui.set_style(
+        text,
+        &format!(
+            "-fx-font-family: 'Monocraft'; -fx-font-size: {size:.2}px; -fx-font-weight: {}; -fx-font-style: {};",
+            if segment.bold { "bold" } else { "normal" },
+            if segment.italic { "italic" } else { "normal" }
+        ),
+    );
+    ui.set_effect(text, Some(Effect::Shadow(Shadow { inner: false, color: Rgba::rgb(r >> 2, g >> 2, b >> 2), radius: 0.0, spread: 0.0, dx: 1.5, dy: 1.5 })));
+    ui.set_underline(text, segment.underlined);
+    ui.set_strikethrough(text, segment.strikethrough);
+    text
 }
 
 // ---- the add / edit dialog ----
@@ -1008,22 +1067,20 @@ fn live_preview(ui: &mut Ui, host_field: NodeId, port_field: NodeId) -> NodeId {
     ui.set_min_width(name, 0.0);
     let version = widgets::label(ui, "", &["server-version"]);
     ui.set_min_width(version, 0.0);
-    let title_row = ui.hbox(10.0, &[name, version]);
-    ui.set_alignment(title_row, Pos::CenterLeft);
-    let motd_flow = ui.text_flow(&[]);
-    ui.add_class(motd_flow, "server-motd");
-    ui.set_max_width(motd_flow, MAX);
-    ui.set_max_height(motd_flow, 40.0);
-    ui.set_line_spacing(motd_flow, 1.0);
-    let info = ui.vbox(6.0, &[title_row, motd_flow]);
+    let info = ui.vbox(3.0, &[name, version]);
+    ui.set_alignment(info, Pos::CenterLeft);
     ui.set_hgrow(info, Priority::Always);
     ui.set_min_width(info, 0.0);
 
     let (stats, players, ping, bars) = stats_box(ui);
 
-    let row = ui.hbox(14.0, &[icon_holder, info, stats]);
-    ui.set_alignment(row, Pos::CenterLeft);
-    let card = ui.vbox(0.0, &[row]);
+    let top = ui.hbox(12.0, &[icon_holder, info, stats]);
+    ui.set_alignment(top, Pos::CenterLeft);
+    // the MOTD gets the whole width, on a dark plate like the game's list
+    let motd_flow = motd_box(ui, &[]);
+    ui.add_class(motd_flow, "srv-motd-box");
+    ui.set_min_height(motd_flow, 54.0);
+    let card = ui.vbox(12.0, &[top, motd_flow]);
     ui.add_class(card, "server-card");
     let preview_row = PingRow { motd: motd_flow, players, ping, bars, version, icon, answer: None };
 

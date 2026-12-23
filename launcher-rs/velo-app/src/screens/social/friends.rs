@@ -5,6 +5,7 @@
 use super::{party, report_dialog};
 #[path = "friends_stage.rs"]
 mod stage;
+use crate::shell::motion;
 use crate::app::{app, App};
 use crate::screens::{kit, parts};
 use crate::widgets;
@@ -64,6 +65,9 @@ pub fn show_party(app: &Rc<App>, ui: &mut Ui) {
 #[derive(Default)]
 struct View {
     chat_open: bool,
+    /// Which way the next rebuild slides in: a chat opening, or the list coming back.
+    arrive: Option<f64>,
+    closing: bool,
     selected: Option<String>,
     draft: String,
     add_draft: String,
@@ -279,6 +283,17 @@ fn rebuild(ui: &mut Ui, root: NodeId) {
             }
         });
     }
+    let arrive = view.borrow_mut().arrive.take();
+    if let Some(dx) = arrive {
+        // the box that stays when the chat inside is refreshed
+        if view.borrow().chat_open {
+            motion::slide_in(ui, low, dx);
+        } else {
+            for node in [add_row, stage, low] {
+                motion::slide_in(ui, node, dx);
+            }
+        }
+    }
     let mut v = view.borrow_mut();
     v.visibility = Some(visibility);
     v.shown = signature(&v, &state);
@@ -411,9 +426,27 @@ fn chat_drawer(ui: &mut Ui, root: NodeId, state: &State) -> NodeId {
 }
 
 fn back_to_list(ui: &mut Ui, root: NodeId) {
-    if let Some(view) = state_of(ui, root) {
-        view.borrow_mut().chat_open = false;
+    let Some(view) = state_of(ui, root) else { return };
+    let split = {
+        let mut v = view.borrow_mut();
+        if v.closing {
+            return;
+        }
+        v.closing = true;
+        v.current_split
+    };
+    let back = move |ui: &mut Ui| {
+        if let Some(view) = state_of(ui, root) {
+            let mut v = view.borrow_mut();
+            v.closing = false;
+            v.chat_open = false;
+            v.arrive = Some(-40.0);
+        }
         ui.run_later(move |ui| rebuild(ui, root));
+    };
+    match split.filter(|s| ui.exists(*s)) {
+        Some(split) => motion::slide_out(ui, split, 56.0, back),
+        None => back(ui),
     }
 }
 
@@ -592,7 +625,10 @@ fn friend_row(ui: &mut Ui, root: NodeId, friend: &Friend) -> NodeId {
         let uuid = friend.uuid.clone();
         move |ui: &mut Ui| {
             if let Some(view) = state_of(ui, root) {
-                view.borrow_mut().chat_open = true;
+                let mut v = view.borrow_mut();
+                v.chat_open = true;
+                v.arrive = Some(56.0);
+                drop(v);
             }
             select(ui, root, &uuid);
         }
