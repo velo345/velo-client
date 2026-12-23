@@ -179,7 +179,7 @@ final class KeyboardMapView {
 		int stageH = h - 21 - stripH - 5;
 		int mouseW = Math.max(96, Math.min(240, Math.round(w * 0.23f)));
 		int boardW = w - mouseW - 6;
-		int boardH = stageH - (elsewhere.isEmpty() ? 0 : 15);
+		int boardH = stageH - (elsewhere.isEmpty() ? 0 : 31); // the case sticks out under its box
 		String query = host.query().trim().toLowerCase(Locale.ROOT);
 		KeyboardDeck.Placed placed = (id, px, py, pw, ph) -> positions.put(id, new float[] {px + pw / 2, py + ph / 2});
 		java.util.function.Function<String, KeyLook> look = id -> look(id, map, query);
