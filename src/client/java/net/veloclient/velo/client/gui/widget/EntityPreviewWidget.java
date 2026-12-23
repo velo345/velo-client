@@ -194,6 +194,20 @@ public final class EntityPreviewWidget extends ClickableWidget {
 
 	private static float menuPitch;
 
+	// a figure standing in the title screen's place takes its light: the picture it is drawn into is laid down in this colour
+	private static final java.util.Map<Object, Integer> TINTS = new java.util.WeakHashMap<>();
+	private static int figureTint = -1;
+
+	/** ARGB multiplied over the standing figures drawn from here on; -1: as lit as in a menu. */
+	public static void tint(int argb) {
+		figureTint = argb;
+	}
+
+	/** The colour the picture of {@code renderState} is laid down in (see PipTintMixin). */
+	public static int tintOf(Object renderState) {
+		return TINTS.getOrDefault(renderState, -1);
+	}
+
 	/** The title screen's player: stride and limb swing for the walk-in, and where the head looks. */
 	private static float walkPos, walkAmp, headYaw, headPitch;
 	private static boolean posed;
@@ -406,6 +420,7 @@ public final class EntityPreviewWidget extends ClickableWidget {
 			net.veloclient.velo.client.cosmetics.wings.WingsPreview.tag(state, wingsTag);
 		}
 		showcasePose(state, tagged ? wingsTag : null);
+		TINTS.put(state, figureTint);
 		state.bodyYaw = 180f + yawDegrees;
 		Quaternionf tilt = new Quaternionf().rotateX(-menuPitch);
 		worldRotation.mul(tilt);
@@ -504,6 +519,7 @@ public final class EntityPreviewWidget extends ClickableWidget {
 			net.veloclient.velo.client.cosmetics.wings.WingsPreview.tag(state, wingsTag);
 		}
 		showcasePose(state, tagged ? wingsTag : null);
+		TINTS.put(state, figureTint);
 		state.bodyRot = 180f + yawDegrees;
 		Quaternionf tilt = new Quaternionf().rotateX(-menuPitch);
 		worldRotation.mul(tilt);

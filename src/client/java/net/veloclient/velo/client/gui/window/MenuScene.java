@@ -79,15 +79,13 @@ public final class MenuScene {
 			}
 			size = Math.max(8, Math.min(max, Math.round(stand.pixelsPerBlock())));
 			cx = Math.round(stand.x());
-			// a smaller you still has the feet on the ground
-			cy = Math.round(stand.y() + half * Math.max(0f, stand.pixelsPerBlock() - size));
 			yaw = stand.yaw();
 			pitch = stand.pitch();
-			float feet = stand.y() + half * stand.pixelsPerBlock();
-			for (int ring = 0; ring < 4; ring++) {
-				float rx = size * (0.55f - ring * 0.1f);
-				ellipse(context, cx, Math.round(feet), rx, Math.max(1f, rx * Math.max(0.16f, (float) Math.sin(pitch))));
-			}
+			// feet on the ground the camera sees, whatever size you are drawn at (as on the title screen)
+			Lobby.Stand ground = Lobby.stand(width, height, 0f);
+			float feet = ground != null ? ground.y() : stand.y() + half * size;
+			cy = Math.round(feet - half * size * (float) Math.cos(pitch));
+			shadow(context, cx, feet, size, pitch);
 			float air = Math.max(0f, 1f - (stand.presence() - 0.35f) / 0.65f);
 			cy -= Math.round(air * air * air * size * 1.6f);
 		} else {
@@ -97,16 +95,28 @@ public final class MenuScene {
 			size = Math.max(8, Math.min(max, stage[3] / 4));
 			cx = stage[0] + stage[2] / 2;
 			cy = stage[1] + Math.round(stage[3] * 0.55f);
+			shadow(context, cx, cy + half * size, size, 0.2f);
 		}
 		net.veloclient.velo.dev.pets.PetsModule.besideMenuAvatar(ClientCompat.currentScreen());
-		EntityPreviewWidget.drawStanding(context, cx - size * 2, cy - size * 8 / 5, cx + size * 2, cy + size * 8 / 5, size, yaw, pitch);
+		EntityPreviewWidget.tint(picture ? -1 : Lobby.figureTint());
+		try {
+			EntityPreviewWidget.drawStanding(context, cx - size * 2, cy - size * 8 / 5, cx + size * 2, cy + size * 8 / 5, size, yaw, pitch);
+		} finally {
+			EntityPreviewWidget.tint(-1);
+		}
 	}
 
-	/** A soft contact shadow (four of these stacked). */
-	private static void ellipse(DrawContext context, int cx, int cy, float rx, float ry) {
-		for (int row = (int) -ry; row <= ry; row++) {
-			int w = Math.round(rx * (float) Math.sqrt(Math.max(0f, 1f - row * row / (ry * ry))));
-			context.fill(cx - w, cy + row, cx + w, cy + row + 1, 0x12000000);
+	/** A soft patch of shade under the feet, flatter the lower the camera. */
+	public static void shadow(DrawContext context, float cx, float feet, int size, float pitch) {
+		float flat = Math.max(0.16f, (float) Math.sin(Math.max(0f, pitch)));
+		for (int ring = 0; ring < 5; ring++) {
+			float rx = size * (0.62f - ring * 0.1f), ry = Math.max(1f, rx * flat);
+			// an ellipse, one row at a time
+			for (int y = (int) Math.floor(feet - ry); y < Math.ceil(feet + ry); y++) {
+				float off = (y + 0.5f - feet) / ry;
+				int half = off * off < 1f ? Math.round(rx * (float) Math.sqrt(1f - off * off)) : 0;
+				context.fill(Math.round(cx) - half, y, Math.round(cx) + half, y + 1, 0x1E000000);
+			}
 		}
 	}
 }

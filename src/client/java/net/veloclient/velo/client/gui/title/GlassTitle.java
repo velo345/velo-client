@@ -452,7 +452,7 @@ final class GlassTitle {
 		stepped = now;
 		feet += climbed;
 		int cx = Math.round(x), cy = Math.round(feet - half * size * (float) Math.cos(stand.pitch()));
-		shadow(context, cx, feet, size, stand.pitch());
+		net.veloclient.velo.client.gui.window.MenuScene.shadow(context, cx, feet, size, stand.pitch());
 		// alive while standing: a slow shift of weight, and your eyes follow the pointer
 		float seconds = (System.nanoTime() / 1_000_000L % 3_600_000L) / 1000f;
 		float standing = 1 - moving;
@@ -464,25 +464,13 @@ final class GlassTitle {
 		net.veloclient.velo.dev.pets.PetsModule.besideMenuAvatar(net.veloclient.velo.client.util.ClientCompat.currentScreen());
 		EntityPreviewWidget.titlePose(walked * 4.4f, moving * 0.55f, lookYaw + 3f * (float) Math.sin(seconds * 0.9) * standing,
 				lookPitch + 1.5f * (float) Math.sin(seconds * 1.3) * standing);
+		EntityPreviewWidget.tint(net.veloclient.velo.client.lobby.Lobby.figureTint());
 		try {
 			EntityPreviewWidget.drawStanding(context, cx - size * 2, cy - size * 8 / 5, cx + size * 2, cy + size * 8 / 5, size, yaw,
 					stand.pitch());
 		} finally {
+			EntityPreviewWidget.tint(-1);
 			EntityPreviewWidget.titlePoseDone();
-		}
-	}
-
-	/** A soft patch of shade under the feet, flatter the lower the camera. */
-	private static void shadow(DrawContext context, int cx, float feet, int size, float pitch) {
-		float flat = Math.max(0.16f, (float) Math.sin(Math.max(0f, pitch)));
-		for (int ring = 0; ring < 5; ring++) {
-			float rx = size * (0.62f - ring * 0.1f), ry = Math.max(1f, rx * flat);
-			// an ellipse, one row at a time
-			for (int y = (int) Math.floor(feet - ry); y < Math.ceil(feet + ry); y++) {
-				float off = (y + 0.5f - feet) / ry;
-				int half = off * off < 1f ? Math.round(rx * (float) Math.sqrt(1f - off * off)) : 0;
-				context.fill(cx - half, y, cx + half, y + 1, 0x1E000000);
-			}
 		}
 	}
 

@@ -164,6 +164,46 @@ public final class Lobby {
 		//?}
 	}
 
+	/**
+	 * The light on your figure where you stand, as the place itself is lit (ARGB to lay over a fully lit picture): sky and
+	 * sun under the open sky, the lamps' warm glow in a cave. White while there is no place.
+	 */
+	public static int figureTint() {
+		//? if >=26.1 {
+		/*if (!ready()) {
+			return -1;
+		}
+		SceneData d = view.data;
+		var look = SceneView.look(style(), d.dimension);
+		return tint(d, look.ambient(), look.sunColor(), look.lamp(), look.ambientMin(), look.sun(), look.lampStrength());
+		*///?} else if <26 {
+		SoftView shown = SoftLobby.view();
+		if (shown == null) {
+			return -1;
+		}
+		SceneData d = shown.data();
+		var look = SoftView.look(style(), d.dimension);
+		return tint(d, look.ambient(), look.sunColor(), look.lamp(), look.ambientMin(), look.sun(), look.lampStrength());
+		//?} else {
+		/*return -1;
+		*///?}
+	}
+
+	private static int tint(SceneData d, float[] ambient, float[] sunColor, float[] lamp, float ambientMin, float sun, float lampStrength) {
+		int x = Math.max(0, Math.min(SceneData.SIZE - 1, (int) d.x)), y = Math.max(0, Math.min(SceneData.HEIGHT - 1, (int) (d.y + 1.5f))),
+				z = Math.max(0, Math.min(SceneData.SIZE - 1, (int) d.z));
+		int light = d.light[SceneData.index(x, y, z)] & 255;
+		float sky = (light & 15) / 15f, block = (light >> 4) / 15f;
+		float open = Math.max(ambientMin, sky) * 0.9f, direct = sun * 0.45f * sky * sky, glow = block * block * (0.35f + lampStrength);
+		int out = 0xFF000000;
+		for (int i = 0; i < 3; i++) {
+			// never quite black: you stay readable in the darkest corner
+			float v = Math.max(0.3f, Math.min(1f, ambient[i] * open + sunColor[i] * direct + lamp[i] * glow));
+			out |= Math.round(v * 255) << (16 - i * 8);
+		}
+		return out;
+	}
+
 	// how high the block at x, y, z reaches at the point fx, fz inside it; 0: nothing to stand on there
 	private interface Top {
 		float at(int x, int y, int z, float fx, float fz);

@@ -60,6 +60,7 @@
 		"EmoteArmorPoseMixin",
 		"EmptyScissorGuardMixin",
 		"PipSizeGuardMixin",
+		"PipTintMixin",
 		"EnemyTotemMixin",
 		"EntityDetailLodMixin",
 		"EntityDetailItemsMixin",

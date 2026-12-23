@@ -57,7 +57,6 @@ public final class UiShots {
 			return;
 		}
 		int m = ++menuTicks;
-		if (System.getProperty("velo.uiShots.only", "").equals("scene")) { SceneShotsTmp.tick(client, m); return; } // TMP
 		if (System.getProperty("velo.uiShots.only", "").equals("title")) {
 			titleShot(client, m);
 			return;
