@@ -120,6 +120,10 @@ final class GlassTitle {
 	private static void flow(int row) {
 		long now = System.nanoTime();
 		float dt = Math.min(0.05f, (now - flowAt) / 1e9f);
+		if (now - flowAt > 250_000_000L) {
+			// back on the title screen: start on the row, don't glide in from where it was left
+			flowLead = flowTail = row;
+		}
 		flowAt = now;
 		flowLead += (row - flowLead) * (1 - (float) Math.exp(-dt * 24));
 		flowTail += (row - flowTail) * (1 - (float) Math.exp(-dt * 12));
