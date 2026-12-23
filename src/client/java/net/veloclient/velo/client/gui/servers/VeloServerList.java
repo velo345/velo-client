@@ -532,8 +532,12 @@ public final class VeloServerList extends ClickableWidget {
 		ServerCompat.State state = s.state();
 		boolean incompatible = state == ServerCompat.State.INCOMPATIBLE;
 		drawPing(context, textX + 1, y + 26, state, s.ping());
-		Text status = MenuKit.fit(textRenderer, MenuKit.ui(incompatible ? s.version().getString() : s.players().getString()), Math.max(20, x + w - 8 - (textX + 16)));
-		MenuKit.text(context, textRenderer, status, textX + 16, y + 26, incompatible ? 0xFFFF6B6E : MenuKit.TEXT_2);
+		// vanilla writes its failures into the MOTD in dark red: said up here instead, readably
+		String said = s.motd().getString();
+		boolean failed = state == ServerCompat.State.OFFLINE || said.equals(Text.translatable("multiplayer.status.cannot_connect").getString())
+				|| said.equals(Text.translatable("multiplayer.status.cannot_resolve").getString());
+		Text status = MenuKit.fit(textRenderer, MenuKit.ui(failed ? (said.equals(Text.translatable("multiplayer.status.cannot_resolve").getString()) ? "Unknown host" : "Can't connect") : incompatible ? s.version().getString() : s.players().getString()), Math.max(20, x + w - 8 - (textX + 16)));
+		MenuKit.text(context, textRenderer, status, textX + 16, y + 26, failed || incompatible ? 0xFFFFA8AA : MenuKit.TEXT_2);
 		boolean wide = wide(row);
 		if (row.partner) {
 			Text tag = MenuKit.uiBold("Partner");
@@ -547,7 +551,9 @@ public final class VeloServerList extends ClickableWidget {
 		// MOTD, two lines, vanilla's colours
 		boolean waiting = state == ServerCompat.State.PINGING || state == ServerCompat.State.WAITING;
 		var lines = motd(textRenderer, s.raw(), waiting ? Text.literal("Pinging...") : s.motd(), w - 16 - (wide ? 60 : 0)).lines;
-		for (int i = 0; i < Math.min(2, lines.size()); i++) {
+		// no line sliced in half by the list's lower edge
+		int room = Math.max(0, (getY() + getHeight() - (y + 47) + 1) / 10);
+		for (int i = 0; !failed && i < Math.min(Math.min(2, room), lines.size()); i++) {
 			context.drawTextWithShadow(textRenderer, lines.get(i), x + 8, y + 47 + i * 10, waiting ? 0xFF555555 : 0xFF808080);
 		}
 		// a wide partner card has room for a real button
