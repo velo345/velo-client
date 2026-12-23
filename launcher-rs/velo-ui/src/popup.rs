@@ -331,7 +331,17 @@ impl Ui {
             return;
         }
         let Some((owner, since)) = self.popups.tooltip.pending else { return };
-        if self.popups.tooltip.shown.is_some() || !self.exists(owner) {
+        if !self.exists(owner) {
+            return;
+        }
+        // no tips beside an open dropdown, they would lie over it (controls inside it keep theirs)
+        let win = self.popups.tooltip.window;
+        let covered = self.popups.list.iter().any(|p| Some(p.window) == win && p.opts.auto_hide && !self.is_ancestor(p.root, owner));
+        if covered {
+            self.hide_tooltip();
+            return;
+        }
+        if self.popups.tooltip.shown.is_some() {
             return;
         }
         let Some(tip) = self.n(owner).tooltip.clone() else { return };
@@ -437,5 +447,37 @@ impl Ui {
     /// Anchors: the rectangle `owner` takes in its window.
     pub fn anchor_of(&self, owner: NodeId) -> Bounds {
         self.bounds_in_scene(owner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(ui: &mut Ui, ms: u64) {
+        // tooltips wait in real time
+        for _ in 0..ms / 16 {
+            ui.pulse(Some(16.0));
+            std::thread::sleep(Duration::from_millis(16));
+        }
+    }
+
+    #[test]
+    fn an_open_dropdown_hides_tooltips_beside_it() {
+        std::env::set_var("VELO_UI_HEADLESS", "1");
+        let mut ui = Ui::new();
+        let button = ui.button("Search");
+        ui.install_tooltip(button, Tooltip::new("Search (Ctrl K)").show_delay(16));
+        let page = ui.vbox(0.0, &[button]);
+        let win = ui.offscreen(page, 400.0, 300.0);
+        run(&mut ui, 100);
+        let b = ui.bounds_in_scene(button);
+        ui.pointer_moved(win, Some((b.x + 3.0, b.y + 3.0)));
+        run(&mut ui, 100);
+        assert!(ui.popups.tooltip.shown.is_some());
+        let menu = ui.show_context_menu(win, &[MenuItem::new("From a modpack")], 0.0, 100.0);
+        run(&mut ui, 100);
+        assert!(ui.popups.tooltip.shown.is_none());
+        assert!(ui.popup_showing(menu));
     }
 }

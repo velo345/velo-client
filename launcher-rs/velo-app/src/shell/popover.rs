@@ -91,11 +91,22 @@ pub fn show(ui: &mut Ui, anchor: NodeId, content: NodeId, side: Side, width: f64
         Side::BelowLeft | Side::AboveLeft => a.x,
         Side::BelowRight | Side::AboveRight => a.x + a.w - w,
     };
-    let y = match side {
-        Side::BelowLeft | Side::BelowRight => a.y + a.h + 8.0,
-        Side::AboveLeft | Side::AboveRight => a.y - h - 8.0,
-    };
+    let y = place_y(side, a.y, a.h, h, ui.height(root));
     ui.set_popup_position(popup, x, y);
     crate::shell::motion::popover(ui, card);
     Some(popup)
+}
+
+/// The card's top: on the wanted side of the anchor, on the other one if only that has room. Left to the window's
+/// clamping alone, a card with no room below would slide up over the button that opened it.
+fn place_y(side: Side, anchor_y: f64, anchor_h: f64, h: f64, window_h: f64) -> f64 {
+    let below = anchor_y + anchor_h + 8.0;
+    let above = anchor_y - h - 8.0;
+    let (fits_below, fits_above) = (below + h <= window_h, above >= 0.0);
+    match side {
+        Side::BelowLeft | Side::BelowRight if !fits_below && fits_above => above,
+        Side::BelowLeft | Side::BelowRight => below,
+        Side::AboveLeft | Side::AboveRight if !fits_above && fits_below => below,
+        Side::AboveLeft | Side::AboveRight => above,
+    }
 }
