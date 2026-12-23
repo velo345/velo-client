@@ -30,7 +30,7 @@ const BRANDS: [(&str, &str, &str, &str); 14] = [
     ("Technic", "technic", "T", "#e2462f"),
     ("Other launchers", "other", "+", "#7a7f8c"),
 ];
-const CORE_BRANDS: usize = 8;
+const CORE_BRANDS: usize = 9;
 
 fn logo_bytes(name: &str) -> Option<&'static [u8]> {
     macro_rules! logos {
@@ -168,8 +168,23 @@ impl Flow {
     }
 }
 
+/// Tiles to a row, so the last row is never a stray one or two on the left.
+fn columns(tiles: usize) -> usize {
+    match tiles {
+        9 => 3,
+        10 | 13 | 14 => 5,
+        _ => 4,
+    }
+}
+
 fn start(ui: &mut Ui, flow: &Rc<Flow>) {
-    let tiles = ui.flow(14.0, 14.0, &[]);
+    let tiles = ui.flow(TILE_GAP, TILE_GAP, &[]);
+    ui.set_alignment(tiles, Pos::Center);
+    let shown = (0..BRANDS.len()).filter(|i| *i < CORE_BRANDS || flow.sources.iter().any(|s| s.client == BRANDS[*i].0)).count();
+    let cols = columns(shown);
+    // the row fills the card
+    let width = ((ROW - TILE_GAP * (cols - 1) as f64) / cols as f64).floor();
+    ui.set_pref_wrap_length(tiles, ROW);
     // the ones on this PC first
     let mut ordered: Vec<usize> = (0..BRANDS.len()).collect();
     ordered.sort_by_key(|i| !flow.sources.iter().any(|s| s.client == BRANDS[*i].0));
@@ -179,7 +194,7 @@ fn start(ui: &mut Ui, flow: &Rc<Flow>) {
         if mine.is_empty() && i >= CORE_BRANDS {
             continue;
         }
-        let tile = client_tile(ui, flow, brand.0, mine);
+        let tile = client_tile(ui, flow, brand.0, mine, width);
         ui.add(tiles, tile);
     }
     let card = card(ui, "1", "Where are you coming from?", tiles);
@@ -198,7 +213,7 @@ fn start(ui: &mut Ui, flow: &Rc<Flow>) {
     }
 }
 
-fn client_tile(ui: &mut Ui, flow: &Rc<Flow>, client: &'static str, mine: Vec<Source>) -> NodeId {
+fn client_tile(ui: &mut Ui, flow: &Rc<Flow>, client: &'static str, mine: Vec<Source>, width: f64) -> NodeId {
     let found = !mine.is_empty();
     let logo = brand_logo(ui, client, 60.0);
     if !found && ui.type_name(logo) == "ImageView" {
@@ -208,8 +223,8 @@ fn client_tile(ui: &mut Ui, flow: &Rc<Flow>, client: &'static str, mine: Vec<Sou
     ui.set_style(name, "-fx-font-weight: 700; -fx-text-fill: white; -fx-font-size: 14px; -fx-text-alignment: center;");
     ui.set_wrap_text(name, true);
     ui.set_alignment(name, Pos::Center);
-    ui.set_pref_width(name, 150.0);
-    ui.set_max_width(name, 150.0);
+    ui.set_pref_width(name, width.min(166.0) - 16.0);
+    ui.set_max_width(name, width.min(166.0) - 16.0);
     ui.set_min_height(name, USE_PREF_SIZE);
     let status = ui.label(if found { "Found" } else { "Not on this PC" });
     ui.set_style(status, if found {
@@ -221,7 +236,7 @@ fn client_tile(ui: &mut Ui, flow: &Rc<Flow>, client: &'static str, mine: Vec<Sou
     ui.set_alignment(content, Pos::Center);
     let tile = ui.button("");
     ui.set_graphic(tile, Some(content));
-    ui.set_pref_size(tile, 170.0, 154.0);
+    ui.set_pref_size(tile, width, 148.0);
     ui.set_style(tile, &tile_style(false, found));
     ui.set_disable(tile, !found);
     if !found {
@@ -624,8 +639,10 @@ fn mod_list(ui: &mut Ui, flow: &Rc<Flow>, source: &Source) -> NodeId {
     grid
 }
 
-/// Wide enough for four launcher tiles in the card.
 const COLUMN: f64 = 790.0;
+/// The tile grid inside the card.
+const ROW: f64 = 732.0;
+const TILE_GAP: f64 = 14.0;
 
 /// `ClientImportView.build`.
 pub fn build(ui: &mut Ui, on_back: Rc<dyn Fn(&mut Ui)>, open_profile: Open) -> NodeId {
@@ -636,7 +653,7 @@ pub fn build(ui: &mut Ui, on_back: Rc<dyn Fn(&mut Ui)>, open_profile: Open) -> N
     let header = ui.hbox(14.0, &[back, words]);
     ui.set_alignment(header, Pos::CenterLeft);
     let scanning = widgets::label(ui, "Looking for your other launchers...", &["page-subtitle"]);
-    let loading = skeleton_more::grid(ui, 8, 170.0, 154.0);
+    let loading = skeleton_more::grid(ui, 9, 234.0, 148.0);
     let steps = ui.vbox(16.0, &[scanning, loading]);
     let root = ui.vbox(20.0, &[header, steps]);
     ui.set_padding(root, (24.0, 4.0, 24.0, 4.0));
@@ -645,6 +662,9 @@ pub fn build(ui: &mut Ui, on_back: Rc<dyn Fn(&mut Ui)>, open_profile: Open) -> N
     ui.set_max_height(root, USE_PREF_SIZE);
     let middle = ui.vbox(0.0, &[root]);
     ui.set_alignment(middle, Pos::Center);
+    // never squeezed into a short window: it scrolls instead
+    ui.set_min_height(root, USE_PREF_SIZE);
+    ui.set_min_height(middle, USE_PREF_SIZE);
     let scroll = ui.scroll_pane(Some(middle));
     ui.set_fit_to_width(scroll, true);
     ui.set_fit_to_height(scroll, true);

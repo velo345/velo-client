@@ -336,6 +336,28 @@ impl Finder<'_> {
         self.add_full(client, name, game_dir, mods_dir, None, None, None, None);
     }
 
+    /// LabyMod lives inside .minecraft and shares its options, servers and packs. Version 4 loads Fabric mods from
+    /// labymod-neo/fabric/<version>/mods; without any (or with version 3's LabyMod folder) the shared setup is offered.
+    fn labymod(&mut self, dot: &Path, where_: &str) {
+        let neo = dot.join("labymod-neo");
+        if !neo.is_dir() && !dot.join("LabyMod").is_dir() {
+            return;
+        }
+        let mut modded = false;
+        for version in subdirs(&neo.join("fabric"), 1) {
+            let mods = version.join("mods");
+            if mod_jars(self.env, Some(&mods)).is_empty() {
+                continue;
+            }
+            let label = files::name(&version);
+            self.add_full("LabyMod", &format!("LabyMod {label}{where_}"), Some(dot), Some(&mods), version_from_name(&label), Some("fabric".into()), None, None);
+            modded = true;
+        }
+        if !modded {
+            self.add("LabyMod", &format!("LabyMod{where_}"), Some(dot), None);
+        }
+    }
+
     /// A mods folder that holds its jars in per-version subfolders becomes one source per subfolder.
     fn add_versioned(&mut self, client: &str, name: &str, game_dir: Option<&Path>, mods_dir: &Path, version: Option<String>, packs: Option<PathBuf>, shaders: Option<PathBuf>) {
         let versioned: Vec<PathBuf> = subdirs(mods_dir, 1)
@@ -482,10 +504,7 @@ pub fn detect(env: &EnvRef) -> Vec<Source> {
                         f.add_versioned("Other launchers", &format!("{} (.minecraft/versions){where_}", files::name(&version)), Some(&version), &version.join("mods"), version_from_name(&files::name(&version)), None, None);
                     }
                 }
-                // LabyMod 4 loads Fabric mods from labymod-neo/fabric/<version>/mods
-                for version in subdirs(&dot.join("labymod-neo/fabric"), 1) {
-                    f.add_full("LabyMod", &format!("LabyMod {}{where_}", files::name(&version)), Some(&dot), Some(&version.join("mods")), version_from_name(&files::name(&version)), Some("fabric".into()), None, None);
-                }
+                f.labymod(&dot, where_);
             }
         });
         let game_for_clients = b.join(".minecraft").is_dir().then(|| b.join(".minecraft"));
@@ -1401,6 +1420,35 @@ mod tests {
         assert_eq!(mc_versions("x-0.1.20.2"), Vec::<String>::new());
         assert_eq!(mc_versions("1.20 and 26.2"), ["1.20", "26.2"]);
         assert_eq!(version_from_name("Lunar 1.8.9"), Some("1.8.9".into()));
+    }
+
+    #[test]
+    fn labymod_setups() {
+        let dir = std::env::temp_dir().join(format!("velo-import-test-{}", std::process::id()));
+        let dot = dir.join(".minecraft");
+        std::fs::create_dir_all(&dot).unwrap();
+        std::fs::write(dot.join("options.txt"), "key_key.jump:key.keyboard.space\n").unwrap();
+        std::fs::write(dot.join("servers.dat"), "x").unwrap();
+        let mut env = Env::new("1.0.0".into(), true, dir.join("res"), dir.join("nojava"));
+        env.root = dir.join("velo");
+        let found = |env: &Env| {
+            let mut f = Finder { env, sources: Vec::new() };
+            f.labymod(&dot, "");
+            f.sources
+        };
+        // plain Minecraft is not LabyMod
+        assert!(found(&env).is_empty());
+        // without Fabric mods: the shared keybinds and servers
+        std::fs::create_dir_all(dot.join("labymod-neo/fabric/1.21.11/mods")).unwrap();
+        let sources = found(&env);
+        assert_eq!(sources.len(), 1);
+        assert!(sources[0].has_options() && sources[0].has_servers() && sources[0].mods_dir.is_none());
+        std::fs::write(dot.join("labymod-neo/fabric/1.21.11/mods/a.jar"), "x").unwrap();
+        let sources = found(&env);
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0].name, "LabyMod 1.21.11");
+        assert_eq!(sources[0].mc_version.as_deref(), Some("1.21.11"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
