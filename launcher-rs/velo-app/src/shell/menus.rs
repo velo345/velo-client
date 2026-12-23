@@ -118,12 +118,6 @@ pub fn show_play_menu(app: &Rc<App>, ui: &mut Ui, anchor: NodeId) {
     popover::show(ui, anchor, scroll, Side::AboveRight, 320.0);
 }
 
-/// The running game of the profile picked on Home.
-pub fn current_game(app: &Rc<App>) -> Option<std::sync::Arc<velo_system::running::RunningInstance>> {
-    let target = app.current_target()?;
-    running::running().into_iter().find(|r| r.instance.id == target.instance.id)
-}
-
 fn notification_row(ui: &mut Ui, icon: &str, color: &str, title: &str, subtitle: &str, action: impl Fn(&mut Ui) + 'static) -> NodeId {
     let glyph = icons::icon(ui, icon, 16.0, Rgba::web(color));
     let badge = ui.stack(&[glyph]);

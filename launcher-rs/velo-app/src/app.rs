@@ -777,10 +777,8 @@ impl App {
     }
 
     pub fn relaunch_running(self: &Rc<Self>, ui: &mut Ui, running: Arc<RunningInstance>) {
-        let Some(bar) = self.launch_bar() else { return };
         let instance = running.instance.clone();
         let server = running.server_address.clone();
-        bar.set_relaunching(ui, true);
         if !running.request_close() {
             running.stop();
         }
@@ -791,7 +789,6 @@ impl App {
             move |ui, closed| {
                 let app = app();
                 if !closed {
-                    bar.set_relaunching(ui, false);
                     app.show_placeholder_alert(ui, "Couldn't relaunch", "The game is taking long to close. Close it yourself, then press Play.");
                     return;
                 }
@@ -1548,16 +1545,6 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
             },
             play: |ui, trigger, progress, status| crate::launch::play_current(&crate::app::app(), ui, trigger, progress, status),
             open_play_menu: |ui, anchor| crate::shell::menus::show_profile_switcher(&crate::app::app(), ui, anchor),
-            show_game: |ui| {
-                if let Some(game) = crate::shell::menus::current_game(&crate::app::app()) {
-                    crate::screens::home::show_running_window(ui, game);
-                }
-            },
-            open_logs: |ui| {
-                if let Some(game) = crate::shell::menus::current_game(&crate::app::app()) {
-                    crate::app::app().show_running_instance(ui, game);
-                }
-            },
         },
     );
     let _ = app.launch_bar.set(bar);

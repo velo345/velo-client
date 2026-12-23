@@ -120,6 +120,8 @@ fn running_row(ui: &mut Ui, ri: Arc<RunningInstance>, host: RunningHost) -> (Nod
     let r = ri.clone();
     ui.on_action(relaunch, move |ui, e| {
         e.consume();
+        // waits for the game to close: no second start meanwhile
+        ui.set_disable(relaunch, true);
         (host.relaunch)(ui, r.clone());
     });
     let stop = icon_button(ui, "stop", "Stop", true);
@@ -133,6 +135,10 @@ fn running_row(ui: &mut Ui, ri: Arc<RunningInstance>, host: RunningHost) -> (Nod
             widgets::tooltip(ui, stop, "Still running? Click again to end it right away");
         }
     });
+    // no hover growth: the row must not shift under the pointer
+    for button in [show, logs, relaunch, stop] {
+        ui.add_class(button, "no-motion");
+    }
     let buttons = ui.hbox(2.0, &[show, logs, relaunch, stop]);
     ui.set_alignment(buttons, Pos::CenterRight);
     let row = ui.hbox(9.0, &[dot, words, buttons]);

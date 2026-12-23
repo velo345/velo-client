@@ -1,7 +1,6 @@
 //! The picked profile on Home: its name, the Play bar and the quick icons. The Play bar is Play, then the progress of a start with its
-//! real stages, then the running game. The parts live as long as the launcher; Home borrows them (`block`, `take_back`).
+//! real stages. Running games live in Home's Running panel. The parts live as long as the launcher; Home borrows them (`block`, `take_back`).
 
-use crate::screens::parts;
 use crate::shell::nav_rail::DockMode;
 use crate::widgets;
 use std::cell::{Cell, RefCell};
@@ -16,9 +15,6 @@ pub struct Host {
     pub play: fn(&mut Ui, NodeId, NodeId, NodeId),
     /// Where Play leads: the title screen or a server.
     pub open_play_menu: fn(&mut Ui, NodeId),
-    /// Brings the running game's window forward.
-    pub show_game: fn(&mut Ui),
-    pub open_logs: fn(&mut Ui),
 }
 
 /// What the block shows for the picked profile.
@@ -45,7 +41,7 @@ enum Mode {
 impl Mode {
     fn width(self) -> f64 {
         match self {
-            // a running game has its own card above: Play stays where it is
+            // Play stays while a game runs: it starts another one
             Mode::Idle | Mode::Running => 184.0,
             Mode::Busy => 480.0,
         }
@@ -60,7 +56,6 @@ struct State {
     stop: Option<Action>,
     kill: Option<Action>,
     kill_mode: bool,
-    timer: Option<AnimationId>,
     grow: Option<AnimationId>,
 }
 
@@ -96,10 +91,6 @@ pub struct LaunchBar {
     detail: NodeId,
     percent: NodeId,
     cancel: NodeId,
-    running: NodeId,
-    running_title: NodeId,
-    running_time: NodeId,
-    stop: NodeId,
     /// What a page without own widgets hands to `launch`: never shown.
     progress: NodeId,
     status: NodeId,
@@ -196,32 +187,6 @@ impl LaunchBar {
 
         let [busy, fill, who, stage, detail, percent, cancel] = build_busy(ui);
 
-        let dot = widgets::region(ui, &["v-run-dot"]);
-        let badge = ui.stack(&[dot]);
-        ui.add_class(badge, "run-badge");
-        widgets::fixed(ui, badge, 40.0, 40.0);
-        let running_title = widgets::label(ui, "Game running", &["v-launch-stage"]);
-        let running_time = widgets::label(ui, "", &["v-launch-detail"]);
-        ui.set_min_width(running_time, USE_PREF_SIZE);
-        let words = ui.vbox(2.0, &[running_title, running_time]);
-        ui.set_alignment(words, Pos::CenterLeft);
-        ui.set_min_width(words, 0.0);
-        ui.set_hgrow(words, Priority::Always);
-        let show = parts::button_icon(ui, "external", "Show game", parts::Kind::White, host.show_game);
-        let logs = parts::button_icon(ui, "terminal", "Logs", parts::Kind::Plain, host.open_logs);
-        let stop = parts::button(ui, "Stop", parts::Kind::Plain, |ui| {
-            if let Some(bar) = crate::app::app().launch_bar() {
-                bar.stop(ui);
-            }
-        });
-        ui.add_class(stop, "run-stop");
-        let running = ui.hbox(8.0, &[badge, words, show, logs, stop]);
-        ui.set_alignment(running, Pos::CenterLeft);
-        ui.add_class(running, "run-hero");
-        ui.set_min_width(running, 540.0);
-        ui.set_max_width(running, 540.0);
-        ui.set_shown(running, false);
-
         let area = ui.stack(&[split, busy]);
         ui.set_alignment(area, Pos::CenterLeft);
         widgets::fixed(ui, area, Mode::Idle.width(), 62.0);
@@ -231,12 +196,13 @@ impl LaunchBar {
         ui.set_alignment(quick, Pos::CenterLeft);
         ui.set_max_width(quick, USE_PREF_SIZE);
         let bar_row = ui.hbox(8.0, &[area, name, mods]);
-        ui.set_alignment(bar_row, Pos::CenterLeft);
-        let block = ui.vbox(0.0, &[where_line, place, quick, running, bar_row]);
-        ui.set_margin(running, (0.0, 0.0, 10.0, 0.0));
+        ui.set_alignment(bar_row, Pos::Center);
+        let block = ui.vbox(0.0, &[where_line, place, quick, bar_row]);
         ui.set_margin(place, (4.0, 0.0, 14.0, -3.0));
         ui.set_margin(quick, (0.0, 0.0, 12.0, 0.0));
         ui.set_max_size(block, 720.0, USE_PREF_SIZE);
+        // Home stands the block in the middle of the picture
+        ui.set_alignment(block, Pos::TopCenter);
         ui.set_pick_on_bounds(block, false);
         let node = ui.vbox(0.0, &[block]);
 
@@ -263,10 +229,6 @@ impl LaunchBar {
             detail,
             percent,
             cancel,
-            running,
-            running_title,
-            running_time,
-            stop,
             progress,
             status,
             mode: Rc::new(Cell::new(Mode::Idle)),
@@ -282,7 +244,7 @@ impl LaunchBar {
         ui.set_timer_gated(timer);
         ui.set_timer_pace(timer, Rc::new(Cell::new(33.0)));
         bar.filling.timer.set(Some(timer));
-        // the clock and the fill stand still while Home is not on screen
+        // the fill stands still while Home is not on screen
         let b = bar.clone();
         ui.listen(block, Prop::Scene, move |ui, _| b.sync_timers(ui));
         bar
@@ -389,65 +351,16 @@ impl LaunchBar {
 
     // ---- the running game ----
 
-    /// The picked profile runs since `since` (epoch millis), or not at all.
+    /// The picked profile runs, or not (`since` = None). The dock's Stop uses `stop`, then `kill`.
     pub fn set_running(&self, ui: &mut Ui, since: Option<i64>, stop: Option<Action>, kill: Option<Action>, stopped: bool) {
-        let old = {
+        {
             let mut s = self.state.borrow_mut();
             s.running = since.is_some();
+            s.kill_mode = stopped && kill.is_some();
             s.stop = stop;
             s.kill = kill;
-            s.kill_mode = false;
-            s.timer.take()
-        };
-        if since.is_some() {
-            let title = format!("{} is running", ui.get_text(self.name));
-            ui.set_text(self.running_title, &title);
-            if ui.get_text(self.play) == "Play" {
-                ui.set_text(self.play, "Play again");
-            }
-        }
-        ui.set_shown(self.running, since.is_some());
-        if let Some(old) = old {
-            render_gate::ungate(old);
-            ui.dispose_animation(old);
-        }
-        self.set_relaunching(ui, false);
-        ui.uninstall_tooltip(self.stop);
-        if stopped {
-            self.offer_kill(ui);
-        }
-        if let Some(since) = since {
-            let text = self.running_time;
-            let tick = move |ui: &mut Ui| {
-                let s = ((velo_net::auth::session::now_millis() - since) / 1000).max(0);
-                let hours = if s >= 3600 { format!("{}:", s / 3600) } else { String::new() };
-                ui.set_text(text, &format!("{hours}{:02}:{:02}", (s % 3600) / 60, s % 60));
-            };
-            tick(ui);
-            let timer = ui.timeline(vec![KeyFrame::new(1000.0, vec![]).with_action(tick)]);
-            ui.set_cycle_count(timer, INDEFINITE);
-            self.state.borrow_mut().timer = Some(timer);
         }
         self.sync(ui);
-        self.sync_timers(ui);
-    }
-
-    /// While a relaunch waits for the game to close.
-    pub fn set_relaunching(&self, ui: &mut Ui, busy: bool) {
-        ui.set_disable(self.stop, busy);
-        ui.set_text(self.stop, if busy { "Closing" } else { "Stop" });
-    }
-
-    fn offer_kill(&self, ui: &mut Ui) {
-        let kill = {
-            let mut s = self.state.borrow_mut();
-            s.kill_mode = s.kill.is_some();
-            s.kill_mode
-        };
-        if kill {
-            ui.set_text(self.stop, "End now");
-            widgets::tooltip(ui, self.stop, "Still running? This ends the game right away; unsaved progress is lost");
-        }
     }
 
     fn stop(&self, ui: &mut Ui) {
@@ -459,8 +372,9 @@ impl LaunchBar {
             kill(ui);
         } else if let Some(stop) = stop {
             stop(ui);
-            // asked to close, but it may hang: the same button ends it for good
-            self.offer_kill(ui);
+            // asked to close, but it may hang: the next press ends it for good
+            let mut s = self.state.borrow_mut();
+            s.kill_mode = s.kill.is_some();
         }
     }
 
@@ -529,16 +443,6 @@ impl LaunchBar {
                 ui.start_timer(timer);
             } else {
                 ui.stop_timer(timer);
-            }
-        }
-        let clock = self.state.borrow().timer;
-        if let Some(clock) = clock {
-            if shown && self.state.borrow().running {
-                ui.play(clock);
-                render_gate::gate(ui, clock);
-            } else {
-                render_gate::ungate(clock);
-                ui.stop_animation(clock);
             }
         }
     }
@@ -617,8 +521,23 @@ impl LaunchBar {
         self.block
     }
 
+    /// The headline for a freshly built Home, which shows it apart from the block: at the top of the picture.
+    pub fn headline(&self, ui: &mut Ui) -> NodeId {
+        if let Some(old) = ui.parent(self.place) {
+            ui.remove(old, self.place);
+        }
+        self.place
+    }
+
     /// Before a page is freed: if the block sits in it, the (never shown) holder takes it back.
     pub fn take_back(&self, ui: &mut Ui, page: NodeId) {
+        if ui.exists(page) && ui.is_ancestor(page, self.place) {
+            if let Some(old) = ui.parent(self.place) {
+                ui.remove(old, self.place);
+            }
+            // above the quick row, where it was built
+            ui.insert(self.block, 1, self.place);
+        }
         if ui.exists(page) && ui.is_ancestor(page, self.block) {
             if let Some(old) = ui.parent(self.block) {
                 ui.remove(old, self.block);
