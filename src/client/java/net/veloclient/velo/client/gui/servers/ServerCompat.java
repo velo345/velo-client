@@ -16,6 +16,13 @@ import java.util.concurrent.Executors;
  */
 public final class ServerCompat {
 
+	/** One thread, so saves land in the order they were made. */
+	private static final java.util.concurrent.ExecutorService SAVES = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+		Thread thread = new Thread(r, "velo-server-list-save");
+		thread.setDaemon(false);
+		return thread;
+	});
+
 	/** Ping state, as vanilla's. */
 	public enum State { WAITING, PINGING, ONLINE, INCOMPATIBLE, OFFLINE }
 
@@ -144,7 +151,7 @@ public final class ServerCompat {
 				}
 			}
 		}
-		list.saveFile();
+		SAVES.execute(list::saveFile);   // the disk must not stall the frame the card lands in
 		resetVanillaList(s);
 	}
 
@@ -416,7 +423,7 @@ public final class ServerCompat {
 				}
 			}
 		}
-		list.save();
+		SAVES.execute(list::save);   // the disk must not stall the frame the card lands in
 		resetVanillaList(s);
 	}
 
