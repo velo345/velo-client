@@ -17,8 +17,10 @@ import net.veloclient.velo.client.gui.widget.VeloDraw;
 public final class ListLook {
 
 	private static final LookPicture PICTURE = new LookPicture("lists");
-	private static final float CARD_TIME = 0.34f;
-	private static final float STAGGER = 0.045f;
+	private static final float CARD_TIME = 0.26f;
+	private static final float STAGGER = 0.04f;
+	/** Cards follow the heading. */
+	private static final float LEAD = 0.07f;
 
 	private ListLook() {
 	}
@@ -49,7 +51,7 @@ public final class ListLook {
 		if ("none".equals(ScreenLook.lists().enter)) {
 			return 1f;
 		}
-		float t = (seconds(openedAt) - Math.min(index, 10) * STAGGER) / CARD_TIME;
+		float t = (seconds(openedAt) - LEAD - Math.min(index, 10) * STAGGER) / CARD_TIME;
 		return ease(Math.max(0f, Math.min(1f, t)));
 	}
 

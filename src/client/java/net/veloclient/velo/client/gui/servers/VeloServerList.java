@@ -412,6 +412,9 @@ public final class VeloServerList extends ClickableWidget {
 				continue;
 			}
 			float p = ListLook.enter(openedAt, shownIndex++);
+			if (p <= 0f) {
+				continue;   // not in yet: the cards arrive one after another
+			}
 			ListLook.pushEnter(context, p, x, y, w, row.h);
 			boolean hovered = inside && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + row.h;
 			if (row.lan != null) {

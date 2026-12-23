@@ -111,9 +111,11 @@ public final class VeloWorldList extends ClickableWidget {
 			if (y + CARD_H >= top && y <= top + getHeight()) {
 				float p = ListLook.enter(openedAt, shownIndex++);
 				boolean hovered = p >= 1f && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + CARD_H && mouseY >= top && mouseY < top + getHeight();
-				ListLook.pushEnter(context, p, x, y, w, CARD_H);
-				drawCard(context, textRenderer, world, x, y, w, hovered);
-				context.getMatrices().popMatrix();
+				if (p > 0f) {
+					ListLook.pushEnter(context, p, x, y, w, CARD_H);
+					drawCard(context, textRenderer, world, x, y, w, hovered);
+					context.getMatrices().popMatrix();
+				}
 			}
 			y += CARD_H + GAP;
 		}
