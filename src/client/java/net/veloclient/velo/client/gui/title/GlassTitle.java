@@ -115,6 +115,7 @@ final class GlassTitle {
 	// the highlight's two ends, in rows: the front one runs ahead, the back one catches up
 	private static float flowLead, flowTail;
 	private static long flowAt;
+	private static int heldRow;
 
 	private static void flow(int row) {
 		long now = System.nanoTime();
@@ -185,13 +186,17 @@ final class GlassTitle {
 		String[] words = {"Singleplayer", "Multiplayer", "Realms", "Modules", modsRow == null ? "" : modsRow.label().getString()};
 		String[] pictures = {"globe", "server", "nav:d_cloud", "grid", "nav:d_puzzle"};
 		int below = mods == null ? 0 : 76;   // what follows moves down for it
-		int active = 0;
+		// in the gaps the highlight stays on the row you came from; off the list it goes back to the first
+		boolean amongRows = mouseX >= left && mouseX < left + r(430) && mouseY >= r(420) + Math.round(shift)
+				&& mouseY < r(420 + (entries.length - 1) * 76) + Math.round(shift) + r(66);
+		int active = amongRows && entries[heldRow] != null ? heldRow : 0;
 		for (int i = 0; i < entries.length; i++) {
 			if (entries[i] != null && mouseX >= left && mouseX < left + r(430) && mouseY >= r(420 + i * 76) + Math.round(shift)
 					&& mouseY < r(420 + i * 76) + Math.round(shift) + r(66)) {
 				active = i;
 			}
 		}
+		heldRow = active;
 		flow(active);
 		int step = r(76), rowH = r(66), rowR = r(14), top = r(420) + Math.round(shift);
 		float[] grows = new float[entries.length];

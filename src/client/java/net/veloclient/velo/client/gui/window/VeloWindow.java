@@ -721,12 +721,15 @@ public abstract class VeloWindow extends Screen {
 		context.getMatrices().pushMatrix();
 		float centerX = windowX + windowWidth / 2f;
 		float centerY = windowY + windowHeight / 2f;
+		float sideDx = 0f;
 		if (scene) {
-			// the Store's panel comes from the left (you stand on the right), everything else from below
+			// from the sides: the title layout's two halves part ways, a framed page comes in as one
 			scaleX = 1f;
 			scaleY = 1f;
-			shiftX = stageRight() && open != null ? -(1f - slideIn) * open[0] : 0f;
-			rise = stageRight() ? 0f : (1f - slideIn) * this.height;
+			rise = 0f;
+			float away = (1f - slideIn) * this.width * 0.5f;
+			sideDx = titleLayout() ? away : 0f;
+			shiftX = titleLayout() ? 0f : stageRight() && open != null ? -(1f - slideIn) * open[0] : away;
 		}
 		context.getMatrices().translate(centerX + shiftX, centerY + rise);
 		context.getMatrices().scale(scaleX, scaleY);
@@ -853,7 +856,12 @@ public abstract class VeloWindow extends Screen {
 
 		windowX += navWidth;
 		windowWidth -= navWidth;
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(-sideDx, 0f);
 		renderHeader(context, mouseX, mouseY, alpha);
+		context.getMatrices().popMatrix();
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(sideDx, 0f);
 		if (openProgress > 0.4f || scene) {
 			renderHeaderExtras(context, mouseX, mouseY);
 		}
@@ -871,6 +879,7 @@ public abstract class VeloWindow extends Screen {
 		int glyph = VeloAnim.lerpArgb(VeloUi.withAlpha(theme.text(), Math.round(0xB0 * openProgress)),
 				VeloUi.withAlpha(0xFFFFFFFF, alpha), closeHover);
 		VeloDraw.cross(context, closeX + CLOSE_SIZE / 2f, closeY + CLOSE_SIZE / 2f, 7.5f, 1.6f, glyph);
+		context.getMatrices().popMatrix();
 
 		String railId = shell() ? ((MenuPage) this).railId() : null;
 		if (railId != null) {
@@ -896,6 +905,8 @@ public abstract class VeloWindow extends Screen {
 				context.getMatrices().pushMatrix();
 				context.getMatrices().translate(pageOffsetX, pageOffsetY);
 			}
+			context.getMatrices().pushMatrix();
+			context.getMatrices().translate(sideDx, 0f);
 			try {
 				if (showingSkeleton()) {
 					if (!scene) {
@@ -907,6 +918,7 @@ public abstract class VeloWindow extends Screen {
 					renderOverlayLayer(context, mouseX, mouseY, delta);
 				}
 			} finally {
+				context.getMatrices().popMatrix();
 				if (glideArea != null) {
 					context.getMatrices().popMatrix();
 					context.disableScissor();
@@ -1422,7 +1434,7 @@ public abstract class VeloWindow extends Screen {
 			return false;
 		}
 		boolean handled = velo$superMouseClicked(click, doubled);
-		if (!handled && click.button() == 0 && (onStage(mouseX, mouseY) || !overWindow && overScene())) {
+		if (!handled && click.button() == 0 && (onStage(mouseX, mouseY) || !overWindow && (overScene() || liveStage()))) {
 			turningStage = true;
 			return true;
 		}
@@ -1449,7 +1461,7 @@ public abstract class VeloWindow extends Screen {
 				net.veloclient.velo.client.lobby.Lobby.drag((float) offsetX * pixels, (float) offsetY * pixels);
 				return true;
 			}
-			LiveStage.rotate(offsetX);
+			LiveStage.rotate(offsetX, offsetY);
 			return true;
 		}
 		if (draggingHeader) {
@@ -1483,6 +1495,9 @@ public abstract class VeloWindow extends Screen {
 	}
 
 	protected void requestClose() {
+		if (!(returnScreen instanceof VeloWindow next && next.liveStage())) {
+			LiveStage.leave();   // the camera flies home while the window fades
+		}
 		if (!closing && shell() && returnScreen instanceof MenuPage) {
 			// one window: Esc on any page closes the menu, it doesn't walk back through the pages you visited
 			returnScreen = null;

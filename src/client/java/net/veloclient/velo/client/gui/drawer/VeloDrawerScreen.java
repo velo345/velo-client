@@ -1702,12 +1702,14 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float size = from + (PAGE_ICON - from) * s;
 		float cx = morphCard[0] + morphCard[2] / 2f;
 		float cy = glass ? morphCard[1] + (morphCard[3] - 44f) / 2f : morphCard[1] + morphCard[3] / 2f - 5f;
-		cx += (x + 17f + PAGE_ICON / 2f - cx) * s;
+		cx += (x + MODULE_TITLE + PAGE_ICON / 2f - cx) * s;
 		cy += (rowTop + 12f - cy) * s;
 		moduleIcon(c, mod.module(), cx - size / 2f, cy - size / 2f, size, WHITE, a);
 	}
 
 	private static final float PAGE_ICON = 18f;
+	/** Where a module page's icon and name start: right of its back button. */
+	private static final float MODULE_TITLE = 40f;
 	private boolean morphIcon;   // the page's icon is still on its way: don't draw it twice
 
 	/** The full menu as a list: the category bar, the search and the tiles. */
@@ -1809,17 +1811,16 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	/** A module's page - its live preview on the left, its settings in a column on the right, Reset and Done below. */
 	private void renderModuleFull(DrawContext c, Page p, float x, float y, float w, float h, float closeX, float rowTop, float a, boolean live) {
 		Module m = p.module();
-		float bw = tw(B("All modules")) + 36f;
-		float bx = closeX - 7f - bw;
-		boolean hover = inside(bx, rowTop, bw, 24f);
-		rect(c, bx, rowTop, bw, 24f, 6f, hover ? raised() : surface(), a);
-		icon(c, "d_chev_l", bx + 8f, rowTop + 6f, 12f, WHITE, a);
-		text(c, B("All modules"), bx + 24f, rowTop + 8f, WHITE, a);
-		hits.add(new Hit(bx, rowTop, bw, 24f, this::back));
+		// back sits left of the title, where a back button is looked for
+		boolean hover = inside(x + 12f, rowTop + 2f, 20f, 20f);
+		rect(c, x + 12f, rowTop + 2f, 20f, 20f, 6f, hover ? raised() : surface(), a);
+		icon(c, "d_chev_l", x + 16f, rowTop + 6f, 12f, WHITE, a);
+		hits.add(new Hit(x + 12f, rowTop + 2f, 20f, 20f, this::back));
+		float titleX = x + MODULE_TITLE;
 		if (!morphIcon) {
-			moduleIcon(c, m, x + 17f, rowTop + 12f - PAGE_ICON / 2f, PAGE_ICON, WHITE, a);
+			moduleIcon(c, m, titleX, rowTop + 12f - PAGE_ICON / 2f, PAGE_ICON, WHITE, a);
 		}
-		title(c, m.displayName(), x + 17f + PAGE_ICON + 8f, rowTop + 12f, a);
+		title(c, m.displayName(), titleX + PAGE_ICON + 8f, rowTop + 12f, a);
 
 		float top = rowTop + 33f;
 		float bottom = y + h - 12f;

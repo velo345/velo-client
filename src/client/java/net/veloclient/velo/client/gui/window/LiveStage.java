@@ -34,6 +34,16 @@ public final class LiveStage {
 	private static float orbit;
 	private static float zoom = 1f;
 	private static boolean hidHud;
+	// the camera's flight between your own view (0) and the stage (1)
+	private static final float FLIGHT_NANOS = 420_000_000f;
+	private static float flightFrom;
+	private static long flightAt;
+	private static boolean leaving;
+	private static float startYaw;
+	private static float startPitch;
+	private static float startDistance;
+	/** How far you dragged the camera up or down. */
+	private static float tilt;
 	//? if <26.1 {
 	private static Perspective before;
 	//?} else {
@@ -90,8 +100,7 @@ public final class LiveStage {
 	/** How much of the way to the camera is free at this angle (0..1), seen from your head and from your legs. */
 	private static double room(float angle) {
 		MinecraftClient client = MinecraftClient.getInstance();
-		orbit = angle;
-		double[] offset = cameraOffset();
+		double[] offset = offset(facing + 180f + angle, 7f, 0, 1);
 		double keep = 1.0;
 		for (double drop : new double[] {0.0, 1.1}) {
 			//? if <26.1 {
@@ -123,11 +132,34 @@ public final class LiveStage {
 	static void show(float screenCentre) {
 		centre = screenCentre;
 		if (active) {
+			if (leaving) {
+				turn(false);
+			}
 			return;
 		}
 		MinecraftClient client = MinecraftClient.getInstance();
-		active = true;
 		orbit = bestAngle(bodyYaw(client));
+		tilt = 0f;
+		active = true;
+		leaving = false;
+		flightFrom = 0f;
+		flightAt = System.nanoTime();
+		//? if <26.1 {
+		startYaw = client.player.getYaw();
+		startPitch = client.player.getPitch();
+		boolean front = client.options.getPerspective() == Perspective.THIRD_PERSON_FRONT;
+		boolean first = client.options.getPerspective() == Perspective.FIRST_PERSON;
+		//?} else {
+		/*startYaw = client.player.getYRot();
+		startPitch = client.player.getXRot();
+		boolean front = client.options.getCameraType() == CameraType.THIRD_PERSON_FRONT;
+		boolean first = client.options.getCameraType() == CameraType.FIRST_PERSON;
+		*///?}
+		if (front) {
+			startYaw += 180f;
+			startPitch = -startPitch;
+		}
+		startDistance = first ? 0.8f : 4f;
 		//? if <26.1 {
 		before = client.options.getPerspective();
 		client.options.setPerspective(Perspective.THIRD_PERSON_BACK);
@@ -156,10 +188,39 @@ public final class LiveStage {
 		if (!active) {
 			return;
 		}
-		if (client.world != null && ClientCompat.currentScreen() instanceof VeloWindow window && window.liveStage()) {
+		if (client.world == null || client.player == null || !client.player.isAlive()) {
+			end(client);
 			return;
 		}
-		end(client);
+		if (!(ClientCompat.currentScreen() instanceof VeloWindow window && window.liveStage())) {
+			leave();
+		}
+		if (leaving && flight() <= 0f) {
+			end(client);
+		}
+	}
+
+	/** Starts the camera's way back to your own view. */
+	static void leave() {
+		if (active && !leaving) {
+			turn(true);
+		}
+	}
+
+	private static void turn(boolean back) {
+		flightFrom = flight();
+		flightAt = System.nanoTime();
+		leaving = back;
+	}
+
+	private static float flight() {
+		float t = (System.nanoTime() - flightAt) / FLIGHT_NANOS;
+		return Math.max(0f, Math.min(1f, leaving ? flightFrom - t : flightFrom + t));
+	}
+
+	private static float eased() {
+		float p = flight();
+		return p * p * (3f - 2f * p);
 	}
 
 	private static void end(MinecraftClient client) {
@@ -186,9 +247,10 @@ public final class LiveStage {
 		before = null;
 	}
 
-	/** Dragging on the stage walks the camera around you. */
-	static void rotate(double pixels) {
-		orbit = (orbit + (float) pixels * 0.9f) % 360f;
+	/** Dragging on the stage walks the camera around you, and up or down. */
+	static void rotate(double pixelsX, double pixelsY) {
+		orbit = (orbit + (float) pixelsX * 0.9f) % 360f;
+		tilt = (float) Math.max(-27.0, Math.min(48.0, tilt + pixelsY * 0.5));
 	}
 
 	static void zoom(double notches) {
@@ -196,25 +258,33 @@ public final class LiveStage {
 	}
 
 	public static float cameraYaw() {
-		return facing + 180f + orbit;
+		float turn = ((facing + 180f + orbit - startYaw) % 360f + 540f) % 360f - 180f;
+		return startYaw + turn * eased();
 	}
 
 	public static float cameraPitch() {
-		return 7f;
+		return startPitch + (7f + tilt - startPitch) * eased();
 	}
 
-	/** Where the camera stands, relative to your eyes (before walls pull it in). */
+	/** Where the camera stands right now, relative to your eyes (before walls pull it in). */
 	public static double[] cameraOffset() {
+		float e = eased();
+		return offset(cameraYaw(), cameraPitch(), startDistance, e);
+	}
+
+	/** {@code e} of the way from {@code from} blocks behind your eyes to the stage's spot. */
+	private static double[] offset(float yawDegrees, float pitchDegrees, double from, double e) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		double half = Math.tan(Math.toRadians(client.options.getFov().getValue()) / 2.0);
-		double distance = Math.max(1.9, Math.min(4.0, 1.8 / half)) * zoom;
+		double full = Math.max(1.9, Math.min(4.0, 1.8 / half)) * zoom;
 		double aspect = client.getWindow().getScaledWidth() / (double) Math.max(1, client.getWindow().getScaledHeight());
-		double side = (1.0 - 2.0 * centre) * distance * half * aspect;
-		double yaw = Math.toRadians(cameraYaw());
-		double pitch = Math.toRadians(cameraPitch());
+		double side = (1.0 - 2.0 * centre) * full * half * aspect * e;
+		double distance = from + (full - from) * e;
+		double yaw = Math.toRadians(yawDegrees);
+		double pitch = Math.toRadians(pitchDegrees);
 		return new double[] {
 				Math.sin(yaw) * Math.cos(pitch) * distance - Math.cos(yaw) * side,
-				Math.sin(pitch) * distance - 0.8,
+				Math.sin(pitch) * distance - 0.8 * e,
 				-Math.cos(yaw) * Math.cos(pitch) * distance - Math.sin(yaw) * side};
 	}
 }

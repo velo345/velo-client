@@ -27,7 +27,12 @@ public final class IntroShots {
 				net.veloclient.velo.client.lobby.Intro.freeze = -1;
 			} else if (t == 240) {
 				shot(client, "title");
-			} else if (t == 270) {
+			} else if (t == 250 || t == 330 || t == 410) {
+				// the place from the sides and from above: no holes may show
+				net.veloclient.velo.client.lobby.Lobby.drag(t == 410 ? 0 : 230, t == 250 ? 90 : t == 330 ? 40 : 200);
+			} else if (t == 320 || t == 400 || t == 480) {
+				shot(client, "orbit" + (t - 240) / 80);
+			} else if (t == 500) {
 				client.stop();
 			}
 		});
