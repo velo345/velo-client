@@ -25,7 +25,8 @@ import java.util.Map;
 
 /**
  * The Velo server list, in place of vanilla's on the multiplayer screen: three folding sections - Discover (Velo's
- * partner servers, LuckySMP first), Favourites (starred) and All servers - as glass cards with the server's own icon and
+ * partner servers, LuckySMP first), Favourites (starred) and All servers - as a grid of up to three glass cards per row,
+ * each with the server's own icon and
  * MOTD in its own colours, players and ping. Click selects (vanilla's Join / Edit / Delete act on it), double click or
  * the play button joins, the star pins it to Favourites. Servers, pings and joining are vanilla's (see
  * {@link ServerCompat}).
@@ -36,7 +37,10 @@ public final class VeloServerList extends ClickableWidget {
 	private static final String FAVOURITES = "favourites";
 	private static final String ALL = "all";
 	private static final String LAN = "lan";
-	private static final int CARD_H = 42;
+	private static final int CARD_H = 64;
+	/** A card never gets narrower than this; as many columns as fit, three at most. */
+	private static final int MIN_CARD_W = 136;
+	private static final int MAX_GRID_W = 760;
 	private static final int HEADER_H = 22;
 	private static final int GAP = 5;
 	private static final Identifier UNKNOWN = Identifier.of("minecraft", "textures/misc/unknown_server.png");
@@ -48,8 +52,70 @@ public final class VeloServerList extends ClickableWidget {
 	private record Icon(byte[] bytes, Identifier id) {
 	}
 
-	private record Row(String section, ServerCompat.Server server, boolean partner, String note, int y, int h, String title, ServerCompat.Lan lan) {
+	private record Row(String key, String section, ServerCompat.Server server, boolean partner, String note, int x, int y, int w, int h, String title,
+			ServerCompat.Lan lan) {
 	}
+
+	/** A card's MOTD wrapped to its width - kept until the server answers with another one. */
+	//? if <26.1 {
+	private record Motd(Text text, int width, List<net.minecraft.text.OrderedText> lines) {
+		static Motd of(TextRenderer textRenderer, Text text, int width) {
+			List<net.minecraft.text.OrderedText> out = new ArrayList<>();
+			for (net.minecraft.text.OrderedText line : textRenderer.wrapLines(text, width)) {
+				// servers centre their MOTD with leading spaces for vanilla's wide rows - on a card that only pushes it out of sight
+				boolean[] started = {false};
+				line.accept((index, style, codePoint) -> {
+					started[0] |= codePoint != ' ';
+					return true;
+				});
+				if (!started[0]) {
+					continue;
+				}
+				out.add(visitor -> {
+					boolean[] ink = {false};
+					return line.accept((index, style, codePoint) -> {
+						ink[0] |= codePoint != ' ';
+						return !ink[0] || visitor.accept(index, style, codePoint);
+					});
+				});
+			}
+			return new Motd(text, width, out);
+		}
+	}
+	//?} else {
+	/*private record Motd(Text text, int width, List<net.minecraft.util.FormattedCharSequence> lines) {
+		static Motd of(TextRenderer textRenderer, Text text, int width) {
+			List<net.minecraft.util.FormattedCharSequence> out = new ArrayList<>();
+			for (net.minecraft.util.FormattedCharSequence line : textRenderer.wrapLines(text, width)) {
+				// servers centre their MOTD with leading spaces for vanilla's wide rows - on a card that only pushes it out of sight
+				boolean[] started = {false};
+				line.accept((index, style, codePoint) -> {
+					started[0] |= codePoint != ' ';
+					return true;
+				});
+				if (!started[0]) {
+					continue;
+				}
+				out.add(visitor -> {
+					boolean[] ink = {false};
+					return line.accept((index, style, codePoint) -> {
+						ink[0] |= codePoint != ' ';
+						return !ink[0] || visitor.accept(index, style, codePoint);
+					});
+				});
+			}
+			return new Motd(text, width, out);
+		}
+	}
+	*///?}
+
+	private final Map<Object, Motd> motds = new HashMap<>();
+	// the lists behind the rows: read from vanilla a few times a second, not every frame (and not at all mid-drag)
+	private List<ServerCompat.Server> all = List.of();
+	private List<ServerCompat.Server> discover = List.of();
+	private List<ServerCompat.Lan> lanWorlds = List.of();
+	private boolean dirty = true;
+	private long refreshedAt;
 
 	private final Map<Object, String> titles = new HashMap<>();
 	private final Screen screen;
@@ -65,18 +131,23 @@ public final class VeloServerList extends ClickableWidget {
 
 	// -- drag to reorder (Favourites / All servers), the scrollbar, and the glide of every row --
 	/** Where each row is drawn (content y), gliding to where it belongs - so cards make room and settle smoothly. */
-	private final Map<String, Float> shownY = new HashMap<>();
+	private final Map<String, float[]> shown = new HashMap<>();
 	private long lastFrame = System.nanoTime();
 	private Row pressRow;
+	private double pressX;
 	private double pressY;
 	private boolean dragging;
 	private Object dragRaw;
 	private String dragSection;
 	private double grab;
+	private double grabX;
+	private double lastMouseX;
+	private int dragW;
 	private int dragTarget;
 	private float dragLift;
 	private int cardsTop;
 	private int cardsCount;
+	private int cardsCols = 1;
 	private boolean layoutReady;
 	private int maxScroll;
 	private int barH;
@@ -86,8 +157,12 @@ public final class VeloServerList extends ClickableWidget {
 	private double lastMouseY;
 	private double barGrab;
 
+	/** The screenshot tour's pointer (held down), so a drag can be pictured without a real mouse. */
+	public int[] tourMouse;
+
 	/** After a dialog (edit, delete...): vanilla rebuilt its entries, so give it our selection again. */
 	void reselect() {
+		dirty = true;
 		for (ServerCompat.Server s : ServerCompat.servers(screen)) {
 			if (s.raw() == selected) {
 				ServerCompat.select(screen, s);
@@ -107,36 +182,39 @@ public final class VeloServerList extends ClickableWidget {
 		}
 	}
 
-	private int cardX() {
-		return getX() + (getWidth() - cardW()) / 2;
+	private int gridW() {
+		return Math.min(getWidth() - 24, MAX_GRID_W);
 	}
 
-	private int cardW() {
-		return Math.min(getWidth() - 24, 460);
+	private int gridX() {
+		return getX() + (getWidth() - gridW()) / 2;
+	}
+
+	private int columns() {
+		return Math.max(1, Math.min(3, (gridW() + GAP) / (MIN_CARD_W + GAP)));
 	}
 
 	// ---- building the rows ----
 
-	private void build() {
-		rows.clear();
-		List<ServerCompat.Server> all = ServerCompat.servers(screen);
+	/** Reads the servers, partners and LAN worlds again. */
+	private void refresh() {
+		all = ServerCompat.servers(screen);
 		Map<String, ServerCompat.Server> byAddress = new HashMap<>();
 		for (ServerCompat.Server s : all) {
 			byAddress.putIfAbsent(s.address().toLowerCase(Locale.ROOT), s);
 		}
-		int y = 0;
 		// Discover: the partners (in the player's list or not)
-		List<ServerCompat.Server> discover = new ArrayList<>();
+		List<ServerCompat.Server> partnerServers = new ArrayList<>();
 		titles.clear();
 		for (Partner p : partners()) {
 			ServerCompat.Server s = byAddress.get(p.address.toLowerCase(Locale.ROOT));
 			if (s == null) {
 				s = DETACHED.computeIfAbsent(p.address.toLowerCase(Locale.ROOT), a -> ServerCompat.detached(p.name, p.address));
 			}
-			discover.add(s);
+			partnerServers.add(s);
 			titles.put(s.raw(), p.name);   // the partner's own name, not whatever the player typed into the list
 		}
-		y = section(DISCOVER, discover, true, y, null);
+		discover = partnerServers;
 		// starred partners that aren't in servers.dat count too (they only live in Discover)
 		List<ServerCompat.Server> favourites = new ArrayList<>(all.stream().filter(s -> ServerPrefs.favourite(s.address())).toList());
 		for (ServerCompat.Server s : discover) {
@@ -144,36 +222,65 @@ public final class VeloServerList extends ClickableWidget {
 				favourites.add(s);
 			}
 		}
-		favourites.sort(java.util.Comparator.comparingInt(s -> ServerPrefs.favouriteIndex(s.address())));
+		Map<Object, Integer> order = new HashMap<>();
+		for (ServerCompat.Server s : favourites) {
+			order.put(s.raw(), ServerPrefs.favouriteIndex(s.address()));
+		}
+		favourites.sort(java.util.Comparator.comparingInt(s -> order.get(s.raw())));
 		shownFavourites = List.copyOf(favourites);
-		y = section(FAVOURITES, favourites, false, y, "Star a server to pin it here");
-		y = lanSection(ServerCompat.lan(screen), y);
+		lanWorlds = ServerCompat.lan(screen);
+		dirty = false;
+		refreshedAt = System.nanoTime();
+	}
+
+	private void build() {
+		if (dirty || !dragging && System.nanoTime() - refreshedAt > 250_000_000L) {
+			refresh();
+		}
+		rows.clear();
+		int y = 0;
+		y = section(DISCOVER, discover, true, y, null);
+		y = section(FAVOURITES, shownFavourites, false, y, "Star a server to pin it here");
+		y = lanSection(lanWorlds, y);
 		y = section(ALL, all, false, y, "No servers yet - add one below");
 		contentH = y;
 	}
 
+	private void header(String id, int count, int y) {
+		rows.add(new Row("h:" + id, id, null, false, String.valueOf(count), gridX(), y, gridW(), HEADER_H, null, null));
+	}
+
 	private int section(String id, List<ServerCompat.Server> list, boolean partner, int y, String empty) {
-		rows.add(new Row(id, null, false, String.valueOf(list.size()), y, HEADER_H, null, null));
+		header(id, list.size(), y);
 		y += HEADER_H;
 		if (ServerPrefs.collapsed(id)) {
 			return y + GAP;
 		}
-		if (list.isEmpty() && empty != null) {
-			rows.add(new Row(id, null, false, empty, y, 20, null, null));
-			y += 20 + GAP;
+		if (list.isEmpty()) {
+			if (empty != null) {
+				rows.add(new Row("e:" + id, id, null, false, empty, gridX(), y, gridW(), 20, null, null));
+				y += 20 + GAP;
+			}
+			return y + 4;
 		}
+		// the partners share the whole width between them (one partner = one wide card)
+		int cols = partner ? Math.min(columns(), list.size()) : columns();
+		int cw = (gridW() - GAP * (cols - 1)) / cols;
 		if (dragging && id.equals(dragSection)) {
 			list = preview(list);
 			cardsTop = y;
 			cardsCount = list.size();
+			cardsCols = cols;
+			dragW = cw;
 			layoutReady = true;
 		}
-		for (ServerCompat.Server s : list) {
+		for (int i = 0; i < list.size(); i++) {
+			ServerCompat.Server s = list.get(i);
 			boolean isPartner = partner || titles.containsKey(s.raw());
-			rows.add(new Row(id, s, isPartner, null, y, CARD_H, titles.get(s.raw()), null));
-			y += CARD_H + GAP;
+			rows.add(new Row("c:" + id + ":" + System.identityHashCode(s.raw()), id, s, isPartner, null, gridX() + (i % cols) * (cw + GAP),
+					y + (i / cols) * (CARD_H + GAP), cw, CARD_H, titles.get(s.raw()), null));
 		}
-		return y + 4;
+		return y + (list.size() + cols - 1) / cols * (CARD_H + GAP) + 4;
 	}
 
 	/** Friends' worlds on the same network - only there when there are some. */
@@ -181,16 +288,19 @@ public final class VeloServerList extends ClickableWidget {
 		if (list.isEmpty()) {
 			return y;
 		}
-		rows.add(new Row(LAN, null, false, String.valueOf(list.size()), y, HEADER_H, null, null));
+		header(LAN, list.size(), y);
 		y += HEADER_H;
 		if (ServerPrefs.collapsed(LAN)) {
 			return y + GAP;
 		}
-		for (ServerCompat.Lan lan : list) {
-			rows.add(new Row(LAN, null, false, null, y, CARD_H, null, lan));
-			y += CARD_H + GAP;
+		int cols = columns();
+		int cw = (gridW() - GAP * (cols - 1)) / cols;
+		for (int i = 0; i < list.size(); i++) {
+			ServerCompat.Lan lan = list.get(i);
+			rows.add(new Row("l:" + System.identityHashCode(lan.entry()), LAN, null, false, null, gridX() + (i % cols) * (cw + GAP),
+					y + (i / cols) * (CARD_H + GAP), cw, CARD_H, null, lan));
 		}
-		return y + 4;
+		return y + (list.size() + cols - 1) / cols * (CARD_H + GAP) + 4;
 	}
 
 	private record Partner(String name, String address) {
@@ -217,11 +327,15 @@ public final class VeloServerList extends ClickableWidget {
 			setHeight(vanilla.getHeight());
 			setWidth(screen.width);
 		}
+		if (tourMouse != null) {
+			mouseX = tourMouse[0];
+			mouseY = tourMouse[1];
+		}
 		ListLook.background(context, screen.width, screen.height, openedAt);
 		long nowNs = System.nanoTime();
 		float dt = Math.min(0.05f, (nowNs - lastFrame) / 1_000_000_000f);
 		lastFrame = nowNs;
-		boolean mouseDown = net.veloclient.velo.client.util.Keys.isMouseDown(net.veloclient.velo.client.util.Keys.MOUSE_LEFT);
+		boolean mouseDown = tourMouse != null || net.veloclient.velo.client.util.Keys.isMouseDown(net.veloclient.velo.client.util.Keys.MOUSE_LEFT);
 		if (dragging && !mouseDown) {
 			finishDrag();   // the release went to another widget (the buttons below, the title)
 		}
@@ -229,6 +343,7 @@ public final class VeloServerList extends ClickableWidget {
 			barDrag = false;
 		}
 		int top = getY();
+		lastMouseX = mouseX;
 		lastMouseY = mouseY;
 		if (dragging) {
 			dragLift = Math.min(1f, dragLift + dt * 7f);
@@ -238,33 +353,41 @@ public final class VeloServerList extends ClickableWidget {
 			double fromBottom = top + getHeight() - mouseY;
 			double speed = 0;
 			if (fromTop < zone) {
-				speed = -Math.min(1.6, (zone - fromTop) / zone);
+				speed = -Math.min(2.5, (zone - fromTop) / zone);   // the further past the edge, the faster
 			} else if (fromBottom < zone) {
-				speed = Math.min(1.6, (zone - fromBottom) / zone);
+				speed = Math.min(2.5, (zone - fromBottom) / zone);
 			}
-			scroll += speed * 520 * dt;
+			scroll += speed * 900 * dt;
 			if (layoutReady) {
-				double centre = mouseY - grab - top - 4 + (int) scroll + CARD_H / 2.0;
-				dragTarget = Math.max(0, Math.min(Math.max(0, cardsCount - 1), (int) Math.floor((centre - cardsTop) / (CARD_H + GAP))));
+				double centreY = mouseY - grab - top - 4 + (int) scroll + CARD_H / 2.0;
+				double centreX = mouseX - grabX - gridX() + dragW / 2.0;
+				int col = Math.max(0, Math.min(cardsCols - 1, (int) Math.floor(centreX / (dragW + GAP))));
+				int line = Math.max(0, (int) Math.floor((centreY - cardsTop) / (CARD_H + GAP)));
+				dragTarget = Math.max(0, Math.min(cardsCount - 1, line * cardsCols + col));
 			}
 		}
 		build();
 		maxScroll = Math.max(0, contentH - getHeight() + 8);
 		scroll = Math.max(0, Math.min(maxScroll, scroll));
 		// every row glides to its place (a card being dragged opens a gap, folding a section pulls the rest up)
-		Map<String, Float> next = new HashMap<>();
-		float follow = 1f - (float) Math.exp(-dt * 16f);
+		Map<String, float[]> next = new HashMap<>();
+		float follow = 1f - (float) Math.exp(-dt * 24f);
 		for (Row row : rows) {
-			String key = key(row);
-			Float cur = shownY.get(key);
-			float v = cur == null ? row.y : cur + (row.y - cur) * follow;
-			next.put(key, Math.abs(row.y - v) < 0.3f ? row.y : v);
+			float[] cur = shown.get(row.key);
+			float[] v = cur == null ? new float[] {row.x, row.y} : cur;
+			v[0] += (row.x - v[0]) * follow;
+			v[1] += (row.y - v[1]) * follow;
+			if (Math.abs(row.x - v[0]) < 0.3f) {
+				v[0] = row.x;
+			}
+			if (Math.abs(row.y - v[1]) < 0.3f) {
+				v[1] = row.y;
+			}
+			next.put(row.key, v);
 		}
-		shownY.clear();
-		shownY.putAll(next);
+		shown.clear();
+		shown.putAll(next);
 		TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
-		int x = cardX();
-		int w = cardW();
 		context.enableScissor(getX(), top, getX() + getWidth(), top + getHeight());
 		boolean inside = !dragging && mouseY >= top && mouseY < top + getHeight();
 		int shownIndex = 0;
@@ -274,7 +397,10 @@ public final class VeloServerList extends ClickableWidget {
 				dragRow = row;
 				continue;
 			}
-			int y = top + 4 + Math.round(shownY.get(key(row))) - (int) scroll;
+			float[] at = shown.get(row.key);
+			int x = Math.round(at[0]);
+			int w = row.w;
+			int y = top + 4 + Math.round(at[1]) - (int) scroll;
 			if (y + row.h < top || y > top + getHeight()) {
 				continue;
 			}
@@ -295,7 +421,7 @@ public final class VeloServerList extends ClickableWidget {
 			context.getMatrices().popMatrix();
 		}
 		if (dragRow != null) {
-			drawDragged(context, textRenderer, dragRow, x, w, top, mouseX, mouseY);
+			drawDragged(context, textRenderer, dragRow, top, mouseX, mouseY);
 		}
 		context.disableScissor();
 		if (maxScroll > 0) {
@@ -314,17 +440,7 @@ public final class VeloServerList extends ClickableWidget {
 	}
 
 	private int barX() {
-		return cardX() + cardW() + 6;
-	}
-
-	private static String key(Row r) {
-		if (r.server != null) {
-			return "c:" + r.section + ":" + System.identityHashCode(r.server.raw());
-		}
-		if (r.lan != null) {
-			return "l:" + System.identityHashCode(r.lan.entry());
-		}
-		return (r.h == HEADER_H ? "h:" : "e:") + r.section;
+		return gridX() + gridW() + 6;
 	}
 
 	/** The list with the card being dragged moved to the slot it hovers: an insertion, the others shift by one. */
@@ -341,8 +457,10 @@ public final class VeloServerList extends ClickableWidget {
 	}
 
 	/** The lifted card under the pointer: bigger, with a shadow and the accent ring. */
-	private void drawDragged(DrawContext context, TextRenderer textRenderer, Row row, int x, int w, int top, int mouseX, int mouseY) {
+	private void drawDragged(DrawContext context, TextRenderer textRenderer, Row row, int top, int mouseX, int mouseY) {
 		float lift = 1f - (1f - dragLift) * (1f - dragLift);
+		int w = row.w;
+		int x = (int) Math.max(getX(), Math.min(getX() + getWidth() - w, mouseX - grabX));
 		int y = (int) Math.max(top, Math.min(top + getHeight() - row.h, mouseY - grab));
 		int r = ListLook.radius();
 		for (int i = 1; i <= 4; i++) {
@@ -381,55 +499,85 @@ public final class VeloServerList extends ClickableWidget {
 		ServerCompat.Server s = row.server;
 		boolean isSelected = selected == s.raw();
 		ListLook.card(context, x, y, w, row.h, hovered, isSelected);
-		if (!isSelected && row.partner) {
-			context.fill(x + 1, y + 8, x + 3, y + row.h - 8, (ListLook.accent() & 0x00FFFFFF) | 0xCC000000);
+		if (row.partner && DISCOVER.equals(row.section)) {
+			// partners: a soft accent wash and ring, so they stand apart without shouting
+			int accent = ListLook.accent() & 0x00FFFFFF;
+			int r = ListLook.radius();
+			VeloDraw.fillRounded(context, x + 1, y + 1, w - 2, row.h - 2, r, accent | 0x12000000);
+			if (!isSelected) {
+				VeloDraw.strokeRounded(context, x, y, w, row.h, r, 1f, accent | 0x66000000);
+			}
 		}
-		// icon
-		context.drawTexture(RenderPipelines.GUI_TEXTURED, icon(s), x + 5, y + 5, 0f, 0f, 32, 32, 32, 32, 32, 32);
-		ListLook.playButton(context, x + 5, y + 5, MenuKit.hover("play:" + s.address(), hovered));
+		context.drawTexture(RenderPipelines.GUI_TEXTURED, icon(s), x + 6, y + 6, 0f, 0f, 32, 32, 32, 32, 32, 32);
+		ListLook.playButton(context, x + 6, y + 6, MenuKit.hover("play:" + row.section + s.address(), hovered));
 		int textX = x + 44;
-		int right = x + w - 8;
 		// star
 		boolean fav = ServerPrefs.favourite(s.address());
-		boolean starHover = hovered && mouseX >= right - 10 && mouseX <= right + 2 && mouseY >= y + 3 && mouseY <= y + 15;
-		MenuKit.icon(context, fav ? "star_on" : "star", right - 9, y + 4, 10, fav ? 0xFFFFD34D : starHover ? MenuKit.TEXT : 0x66FFFFFF);
-		// status: players + ping bars
-		int statusRight = right - 14;
+		boolean starHover = hovered && onStar(mouseX, mouseY, x, y, w);
+		MenuKit.icon(context, fav ? "star_on" : "star", x + w - 17, y + 6, 10, fav ? 0xFFFFD34D : starHover ? MenuKit.TEXT : 0x66FFFFFF);
+		// name
+		String name = row.title != null ? row.title : s.name().isBlank() ? s.address() : s.name();
+		MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.uiBold(name), Math.max(20, x + w - 21 - textX)), textX, y + 9, MenuKit.TEXT);
+		// ping bars + players, then the partner tag if there's room
 		ServerCompat.State state = s.state();
 		boolean incompatible = state == ServerCompat.State.INCOMPATIBLE;
-		Text status = MenuKit.ui(incompatible ? s.version().getString() : s.players().getString());
-		int sw = MenuKit.width(textRenderer, status);
-		drawPing(context, statusRight - 10, y + 6, state, s.ping());
-		MenuKit.text(context, textRenderer, status, statusRight - 14 - sw, y + 6, incompatible ? 0xFFFF6B6E : MenuKit.TEXT_2);
-		// name (+ partner tag)
-		int nameMax = statusRight - 20 - sw - textX;
-		String name = row.title != null ? row.title : s.name().isBlank() ? s.address() : s.name();
-		Text partnerTag = MenuKit.uiBold("Partner");
-		int tagW = MenuKit.width(textRenderer, partnerTag) + 10;
-		Text nameText = MenuKit.fit(textRenderer, MenuKit.uiBold(name), Math.max(20, nameMax - (row.partner ? tagW + 6 : 0)));
-		MenuKit.text(context, textRenderer, nameText, textX, y + 6, MenuKit.TEXT);
+		drawPing(context, textX + 1, y + 25, state, s.ping());
+		Text status = MenuKit.fit(textRenderer, MenuKit.ui(incompatible ? s.version().getString() : s.players().getString()), Math.max(20, x + w - 8 - (textX + 16)));
+		MenuKit.text(context, textRenderer, status, textX + 16, y + 25, incompatible ? 0xFFFF6B6E : MenuKit.TEXT_2);
+		boolean wide = wide(row);
 		if (row.partner) {
-			int tx = textX + MenuKit.width(textRenderer, nameText) + 6;
-			VeloDraw.fillRounded(context, tx, y + 4, tagW, 12, 6, (ListLook.accent() & 0x00FFFFFF) | 0x47000000);
-			MenuKit.text(context, textRenderer, partnerTag, tx + 5, y + 6, MenuKit.TEXT);
+			Text tag = MenuKit.uiBold("Partner");
+			int tagW = MenuKit.width(textRenderer, tag) + 10;
+			int tx = textX + 16 + MenuKit.width(textRenderer, status) + 7;
+			if (tx + tagW <= x + w - (wide ? 64 : 6)) {
+				VeloDraw.fillRounded(context, tx, y + 23, tagW, 12, 6, (ListLook.accent() & 0x00FFFFFF) | 0x52000000);
+				MenuKit.text(context, textRenderer, tag, tx + 5, y + 25, MenuKit.TEXT);
+			}
 		}
 		// MOTD, two lines, vanilla's colours
 		boolean waiting = state == ServerCompat.State.PINGING || state == ServerCompat.State.WAITING;
-		Text motd = waiting ? Text.literal("Pinging...") : s.motd();
-		var lines = textRenderer.wrapLines(motd, w - 52);
+		var lines = motd(textRenderer, s.raw(), waiting ? Text.literal("Pinging...") : s.motd(), w - 12 - (wide ? 58 : 0)).lines;
 		for (int i = 0; i < Math.min(2, lines.size()); i++) {
-			context.drawTextWithShadow(textRenderer, lines.get(i), textX, y + 18 + i * 10, waiting ? 0xFF555555 : 0xFF808080);
+			context.drawTextWithShadow(textRenderer, lines.get(i), x + 6, y + 42 + i * 10, waiting ? 0xFF555555 : 0xFF808080);
 		}
+		// a wide partner card has room for a real button
+		if (wide) {
+			boolean over = hovered && onJoin(mouseX, mouseY, x, y, w);
+			VeloDraw.fillRounded(context, x + w - 56, y + row.h - 24, 48, 17, 6, over ? 0xFFFFFFFF : 0xE6ECECEF);
+			Text join = MenuKit.uiBold("Join");
+			MenuKit.text(context, textRenderer, join, x + w - 32 - MenuKit.width(textRenderer, join) / 2, y + row.h - 19, 0xFF0F0F14);
+		}
+	}
+
+	private static boolean wide(Row row) {
+		return DISCOVER.equals(row.section) && row.w >= 300;
+	}
+
+	private static boolean onStar(double mx, double my, int x, int y, int w) {
+		return mx >= x + w - 20 && mx <= x + w - 4 && my >= y + 3 && my <= y + 19;
+	}
+
+	private boolean onJoin(double mx, double my, int x, int y, int w) {
+		return mx >= x + w - 56 && mx < x + w - 8 && my >= y + CARD_H - 24 && my < y + CARD_H - 7;
+	}
+
+	private Motd motd(TextRenderer textRenderer, Object server, Text motd, int width) {
+		Motd cached = motds.get(server);
+		if (cached == null || cached.width != width || !cached.text.equals(motd)) {
+			cached = Motd.of(textRenderer, motd, width);
+			motds.put(server, cached);
+		}
+		return cached;
 	}
 
 	private void drawLan(DrawContext context, TextRenderer textRenderer, ServerCompat.Lan lan, int x, int y, int w, boolean hovered) {
 		ListLook.card(context, x, y, w, CARD_H, hovered, selected == lan.entry());
-		context.drawTexture(RenderPipelines.GUI_TEXTURED, UNKNOWN, x + 5, y + 5, 0f, 0f, 32, 32, 32, 32, 32, 32);
-		ListLook.playButton(context, x + 5, y + 5, MenuKit.hover("lan:" + lan.address(), hovered));
+		context.drawTexture(RenderPipelines.GUI_TEXTURED, UNKNOWN, x + 6, y + 6, 0f, 0f, 32, 32, 32, 32, 32, 32);
+		ListLook.playButton(context, x + 6, y + 6, MenuKit.hover("lan:" + lan.address(), hovered));
 		int textX = x + 44;
-		MenuKit.text(context, textRenderer, MenuKit.uiBold("LAN World"), textX, y + 6, MenuKit.TEXT);
-		context.drawTextWithShadow(textRenderer, MenuKit.fit(textRenderer, Text.literal(lan.motd()), w - 54), textX, y + 18, 0xFF808080);
-		MenuKit.text(context, textRenderer, MenuKit.ui(lan.address()), textX, y + 29, MenuKit.TEXT_3);
+		MenuKit.text(context, textRenderer, MenuKit.uiBold("LAN World"), textX, y + 9, MenuKit.TEXT);
+		MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.ui(lan.address()), w - 50), textX, y + 25, MenuKit.TEXT_3);
+		context.drawTextWithShadow(textRenderer, MenuKit.fit(textRenderer, Text.literal(lan.motd()), w - 12), x + 6, y + 42, 0xFF808080);
 	}
 
 	/** The signal bars beside a line of text drawn at {@code y}. */
@@ -492,8 +640,6 @@ public final class VeloServerList extends ClickableWidget {
 	public void onClick(net.minecraft.client.gui.Click click, boolean doubled) {
 		double mx = click.x();
 		double my = click.y();
-		int x = cardX();
-		int w = cardW();
 		pressRow = null;
 		if (maxScroll > 0 && mx >= barX() - 5 && mx < barX() + 9 && my >= getY() && my < getY() + getHeight()) {
 			int barY = getY() + (int) ((getHeight() - barH) * (scroll / maxScroll));
@@ -503,13 +649,15 @@ public final class VeloServerList extends ClickableWidget {
 			return;
 		}
 		for (Row row : rows) {
-			Float shown = shownY.get(key(row));
-			int y = getY() + 4 + Math.round(shown == null ? row.y : shown) - (int) scroll;
+			float[] at = shown.get(row.key);
+			int x = at == null ? row.x : Math.round(at[0]);
+			int w = row.w;
+			int y = getY() + 4 + Math.round(at == null ? row.y : at[1]) - (int) scroll;
 			if (mx < x || mx >= x + w || my < y || my >= y + row.h || my < getY() || my >= getY() + getHeight()) {
 				continue;
 			}
 			if (row.lan != null) {
-				boolean icon = mx >= x + 5 && mx < x + 37 && my >= y + 5 && my < y + 37;
+				boolean icon = mx >= x + 6 && mx < x + 38 && my >= y + 6 && my < y + 38;
 				long now = System.currentTimeMillis();
 				boolean twice = lastClickOn == row.lan.entry() && now - lastClickAt < 350;
 				lastClickOn = row.lan.entry();
@@ -524,18 +672,19 @@ public final class VeloServerList extends ClickableWidget {
 			if (row.server == null) {
 				if (row.h == HEADER_H) {
 					ServerPrefs.toggleCollapsed(row.section);
+					dirty = true;
 					net.veloclient.velo.client.sound.VeloUiSounds.click(1.0f);
 				}
 				return;
 			}
 			ServerCompat.Server s = row.server;
-			int right = x + w - 8;
-			if (mx >= right - 10 && mx <= right + 2 && my >= y + 3 && my <= y + 15) {
+			if (onStar(mx, my, x, y, w)) {
 				ServerPrefs.toggleFavourite(s.address());
+				dirty = true;
 				net.veloclient.velo.client.sound.VeloUiSounds.click(1.0f);
 				return;
 			}
-			boolean onIcon = mx >= x + 5 && mx < x + 37 && my >= y + 5 && my < y + 37;
+			boolean onIcon = mx >= x + 6 && mx < x + 38 && my >= y + 6 && my < y + 38 || wide(row) && onJoin(mx, my, x, y, w);
 			long now = System.currentTimeMillis();
 			boolean twice = lastClickOn == s.raw() && now - lastClickAt < 350;
 			lastClickOn = s.raw();
@@ -547,6 +696,7 @@ public final class VeloServerList extends ClickableWidget {
 			}
 			if (FAVOURITES.equals(row.section) || ALL.equals(row.section) && ServerCompat.servers(screen).stream().anyMatch(o -> o.raw() == s.raw())) {
 				pressRow = row;   // may turn into a drag once the pointer moves
+				pressX = mx;
 				pressY = my;
 			}
 			return;
@@ -562,11 +712,11 @@ public final class VeloServerList extends ClickableWidget {
 	@Override
 	//? if <1.21.5 {
 	/*protected void onDrag(double mouseX, double mouseY, double offsetX, double offsetY) {
-		dragged(mouseY);
+		dragged(mouseX, mouseY);
 	}
 	*///?} else {
 	protected void onDrag(net.minecraft.client.gui.Click click, double offsetX, double offsetY) {
-		dragged(click.y());
+		dragged(click.x(), click.y());
 	}
 	//?}
 
@@ -583,13 +733,14 @@ public final class VeloServerList extends ClickableWidget {
 	}
 	//?}
 
-	private void dragged(double my) {
+	private void dragged(double mx, double my) {
+		lastMouseX = mx;
 		lastMouseY = my;
 		if (barDrag) {
 			dragBar(my);
 			return;
 		}
-		if (!dragging && pressRow != null && Math.abs(my - pressY) > 4) {
+		if (!dragging && pressRow != null && Math.abs(mx - pressX) + Math.abs(my - pressY) > 4) {
 			startDrag();
 		}
 	}
@@ -603,8 +754,10 @@ public final class VeloServerList extends ClickableWidget {
 
 	private void startDrag() {
 		Row row = pressRow;
-		Float shown = shownY.get(key(row));
-		grab = Math.max(0, Math.min(CARD_H, pressY - (getY() + 4 + Math.round(shown == null ? row.y : shown) - (int) scroll)));
+		float[] at = shown.get(row.key);
+		grab = Math.max(0, Math.min(CARD_H, pressY - (getY() + 4 + Math.round(at == null ? row.y : at[1]) - (int) scroll)));
+		grabX = Math.max(0, Math.min(row.w, pressX - (at == null ? row.x : at[0])));
+		dragW = row.w;
 		int index = 0;
 		for (Row other : rows) {
 			if (other == row) {
@@ -645,7 +798,9 @@ public final class VeloServerList extends ClickableWidget {
 			net.veloclient.velo.VeloClient.LOGGER.warn("Couldn't save the new server order", e);
 		}
 		double y = Math.max(top, Math.min(top + getHeight() - CARD_H, mouseY - grab));
-		shownY.put("c:" + section + ":" + System.identityHashCode(raw), (float) (y - top - 4 + (int) scroll));
+		double x = Math.max(getX(), Math.min(getX() + getWidth() - dragW, lastMouseX - grabX));
+		shown.put("c:" + section + ":" + System.identityHashCode(raw), new float[] {(float) x, (float) (y - top - 4 + (int) scroll)});
+		dirty = true;
 		dragging = false;
 		dragRaw = null;
 		dragSection = null;
@@ -658,7 +813,7 @@ public final class VeloServerList extends ClickableWidget {
 		if (!isMouseOver(mouseX, mouseY)) {
 			return false;
 		}
-		scroll -= verticalAmount * 24;
+		scroll -= verticalAmount * 36;
 		return true;
 	}
 

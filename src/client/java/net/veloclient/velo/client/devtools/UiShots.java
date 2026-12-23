@@ -88,6 +88,58 @@ public final class UiShots {
 		add(8, () -> client.setScreen(null));
 	}
 
+	private static void serverShots(net.minecraft.client.MinecraftClient client) {
+		var title = new net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen(new net.minecraft.client.gui.screen.TitleScreen());
+		add(30, () -> client.setScreen(title));
+		add(10, () -> {
+			String[] names = {"Survival SMP", "Skyblock Island", "Bedwars Practice", "Creative Plots", "Lifesteal", "Anarchy", "Parkour World", "Friends Only"};
+			for (int i = 0; i < 40; i++) {
+				net.veloclient.velo.client.gui.servers.ServerCompat.addToList(title, names[i % names.length] + " " + (i + 1), "127.0.0.1:" + (26000 + i));
+			}
+			for (int port : new int[] {26002, 26005, 26001}) {
+				if (!net.veloclient.velo.client.gui.servers.ServerPrefs.favourite("127.0.0.1:" + port)) {
+					net.veloclient.velo.client.gui.servers.ServerPrefs.toggleFavourite("127.0.0.1:" + port);
+				}
+			}
+		});
+		for (String look : new String[] {"classic", "glass"}) {
+			add(10, () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(look));
+			add(40, () -> client.setScreen(title));
+			shot(client, look + "-servers");
+		}
+		net.veloclient.velo.client.gui.servers.VeloServerList[] list = new net.veloclient.velo.client.gui.servers.VeloServerList[1];
+		add(5, () -> {
+			for (var child : title.children()) {
+				if (child instanceof net.veloclient.velo.client.gui.servers.VeloServerList found) {
+					list[0] = found;
+				}
+			}
+			// pick up the first favourite and carry it two cards to the right
+			int cardW = Math.min(list[0].getWidth() - 24, 760) / 3;
+			int left = list[0].getX() + (list[0].getWidth() - Math.min(list[0].getWidth() - 24, 760)) / 2;
+			int y = list[0].getY() + 4 + 22 + 68 + 22 + 30;
+			list[0].tourMouse = new int[] {left + cardW / 2, y};
+			click(list[0], left + cardW / 2, y);
+		});
+		add(20, () -> {
+			int[] at = list[0].tourMouse;
+			list[0].tourMouse = new int[] {at[0] + list[0].getWidth() / 3, at[1] + 6};
+			list[0].mouseDragged(new net.minecraft.client.gui.Click(list[0].tourMouse[0], list[0].tourMouse[1],
+					new net.minecraft.client.input.MouseInput(0, 0)), 1, 1);
+		});
+		shot(client, "servers-drag");
+		add(20, () -> {
+			list[0].mouseReleased(new net.minecraft.client.gui.Click(list[0].tourMouse[0], list[0].tourMouse[1],
+					new net.minecraft.client.input.MouseInput(0, 0)));
+			list[0].tourMouse = null;
+		});
+		shot(client, "servers-dropped");
+	}
+
+	private static void click(net.veloclient.velo.client.gui.servers.VeloServerList list, int x, int y) {
+		list.mouseClicked(new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(0, 0)), false);
+	}
+
 	private static void plan(net.minecraft.client.MinecraftClient client) {
 		String only = System.getProperty("velo.uiShots.only", "");
 		// A safe spot in the open: creative, on a platform in the sky, at noon.
@@ -101,6 +153,10 @@ public final class UiShots {
 				}
 			});
 		});
+		if (only.equals("servers")) {
+			serverShots(client);
+			return;
+		}
 		for (String look : new String[] {"classic", "glass"}) {
 			add(10, () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(look));
 			net.veloclient.velo.client.gui.drawer.VeloDrawerScreen[] drawer = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen[1];
