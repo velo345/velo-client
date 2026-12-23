@@ -1728,12 +1728,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		boolean glass = !classic();
 		float sb = closeX - 29f;
 		float right = closeX - 7f;
-		if (glass) {
-			float ew = tw(B("Edit HUD")) + 37f;
-			right -= ew;
-			toneButton(c, right, rowTop, ew, 24f, "d_move", "Edit HUD", a, this::editHud);
-			right -= 7f;
-		} else {
+		if (!glass) {
 			roundButton(c, "d_shrink", sb, rowTop, 24f, a, () -> setExpanded(false));
 			right = sb - 8f;
 		}
@@ -1919,6 +1914,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		List<String[]> rows = new ArrayList<>();   // {id, icon, name}; id null = a section heading (glass: a hairline)
 		String[] order;
 		if (glass) {
+			rows.add(new String[] {"hud", "d_move", "Edit HUD"});   // always at hand, on every page
+			rows.add(new String[] {null, null, ""});
 			order = new String[] {"modules", "keys", "*", "skins", "store", "*", "friends", "map", "clips", "mods"};
 		} else {
 			rows.add(new String[] {"hud", "d_move", "Edit HUD"});
