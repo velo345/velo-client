@@ -23,10 +23,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * World Hosting: <b>Host</b> (Velo+) - open your singleplayer world to friends, share a join code, invite friends or
- * your whole party, let in people who knocked, manage who's in (op, game mode, teleport, kick, remove, ban) and the
- * world's rules, and whether it's public (listed in Discover). <b>Discover</b> (free) - partner servers, friends'
- * worlds, public worlds (join straight away or ask to join, report one that breaks the rules), or knock with a code.
+ * World Invite: play your own singleplayer world with friends. <b>Invite</b> (Velo+) - open it, invite friends or your
+ * party, share a join code, manage who's in and the world's rules. <b>Friends' worlds</b> (free) - join what friends
+ * opened, or use a code. With {@link #discover} the same window only shows the partner servers.
  *
  * <p>Everything eases: cards rise in one after another when a tab opens, buttons and cards light up on hover, the
  * list scrolls smoothly, and a live dot breathes on what's online.
@@ -45,30 +44,24 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		}
 	}
 
-	private static final String[][] REPORT_REASONS = {{"inappropriate", "Inappropriate"}, {"harassment", "Harassment"}, {"cheating", "Cheating"},
-			{"scam", "Scam"}, {"spam", "Spam"}, {"other", "Other"}};
 	// per screen: the loader releases its textures 30 s after the last menu closes, a static map would keep dead ids
 	private final Map<String, Identifier> ICONS = new ConcurrentHashMap<>();
 
 	private final List<Hit> hits = new ArrayList<>();
 	private boolean joinTab;
-	private boolean friendsCanJoin = true;
+	private boolean friendsCanJoin;
+	/** The title screen's Discover: only the partner servers, without the invite tabs. */
+	private boolean discoverOnly;
 	private String status = "";
 	private int statusColor = MenuKit.TEXT_2;
 	private boolean working;
 	private List<WorldHosting.Joinable> joinable = List.of();
-	private List<WorldHosting.Listed> discover = List.of();
 	private List<WorldHosting.Partner> partners = List.of();
-	/** Who may enter when you open the world: "friends", "public", "request". */
-	private String visibility = "friends";
 	private TextFieldWidget codeField;
 	private double scroll;
 	private double scrollTarget;
 	private int contentTop;
 	private int contentEnd;
-	/** The public world whose report choices are open, and what was picked. */
-	private String reportingWorld;
-	private final java.util.Set<String> reportedWorlds = new java.util.HashSet<>();
 	private long tabOpenedAt = System.nanoTime();
 	private long lastFrame;
 	private int cardIndex;
@@ -78,37 +71,39 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 			"mobGriefing", "true", "daylight", "true", "difficulty", "normal"));
 
 	public WorldHostScreen(Screen parent) {
-		super(Text.literal("Worlds"), 780, 560);
+		this(parent, false);
+	}
+
+	private WorldHostScreen(Screen parent, boolean discoverOnly) {
+		super(Text.literal(discoverOnly ? "Discover" : "World Invite"), 780, 560);
 		returnTo(parent);
+		this.discoverOnly = discoverOnly;
 		// In your own world you probably came to host it; anywhere else, to find somewhere to play.
-		joinTab = !WorldHosting.canHost();
-		if (WorldHosting.hosting()) {
+		joinTab = discoverOnly || !WorldHosting.canHost();
+		if (!discoverOnly && WorldHosting.hosting()) {
 			WorldHosting.refresh(this::done);
 		}
 		refreshLists();
 	}
 
-	/** Opens on the Discover tab - from the title screen. */
+	/** The partner servers, from the title screen. */
 	public static WorldHostScreen discover(Screen parent) {
-		WorldHostScreen screen = new WorldHostScreen(parent);
-		screen.joinTab = true;
-		return screen;
+		return new WorldHostScreen(parent, true);
 	}
 
 	private void refreshLists() {
-		WorldHosting.joinable(list -> {
-			joinable = list;
-			pending--;
-		});
-		WorldHosting.discover(list -> {
-			discover = list;
-			pending--;
-		});
-		WorldHosting.partners(list -> {
-			partners = list;
-			pending--;
-		});
-		pending += 3;
+		pending++;
+		if (discoverOnly) {
+			WorldHosting.partners(list -> {
+				partners = list;
+				pending--;
+			});
+		} else {
+			WorldHosting.joinable(list -> {
+				joinable = list;
+				pending--;
+			});
+		}
 	}
 
 	/** Lists still on their way, and when REFRESH was last pressed (its label shows what happens). */
@@ -129,7 +124,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 
 	@Override
 	protected String[] headerTabs() {
-		return new String[] {"Discover", "Host a world"};
+		return discoverOnly ? null : new String[] {"Friends' worlds", "Invite"};
 	}
 
 	@Override
@@ -154,7 +149,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		String keep = codeField == null ? "" : codeField.getText();
 		this.clearChildren();
 		codeField = null;
-		if (joinTab) {
+		if (joinTab && !discoverOnly) {
 			int w = contentWidth();
 			codeField = new TextFieldWidget(this.textRenderer, contentX() + w - 186, contentY() + 1, 120, 18, Text.literal("Code"));
 			codeField.setPlaceholder(VeloUi.placeholder("VELO-ABC123"));
@@ -207,16 +202,16 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		}
 	}
 
-	// ---- Discover ----
+	// ---- Joining ----
 
 	private void renderJoin(DrawContext context, int x, int y, int w, int mouseX, int mouseY, float dt) {
-		// Like the launcher's Discover: a slim bar for codes, then every partner as a big picture with its facts beside it.
+		// A slim bar on top (with the code a friend gave you), then the cards.
 		contentTop = y + 26;
 		contentEnd = contentBottom();
 		long since = System.currentTimeMillis() - refreshPressedAt;
 		boolean busy = refreshPressedAt != 0 && (since < 600 || pending > 0 && since < 20_000);
 		pill(context, x, y, 70, 20, busy ? "Loading" : "Refresh", false, mouseX, mouseY, dt, busy ? () -> { } : this::refreshNow);
-		pill(context, x + w - 60, y, 60, 20, "Knock", true, mouseX, mouseY, dt, () -> {
+		if (!discoverOnly) pill(context, x + w - 60, y, 60, 20, "Join", true, mouseX, mouseY, dt, () -> {
 			String code = codeField == null ? "" : codeField.getText().trim();
 			if (code.isEmpty()) {
 				say("Type the code your friend gave you", false);
@@ -239,35 +234,19 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		for (WorldHosting.Partner partner : partners) {
 			ry = partnerHero(context, partner, x, ry, w, mouseX, mouseY, dt) + 10;
 		}
-
-		if (joinable.isEmpty() && discover.isEmpty()) {
-			ry = section(context, "WORLDS", x, ry, null);
-			ry = emptyLine(context, x, ry, w, "No worlds open right now. A friend's invite pops up wherever you are.");
+		if (discoverOnly && partners.isEmpty()) {
+			ry = emptyLine(context, x, ry, w, pending > 0 ? "Loading..." : "Nothing here right now.");
 		}
-		if (!joinable.isEmpty()) {
+		if (!discoverOnly) {
 			ry = section(context, "FRIENDS' WORLDS", x, ry, null);
-		}
-		for (WorldHosting.Joinable world : joinable) {
-			ry = worldCard(context, x, ry, w, mouseX, mouseY, dt, "f:" + world.id(), world.hostUuid(), world.hostName(), world.name(),
-					"Hosted by " + world.hostName(), world.version(), world.guests(), -1, "Join", true,
-					() -> run("Joining " + world.hostName() + "'s world...", d -> WorldHosting.join(world.id(), d)), null);
-		}
-		if (!discover.isEmpty()) {
-			ry = section(context, "PUBLIC WORLDS · " + discover.size(), x, ry + (joinable.isEmpty() ? 0 : 6), null);
-		}
-		for (WorldHosting.Listed world : discover) {
-			boolean full = world.guests() >= world.maxPlayers();
-			Runnable join = full ? () -> say("That world is full", false) : world.ask()
-					? () -> run("Asking " + world.hostName() + "...", d -> WorldHosting.ask(world.id(), error -> {
-						d.accept(error);
-						if (error == null) {
-							say("Asked - you get a Join button when " + world.hostName() + " lets you in", true);
-						}
-					}))
-					: () -> run("Joining " + world.name() + "...", d -> WorldHosting.join(world.id(), d));
-			ry = worldCard(context, x, ry, w, mouseX, mouseY, dt, "p:" + world.id(), world.hostUuid(), world.hostName(), world.name(),
-					world.description().isEmpty() ? "Hosted by " + world.hostName() : world.description(), world.version(), world.guests(),
-					world.maxPlayers(), full ? "Full" : world.ask() ? "Ask to join" : "Join", !full, join, world.id());
+			if (joinable.isEmpty()) {
+				ry = emptyLine(context, x, ry, w, "No friend's world is open. An invite pops up wherever you are.");
+			}
+			for (WorldHosting.Joinable world : joinable) {
+				ry = worldCard(context, x, ry, w, mouseX, mouseY, dt, "f:" + world.id(), world.hostUuid(), world.hostName(), world.name(),
+						"Hosted by " + world.hostName(), world.version(), world.guests(), -1, "Join", true,
+						() -> run("Joining " + world.hostName() + "'s world...", d -> WorldHosting.join(world.id(), d)));
+			}
 		}
 		context.disableScissor();
 		clipBottom = 0;
@@ -472,13 +451,12 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		return y + h;
 	}
 
-	/** A world row: host head, name, line, version + players chips, the main button, and (public worlds) Report. */
+	/** A world row: host head, name, line, version + players chips and the main button. */
 	private int worldCard(DrawContext context, int x, int y, int w, int mouseX, int mouseY, float dt, String key, String hostUuid, String hostName,
-			String name, String line, String version, int guests, int max, String action, boolean primary, Runnable onAction, String reportId) {
+			String name, String line, String version, int guests, int max, String action, boolean primary, Runnable onAction) {
 		int index = cardIndex++;
 		float rise = entrance(index);
-		boolean reporting = reportId != null && reportId.equals(reportingWorld);
-		int h = reporting ? 78 : 50;
+		int h = 50;
 		int cy = y + Math.round((1 - rise) * 12);
 		boolean hot = visible(mouseX, mouseY, x, cy, w, h);
 		float hv = ease(key, hot, dt);
@@ -487,7 +465,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		PlayerHeads.draw(context, hostUuid, hostName, x + 10, cy + 10, 30);
 		VeloDraw.strokeRounded(context, x + 9, cy + 9, 32, 32, 5, 0x30FFFFFF);
 		int tx = x + 50;
-		int right = x + w - 14 - (reportId != null ? 24 : 0);
+		int right = x + w - 14;
 		int bw = Math.max(64, this.textRenderer.getWidth(action) + 24);
 		int textW = right - bw - 12 - tx;
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(name), textW), tx, cy + 10, MenuKit.TEXT);
@@ -500,44 +478,6 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		livePulse(context, chipX + 5, cy + 39);
 		chip(context, chipX, cy + 35, "   " + players, 0x1A3DDC97, MenuKit.GREEN);
 		pill(context, right - bw, cy + 15, bw, 20, action, primary, mouseX, mouseY, dt, onAction);
-		if (reportId != null) {
-			boolean done = reportedWorlds.contains(reportId);
-			int fx = x + w - 30;
-			boolean overFlag = visible(mouseX, mouseY, fx, cy + 15, 20, 20);
-			float fv = ease("flag:" + reportId, overFlag || reporting, dt);
-			VeloDraw.fillRounded(context, fx, cy + 15, 20, 20, 6, VeloAnim.lerpArgb(0x00FFFFFF, 0x33E0262E, fv));
-			MenuKit.icon(context, "flag", fx + 4, cy + 19, 12, done ? MenuKit.TEXT_3 : VeloAnim.lerpArgb(0xFF8A8A95, 0xFFFF6B6B, fv));
-			hit(fx, cy + 15, 20, 20, () -> {
-				if (done) {
-					say("You already reported that world - staff will look at it", false);
-				} else {
-					reportingWorld = reporting ? null : reportId;
-				}
-			});
-			if (reporting) {
-				MenuKit.text(context, this.textRenderer, MenuKit.small("REPORT IT FOR"), tx, cy + 56, 0xFFFF9A9A);
-				int px = tx + 70;
-				for (String[] reason : REPORT_REASONS) {
-					int rw = this.textRenderer.getWidth(reason[1]) + 16;
-					if (px + rw > x + w - 10) {
-						break;
-					}
-					pill(context, px, cy + 52, rw, 16, reason[1], false, mouseX, mouseY, dt, () -> {
-						reportingWorld = null;
-						say("Sending report...", false);
-						SocialClient.reportWorld(reportId, reason[0], "").thenAccept(reply -> MinecraftClient.getInstance().execute(() -> {
-							if (reply.ok()) {
-								reportedWorlds.add(reportId);
-								say("Thanks - Velo staff will take a look at that world.", true);
-							} else {
-								done("Couldn't send: " + reply.error());
-							}
-						}));
-					});
-					px += rw + 4;
-				}
-			}
-		}
 		return y + h + 8;
 	}
 
@@ -557,9 +497,9 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		} else {
 			MenuKit.icon(context, "globe", x + 16, y + 20, 24, MenuKit.accentText());
 		}
-		String title = !WorldHosting.canHost() ? "Open a singleplayer world to host it" : hosting ? "Your world is open" : "Play this world with friends";
+		String title = !WorldHosting.canHost() ? "Open a singleplayer world to invite friends" : hosting ? "Friends can join your world" : "Invite friends into this world";
 		MenuKit.text(context, this.textRenderer, MenuKit.display(title), x + 50, y + 16, MenuKit.TEXT);
-		String sub = !plus ? "Hosting is part of Velo+ - your friends join for free, no port forwarding."
+		String sub = !plus ? "Inviting is part of Velo+ - your friends join for free, no port forwarding."
 				: hosting ? (WorldHosting.status().isEmpty() ? (hosted == null ? "" : hosted.guests() + " connected through Velo · backed up before opening")
 						: WorldHosting.status())
 				: "No port forwarding, no IP to share. Your world is backed up first.";
@@ -574,20 +514,19 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		if (!WorldHosting.canHost()) {
 			return;
 		}
-		pill(context, x + w - 124, y + 22, 110, 22, working ? "Working..." : hosting ? "Stop hosting" : "Open world", !hosting, mouseX, mouseY, dt,
+		pill(context, x + w - 124, y + 22, 110, 22, working ? "Working..." : hosting ? "Close world" : "Open world", !hosting, mouseX, mouseY, dt,
 				() -> run(hosting ? "Closing..." : "Opening your world...", d -> {
 					if (hosting) {
 						WorldHosting.stop(d);
 					} else {
-						WorldHosting.start(friendsCanJoin, visibility, d);
+						WorldHosting.start(friendsCanJoin, d);
 					}
 				}));
 		y += 74;
 		if (!hosting) {
 			y = toggleRow(context, x, y, w, "All my Velo friends may join", "Off: only the people you invite", friendsCanJoin, mouseX, mouseY, dt,
 					() -> friendsCanJoin = !friendsCanJoin);
-			segmented(context, x, y, w, "WHO CAN FIND IT", new String[][] {{"friends", "Friends only"}, {"request", "Public - they ask"},
-					{"public", "Public - anyone joins"}}, visibility, mouseX, mouseY, dt, v -> visibility = v);
+			inviteChips(context, x, y + 4, w, mouseX, mouseY, dt, null);
 			return;
 		}
 
@@ -601,9 +540,6 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		boolean canJoin = hosted != null && hosted.friendsCanJoin();
 		sy = toggleRow(context, x, sy, w, "All my Velo friends may join", "Off: only people you invite or let in", canJoin, mouseX, mouseY, dt,
 				() -> run("Saving...", d -> WorldHosting.setFriendsCanJoin(!canJoin, d)));
-		sy = segmented(context, x, sy, w, "WHO CAN FIND IT", new String[][] {{"friends", "Friends only"}, {"request", "Public - they ask"},
-				{"public", "Public - anyone joins"}}, hosted == null ? "friends" : hosted.visibility(), mouseX, mouseY, dt,
-				v -> run("Saving...", d -> WorldHosting.setVisibility(v, d)));
 		int max = hosted == null ? 10 : hosted.maxPlayers();
 		sy = segmented(context, x, sy, w, "MAX GUESTS", new String[][] {{"2", "2"}, {"4", "4"}, {"6", "6"}, {"8", "8"}, {"10", "10"}}, String.valueOf(max),
 				mouseX, mouseY, dt, v -> run("Saving...", d -> WorldHosting.setMaxPlayers(Integer.parseInt(v), d)));
@@ -680,37 +616,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		sy += 4;
 
 		// Invite.
-		sy = section(context, "INVITE", x, sy, null);
-		pill(context, x, sy, 130, 22, "Invite my party", false, mouseX, mouseY, dt, () -> run("Inviting your party...", d -> WorldHosting.inviteParty(d)));
-		sy += 30;
-		var social = SocialClient.snapshot();
-		List<String> allowed = hosted == null ? List.of() : hosted.allowed().stream().map(a -> a[0]).toList();
-		if (social != null) {
-			int fx = x;
-			for (var friend : social.friends.stream().sorted((a, b) -> Boolean.compare(b.online, a.online)).limit(18).toList()) {
-				boolean invited = allowed.contains(friend.uuid);
-				String label = friend.username + (invited ? "  ✓" : "");
-				int fw = this.textRenderer.getWidth(label) + 36;
-				if (fx + fw > x + w) {
-					fx = x;
-					sy += 28;
-				}
-				String key = "inv:" + friend.uuid;
-				boolean hot = visible(mouseX, mouseY, fx, sy, fw, 22);
-				float hv = ease(key, hot, dt);
-				VeloDraw.fillRounded(context, fx, sy, fw, 22, 11, invited ? (MenuKit.GREEN & 0xFFFFFF) | 0x22000000 : VeloAnim.lerpArgb(0x0AFFFFFF, 0x1EFFFFFF, hv));
-				VeloDraw.strokeRounded(context, fx, sy, fw, 22, 11, invited ? (MenuKit.GREEN & 0xFFFFFF) | 0x66000000 : VeloAnim.lerpArgb(0x17FFFFFF, MenuKit.accent(), hv));
-				PlayerHeads.draw(context, friend.uuid, friend.username, fx + 4, sy + 4, 14);
-				if (friend.online) {
-					VeloDraw.fillCircle(context, fx + 17, sy + 17, 2.5f, MenuKit.GREEN);
-				}
-				MenuKit.text(context, this.textRenderer, MenuKit.ui(label), fx + 24, sy + 7, invited ? MenuKit.GREEN : MenuKit.TEXT);
-				hit(fx, sy, fw, 22, invited ? () -> say(friend.username + " is invited", true)
-						: () -> run("Inviting " + friend.username + "...", d -> WorldHosting.invite(friend.uuid, d)));
-				fx += fw + 6;
-			}
-			sy += 32;
-		}
+		sy = inviteChips(context, x, sy, w, mouseX, mouseY, dt, hosted);
 
 		// Allowed list.
 		if (hosted != null && !hosted.allowed().isEmpty()) {
@@ -758,6 +664,43 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		context.disableScissor();
 		clipBottom = 0;
 		clampScroll(sy - start);
+	}
+
+	/** Every friend as a chip: a click invites them, opening the world first if it isn't yet. */
+	private int inviteChips(DrawContext context, int x, int sy, int w, int mouseX, int mouseY, float dt, WorldHosting.Hosted hosted) {
+		sy = section(context, "INVITE FRIENDS", x, sy, null);
+		if (hosted != null) {
+			pill(context, x, sy, 130, 22, "Invite my party", false, mouseX, mouseY, dt, () -> run("Inviting your party...", d -> WorldHosting.inviteParty(d)));
+			sy += 30;
+		}
+		var social = SocialClient.snapshot();
+		if (social == null || social.friends.isEmpty()) {
+			return emptyLine(context, x, sy, w, "Add friends first - then they can be invited here.");
+		}
+		List<String> allowed = hosted == null ? List.of() : hosted.allowed().stream().map(a -> a[0]).toList();
+		int fx = x;
+		for (var friend : social.friends.stream().sorted((a, b) -> Boolean.compare(b.online, a.online)).limit(18).toList()) {
+			boolean invited = allowed.contains(friend.uuid);
+			String label = friend.username + (invited ? "  ✓" : "");
+			int fw = this.textRenderer.getWidth(label) + 36;
+			if (fx + fw > x + w) {
+				fx = x;
+				sy += 28;
+			}
+			boolean hot = visible(mouseX, mouseY, fx, sy, fw, 22);
+			float hv = ease("inv:" + friend.uuid, hot, dt);
+			VeloDraw.fillRounded(context, fx, sy, fw, 22, 11, invited ? (MenuKit.GREEN & 0xFFFFFF) | 0x22000000 : VeloAnim.lerpArgb(0x0AFFFFFF, 0x1EFFFFFF, hv));
+			VeloDraw.strokeRounded(context, fx, sy, fw, 22, 11, invited ? (MenuKit.GREEN & 0xFFFFFF) | 0x66000000 : VeloAnim.lerpArgb(0x17FFFFFF, MenuKit.accent(), hv));
+			PlayerHeads.draw(context, friend.uuid, friend.username, fx + 4, sy + 4, 14);
+			if (friend.online) {
+				VeloDraw.fillCircle(context, fx + 17, sy + 17, 2.5f, MenuKit.GREEN);
+			}
+			MenuKit.text(context, this.textRenderer, MenuKit.ui(label), fx + 24, sy + 7, invited ? MenuKit.GREEN : MenuKit.TEXT);
+			hit(fx, sy, fw, 22, invited ? () -> say(friend.username + " is invited", true)
+					: () -> run("Inviting " + friend.username + "...", d -> WorldHosting.inviteFriend(friend.uuid, d)));
+			fx += fw + 6;
+		}
+		return sy + 32;
 	}
 
 	// ---- Building blocks ----

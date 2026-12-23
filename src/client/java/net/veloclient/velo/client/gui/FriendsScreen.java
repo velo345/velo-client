@@ -484,6 +484,12 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 				layoutContent();
 			}));
 		}
+		if (hovered && net.veloclient.velo.client.hosting.WorldHosting.canHost() && y + 8 >= clipTop && y + 22 <= clipBottom) {
+			hits.add(VeloUi.pill(context, x + rowW - 70, y + 7, 42, 16, "Invite", 1, mouseX, mouseY, () ->
+					net.veloclient.velo.client.hosting.WorldHosting.inviteFriend(friend.uuid, error -> net.veloclient.velo.client.hosting.WorldHosting.toast(
+							error == null ? "Invite sent" : "Couldn't invite " + friend.username,
+							error == null ? friend.username + " can join your world now" : error))));
+		}
 		if (hovered) {
 			hits.add(new VeloUi.Hit(x, Math.max(y, clipTop), rowW, Math.min(ROW_HEIGHT, clipBottom - Math.max(y, clipTop)), () -> {
 				view = View.CHAT;

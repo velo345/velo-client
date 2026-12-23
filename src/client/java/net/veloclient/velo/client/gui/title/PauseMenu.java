@@ -78,6 +78,7 @@ public final class PauseMenu {
 	private static HotspotButton veloMenu;
 	private static HotspotButton store;
 	private static HotspotButton friends;
+	private static HotspotButton invite;
 	private static HotspotButton bug;
 	private static HotspotButton clip;
 	/**
@@ -105,8 +106,9 @@ public final class PauseMenu {
 		store = new HotspotButton(Text.literal("Store"), () -> client.setScreen(new StoreScreen(screen)));
 		friends = new HotspotButton(Text.literal("Friends"), () -> client.setScreen(new FriendsScreen(screen)));
 		bug = new HotspotButton(Text.literal("Report a bug"), () -> client.setScreen(new BugReportScreen(screen)));
+		invite = new HotspotButton(Text.literal("Invite friends"), () -> client.setScreen(new net.veloclient.velo.client.gui.WorldHostScreen(screen)));
 		clip = new HotspotButton(Text.literal("Save clip"), PauseMenu::saveClip);
-		List<ClickableWidget> all = new ArrayList<>(List.of(veloMenu, store, friends, bug, clip));
+		List<ClickableWidget> all = new ArrayList<>(List.of(veloMenu, store, friends, bug, clip, invite));
 		PROXIES.clear();
 		List<String> proxied = new ArrayList<>(List.of("menu.returnToGame", "menu.disconnect", "menu.returnToMenu", UKULIB));
 		proxied.addAll(MAIN);
@@ -210,7 +212,7 @@ public final class PauseMenu {
 		menuWasShown = menuShown;
 		if (!menuShown) {
 			// F3+Esc pauses without a menu: nothing of ours either.
-			for (HotspotButton hotspot : List.of(veloMenu, store, friends, bug, clip)) {
+			for (HotspotButton hotspot : List.of(veloMenu, store, friends, bug, clip, invite)) {
 				hotspot.place(0, 0, 0, 0, false);
 			}
 			return;
@@ -337,6 +339,12 @@ public final class PauseMenu {
 		}
 		int invites = SocialClient.partyInvites().size();
 		rows.add(new Row(friends, "Friends", "friends", invites > 0 ? "Party invite" : online > 0 ? online + " online" : null));
+		// Your own world: bring friends into it.
+		if (net.veloclient.velo.client.hosting.WorldHosting.canHost()) {
+			rows.add(new Row(invite, "Invite friends", "globe", null));
+		} else {
+			invite.place(0, 0, 0, 0, false);
+		}
 		for (String key : SERVER) {
 			if (byKey.containsKey(key)) {
 				rows.add(new Row(byKey.get(key), label(byKey.get(key)), ICONS.get(key), null));

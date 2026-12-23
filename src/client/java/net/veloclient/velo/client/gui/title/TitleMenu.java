@@ -37,7 +37,7 @@ import java.util.function.Function;
  * vanilla's centre column become extra rows under the menu, icon-only ones join the icon row. Essential's character
  * and side menu go right of the menu (see {@link EssentialAnchors}); the Store card hides when Essential is installed.
  *
- * <p>Partner servers live in Discover (World Hosting, Join tab), not on the title screen - it was too busy.
+ * <p>Partner servers live in Discover, not on the title screen - it was too busy.
  */
 public final class TitleMenu {
 
@@ -83,7 +83,7 @@ public final class TitleMenu {
 	private static int logoClicks;
 	private static HotspotButton storeCard;
 	private static HotspotButton friends;
-	/** "Discover": friends' and public hosted worlds and partner servers (World Hosting, Join tab). */
+	/** "Discover": the partner servers. */
 	private static HotspotButton discoverRow;
 	/**
 	 * With Essential: stand-ins for the vanilla menu buttons (and ukulib's), because those real buttons stay put as

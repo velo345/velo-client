@@ -773,7 +773,7 @@ public final class StoreScreen extends VeloWindow {
 			int bw = this.textRenderer.getWidth(button) + 22;
 			int bx = x + w - 12 - bw;
 			int tw = bx - 10 - tx;
-			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.display("World Hosting, Cloud Sync, Clips Pro"), tw),
+			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.display("World Invite, Cloud Sync, Clips Pro"), tw),
 					tx, y + h / 2 - 11, MenuKit.TEXT);
 			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui("Monthly coins, the + badge and more. Cancel any time."), tw),
 					tx, y + h / 2 + 4, MenuKit.TEXT_2);
@@ -929,7 +929,7 @@ public final class StoreScreen extends VeloWindow {
 
 	/** What Velo+ includes - shown on its page (and in the launcher's Store). */
 	private static final String[] PLUS_PERKS = {
-			"World Hosting: play your world with friends from anywhere, no port forwarding - invite, share a code or go public",
+			"World Invite: play your world with friends from anywhere, no port forwarding - invite them or share a code",
 			"Cloud Sync: settings, HUD layouts, profiles, waypoints and keybinds on every PC, with restore points",
 			"Clips Pro: a 2-5 minute replay buffer at 1080p60 with sound, auto clips on kills and wins, share links (60 days) and sending to friends",
 			"Name Styles: animated gradients, rainbow, glitch and more on your name - in chat, tab list and above your head",

@@ -184,7 +184,7 @@ public final class WorldHosting {
 			return;
 		}
 		if (!net.veloclient.velo.client.namestyle.NameStyles.plus()) {
-			done.accept("Hosting worlds is part of Velo+ (joining is free)");
+			done.accept("Inviting into your world is part of Velo+ (joining is free)");
 			return;
 		}
 		String name = HostCompat.worldName();
@@ -485,6 +485,21 @@ public final class WorldHosting {
 		JsonObject body = new JsonObject();
 		body.addProperty("uuid", uuid);
 		async(() -> hosted = parse(call("/v1/worlds/invite", body)), done);
+	}
+
+	/** Invites a friend, opening this world first if it isn't yet - to the invited only, not to every friend. */
+	public static void inviteFriend(String uuid, Consumer<String> done) {
+		if (hosting) {
+			invite(uuid, done);
+			return;
+		}
+		start(false, error -> {
+			if (error == null) {
+				invite(uuid, done);
+			} else {
+				done.accept(error);
+			}
+		});
 	}
 
 	public static void inviteParty(Consumer<String> done) {
@@ -878,7 +893,7 @@ public final class WorldHosting {
 		};
 	}
 
-	static void toast(String title, String text) {
+	public static void toast(String title, String text) {
 		MinecraftClient.getInstance().execute(() -> NotificationOverlay.show(new NotificationOverlay.Toast(null, null, title, text, 6000, null, null, null)));
 	}
 }
