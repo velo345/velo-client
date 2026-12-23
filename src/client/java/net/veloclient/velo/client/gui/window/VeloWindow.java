@@ -175,24 +175,44 @@ public abstract class VeloWindow extends Screen {
 		lastWindowFrameNanos = System.nanoTime();
 	}
 
+	/**
+	 * The menu's pages all sit in the R-Shift menu's own frame, the side navigation as their left part: one window that
+	 * only swaps its content. Small dialogs, the editors and the live locker keep their own size.
+	 */
+	public final boolean framed() {
+		if (liveStage() || this instanceof net.veloclient.velo.client.gui.packs.CodeEditorScreen
+				|| this instanceof net.veloclient.velo.client.gui.packs.TextureEditorScreen) {
+			return false;
+		}
+		return this instanceof MenuPage || VeloDock.active(this) != null || requestedWidth >= 440 && requestedHeight >= 360;
+	}
+
+	private float dense() {
+		return DenseGui.appliesTo(this) ? DenseGui.factor() : 1f;
+	}
+
 	/** Where this window will sit on a screen of that size {x, y, w, h} (as init() places it). */
 	public int[] plannedRect(int screenW, int screenH) {
+		if (framed()) {
+			int[] frame = net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.frame(screenW, screenH);
+			return new int[] {frame[0], frame[1], frame[2], frame[3]};
+		}
 		// in the window's own (dense) units, as init() lays it out - then back to normal GUI pixels
 		float f = DenseGui.appliesTo(this) ? DenseGui.factor() : 1f;
 		int dw = (int) Math.floor(screenW * f);
 		int dh = (int) Math.floor(screenH * f);
-		int dock = VeloDock.room(this, dh);
-		int w = Math.min(requestedWidth, Math.max(160, dw - dock - 24));
+		int w = Math.min(requestedWidth, Math.max(160, dw - 24));
 		int h = Math.min(requestedHeight, Math.max(120, dh - 24));
-		int x = dock + Math.max(0, (dw - dock - w) / 2);
+		int x = Math.max(0, (dw - w) / 2);
 		int y = Math.max(0, (dh - h) / 2);
 		return new int[] {Math.round(x / f), Math.round(y / f), Math.round(w / f), Math.round(h / f)};
 	}
 
 	/** This window's rect in normal GUI pixels (dense windows are laid out in finer units). */
 	public int[] guiRect() {
-		float f = DenseGui.appliesTo(this) ? DenseGui.factor() : 1f;
-		return new int[] {Math.round(windowX / f), Math.round(windowY / f), Math.round(windowWidth / f), Math.round(windowHeight / f)};
+		float f = dense();
+		int nav = framed() ? navWidth() : 0;
+		return new int[] {Math.round((windowX - nav) / f), Math.round(windowY / f), Math.round((windowWidth + nav) / f), Math.round(windowHeight / f)};
 	}
 
 	/** Dev-only (screenshot tour): close like pressing Esc. */
@@ -219,7 +239,7 @@ public abstract class VeloWindow extends Screen {
 		}
 		int margin = 12;
 		boolean shell = shell();
-		int dock = VeloDock.room(this, this.height);
+		int dock = 0;
 		windowWidth = Math.min(shell ? MenuShell.WIDTH : requestedWidth, Math.max(160, this.width - dock - margin * 2));
 		windowHeight = Math.min(shell ? MenuShell.HEIGHT : requestedHeight, Math.max(120, this.height - margin * 2));
 		windowX = dock + Math.max(0, (this.width - dock - windowWidth) / 2);
@@ -228,6 +248,14 @@ public abstract class VeloWindow extends Screen {
 			// every page of the menu sits where the frame was dragged to
 			windowX = Math.max(0, Math.min(MenuShell.savedX, this.width - windowWidth));
 			windowY = Math.max(0, Math.min(MenuShell.savedY, this.height - windowHeight));
+		}
+		if (framed()) {
+			int[] frame = navFrame();
+			float f = dense();
+			windowX = Math.round((frame[0] + frame[4]) * f);
+			windowY = Math.round(frame[1] * f);
+			windowWidth = Math.round((frame[2] - frame[4]) * f);
+			windowHeight = Math.round(frame[3] * f);
 		}
 		boolean live = liveStage();
 		if (live) {
@@ -267,8 +295,28 @@ public abstract class VeloWindow extends Screen {
 		return false;
 	}
 
+	private int[] navFrame() {
+		float f = dense();
+		return net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.frame(Math.round(this.width / f), Math.round(this.height / f));
+	}
+
+	private int navWidth() {
+		return Math.round(navFrame()[4] * dense());
+	}
+
+	/** Pages built narrower than the frame stay that wide, centred in it. */
+	private int maxContentWidth() {
+		if (this instanceof MenuPage page) {
+			return page.shellMaxContentWidth();
+		}
+		return framed() ? requestedWidth - PADDING * 2 : Integer.MAX_VALUE;
+	}
+
 	/** Room the rail takes on the left of a menu page, plus centring for pages with a max content width. */
 	private int shellInset() {
+		if (framed()) {
+			return Math.max(0, (windowWidth - PADDING * 2 - maxContentWidth()) / 2);
+		}
 		if (!shell()) {
 			return 0;
 		}
@@ -286,7 +334,7 @@ public abstract class VeloWindow extends Screen {
 			int avail = windowWidth - PADDING * 2 - MenuShell.RAIL - MenuShell.GAP;
 			return Math.min(avail, ((MenuPage) this).shellMaxContentWidth());
 		}
-		return windowWidth - PADDING * 2;
+		return framed() ? Math.min(windowWidth - PADDING * 2, maxContentWidth()) : windowWidth - PADDING * 2;
 	}
 
 	protected int contentBottom() {
@@ -356,6 +404,9 @@ public abstract class VeloWindow extends Screen {
 			return;
 		}
 
+		int navWidth = framed() ? navWidth() : 0;
+		windowX -= navWidth;
+		windowWidth += navWidth;
 		if (blurredNow) {
 			blurredNow = false;
 			if (glassLook() && net.veloclient.velo.client.gui.glass.SharpFrame.prepareBoth()) {
@@ -369,7 +420,11 @@ public abstract class VeloWindow extends Screen {
 					Math.round(net.veloclient.velo.client.gui.glass.GlassPrefs.radius(14f)));
 		}
 		boolean live = liveStage();
+		windowX += navWidth;   // the page's own geometry, for its see-through preview
+		windowWidth -= navWidth;
 		int[] hole = openProgress > 0.97f && !closing && !live ? windowHole() : null;
+		windowX -= navWidth;
+		windowWidth += navWidth;
 		int dimMax = Math.round(look.dim * 2.55f * (glassLook() ? 0.15f : 1f));   // glass: barely a veil - the game around the window stays clear
 		if (live) {
 			dimMax = 0;
@@ -402,6 +457,9 @@ public abstract class VeloWindow extends Screen {
 		Theme theme = ThemeManager.active();
 		int alpha = (int) (255 * openProgress);
 		int radius = look.radius >= 0 ? look.radius : look.style.equals("minimal") ? 6 : glassLook() ? Math.round(net.veloclient.velo.client.gui.glass.GlassPrefs.radius(14f)) : VeloStyle.RADIUS_WINDOW;
+		if (navWidth > 0) {
+			radius = net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.frameRadius(Math.round(this.height / dense()), dense());
+		}
 		int accentRgb = net.veloclient.velo.client.gui.title.MenuKit.accent() & 0xFFFFFF;
 		// glass: one clean edge, no coloured glow; Classic: the solid window from before the glass look
 		String style = glassLook() ? "velo" : VeloStyle.classic() ? "classic" : look.style;
@@ -519,6 +577,8 @@ public abstract class VeloWindow extends Screen {
 		if (live) {
 			context.disableScissor();
 		}
+		windowX += navWidth;
+		windowWidth -= navWidth;
 		renderHeader(context, mouseX, mouseY, alpha);
 		if (openProgress > 0.4f) {
 			renderHeaderExtras(context, mouseX, mouseY);
@@ -599,8 +659,12 @@ public abstract class VeloWindow extends Screen {
 			}
 		}
 
+		if (navWidth > 0) {
+			float f = dense();
+			net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.drawNav(context, VeloDock.active(this), mouseX / f, mouseY / f,
+					navFrame(), Math.round((windowY) / f), f, openProgress);
+		}
 		context.getMatrices().popMatrix();
-		VeloDock.draw(this, context, this.textRenderer, mouseX, mouseY, openProgress);
 		net.veloclient.velo.client.gui.widget.VeloContextMenu.render(this, context, mouseX, mouseY);
 		lastTabs = headerTabs();
 		lastTab = headerTab();
@@ -780,11 +844,11 @@ public abstract class VeloWindow extends Screen {
 	private void renderPillHeader(DrawContext context, int mouseX, int mouseY, int alpha, String[] tabs) {
 		// logo, title capitals and tab pills share one centre line: the header's middle (measured on screen 2026-12-05 -
 		// the capitals sat 3.5 px above the logo's centre)
-		int logo = 14;
+		int logo = framed() ? -7 : 14;   // inside the menu's frame the navigation already carries the logo
 		int ly = windowY + (HEADER_HEIGHT - logo) / 2;
 		int gs = net.veloclient.velo.client.util.ClientCompat.guiScale();
 		Identifier tex = net.veloclient.velo.client.gui.drawer.CrispIcons.get(LOGO, logo * gs);
-		if (tex != null) {
+		if (tex != null && logo > 0) {
 			context.getMatrices().pushMatrix();
 			context.getMatrices().translate(windowX + PADDING, ly);
 			context.getMatrices().scale(1f / gs, 1f / gs);
@@ -954,7 +1018,7 @@ public abstract class VeloWindow extends Screen {
 			return true;
 		}
 		boolean overWindow = mouseX >= windowX && mouseX < windowX + windowWidth && mouseY >= windowY && mouseY < windowY + windowHeight;
-		if (!overWindow && click.button() == 0 && VeloDock.click(this, this.textRenderer, click.x(), click.y())) {
+		if (!overWindow && click.button() == 0 && framed() && VeloDock.click(this, click.x() / dense(), click.y() / dense())) {
 			return true;
 		}
 		if (mouseY >= windowY && mouseY <= windowY + HEADER_HEIGHT) {
@@ -969,7 +1033,7 @@ public abstract class VeloWindow extends Screen {
 				return true;
 			}
 			if (mouseX >= windowX && mouseX <= windowX + windowWidth) {
-				draggingHeader = true;
+				draggingHeader = !framed();
 				dragOffsetX = mouseX - windowX;
 				dragOffsetY = mouseY - windowY;
 				return true;

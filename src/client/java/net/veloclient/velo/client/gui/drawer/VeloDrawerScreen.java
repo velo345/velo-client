@@ -490,6 +490,101 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	/** The full menu's rect: centred, as big as the window allows (lifts in a little when opening). */
+	private net.minecraft.client.font.TextRenderer font() {
+		return net.minecraft.client.MinecraftClient.getInstance().textRenderer;
+	}
+
+	// ---- the frame and navigation shared with the menu's pages (VeloWindow)
+
+	private static float unit(int guiH) {
+		return Math.max(0.2f, guiH / REF_H * DrawerPrefs.size());
+	}
+
+	/** Where the full menu - and every page of it - sits on a screen of that size, gui px: {x, y, w, h, navigation width}. */
+	public static int[] frame(int guiW, int guiH) {
+		float u = unit(guiH);
+		float fw = Math.min(guiW / u - 32f, 930f);
+		float fh = Math.min(guiH / u - 28f, 540f);
+		return new int[] {Math.round((guiW - fw * u) / 2f), Math.round((guiH - fh * u) / 2f), Math.round(fw * u), Math.round(fh * u),
+				Math.round((fw >= 420f ? 122f : 40f) * u)};
+	}
+
+	/** The frame's corner radius in a page's units ({@code dense} of them per gui px). */
+	public static int frameRadius(int guiH, float dense) {
+		return Math.round(cr(rad(24f)) * unit(guiH) * dense);
+	}
+
+	/** The navigation as a page draws it: its own drawer instance, never opened as a screen. */
+	private static VeloDrawerScreen nav;
+	private static long navNanos;
+	/** Where the navigation's rows were last drawn, drawer units: {x, y, w, h}. */
+	private final List<float[]> navBoxes = new ArrayList<>();
+	private final List<String> navIds = new ArrayList<>();
+	/** The page marked in the navigation when a window draws it; null = the menu's own. */
+	private String navActive;
+	private float navScale = 1f;
+
+	/**
+	 * Draws the navigation as the left part of a page's frame. {@code top} is the window's top (it may still be rising in),
+	 * {@code dense} the page units per gui px, the mouse in gui px.
+	 */
+	public static void drawNav(DrawContext c, String active, float mouseX, float mouseY, int[] frame, float top, float dense, float alpha) {
+		if (nav == null) {
+			nav = new VeloDrawerScreen();
+		}
+		long now = System.nanoTime();
+		nav.dt = Math.min(1f / 30f, (now - navNanos) / 1_000_000_000f);
+		navNanos = now;
+		net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+		float u = unit(client.getWindow().getScaledHeight());
+		nav.k = u;
+		nav.navScale = u;
+		nav.mouseU = mouseX / u;
+		nav.mouseV = mouseY / u;
+		float dev = nav.devScale();
+		nav.fontN = Math.max(2, Math.min(16, Math.round(2f * dev * TS)));
+		nav.textScale = nav.fontN / 2f / dev;
+		nav.navActive = active == null ? "" : active;
+		nav.hits.clear();
+		ModuleScenes.push(c);
+		ModuleScenes.scale(c, dense, dense);
+		ModuleScenes.push(c);
+		ModuleScenes.scale(c, u, u);
+		nav.renderSide(c, frame[0] / u, top / dense / u, frame[4] / u, frame[3] / u, alpha);
+		ModuleScenes.pop(c);
+		ModuleScenes.pop(c);
+	}
+
+	/** The navigation row under this point (gui px) of the page drawn last: an entry id, "hud", "account" or null. */
+	public static String navAt(double x, double y) {
+		if (nav == null) {
+			return null;
+		}
+		double u = x / nav.navScale;
+		double v = y / nav.navScale;
+		for (int i = 0; i < nav.navBoxes.size(); i++) {
+			float[] b = nav.navBoxes.get(i);
+			if (u >= b[0] && u < b[0] + b[2] && v >= b[1] && v < b[1] + b[3]) {
+				return nav.navIds.get(i);
+			}
+		}
+		return null;
+	}
+
+	/** The account card clicked on a page: switching needs the title screen, in a world a second click confirms. */
+	public static void navAccount() {
+		if (nav != null) {
+			nav.switchAccount();
+		}
+	}
+
+	/** The full menu with the panel closed: just the HUD, to move things around. */
+	public static VeloDrawerScreen hudEditor() {
+		VeloDrawerScreen screen = new VeloDrawerScreen();
+		screen.open = false;
+		return screen;
+	}
+
 	private float[] fullRect() {
 		float fw = Math.min(W() - 32f, 930f);
 		float fh = Math.min(H() - 28f, 540f);
@@ -642,7 +737,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		// on the screen-pixel grid, at a scale whose glyph atlas maps 1:1 (crisp, not resampled)
 		ModuleScenes.move(c, Math.round(x * dev) / dev, Math.round((y - (textScale - 1f) * 4f) * dev) / dev);
 		ModuleScenes.scale(c, textScale, textScale);
-		MenuKit.text(c, this.textRenderer, t, 0, 0, VeloUi.withAlpha(color, Math.round(((color >>> 24) & 0xFF) * a)));
+		MenuKit.text(c, font(), t, 0, 0, VeloUi.withAlpha(color, Math.round(((color >>> 24) & 0xFF) * a)));
 		ModuleScenes.pop(c);
 	}
 
@@ -663,7 +758,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	private int tw(Text t) {
-		return Math.round(MenuKit.width(this.textRenderer, t) * textScale);
+		return Math.round(MenuKit.width(font(), t) * textScale);
 	}
 
 	private Text fit(String s, boolean bold, float maxW) {
@@ -1015,12 +1110,12 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		if (labelled != null) {
 			Text name = MenuKit.uiBold(labelled.displayName());
 			Text size = MenuKit.mono(Math.round(labelled.position().scale() * 100) + "%");
-			int cw = MenuKit.width(this.textRenderer, name) + MenuKit.width(this.textRenderer, size) + 20;
+			int cw = MenuKit.width(font(), name) + MenuKit.width(font(), size) + 20;
 			int cx = Math.max(2, Math.min(this.width - cw - 2, box[0] - 3));
 			int cy = box[1] - 18 < 4 ? box[1] + box[3] + 6 : box[1] - 18;
 			VeloDraw.fillRounded(context, cx, cy, cw, 13, 6.5f, WHITE);
-			MenuKit.text(context, this.textRenderer, name, cx + 6, cy + 3, 0xFF141416);
-			MenuKit.text(context, this.textRenderer, size, cx + 12 + MenuKit.width(this.textRenderer, name), cy + 4, 0xA0141416);
+			MenuKit.text(context, font(), name, cx + 6, cy + 3, 0xFF141416);
+			MenuKit.text(context, font(), size, cx + 12 + MenuKit.width(font(), name), cy + 4, 0xA0141416);
 		}
 	}
 
@@ -1442,6 +1537,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	private void renderSide(DrawContext c, float x, float y, float w, float h, float a) {
 		boolean named = w > 60f;
 		float r = rad(24f);
+		navBoxes.clear();
+		navIds.clear();
 		clip(c, x, y, w, h);
 		rect(c, x, y, w + r, h, r, classic() ? SIDE : 0x33000000, a);
 		unclip(c);
@@ -1503,7 +1600,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			}
 			float ih = step - 2f;
 			String id = row[0];
-			boolean on = id.equals("modules") && page().kind() != Kind.MODULE && search.isEmpty();
+			boolean on = navActive != null ? id.equals(navActive) : id.equals("modules") && page().kind() != Kind.MODULE && search.isEmpty();
 			boolean hover = inside(x + 8f, iy, w - 16f, ih);
 			float ht = animTo("side:" + id, hover ? 1f : 0f, 14f);
 			if (on) {
@@ -1523,10 +1620,15 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 				tip = row[2];
 				tipY = iy + (ih - 17f) / 2f;
 			}
+			navBoxes.add(new float[] {x + 8f, iy, w - 16f, ih});
+			navIds.add(id);
 			hits.add(new Hit(x + 8f, iy, w - 16f, ih, () -> {
 				switch (id) {
 					case "modules" -> showTab(0);
-					case "store" -> this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
+					case "store" -> {
+						net.veloclient.velo.client.gui.window.VeloWindow.markHandoff();
+						this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
+					}
 					case "hud" -> {
 						// the whole screen for moving things - the side panel slides away too (its tab on the edge
 						// brings it back; owner 2026-11-25)
@@ -1569,16 +1671,23 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		if (!can) {
 			return;
 		}
-		hits.add(new Hit(x, y, w, h, () -> {
-			// switching needs the title screen: in a world a second click confirms leaving it
-			if (inWorld && System.currentTimeMillis() >= leaveArmedUntil) {
-				leaveArmedUntil = System.currentTimeMillis() + 4000;
-				return;
-			}
-			leaveArmedUntil = 0;
-			net.veloclient.velo.devbuild.accounts.AccountSwitcher.openOnTitle();
-			net.veloclient.velo.client.util.ClientCompat.leaveToTitle();
-		}));
+		navBoxes.add(new float[] {x, y, w, h});
+		navIds.add("account");
+		hits.add(new Hit(x, y, w, h, this::switchAccount));
+	}
+
+	/** Switching needs the title screen: in a world a second click confirms leaving it. */
+	private void switchAccount() {
+		if (!net.veloclient.velo.devbuild.accounts.AccountSwitcher.available()) {
+			return;
+		}
+		if (net.veloclient.velo.client.util.ClientCompat.inWorld() && System.currentTimeMillis() >= leaveArmedUntil) {
+			leaveArmedUntil = System.currentTimeMillis() + 4000;
+			return;
+		}
+		leaveArmedUntil = 0;
+		net.veloclient.velo.devbuild.accounts.AccountSwitcher.openOnTitle();
+		net.veloclient.velo.client.util.ClientCompat.leaveToTitle();
 	}
 
 	private long leaveArmedUntil;
@@ -2572,6 +2681,11 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 					window.returnTo(this);   // Esc / close lands back in the R-Shift menu
 					// the glass grows into the window first, then the window takes over in place
 					int[] r = window.plannedRect(this.width, this.height);
+					if (window.framed()) {
+						net.veloclient.velo.client.gui.window.VeloWindow.markHandoff();
+						this.client.setScreen(next);
+						return;
+					}
 					handoffFrom = rectNow();
 					handoffTo = new float[] {r[0] / k, r[1] / k, r[2] / k, r[3] / k};
 					handoffT = 0f;
@@ -2621,9 +2735,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			VeloDraw.strokeRounded(c, gx - 3, gy - 3, w + 6, h + 6, 4, VeloUi.withAlpha(WHITE, drop ? 255 : 90));
 			if (!drop) {
 				Text t = MenuKit.uiBold("Drop on the screen");
-				int tw = MenuKit.width(this.textRenderer, t) + 12;
+				int tw = MenuKit.width(font(), t) + 12;
 				VeloDraw.fillRounded(c, gx + w / 2f - tw / 2f, gy + h + 6, tw, 13, 6.5f, WHITE);
-				MenuKit.text(c, this.textRenderer, t, Math.round(gx + w / 2f - tw / 2f + 6), gy + h + 9, 0xFF141416);
+				MenuKit.text(c, font(), t, Math.round(gx + w / 2f - tw / 2f + 6), gy + h + 9, 0xFF141416);
 			}
 			ModuleScenes.push(c);
 			ModuleScenes.scale(c, k, k);
