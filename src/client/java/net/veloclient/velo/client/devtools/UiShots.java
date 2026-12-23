@@ -104,6 +104,32 @@ public final class UiShots {
 		}
 	}
 
+	/** Dev: the menu's transitions held at fixed points, to look at them frame by frame. */
+	private static void animShots(net.minecraft.client.MinecraftClient client) {
+		var drawer = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen[1];
+		add(10, () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride("glass"));
+		add(30, () -> {
+			drawer[0] = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full();
+			client.setScreen(drawer[0]);
+		});
+		for (int at : new int[] {15, 40, 75}) {
+			add(12, () -> drawer[0].testFreeze(at / 100f, -1f));
+			shot(client, "anim-open-" + at);
+		}
+		add(12, () -> {
+			drawer[0].testFreeze(-1f, 0f);
+			drawer[0].testOpenModule("keystrokes", new float[] {300f, 130f, 130f, 122f});
+		});
+		for (int at : new int[] {25, 50, 75}) {
+			add(12, () -> drawer[0].testFreeze(-1f, at / 100f));
+			shot(client, "anim-module-" + at);
+		}
+		add(12, () -> {
+			drawer[0].testFreeze(-1f, -1f);
+			client.setScreen(null);
+		});
+	}
+
 	private static void add(int wait, Runnable run) {
 		STEPS.add(new Step(wait, run));
 	}
@@ -185,6 +211,10 @@ public final class UiShots {
 				}
 			});
 		});
+		if (only.equals("anim")) {
+			animShots(client);
+			return;
+		}
 		if (only.equals("servers")) {
 			serverShots(client);
 			return;
