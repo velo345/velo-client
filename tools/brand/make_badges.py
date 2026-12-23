@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""The name badges, one symbol each: Velo is the mark itself (make_logo.py), every other badge only its own sign.
+"""The name badges: Velo is the mark itself (make_logo.py), OG the mark in gold, Velo+ the mark with its plus
+(cosmetics/make_plus_badge.py), every other badge only its own sign.
 
     python3 tools/brand/make_badges.py      (rewrites the launcher's badges and the game's glyphs)
 
-The game's velo glyph is not touched. The OG letters come out of the launcher's gold picture."""
+The game's velo glyph is not touched."""
+import sys
+
 from PIL import Image, ImageDraw
 
-from make_logo import RED, ROOT, draw
+from make_logo import GOLD, RED, ROOT, draw
+
+sys.path.insert(0, str(ROOT / "tools/cosmetics"))
+from make_plus_badge import compose  # noqa: E402
 
 PINK = ("#ff5cac", "#db3089")
 # the team: a colour per level; one shield for all staff, the crown for the owner
@@ -34,11 +40,6 @@ def centred(art, size):
     out = Image.new("RGBA", size, (0, 0, 0, 0))
     out.alpha_composite(art, ((size[0] - art.width) // 2, (size[1] - art.height) // 2))
     return out
-
-
-def plus(d, q):
-    d.rectangle(q(134, 56, 182, 72), fill=255)
-    d.rectangle(q(150, 40, 166, 88), fill=255)
 
 
 def camera(d, q):
@@ -93,15 +94,19 @@ def main():
     images = ROOT / "launcher/src/main/resources/net/veloclient/launcher/images"
     glyphs = ROOT / "src/client/resources/assets/velo-client/textures/font"
     side = 256
-    draw((side, side), (side * 0.016, side * 0.116, side * 0.984, side * 0.884), RED).save(images / "badges/velo.png")
-    signs = {"plus": (RED, plus), "creator": (PINK, camera), **STAFF}
+    box = (side * 0.016, side * 0.116, side * 0.984, side * 0.884)
+    draw((side, side), box, RED).save(images / "badges/velo.png")
+    gold = draw((side, side), box, GOLD)
+    gold.save(images / "badges/og.png")
+    gold.resize((128, 128), Image.LANCZOS).save(glyphs / "badge_og_glyph.png")
+    # the wide picture of the OG dialog and account row: the same mark, centred
+    centred(gold.crop(gold.getbbox()), (512, 256)).save(images / "badge_og.png")
+    compose(2).save(images / "badges/plus.png")
+    compose().save(glyphs / "badge_plus_glyph.png")
+    signs = {"creator": (PINK, camera), **STAFF}
     for name, (scheme, paint) in signs.items():
         icon(side, scheme, paint).save(images / f"badges/{name}.png")
         icon(128, scheme, paint).save(glyphs / f"badge_{name}_glyph.png")
-    letters = Image.open(images / "badge_og.png").convert("RGBA").crop((246, 0, 512, 256))
-    letters = letters.crop(letters.getchannel("A").point(lambda a: 255 if a > 90 else 0).getbbox())
-    centred(letters, (384, 256)).save(images / "badges/og.png")
-    centred(letters, (192, 128)).save(glyphs / "badge_og_glyph.png")
     for name, (picture, crop) in PARTNERS.items():
         partner(side, picture, crop).save(images / f"badges/{name}.png")
         partner(128, picture, crop).save(glyphs / f"badge_{name}_glyph.png")

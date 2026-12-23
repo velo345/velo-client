@@ -89,10 +89,10 @@ fn install(ui: &mut Ui, card: &Rc<Card>, button: NodeId, working: &str) {
 }
 
 pub fn build(ui: &mut Ui, instance: &Instance, on_change: Refresh) -> NodeId {
-    let badge = ui.label("+");
+    let mark = widgets::badge_image(ui, "plus", 22.0);
+    let badge = ui.stack(&[mark]);
     ui.set_min_size(badge, 40.0, 40.0);
     ui.set_max_size(badge, 40.0, 40.0);
-    ui.set_alignment(badge, Pos::Center);
     ui.add_class(badge, "pk-addons-badge");
     let title = ui.label("Addons");
     ui.add_class(title, "pk-title");

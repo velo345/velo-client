@@ -354,7 +354,9 @@ pub fn worn_badges(plus: bool) -> Vec<&'static str> {
 
 /// Badges side by side, as they stand in front of a name.
 pub fn badges_image(ui: &mut Ui, badges: &[&str], height: f64) -> NodeId {
-    let images: Vec<NodeId> = badges.iter().map(|b| badge_image(ui, b, height)).collect();
+    // the Velo+ badge already carries the logo: never show it twice
+    let plus = badges.contains(&"plus");
+    let images: Vec<NodeId> = badges.iter().filter(|b| !(plus && **b == "velo")).map(|b| badge_image(ui, b, height)).collect();
     let row = ui.hbox((height / 5.0).round(), &images);
     ui.set_alignment(row, Pos::Center);
     ui.set_min_width(row, USE_PREF_SIZE);
@@ -395,8 +397,8 @@ pub fn switch_badge(badge: &'static str, on: bool, plus: bool) {
 }
 
 pub fn badge_image(ui: &mut Ui, badge: &str, height: f64) -> NodeId {
-    // one sign per badge, square; only the OG letters are wider
-    let ratio = if badge == "og" { 1.5 } else { 1.0 };
+    // one sign per badge, square; only Velo+ (logo and plus) is wider
+    let ratio = if badge == "plus" { 1.5 } else { 1.0 };
     let image = res::resource(&format!("badges/{badge}.png"), (height * ratio * 2.0).round(), (height * 2.0).round());
     let view = ui.image_view(image);
     ui.set_fit_height(view, height);

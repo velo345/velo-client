@@ -1,6 +1,6 @@
 //! The background of Home as tiles: a world of its own for every profile, one world for all, or Velo+'s own picture.
 
-use crate::{res, widgets};
+use crate::widgets;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -124,11 +124,12 @@ pub fn build(ui: &mut Ui, host: Host) -> NodeId {
     let glyph = icons::icon(ui, "image", 20.0, Rgba::web("#E4E4E8"));
     let art = ui.stack(&[glyph]);
     ui.add_class(art, "bg-tile-custom");
-    let badge = ui.image_view(res::resource("badges/plus.png", 28.0, 28.0));
-    ui.set_fit_width(badge, 21.0);
-    ui.set_fit_height(badge, 14.0);
+    let mark = widgets::badge_image(ui, "plus", 16.0);
+    let badge = ui.stack(&[mark]);
+    ui.add_class(badge, "bg-tile-plus");
+    ui.set_max_size(badge, USE_PREF_SIZE, USE_PREF_SIZE);
     ui.set_child_alignment(badge, Pos::TopRight);
-    ui.set_margin(badge, 6.0);
+    ui.set_margin(badge, 7.0);
     ui.add(art, badge);
     let custom = tile(ui, &host, "custom", "Custom", art);
     ui.add(tiles, custom);

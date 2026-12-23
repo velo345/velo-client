@@ -52,10 +52,10 @@ public final class VeloBadge {
 	// "chars" entry in assets/velo-client/font/badge.json's bitmap
 	// provider.
 	private static final String GLYPH = "";
-	/** The Velo+ badge (U+E051): the red plus. */
+	/** The Velo+ badge (U+E051): the logo with the red plus, 192 x 128. */
 	private static final String PLUS_GLYPH = "\uE051";
 	private static final Identifier PLUS_TEXTURE = Identifier.of("velo-client", "textures/font/badge_plus_glyph.png");
-	/** The OG badge (U+E052): "OG" in gold - 192 x 128. See OgBadgeSetting. */
+	/** The OG badge (U+E052): the logo in gold, square. See OgBadgeSetting. */
 	private static final String OG_GLYPH = "\uE052";
 	private static final Identifier OG_TEXTURE = Identifier.of("velo-client", "textures/font/badge_og_glyph.png");
 
@@ -184,7 +184,8 @@ public final class VeloBadge {
 
 	/** The kinds of the badge ids, at most two; empty when none is known. */
 	private static int[] kindsOfIds(java.util.List<String> ids) {
-		return ids.stream().mapToInt(VeloBadge::kindOfId).filter(k -> k >= 0)
+		// the Velo+ badge already carries the logo: never show it twice
+		return ids.stream().mapToInt(VeloBadge::kindOfId).filter(k -> k >= 0 && !(k == NORMAL && ids.contains("plus")))
 				.limit(net.veloclient.velo.client.network.WornBadges.MAX).toArray();
 	}
 
@@ -243,7 +244,7 @@ public final class VeloBadge {
 
 	/** The width of badge {@code kind} ({@link #NORMAL}, {@link #PLUS}, {@link #OG}). */
 	public static int width(int kind) {
-		return kind == OG ? SIZE * 3 / 2 : SIZE;
+		return kind == PLUS ? SIZE * 3 / 2 : SIZE;
 	}
 
 	/** The width of badges side by side, one pixel apart (as the font sets their glyphs). */
@@ -266,7 +267,7 @@ public final class VeloBadge {
 	/** Draws badge {@code kind}. */
 	public static void draw(DrawContext context, int x, int y, int kind) {
 		if (kind == OG) {
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, OG_TEXTURE, x, y, 0f, 0f, width(OG), SIZE, 192, 128, 192, 128);
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, OG_TEXTURE, x, y, 0f, 0f, width(OG), SIZE, 128, 128, 128, 128);
 			return;
 		}
 		if (kind >= OWNER) {
@@ -283,7 +284,7 @@ public final class VeloBadge {
 	/** Draws the badge, or the Velo+ one. */
 	public static void draw(DrawContext context, int x, int y, boolean plus) {
 		if (plus) {
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, PLUS_TEXTURE, x, y, 0f, 0f, width(PLUS), SIZE, 128, 128, 128, 128);
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, PLUS_TEXTURE, x, y, 0f, 0f, width(PLUS), SIZE, 192, 128, 192, 128);
 			return;
 		}
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, LOGO_TEXTURE, x, y, 0f, 0f,
