@@ -3,10 +3,10 @@ package net.veloclient.velo.dev.christmas;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-/** Quads of one palette texture: x, y, z, u, v, nx, ny, nz, packed light (as float bits) per corner. */
+/** Each face stores UV, normal and packed light once, followed by four XYZ positions. */
 final class ChristmasGeo {
 
-	static final int STRIDE = 9;
+	static final int FACE_SIZE = 18;
 	static final int SNOW = 0, RED = 1, GOLD = 2, DARK_GREEN = 3, GREEN = 4, BROWN = 5, SILVER = 6, BLUE = 7, BLACK = 8, ORANGE = 9,
 			PURPLE = 10, WHITE = 11, GREEN2 = 12, YELLOW = 13, BRIGHT_RED = 14, CYAN = 15,
 			SKIN = 16, CHEEK = 17, DARK_RED = 18, GREY = 19, FUR = 20, DARK_BROWN = 21, CHARCOAL = 22, CREAM = 23;
@@ -19,22 +19,25 @@ final class ChristmasGeo {
 	}
 
 	int vertices() {
-		return size / STRIDE;
+		return size / FACE_SIZE * 4;
 	}
 
-	private void put(float x, float y, float z, float u, float v, float nx, float ny, float nz, int light) {
-		if (size + STRIDE > data.length) {
+	private void beginFace(float u, float v, float nx, float ny, float nz, int light) {
+		if (size + FACE_SIZE > data.length) {
 			data = java.util.Arrays.copyOf(data, data.length * 2);
 		}
-		data[size++] = x;
-		data[size++] = y;
-		data[size++] = z;
 		data[size++] = u;
 		data[size++] = v;
 		data[size++] = nx;
 		data[size++] = ny;
 		data[size++] = nz;
 		data[size++] = Float.intBitsToFloat(light);
+	}
+
+	private void position(float x, float y, float z) {
+		data[size++] = x;
+		data[size++] = y;
+		data[size++] = z;
 	}
 
 	static float cellU(int cell) {
@@ -53,16 +56,16 @@ final class ChristmasGeo {
 			float ax, float ay, float az, float bx, float by, float bz,
 			float cx, float cy, float cz, float dx, float dy, float dz) {
 		m.transformDirection(nx, ny, nz, n);
-		float u = cellU(cell), v = cellV(cell);
-		corner(m, ax, ay, az, u, v, light);
-		corner(m, bx, by, bz, u, v, light);
-		corner(m, cx, cy, cz, u, v, light);
-		corner(m, dx, dy, dz, u, v, light);
+		beginFace(cellU(cell), cellV(cell), n.x, n.y, n.z, light);
+		corner(m, ax, ay, az);
+		corner(m, bx, by, bz);
+		corner(m, cx, cy, cz);
+		corner(m, dx, dy, dz);
 	}
 
-	private void corner(Matrix4f m, float x, float y, float z, float u, float v, int light) {
+	private void corner(Matrix4f m, float x, float y, float z) {
 		m.transformPosition(x, y, z, t);
-		put(t.x, t.y, t.z, u, v, n.x, n.y, n.z, light);
+		position(t.x, t.y, t.z);
 	}
 
 	/** An axis-aligned box in the frame of {@code m}; {@code sides} = bit mask of -x, +x, -y, +y, -z, +z faces to draw. */
@@ -99,11 +102,11 @@ final class ChristmasGeo {
 	/** A square facing the camera (right / up are unit vectors), centred at (x, y, z). */
 	void billboard(float x, float y, float z, float half, float rx, float rz, float nx, float nz, int cell, int light) {
 		float ax = rx * half, az = rz * half;
-		float u = cellU(cell), v = cellV(cell);
-		put(x - ax, y - half, z - az, u, v, nx, 0, nz, light);
-		put(x + ax, y - half, z + az, u, v, nx, 0, nz, light);
-		put(x + ax, y + half, z + az, u, v, nx, 0, nz, light);
-		put(x - ax, y + half, z - az, u, v, nx, 0, nz, light);
+		beginFace(cellU(cell), cellV(cell), nx, 0, nz, light);
+		position(x - ax, y - half, z - az);
+		position(x + ax, y - half, z + az);
+		position(x + ax, y + half, z + az);
+		position(x - ax, y + half, z - az);
 	}
 
 	void billboardTall(float x, float y, float z, float halfW, float halfH, float rx, float rz, float nx, float nz, int cell, int light) {
