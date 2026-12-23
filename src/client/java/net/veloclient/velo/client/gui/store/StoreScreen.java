@@ -214,7 +214,7 @@ public final class StoreScreen extends VeloWindow {
 			int[] stage = stageRect();
 			return stage[0] + stage[2] + STAGE_GAP;
 		}
-		return contentX() + STAGE_COLUMN + STAGE_GAP;
+		return contentX();
 	}
 
 	@Override

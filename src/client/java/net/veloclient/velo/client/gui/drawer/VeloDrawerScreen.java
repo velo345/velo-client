@@ -2359,12 +2359,20 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float ht = animTo("feat:" + f.id(), hover ? 1f : 0f, 12f);
 		rect(c, x, y, w, h, 18f, VeloAnim.lerpArgb(0x12FFFFFF, classic() ? 0x1CFFFFFF : 0x1FFFFFFF, ht), a);
 		stroke(c, x, y, w, h, 18f, 1f, alpha(classic() ? VeloAnim.lerpArgb(0x17FFFFFF, VeloUi.withAlpha(acc(), 0xB0), ht) : 0x17FFFFFF, a));
+		spot(c, x, y, w, h, 18f, top, height, a, live);
 		rect(c, x + 14f, y + 14f, 32f, 32f, 11f, 0x1FFFFFFF, a);
 		icon(c, f.icon(), x + 22f, y + 22f, 16f, accIcon(), a);
 		icon(c, "d_chev_r", x + w - 28f, y + 22f, 14f, hover ? WHITE : TEXT_3, a);
 		text(c, fit(f.name(), true, w - 28f), x + 14f, y + h - 32f, WHITE, a);
 		text(c, fit(f.blurb(), false, w - 28f), x + 14f, y + h - 18f, TEXT_3, a);
 		hit(live, top, height, x, y, w, h, () -> openEntry(f.id()));
+	}
+
+	/** The pointer's soft light on a tile and on its neighbours (nothing outside the pointer's reach). */
+	private void spot(DrawContext c, float x, float y, float w, float h, float r, float top, float height, float a, boolean live) {
+		if (live && mouseV >= top && mouseV < top + height) {
+			VeloDraw.spotlight(c, x, y, w, h, cr(r), (float) mouseU, (float) mouseV, 90f, alpha(0x12FFFFFF, a), alpha(0x80FFFFFF, a));
+		}
 	}
 
 	/** Panel: the features as a grid of small tiles (icon over its name). */
@@ -2383,6 +2391,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			}
 			boolean hover = live && inside(tx, ty, tw, th) && mouseV >= top && mouseV < top + height;
 			rect(c, tx, ty, tw, th, 12f, hover ? 0x22FFFFFF : 0x10FFFFFF, a);
+			spot(c, tx, ty, tw, th, 12f, top, height, a, live);
 			icon(c, f.icon(), tx + (tw - 16f) / 2f, ty + 9f, 16f, accIcon(), a);
 			Text name = fit(f.name(), false, tw - 6f);
 			text(c, name, tx + (tw - tw(name)) / 2f, ty + 33f, TEXT_2, a);
@@ -2420,6 +2429,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		} else {
 			rect(c, x, y, w, h, 9f, VeloAnim.lerpArgb(off, lit, ot), a);
 		}
+		spot(c, x, y, w, h, 9f, top, height, a, live);
 		knob(c, sx, sy, sw, sh, ot, switchHover, a);
 		boolean blocked = m.blockedReason() != null;
 		float is = glass ? 30f : 24f;

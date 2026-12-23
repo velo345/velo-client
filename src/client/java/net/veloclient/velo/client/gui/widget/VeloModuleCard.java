@@ -123,6 +123,9 @@ public final class VeloModuleCard extends ClickableWidget {
 		int edge = VeloAnim.lerpArgb(0x0DFFFFFF, VeloUi.withAlpha(color, 0x70), hover);
 		VeloDraw.strokeRounded(context, x, y, w, h, 6, VeloUi.withAlpha(edge, Math.round(((edge >>> 24) & 0xFF) * in)));
 
+		VeloDraw.spotlight(context, x, y, w, h, 6, mouseX, mouseY, 70f, VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x10 * in)),
+				VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x70 * in)));
+
 		// Icon tile: always the same quiet square; the icon itself takes the accent while the module is on.
 		int tile = style == COMPACT ? 16 : style == GRID ? 30 : 20;
 		int tx = x + (style == GRID ? 9 : 7);

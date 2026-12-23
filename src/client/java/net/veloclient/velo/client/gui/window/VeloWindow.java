@@ -149,7 +149,8 @@ public abstract class VeloWindow extends Screen {
 		MenuScene.draw(context, width, height, focus);
 		if (titleLayout()) {
 			// quiet sides for the words and cards to stand on, the figure's part stays clear
-			int ink = Math.round(0xA8 * Math.max(0f, Math.min(1f, openProgress))) << 24 | 0x06080E;
+			// only the close fades: this draws before render() has set openProgress, so a new page's first frame lost the shading
+			int ink = Math.round(0xA8 * (closing ? Math.max(0f, Math.min(1f, openProgress)) : 1f)) << 24 | 0x06080E;
 			int left = stage == null ? width * 2 / 5 : stage[0] + stage[2] / 4;
 			int right = stage == null ? width * 3 / 5 : stage[0] + stage[2] * 3 / 4;
 			MenuKit.hGradient(context, 0, 0, left, height, ink, 0x0006080E);
@@ -207,11 +208,36 @@ public abstract class VeloWindow extends Screen {
 			return new int[] {contentX() + STAGE_COLUMN + STAGE_GAP, contentY(), contentWidth() - STAGE_COLUMN - 2 * STAGE_GAP - items,
 					contentBottom() - contentY()};
 		}
-		if (stageRight()) {
-			int w = Math.max(170, contentWidth() * 28 / 100);
-			return new int[] {contentX() + contentWidth() - w, contentY(), w, contentBottom() - contentY()};
+		if (titleLayout()) {
+			return new int[] {contentX() + STAGE_COLUMN + STAGE_GAP, contentY(), stageWidth(contentWidth()), contentBottom() - contentY()};
 		}
-		return new int[] {contentX() + STAGE_COLUMN + STAGE_GAP, contentY(), stageWidth(contentWidth()), contentBottom() - contentY()};
+		// In game: items beside the side bar, you in the middle, the categories on the far right (never two rails side by side).
+		int w = stageRight() ? Math.max(170, contentWidth() * 28 / 100) : stageWidth(contentWidth());
+		return new int[] {contentX() + contentWidth() - STAGE_COLUMN - STAGE_GAP - w, contentY(), w, contentBottom() - contentY()};
+	}
+
+	/** Whether a Locker/Store page puts its categories on the right: everywhere but over the title's scene. */
+	public static boolean columnOnRight() {
+		//? if <26.1 {
+		Object current = net.minecraft.client.MinecraftClient.getInstance().currentScreen;
+		//?} else if <26.2 {
+		/*Object current = net.minecraft.client.MinecraftClient.getInstance().screen;
+		*///?} else {
+		/*Object current = net.minecraft.client.MinecraftClient.getInstance().gui.screen();
+		*///?}
+		return !(current instanceof VeloWindow window && window.titleLayout());
+	}
+
+	private static float columnPush;
+
+	/** How far the category column is still out to the right this frame. */
+	public static float columnPush() {
+		return columnPush;
+	}
+
+	/** Left edge of the category column. */
+	private int columnX() {
+		return titleLayout() ? contentX() : contentX() + contentWidth() - STAGE_COLUMN;
 	}
 
 	private boolean onStage(double x, double y) {
@@ -265,9 +291,9 @@ public abstract class VeloWindow extends Screen {
 			y += row;
 		}
 		if (titleLayout()) {
-			return new int[] {contentX(), y, STAGE_COLUMN - 8, row - 3};
+			return new int[] {columnX(), y, STAGE_COLUMN - 8, row - 3};
 		}
-		return new int[] {contentX() + 6, y, STAGE_COLUMN - 12, row - 2};
+		return new int[] {columnX() + 6, y, STAGE_COLUMN - 12, row - 2};
 	}
 
 	private void drawColumnTabs(DrawContext context, String[] tabs, int mouseX, int mouseY, int alpha) {
@@ -1003,22 +1029,21 @@ public abstract class VeloWindow extends Screen {
 				: VeloStyle.CLASSIC_ALPHA << 24 | VeloStyle.classicGround() & 0x00FFFFFF;
 		int color = VeloUi.withAlpha(ground, Math.round((ground >>> 24) * openProgress));
 		int right = windowX + windowWidth;
-		int itemsX = stage[0] + stage[2] + STAGE_GAP - 6;
+		int columnSheetX = stage[0] + stage[2] + STAGE_GAP - 6;
 		if (overScene()) {
 			color = VeloUi.withAlpha(net.veloclient.velo.client.gui.title.TitleKit.SHEET, Math.round(0x94 * openProgress));
 			radius = Math.max(radius, 12);
 		}
 		int edge = VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x38 * openProgress));
-		int bodyWidth = bodyRight(stageRight() ? stage[0] - 4 : stage[0] - STAGE_GAP + 6) - windowX;
+		int bodyWidth = bodyRight(stage[0] - STAGE_GAP + 6) - windowX;
 		VeloDraw.fillRounded(context, windowX, windowY, bodyWidth, windowHeight, radius, color);
 		VeloDraw.strokeRounded(context, windowX, windowY, bodyWidth, windowHeight, radius, edge);
-		if (!stageRight()) {
-			context.getMatrices().pushMatrix();
-			context.getMatrices().translate(push, 0f);
-			VeloDraw.fillRounded(context, itemsX, windowY, right - itemsX, windowHeight, radius, color);
-			VeloDraw.strokeRounded(context, itemsX, windowY, right - itemsX, windowHeight, radius, edge);
-			context.getMatrices().popMatrix();
-		}
+		context.getMatrices().pushMatrix();
+		columnPush = push;
+		context.getMatrices().translate(push, 0f);
+		VeloDraw.fillRounded(context, columnSheetX, windowY, right - columnSheetX, windowHeight, radius, color);
+		VeloDraw.strokeRounded(context, columnSheetX, windowY, right - columnSheetX, windowHeight, radius, edge);
+		context.getMatrices().popMatrix();
 	}
 
 	/** How far (px) the Locker's/Store's panels are still out to their sides after arriving from another page. */
@@ -1284,7 +1309,10 @@ public abstract class VeloWindow extends Screen {
 		if (tabs == null || tabs.length == 0 || tabsInColumn()) {
 			tabX = new int[0];
 			if (tabs != null && tabsInColumn()) {
+				context.getMatrices().pushMatrix();
+				context.getMatrices().translate(columnPush, 0f);
 				drawColumnTabs(context, tabs, mouseX, mouseY, alpha);
+				context.getMatrices().popMatrix();
 			}
 			return;
 		}
@@ -1385,13 +1413,12 @@ public abstract class VeloWindow extends Screen {
 	/** The part of the window that fades in on a page switch: {x, y, w, h} (default: all of the content). */
 	protected int[] pageArea() {
 		int[] stage = stageRect();
-		if (stage != null && stageRight()) {
-			int x = contentX() + STAGE_COLUMN + STAGE_GAP;
-			return new int[] {x, stage[1], stage[0] - STAGE_GAP - x, stage[3]};
-		}
-		if (stage != null) {
+		if (stage != null && titleLayout()) {
 			int x = stage[0] + stage[2] + STAGE_GAP;
 			return new int[] {x, stage[1], contentX() + contentWidth() - x, stage[3]};
+		}
+		if (stage != null) {
+			return new int[] {contentX(), stage[1], stage[0] - STAGE_GAP - contentX(), stage[3]};
 		}
 		return new int[] {contentX(), contentY(), contentWidth(), contentBottom() - contentY()};
 	}

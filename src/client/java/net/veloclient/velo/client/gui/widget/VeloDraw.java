@@ -466,6 +466,89 @@ public final class VeloDraw {
 		submit(context);
 	}
 
+	/**
+	 * The mouse's own light on a tile: what lies within {@code reach} of the pointer brightens - a whisper on the face,
+	 * a little more on the rim - also while the pointer is on a neighbour. Nothing is lit anywhere else.
+	 */
+	public static void spotlight(DrawContext context, float x, float y, float w, float h, float radius,
+			float mx, float my, float reach, int face, int rim) {
+		float nx = Math.max(x, Math.min(x + w, mx)) - mx;
+		float ny = Math.max(y, Math.min(y + h, my)) - my;
+		if (w <= 2 || h <= 2 || reach <= 0 || nx * nx + ny * ny >= reach * reach) {
+			return;
+		}
+		float r = Math.max(0, Math.min(radius, Math.min(w, h) / 2f));
+		begin();
+		if ((face >>> 24) != 0) {
+			// rows that follow the corners, so the light keeps the tile's shape
+			int mid = Math.max(1, (int) Math.ceil((h - 2 * r) / 8f));
+			int rows = 8 + mid;
+			int cols = Math.max(1, (int) Math.ceil(w / 8f));
+			float py = y;
+			float inset = r;
+			for (int i = 1; i <= rows; i++) {
+				float qy = i <= 4 ? y + r * i / 4f : i <= 4 + mid ? y + r + (h - 2 * r) * (i - 4) / mid : y + h - r + r * (i - 4 - mid) / 4f;
+				float d = i < 4 ? r - (qy - y) : i > 4 + mid ? qy - (y + h - r) : 0f;
+				float next = r - (float) Math.sqrt(Math.max(0f, r * r - d * d));
+				for (int c = 0; c < cols; c++) {
+					float u = c / (float) cols;
+					float v = (c + 1) / (float) cols;
+					float ax = x + inset + (w - 2 * inset) * u;
+					float bx = x + inset + (w - 2 * inset) * v;
+					float cx = x + next + (w - 2 * next) * v;
+					float dx = x + next + (w - 2 * next) * u;
+					quad(ax, py, lit(face, ax - mx, py - my, reach), bx, py, lit(face, bx - mx, py - my, reach),
+							cx, qy, lit(face, cx - mx, qy - my, reach), dx, qy, lit(face, dx - mx, qy - my, reach));
+				}
+				py = qy;
+				inset = next;
+			}
+		}
+		// the rim: walked in short pieces, clockwise from the top-left corner
+		float t = 1f;
+		float[][] corners = {{x + r, y + r, (float) Math.PI}, {x + w - r, y + r, (float) Math.PI * 1.5f},
+				{x + w - r, y + h - r, 0f}, {x + r, y + h - r, (float) Math.PI * 0.5f}};
+		float inner = Math.max(0f, r - t);
+		float lx = 0, ly = 0, lix = 0, liy = 0;
+		boolean started = false;
+		for (int side = 0; side <= 4; side++) {
+			float[] k = corners[side % 4];
+			for (int i = 0; i <= (side == 4 ? 0 : 6); i++) {
+				double angle = k[2] + Math.PI / 2 * i / 6;
+				float cos = (float) Math.cos(angle);
+				float sin = (float) Math.sin(angle);
+				float ox = k[0] + cos * r;
+				float oy = k[1] + sin * r;
+				float ix = k[0] + cos * inner;
+				float iy = k[1] + sin * inner;
+				if (started) {
+					int parts = Math.max(1, (int) Math.ceil(Math.hypot(ox - lx, oy - ly) / 6f));
+					for (int p = 0; p < parts; p++) {
+						float u = p / (float) parts;
+						float v = (p + 1) / (float) parts;
+						float ax = lx + (ox - lx) * u, ay = ly + (oy - ly) * u;
+						float bx = lx + (ox - lx) * v, by = ly + (oy - ly) * v;
+						float cx = lix + (ix - lix) * v, cy = liy + (iy - liy) * v;
+						float dx = lix + (ix - lix) * u, dy = liy + (iy - liy) * u;
+						int ca = lit(rim, ax - mx, ay - my, reach);
+						int cb = lit(rim, bx - mx, by - my, reach);
+						quad(ax, ay, ca, bx, by, cb, cx, cy, cb, dx, dy, ca);
+					}
+				}
+				lx = ox;
+				ly = oy;
+				lix = ix;
+				liy = iy;
+				started = true;
+			}
+		}
+		submit(context);
+	}
+
+	private static int lit(int color, float dx, float dy, float reach) {
+		return scaleAlpha(color, falloff((float) Math.sqrt(dx * dx + dy * dy) / reach));
+	}
+
 	/** Smooth falloff, 1 at the centre to 0 at {@code u} = 1. */
 	private static float falloff(float u) {
 		if (u >= 1f) {
