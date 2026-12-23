@@ -23,6 +23,10 @@ public final class GraphicsApi {
 	public static final String OPENGL = "opengl";
 	public static final String DEFAULT = "default";
 	private static final String KEY = "preferredGraphicsBackend:";
+	/** The game resets the API to "default" in an options.txt older than this data version or without one (26.2+). */
+	private static final int API_DATA_VERSION = 4892;
+	/** From here on there is no other options fix below {@link #API_DATA_VERSION}: raising the line skips nothing. */
+	private static final int SAFE_TO_RAISE = 4661;
 
 	private GraphicsApi() {
 	}
@@ -209,16 +213,100 @@ public final class GraphicsApi {
 		Files.writeString(choiceFile(instanceId), value, StandardCharsets.UTF_8);
 	}
 
-	/** Right before a launch: a choice made while the game was open goes in now (once). */
-	public static void applyPending(String instanceId) {
+	/**
+	 * Right before a launch: a choice made while the game was open goes in now, and on 26.2+ options.txt is made so that
+	 * the game doesn't throw the choice away again.
+	 */
+	public static void prepare(String instanceId, String mcVersion) {
 		try {
-			Path file = pending(instanceId);
-			if (Files.exists(file)) {
-				writeOptions(instanceId, Files.readString(file, StandardCharsets.UTF_8).strip());
-				Files.deleteIfExists(file);
+			Path pending = pending(instanceId);
+			boolean waiting = Files.exists(pending);
+			if (waiting) {
+				writeOptions(instanceId, Files.readString(pending, StandardCharsets.UTF_8).strip());
+			}
+			if (!nativeVulkan(mcVersion)) {
+				Files.deleteIfExists(pending);
+				return;
+			}
+			// Vulkan was picked here, but an earlier launcher's options.txt made the game reset it (looked at once)
+			Path repaired = InstancePaths.dir(instanceId).resolve("graphics-api-repaired");
+			if (!Files.exists(repaired)) {
+				if (VULKAN.equals(launcherChoice(instanceId)) && DEFAULT.equals(read(instanceId))) {
+					writeOptions(instanceId, VULKAN);
+				}
+				Files.createDirectories(repaired.getParent());
+				Files.writeString(repaired, "1", StandardCharsets.UTF_8);
+			}
+			// too old a file: the choice stays pending and goes in again once the game has converted it
+			if (keepApi(instanceId)) {
+				Files.deleteIfExists(pending);
+			}
+			// after a start that never finished the game turns "vulkan" into "default" and "default" into "opengl";
+			// Velo's mod tracks real Vulkan crashes itself
+			if (!OPENGL.equals(read(instanceId)) && hasVeloMod(instanceId)) {
+				replaceLine(instanceId, "startedCleanly:false", "startedCleanly:true");
 			}
 		} catch (IOException ignored) {
 			// The game keeps the value it had.
+		}
+	}
+
+	private static boolean keepApi(String instanceId) throws IOException {
+		Path file = options(instanceId);
+		if (!Files.exists(file)) {
+			return true;
+		}
+		List<String> lines = new ArrayList<>(Files.readAllLines(file, StandardCharsets.UTF_8));
+		if (lines.stream().noneMatch(l -> l.startsWith(KEY))) {
+			return true;
+		}
+		int at = -1;
+		for (int i = 0; i < lines.size(); i++) {
+			if (lines.get(i).startsWith("version:")) {
+				at = i;
+				break;
+			}
+		}
+		if (at < 0) {
+			lines.add(0, "version:" + API_DATA_VERSION);
+		} else {
+			int version;
+			try {
+				version = Integer.parseInt(lines.get(at).substring("version:".length()).strip());
+			} catch (NumberFormatException e) {
+				return false;
+			}
+			if (version >= API_DATA_VERSION) {
+				return true;
+			}
+			if (version < SAFE_TO_RAISE) {
+				return false;
+			}
+			lines.set(at, "version:" + API_DATA_VERSION);
+		}
+		Files.write(file, lines, StandardCharsets.UTF_8);
+		return true;
+	}
+
+	private static void replaceLine(String instanceId, String from, String to) throws IOException {
+		Path file = options(instanceId);
+		if (!Files.exists(file)) {
+			return;
+		}
+		List<String> lines = new ArrayList<>(Files.readAllLines(file, StandardCharsets.UTF_8));
+		if (lines.contains(from)) {
+			lines.replaceAll(l -> l.equals(from) ? to : l);
+			Files.write(file, lines, StandardCharsets.UTF_8);
+		}
+	}
+
+	private static boolean hasVeloMod(String instanceId) throws IOException {
+		Path mods = InstancePaths.modsDir(instanceId);
+		if (!Files.isDirectory(mods)) {
+			return false;
+		}
+		try (java.util.stream.Stream<Path> files = Files.list(mods)) {
+			return files.map(f -> f.getFileName().toString()).anyMatch(n -> n.startsWith("velo-client") && n.endsWith(".jar"));
 		}
 	}
 
