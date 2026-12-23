@@ -119,12 +119,30 @@ type ArtJob = Box<dyn FnOnce() + Send>;
 /// fills in top to bottom without fifty threads fighting for the cores, and what the thread keeps for itself (the aura atlas) is
 /// loaded once. The UI thread never waits for it.
 pub fn art_task<T: Send + 'static>(ui: &mut Ui, work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(&mut Ui, T) + 'static) {
-    static QUEUE: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<ArtJob>>> = std::sync::OnceLock::new();
+    static QUEUE: Queue = std::sync::OnceLock::new();
+    queued(&QUEUE, "velo-art", ui, work, done);
+}
+
+/// [`art_task`] with a thread of its own for what is read out of the mod jars, so a list shows before its jars are open.
+pub fn jar_task<T: Send + 'static>(ui: &mut Ui, work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(&mut Ui, T) + 'static) {
+    static QUEUE: Queue = std::sync::OnceLock::new();
+    queued(&QUEUE, "velo-jars", ui, work, done);
+}
+
+/// The Doctor's checks, one profile after the other: each reads every jar of its profile.
+pub fn doctor_task<T: Send + 'static>(ui: &mut Ui, work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(&mut Ui, T) + 'static) {
+    static QUEUE: Queue = std::sync::OnceLock::new();
+    queued(&QUEUE, "velo-doctor", ui, work, done);
+}
+
+type Queue = std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<ArtJob>>>;
+
+fn queued<T: Send + 'static>(queue: &'static Queue, name: &str, ui: &mut Ui, work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(&mut Ui, T) + 'static) {
     let id = wait_for(done);
     let mut handle = ui.handle();
-    let queue = QUEUE.get_or_init(|| {
+    let queue = queue.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::channel::<ArtJob>();
-        let _ = std::thread::Builder::new().name("velo-art".into()).spawn(move || rx.into_iter().for_each(|job| job()));
+        let _ = std::thread::Builder::new().name(name.into()).spawn(move || rx.into_iter().for_each(|job| job()));
         std::sync::Mutex::new(tx)
     });
     let job: ArtJob = Box::new(move || {

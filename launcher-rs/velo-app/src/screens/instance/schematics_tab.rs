@@ -208,7 +208,7 @@ fn draw_into(ui: &mut Ui, picture: NodeId, file: PathBuf) {
         ui.set_image(picture, known);
         return;
     }
-    widgets::background(
+    widgets::art_task(
         ui,
         move || schem_preview::of(&file),
         move |ui, image| {
@@ -229,6 +229,7 @@ fn back_link(ui: &mut Ui, tab: &Rc<Tab>, place: &str) -> NodeId {
     ui.set_graphic(back, Some(glyph));
     ui.set_graphic_text_gap(back, 8.0);
     ui.set_classes(back, &["button", "v-btn", "v-btn-small", "v-ghost", "no-motion"]);
+    ui.add_class(back, "v-escape");
     ui.set_min_width(back, USE_PREF_SIZE);
     let tab = tab.clone();
     ui.on_action(back, move |ui, _| {

@@ -252,7 +252,7 @@ pub fn problems(ui: &mut Ui, instance: &Instance, done: impl FnOnce(&mut Ui, usi
     }
     let env = crate::app::app().env.clone();
     let instance = instance.clone();
-    widgets::background(
+    widgets::doctor_task(
         ui,
         move || velo_doctor::doctor::check(&velo_doctor::context::Context::new(env), &instance).ok().map(|d| serious(&d)),
         move |ui, found| {

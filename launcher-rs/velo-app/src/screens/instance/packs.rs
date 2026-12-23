@@ -12,7 +12,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use velo_core::data::installed_assets::{self, InstalledAsset, Kind};
 use velo_core::instance::Instance;
 use velo_core::modrinth::{self, ProjectVersion, SearchHit};
@@ -113,6 +113,14 @@ pub fn text_color() -> Rgba {
     widgets::argb(crate::app::app().theme().text)
 }
 
+/// Decoded project icons kept by address, so a tab shown again has them at once.
+const MAX_ICONS: usize = 400;
+
+thread_local! {
+    static ICONS: RefCell<HashMap<String, Image>> = RefCell::default();
+    static BADGES: RefCell<HashMap<String, Vec<String>>> = RefCell::default();
+}
+
 /// `iconView(url, size)`: the logo until the project's own icon is there.
 pub fn icon_view(ui: &mut Ui, url: Option<&str>, size: f64) -> NodeId {
     let view = ui.image_view(res::resource("logo.png", size, size));
@@ -125,16 +133,30 @@ pub fn icon_view(ui: &mut Ui, url: Option<&str>, size: f64) -> NodeId {
     ui.add_class(holder, "instance-icon-custom");
     if let Some(url) = url.filter(|u| !u.trim().is_empty()) {
         let (loader, url) = (crate::app::app().net.icons.clone(), url.to_string());
-        // already fetched: there when the card first shows
-        if let Some(image) = loader.cached(&url).and_then(|b| Image::from_bytes(&b)) {
+        if let Some(image) = ICONS.with(|i| i.borrow().get(&url).cloned()) {
             ui.set_image(view, Some(image));
             return holder;
         }
-        widgets::background(ui, move || loader.fetch(&url).and_then(|b| Image::from_bytes(&b)), move |ui, image| {
-            if let (true, Some(image)) = (ui.exists(view), image) {
+        let key = url.clone();
+        let done = move |ui: &mut Ui, image: Option<Image>| {
+            let Some(image) = image else { return };
+            ICONS.with(|i| {
+                let mut icons = i.borrow_mut();
+                if icons.len() >= MAX_ICONS {
+                    icons.clear();
+                }
+                icons.insert(key, image.clone());
+            });
+            if ui.exists(view) {
                 ui.set_image(view, Some(image));
             }
-        });
+        };
+        // already downloaded: only the decoding is left, in list order; else each download on its own thread
+        if let Some(bytes) = loader.cached(&url) {
+            widgets::art_task(ui, move || Image::from_bytes(&bytes), done);
+        } else {
+            widgets::background(ui, move || loader.fetch(&url).and_then(|b| Image::from_bytes(&b)), done);
+        }
     }
     holder
 }
@@ -378,33 +400,42 @@ type JarInfo = Option<(Option<String>, Option<String>, Option<String>, Option<Ve
 
 thread_local! {
     static JAR_INFO: RefCell<HashMap<String, JarInfo>> = RefCell::default();
-    /// Time spent reading jars on the UI thread since the list was last filled.
-    static JAR_SPENT: Cell<Duration> = const { Cell::new(Duration::ZERO) };
 }
 
-/// How long one list build may read jars itself, so that its cards are filled when they first show.
-const JAR_BUDGET: Duration = Duration::from_millis(150);
-
-/// `then` with what the jar says: at once when it is known or there is time left to read it, else from the background.
+/// `then` with what the jar says: at once when it is known, else from the background.
 fn with_jar_info(ui: &mut Ui, file: &Path, then: impl FnOnce(&mut Ui, JarInfo) + 'static) {
     let key = author_key(file);
     if let Some(known) = key.as_ref().and_then(|k| JAR_INFO.with(|m| m.borrow().get(k).cloned())) {
         return then(ui, known);
     }
-    let keep = move |ui: &mut Ui, info: JarInfo| {
+    let path = file.to_path_buf();
+    widgets::jar_task(ui, move || jar_card_info(&path), move |ui, info| {
         if let Some(key) = key {
             JAR_INFO.with(|m| m.borrow_mut().insert(key, info.clone()));
         }
         then(ui, info);
+    });
+}
+
+/// The server rules a mod breaks, as badges in one box: what was found last shows at once, the jar is read again behind.
+fn rule_badges(ui: &mut Ui, file: &Path, asset: &InstalledAsset) -> NodeId {
+    let holder = ui.hbox(6.0, &[]);
+    ui.set_alignment(holder, Pos::CenterLeft);
+    let fill = move |ui: &mut Ui, rules: &[String]| {
+        let badges: Vec<NodeId> = rules.iter().map(|rule| widgets::label(ui, rule, &["server-rule-badge"])).collect();
+        ui.rebuild(holder, &badges);
+        ui.set_shown(holder, !badges.is_empty());
     };
-    if JAR_SPENT.get() < JAR_BUDGET {
-        let start = Instant::now();
-        let info = jar_card_info(file);
-        JAR_SPENT.set(JAR_SPENT.get() + start.elapsed());
-        return keep(ui, info);
-    }
-    let path = file.to_path_buf();
-    widgets::background(ui, move || jar_card_info(&path), keep);
+    let key = file.display().to_string();
+    fill(ui, &BADGES.with(|b| b.borrow().get(&key).cloned()).unwrap_or_default());
+    let (env, file, asset) = (crate::app::app().env.clone(), file.to_path_buf(), asset.clone());
+    widgets::jar_task(ui, move || velo_core::data::server_profiles::badges_for(&env, &file, Some(&asset)), move |ui, rules| {
+        if ui.exists(holder) && BADGES.with(|b| b.borrow().get(&key) != Some(&rules)) {
+            fill(ui, &rules);
+            BADGES.with(|b| b.borrow_mut().insert(key, rules));
+        }
+    });
+    holder
 }
 
 /// What a jar says about itself (mods Modrinth doesn't know): name, description, version, icon.
@@ -629,6 +660,7 @@ fn add_panel(ui: &mut Ui, pack: &Rc<Pack>, installed: Refresh) -> NodeId {
         let pack = pack.clone();
         parts::button_icon(ui, "chevron-left", "Installed", Button::Plain, move |ui| close_add(ui, &pack))
     };
+    ui.add_class(back, "v-escape");
     let only = widgets::label(ui, &format!("Only what fits {}", data::version_of(&pack.instance)), &["pk-only"]);
     ui.set_min_width(only, USE_PREF_SIZE);
     let bar = ui.hbox(10.0, &[back, search_box, only]);
@@ -973,7 +1005,6 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
     let env = crate::app::app().env.clone();
     ui.rebuild(list, &[]);
     selection.begin_rows();
-    JAR_SPENT.set(Duration::ZERO);
     let _ = std::fs::create_dir_all(folder);
     let mut files: Vec<PathBuf> = match std::fs::read_dir(folder) {
         Ok(d) => d.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect(),
@@ -1084,7 +1115,8 @@ fn add_rows_in_batches(ui: &mut Ui, list: NodeId, rows: Vec<Box<dyn FnOnce(&mut 
         g.get()
     });
     let mut rows = rows.into_iter();
-    for row in rows.by_ref().take(24) {
+    // about what fits the window
+    for row in rows.by_ref().take(12) {
         row(ui);
     }
     let rest: Rc<RefCell<std::vec::IntoIter<Box<dyn FnOnce(&mut Ui)>>>> = Rc::new(RefCell::new(rows.collect::<Vec<_>>().into_iter()));
@@ -1232,9 +1264,7 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
         notes.push(b);
     }
     if kind == Kind::Mod {
-        for rule in velo_core::data::server_profiles::badges_for(&crate::app::app().env, file, Some(asset)) {
-            notes.push(widgets::label(ui, &rule, &["server-rule-badge"]));
-        }
+        notes.push(rule_badges(ui, file, asset));
     }
     let progress = ui.progress_bar(0.0);
     ui.set_pref_width(progress, 90.0);
@@ -1449,39 +1479,20 @@ fn author_label(ui: &mut Ui, file: &Path, project_id: Option<&str>) -> NodeId {
         ui.set_text(label, &if cached.is_empty() { String::new() } else { format!("by {cached}") });
         return label;
     }
-    if JAR_SPENT.get() < JAR_BUDGET {
-        let start = Instant::now();
-        let authors = read_authors(file).unwrap_or_default();
-        JAR_SPENT.set(JAR_SPENT.get() + start.elapsed());
-        // none in the file and a known project: Modrinth is asked below
-        if !authors.is_empty() || project_id.is_none() {
-            if !authors.is_empty() {
-                ui.set_text(label, &format!("by {authors}"));
-            }
-            AUTHORS.with(|a| a.borrow_mut().insert(key, authors));
-            return label;
-        }
-    }
     let (file, project) = (file.to_path_buf(), project_id.map(str::to_string));
-    widgets::background(
-        ui,
-        move || {
-            let mut authors = read_authors(&file).unwrap_or_default();
-            if authors.is_empty() {
-                // packs, shaders and mods without authors in their file: the Modrinth project's owner
-                if let Some(p) = project {
-                    authors = modrinth::owner(&p);
-                }
-            }
-            authors
-        },
-        move |ui, authors| {
-            AUTHORS.with(|a| a.borrow_mut().insert(key, authors.clone()));
-            if ui.exists(label) {
-                ui.set_text(label, &if authors.is_empty() { String::new() } else { format!("by {authors}") });
-            }
-        },
-    );
+    let show = move |ui: &mut Ui, key: String, authors: String| {
+        AUTHORS.with(|a| a.borrow_mut().insert(key, authors.clone()));
+        if ui.exists(label) {
+            ui.set_text(label, &if authors.is_empty() { String::new() } else { format!("by {authors}") });
+        }
+    };
+    widgets::jar_task(ui, move || read_authors(&file).unwrap_or_default(), move |ui, authors| {
+        // packs, shaders and mods without authors in their file: the Modrinth project's owner
+        match project.filter(|_| authors.is_empty()) {
+            Some(p) => widgets::background(ui, move || modrinth::owner(&p), move |ui, owner| show(ui, key, owner)),
+            None => show(ui, key, authors),
+        }
+    });
     label
 }
 

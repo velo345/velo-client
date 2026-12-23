@@ -356,7 +356,27 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
     if let Some(badge) = badge {
         ui.set_shown(badge, false);
     }
-    open(ui, &first);
+    let arriving = crate::app::app().page_body(ui, "pf-main").is_none() && !crate::shell::motion::off();
+    if arriving {
+        // coming to the page: it shows at once, the list is built when it has been painted
+        for (name, button, _) in nav_buttons.iter() {
+            ui.toggle_class(*button, "snav-active", *name == first);
+        }
+        let waiting = crate::screens::skeleton_more::grid(ui, 6, 260.0, 96.0);
+        ui.set_children(section_host, &[waiting]);
+        let (open, built) = (open.clone(), built.clone());
+        ui.after_first_frame(move |ui| {
+            // (unless a tab was picked in the meantime)
+            if ui.exists(section_host) && built.borrow().is_empty() {
+                open(ui, &first);
+                if let Some(section) = ui.children(section_host).first().copied() {
+                    crate::shell::motion::popover(ui, section);
+                }
+            }
+        });
+    } else {
+        open(ui, &first);
+    }
     crate::screens::library::problems(ui, instance, move |ui, serious, first| apply(ui, serious, first));
     ui.stack(&[root, overlay_host])
 }
