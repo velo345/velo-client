@@ -21,11 +21,6 @@ public final class VoiceChatModule extends AbstractModule implements Configurabl
 	}
 
 	@Override
-	public boolean isNew() {
-		return true;
-	}
-
-	@Override
 	public void onEnable() {
 		VoiceConfig c = VoiceConfig.get();
 		if (!c.enabled) {

@@ -2166,6 +2166,13 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		Runnable toggle = () -> QuickToggles.toggle(m);
 		hit(live, top, height, x, y, w, h, () -> go(new Page(Kind.MODULE, catOf(m), m))).alt = toggle;
 		hit(live, top, height, sx - 5f, switchTop, sw + 12f, sh + 14f, toggle);
+		if (m.isNew()) {
+			Text badge = B("NEW");
+			float bw = tw(badge) + 10f;
+			float bx = glass ? x + w - bw - 7f : x + 22f;   // classic: the switch is top right, so next to the pin
+			rect(c, bx, y + 7f, bw, 13f, 4f, glass ? tone() : acc(), a);
+			text(c, badge, bx + 5f, y + 10f, glass ? onTone() : onAcc(), a);
+		}
 		boolean pinned = QuickToggles.isFavorite(m.id());
 		if (pinned || hover) {
 			boolean ph = live && inside(x + 3f, y + 3f, 19f, 19f);

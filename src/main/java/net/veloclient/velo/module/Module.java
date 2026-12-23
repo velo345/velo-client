@@ -28,7 +28,7 @@ public interface Module {
 	}
 
 	/** The modules that are new in the current release (cleared when the next one ships). */
-	java.util.Set<String> NEW = java.util.Set.of("velo-rewind", "numbered-inventories", "color-codes", "shield-indicator");
+	java.util.Set<String> NEW = java.util.Set.of("anti-crasher", "velo-shaders-info", "size-lod", "christmas");
 
 	/**
 	 * Why this module can't work right now even when switched on (another mod does its job, say), or null. The menu
