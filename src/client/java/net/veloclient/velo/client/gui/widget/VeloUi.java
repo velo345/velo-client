@@ -85,6 +85,11 @@ public final class VeloUi {
 
 	/** Opens a web page in the player's browser (checkout, ads) - plain OS command, works on every version. */
 	public static void openUrl(String url) {
+		// Links can come from the server: only web pages, never file:, UNC or app protocol handlers.
+		if (url == null || !(url.regionMatches(true, 0, "https://", 0, 8) || url.regionMatches(true, 0, "http://", 0, 7))) {
+			net.veloclient.velo.VeloClient.LOGGER.warn("Not opening a non-web link");
+			return;
+		}
 		try {
 			String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
 			String[] command = os.contains("win") ? new String[] {"rundll32", "url.dll,FileProtocolHandler", url}

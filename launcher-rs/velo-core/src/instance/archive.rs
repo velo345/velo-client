@@ -91,7 +91,8 @@ pub fn import_from(env: &Env, zip_file: &Path, name: &str, fallback_version: &st
         created_at_epoch_millis: files::now_millis(),
         ram_min_mb: metadata_or.and_then(|m| m.ram_min_mb),
         ram_max_mb: metadata_or.and_then(|m| m.ram_max_mb),
-        extra_jvm_args: metadata_or.and_then(|m| m.extra_jvm_args.clone()),
+        // Never taken from an imported zip: JVM args can run code (-javaagent).
+        extra_jvm_args: None,
         unknown: Map::new(),
     };
     store::save(env, &instance)?;
