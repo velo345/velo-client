@@ -109,3 +109,7 @@ box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,
 .rs .bar>i{background:var(--acc)}
 .rs .seg i{background:var(--acc)}.rs .seg span.on{color:#fff}
 .rs .sel{box-shadow:inset 0 0 0 2px var(--acc)!important}
+
+.btn.w,.tmenu .m:hover,.tmenu .m.on{background:color-mix(in srgb,var(--acc) 68%,transparent);color:#fff;-webkit-backdrop-filter:blur(22px) saturate(1.3);backdrop-filter:blur(22px) saturate(1.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.12)}
+.btn.w:hover{background:color-mix(in srgb,var(--acc) 82%,transparent);filter:none}
+.song .btn.w{background:#fff;color:var(--dark);box-shadow:none}

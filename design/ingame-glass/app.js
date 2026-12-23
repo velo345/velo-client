@@ -69,8 +69,8 @@ function frame(id,title,right,body){
 const wallet=`<div class="chip"><img class="coin" src="${IMG.coin}"><span>2,450</span></div>`;
 function song(style){return `<div class="glass song in3" style="${style}">
   <div class="cover" style="${bgi('cl_koi_pond')}"></div><div style="flex:1;min-width:0">
-  <div style="display:flex;align-items:center;gap:10px"><b>Midnight Drive</b><span class="eq" style="margin-left:auto"><i></i><i></i><i></i></span></div>
-  <div class="mute" style="font-size:14px">Neon Harbor</div><div class="bar" style="margin:9px 0 4px"><i style="width:44%"></i></div>
+  <div style="display:flex;align-items:center;gap:10px"><b>Midnight Drive</b></div>
+  <div style="display:flex;align-items:flex-end"><span class="mute" style="font-size:14px">Neon Harbor</span><span class="eq" style="margin-left:auto"><i></i><i></i><i></i></span></div><div class="bar" style="margin:5px 0 4px"><i style="width:44%"></i></div>
   <div class="faint" style="display:flex;justify-content:space-between;font-size:12px"><span>1:32</span><span>3:28</span></div></div>
   <div class="btn sq s">${ic('prev')}</div><div class="btn sq w">${ic('pause')}</div><div class="btn sq s">${ic('next')}</div></div>`}
 
