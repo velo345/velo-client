@@ -1439,7 +1439,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	private void renderFull(DrawContext c, float x, float y, float w, float h, float a, boolean live) {
 		float rowTop = y + 18f;
 		img(c, LOGO, x + 22f, rowTop, 26f, WHITE, a);
-		float sb = x + w - 22f - 26f;
+		float closeX = x + w - 22f - 26f;
+		roundButton(c, "d_x", closeX, rowTop, 26f, a, this::closeToGame);
+		float sb = closeX - 32f;
 		roundButton(c, "d_shrink", sb, rowTop, 26f, a, () -> setExpanded(false));
 		float profX = renderProfileButton(c, sb - 8f, rowTop + 2f, a);
 		float px = x + 60f;
