@@ -32,13 +32,26 @@ pub fn gate_tls() -> Option<ureq::tls::TlsConfig> {
 
 /// Requests go out with the headers Java's client sends: its User-Agent, no Accept, no Accept-Encoding.
 pub fn agent(timeout: Duration) -> ureq::Agent {
+    agent_keeping(timeout, 3)
+}
+
+/// One agent for every file download: thousands of small assets come from the same few hosts, and a fresh agent each
+/// time meant a new TCP and TLS handshake per file.
+fn downloads() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| agent_keeping(Duration::from_secs(120), 16))
+}
+
+fn agent_keeping(timeout: Duration, idle_per_host: usize) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
         .user_agent(USER_AGENT.get_or_init(|| "Java-http-client/25".into()).as_str())
         .accept("")
         .accept_encoding("")
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_global(Some(timeout))
-        .http_status_as_error(false);
+        .http_status_as_error(false)
+        .max_idle_connections(64)
+        .max_idle_connections_per_host(idle_per_host);
     #[cfg(debug_assertions)]
     let config = match gate_tls() {
         Some(tls) => config.tls_config(tls),
@@ -190,7 +203,7 @@ pub fn transferred() -> u64 {
 }
 
 fn download_once(url: &str, temp: &Path, on_bytes: &(dyn Fn(u64) + Sync)) -> Result<()> {
-    let response = agent(Duration::from_secs(120)).get(url).call().with_context(|| format!("downloading {url}"))?;
+    let response = downloads().get(url).call().with_context(|| format!("downloading {url}"))?;
     let status = response.status().as_u16();
     if status >= 400 {
         bail!("HTTP {status} downloading {url}");

@@ -130,13 +130,28 @@ impl AuthSession {
                 }
             }
             let text = gson::to_string(file).map_err(io::Error::other)?;
-            std::fs::write(&tmp, text)?;
+            write_private(&tmp, text.as_bytes())?;
             move_into_place(&tmp, &path)
         })();
         if let Err(e) = result {
             // Never fatal: the session still works for this run.
             log::warn(format!("Failed to save account session: {e}"));
         }
+    }
+}
+
+/// The file holds sign-in tokens: nobody else on this computer gets to read it.
+fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let _ = std::fs::remove_file(path);
+        std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?.write_all(bytes)
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(path, bytes)
     }
 }
 
