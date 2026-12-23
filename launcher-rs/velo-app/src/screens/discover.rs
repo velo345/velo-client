@@ -224,11 +224,9 @@ fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
 
     let frame = ui.pane(&[]);
     ui.set_min_size(frame, 0.0, 0.0);
-    widgets::follow_clip(ui, frame, 32.0);
+    widgets::follow_clip(ui, frame, 8.0);
     let pictures: Vec<Image> = art(&id).iter().filter_map(|b| Image::from_bytes(b)).collect();
     let views = pictures.first().map(|first| (cover(ui, frame, first), cover(ui, frame, first)));
-    let shade = ui.region();
-    ui.add_class(shade, "disc-shade");
     if views.is_none() {
         ui.set_style(frame, &format!("-fx-background-color: linear-gradient(to bottom right, derive({accent}, -30%), derive({accent}, -80%));"));
     }
@@ -237,7 +235,7 @@ fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
     let icon_box = ui.stack(&[]);
     ui.set_min_size(icon_box, 76.0, 76.0);
     ui.set_max_size(icon_box, 76.0, 76.0);
-    widgets::round_clip(ui, icon_box, 76.0, 76.0, 32.0);
+    widgets::round_clip(ui, icon_box, 76.0, 76.0, 8.0);
     let set_icon = move |ui: &mut Ui, image: Image| {
         let view = ui.image_view(Some(image));
         ui.set_fit_width(view, 76.0);
@@ -333,7 +331,7 @@ fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
             ui.set_min_size(holder, 92.0, 54.0);
             ui.set_max_size(holder, 92.0, 54.0);
             cover(ui, holder, picture);
-            widgets::round_clip(ui, holder, 92.0, 54.0, 16.0);
+            widgets::round_clip(ui, holder, 92.0, 54.0, 6.0);
             let tile = ui.stack(&[holder]);
             ui.add_class(tile, "disc-thumb");
             if i == 0 {
@@ -384,16 +382,21 @@ fn partner_hero(ui: &mut Ui, p: &Value, joiner: &Rc<Joiner>) -> NodeId {
     }
     let act = ui.hbox(10.0, &[copy, join]);
     ui.set_alignment(act, Pos::CenterRight);
-    let right = ui.vbox(14.0, &[thumbs, act]);
-    ui.set_alignment(right, Pos::BottomRight);
+    ui.add_class(thumbs, "disc-thumbs");
+    ui.set_max_size(thumbs, USE_PREF_SIZE, USE_PREF_SIZE);
+    ui.set_shown(thumbs, pictures.len() > 1);
 
     let space = widgets::hspacer(ui);
-    let foot = ui.hbox(16.0, &[left, space, right]);
-    ui.set_alignment(foot, Pos::BottomLeft);
-    ui.set_padding(foot, 26.0);
-    ui.set_max_height(foot, USE_PREF_SIZE);
-    let hero = ui.stack(&[frame, shade, foot]);
-    ui.set_child_alignment(foot, Pos::BottomCenter);
+    let foot = ui.hbox(16.0, &[left, space, act]);
+    ui.set_alignment(foot, Pos::CenterLeft);
+    ui.add_class(foot, "disc-foot");
+    let picture = ui.stack(&[frame, thumbs]);
+    ui.set_child_alignment(thumbs, Pos::BottomRight);
+    ui.set_margin(thumbs, (0.0, 12.0, 12.0, 0.0));
+    ui.set_min_size(picture, 0.0, 0.0);
+    ui.set_vgrow(picture, Priority::Always);
+    let hero = ui.vbox(0.0, &[picture, foot]);
+    ui.add_class(hero, "disc-card");
     ui.set_min_width(hero, 0.0);
     ui.set_pref_width(hero, 0.0);
     hero

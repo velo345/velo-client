@@ -320,7 +320,13 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
     }
 
     ui.set_vgrow(section_host, Priority::Always);
-    let root = ui.vbox(12.0, &[head, tabs, note, section_host]);
+    // glass for the chrome (name and tabs), a solid sheet for the content
+    let chrome = ui.vbox(10.0, &[head, tabs]);
+    ui.add_class(chrome, "pf-chrome");
+    let body = ui.vbox(12.0, &[note, section_host]);
+    ui.add_class(body, "pf-body");
+    ui.set_vgrow(body, Priority::Always);
+    let root = ui.vbox(10.0, &[chrome, body]);
     ui.add_class(root, "pf-main");
     let first = LAST_SECTION.with(|l| l.borrow().get(&id).cloned()).unwrap_or_else(|| "Mods".into());
     let badge = nav_buttons.iter().find(|(n, ..)| n == "Doctor").and_then(|(.., b)| *b);

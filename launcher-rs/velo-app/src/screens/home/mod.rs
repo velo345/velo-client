@@ -108,8 +108,15 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     let play_column = ui.vbox(10.0, &[play_card, footer]);
     ui.set_alignment(play_column, Pos::TopLeft);
     ui.set_max_size(play_column, USE_PREF_SIZE, USE_PREF_SIZE);
-    ui.set_child_alignment(play_column, Pos::BottomLeft);
-    ui.set_margin(play_column, (0.0, 0.0, BAR_ROOM + 22.0, 64.0));
+    ui.set_child_alignment(play_column, Pos::BottomCenter);
+    ui.set_margin(play_column, (0.0, 0.0, BAR_ROOM + 12.0, 0.0));
+    // where Play leads, over the player's head
+    let headline = bar.headline(ui);
+    ui.add_class(headline, "home-headline");
+    ui.set_alignment(headline, Pos::Center);
+    ui.set_max_size(headline, 860.0, USE_PREF_SIZE);
+    ui.set_child_alignment(headline, Pos::TopCenter);
+    ui.set_margin(headline, (10.0, 0.0, 0.0, 0.0));
     ui.set_pick_on_bounds(play_column, false);
 
     let center = ui.vbox(0.0, &[top_row, lobby]);
@@ -147,7 +154,7 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     ui.set_hgrow(center, Priority::Always);
     ui.set_margin(right_scroll, (0.0, 16.0, BAR_ROOM, 0.0));
     ui.set_pick_on_bounds(columns, false);
-    let layout = ui.stack(&[columns, play_column]);
+    let layout = ui.stack(&[columns, headline, play_column]);
     ui.set_pick_on_bounds(layout, false);
     ui.set_min_size(layout, 0.0, 0.0);
     ui.add_all(hero, &[fade, layout]);

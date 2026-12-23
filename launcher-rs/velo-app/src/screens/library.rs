@@ -93,8 +93,11 @@ pub fn present(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>, main: NodeId)
     let list = side(app, ui, selected);
     ui.set_hgrow(main, Priority::Always);
     ui.set_min_width(main, 0.0);
-    let page = ui.hbox(0.0, &[list, main]);
+    let page = ui.hbox(10.0, &[list, main]);
+    ui.add_class(page, "pf-split");
     app.set_content(ui, page);
+    // the list and the profile are solid panels of their own, not one pane of glass
+    ui.remove_class(app.content(), "v-page");
     app.shell().top_bar.set_title(ui, "");
     ui.set_padding(app.content(), (0.0, 0.0, 0.0, 0.0));
 }
