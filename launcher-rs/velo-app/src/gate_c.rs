@@ -289,7 +289,8 @@ pub fn start_window_script(app: &Rc<App>, ui: &mut Ui, file: &str, out: PathBuf)
     }
     let _ = std::fs::create_dir_all(&out);
     let mut steps: std::collections::VecDeque<Step> = std::collections::VecDeque::new();
-    steps.push_back(Step::Wait(8000));
+    // 0 for pictures of the startup itself
+    steps.push_back(Step::Wait(velo_system::flags::get("velo.windowScriptDelay").and_then(|d| d.parse().ok()).unwrap_or(8000)));
     for line in std::fs::read_to_string(file).unwrap_or_default().lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
         let Some((name, actions)) = line.split_once(' ') else { continue };
         for action in actions.split(';') {

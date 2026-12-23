@@ -5,6 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 use velo_core::data::emotes::{Animation, Folds};
 use velo_core::data::gif_frames;
@@ -454,7 +455,7 @@ pub(crate) const HOLD_PITCH: f64 = -18.0;
 pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option<&[gif_frames::Frame]>, decorate: Option<Decorate>) -> Option<NodeId> {
     let skin = Skin::from_png(skin_png)?;
     let hat = PARTY_HAT.with(Cell::get);
-    let IdleScene { mut scene, root, model, rig, camera, yaw, joints, mut limbs, on_body, bones, tilt } = idle_scene(&skin, slim, hat);
+    let IdleScene { mut scene, root, model, rig, camera, yaw, joints, limbs, on_body, bones, tilt } = idle_scene(&skin, slim, hat);
     let cape_model = super::add_cape(&mut scene, on_body, cape);
     let view = sub_scene(ui, scene, root, camera);
     let me = Viewer::new(view.clone(), model, rig, camera, yaw, 18.0);
@@ -514,6 +515,9 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
     let mut shown: Option<IdlePose> = None;
     let mut from: Option<(IdlePose, u64)> = None;
     let pace = view.pace();
+    let limbs = Rc::new(RefCell::new(limbs));
+    let clock: Rc<Cell<(f64, Instant)>> = Rc::new(Cell::new((phase, Instant::now())));
+    ui.set_data(wrapper, Understudy { me: me.clone(), joints: Rc::new(joints.clone()), limbs: limbs.clone(), tilt, user_yaw: user_yaw.clone(), tempo, clock: clock.clone() });
     crate::scene3d::view::while_shown_paced(ui, wrapper, Some(pace.clone()), move |ui, now| {
         // The quiet breathing is drawn at 30 frames a second: the figure is rasterised on the CPU here (Java: GPU), and
         // every frame repaints the whole window. Anything the player does (wave, emote, drag, easing back) runs at 60.
@@ -563,6 +567,7 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
         };
         last = Some(now);
         let t = (now - begin) as f64 / 1e9 * tempo + phase;
+        clock.set((t, Instant::now()));
         if wave_start.is_none() && tour_wave {
             want_wave = true;
         }
@@ -621,7 +626,7 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
         me.set_yaw(ui, pose.yaw);
         let joints = &joints;
         view.update(ui, |s| {
-            apply_idle(s, joints, &mut limbs, rig, &pose);
+            apply_idle(s, joints, &mut limbs.borrow_mut(), rig, &pose);
             s.set_transform(tilt, x_rotate(pose.tilt));
             if let Some([about_x, about_z]) = shield.get() {
                 let [bx, bz] = pose.folds[1].map(|v| f64::from(v).to_degrees());
@@ -636,6 +641,38 @@ pub fn create_idle_viewer(ui: &mut Ui, skin_png: &[u8], slim: bool, cape: Option
         }
     });
     Some(wrapper)
+}
+
+/// Keeps a player breathing after its node is gone (the place shows it behind other pages): the same figure, carried
+/// on from the moment it was last drawn.
+#[derive(Clone)]
+pub struct Understudy {
+    me: Viewer,
+    joints: Rc<Vec<Joint>>,
+    limbs: Rc<RefCell<Vec<BendLimb>>>,
+    tilt: TransformId,
+    user_yaw: Rc<Cell<f64>>,
+    tempo: f64,
+    /// the idle's own time at its last frame, and when that was
+    clock: Rc<Cell<(f64, Instant)>>,
+}
+
+impl Understudy {
+    pub fn figure(&self, floor: &Cell<Option<f64>>) -> crate::place::Figure {
+        let (t, at) = self.clock.get();
+        let pose = idle_pose(t + at.elapsed().as_secs_f64() * self.tempo, 0.0, 0.0, self.user_yaw.get());
+        let mut state = self.me.view.state.borrow_mut();
+        let s = &mut state.scene;
+        apply_idle(s, &self.joints, &mut self.limbs.borrow_mut(), self.me.rig, &pose);
+        s.set_transform(self.tilt, x_rotate(pose.tilt));
+        s.set_transform(self.me.yaw, super::model::y_rotate(pose.yaw));
+        crate::place::Figure::standing(&state.scene, self.me.rig, floor)
+    }
+}
+
+/// The stand-in of a viewer made by [`create_idle_viewer`].
+pub fn understudy(ui: &Ui, node: NodeId) -> Option<Understudy> {
+    ui.data::<Understudy>(node).map(|v| (*v).clone())
 }
 
 /// A turn about the left elbow, for what the hand carries.

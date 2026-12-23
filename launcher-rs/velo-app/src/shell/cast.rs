@@ -41,6 +41,8 @@ thread_local! {
     static PET_TRY: RefCell<Option<Option<String>>> = const { RefCell::new(None) };
     /// you as last seen, kept on stage while the next page builds its own viewer
     static LAST: RefCell<Option<Actor>> = const { RefCell::new(None) };
+    /// keeps that last figure of you moving while no page builds a viewer
+    static DOUBLE: RefCell<Option<(skin3d::Understudy, Rc<Cell<Option<f64>>>)>> = const { RefCell::new(None) };
 }
 
 /// The Locker and the Store show another pet (or none) than the equipped one; `None` = the equipped one again.
@@ -148,6 +150,7 @@ fn start(ui: &mut Ui, place: &PlaceView) {
                 let actor = Actor { id: m.id, figure, right, forward, turn };
                 if m.slot == 0 {
                     LAST.set(Some(actor.clone()));
+                    DOUBLE.set(skin3d::understudy(ui, m.viewer).map(|u| (u, m.floor.clone())));
                 }
                 actors.push(actor);
                 follow(ui, &p, m);
@@ -156,10 +159,16 @@ fn start(ui: &mut Ui, place: &PlaceView) {
                     actors.extend(pet_actor(ui, &p, began.elapsed().as_secs_f32()));
                 }
             }
-            // between two pages that both show you, the last picture of you stays
+            // on pages without a viewer of you (and between two that have one) you stay, still breathing, your pet too
             let you = members.iter().any(|m| m.slot == 0 && actors.iter().any(|a| a.id == m.id));
             if !you && !AWAY.get() {
-                actors.extend(LAST.with(|l| l.borrow().clone()));
+                if let Some(mut last) = LAST.with(|l| l.borrow().clone()) {
+                    if let Some(figure) = DOUBLE.with(|d| d.borrow().as_ref().map(|(u, floor)| u.figure(floor))) {
+                        last.figure = figure;
+                    }
+                    actors.push(last);
+                    actors.extend(pet_actor(ui, &p, began.elapsed().as_secs_f32()));
+                }
             }
             actors
         })),
@@ -235,6 +244,7 @@ fn follow(ui: &mut Ui, place: &PlaceView, m: &Member) {
 /// No place to stand in (no game installed): the viewers draw themselves again.
 pub fn clear(ui: &mut Ui) {
     LAST.set(None);
+    DOUBLE.set(None);
     for m in CAST.with(|c| c.borrow_mut().split_off(0)) {
         if let Some(handle) = skin3d::viewer(ui, m.viewer) {
             handle.view.stand_in(ui, None);
