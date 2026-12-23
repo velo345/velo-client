@@ -10,6 +10,20 @@ public class ParticleBudgetTest {
 		assert budget.accept(0, 3, 5);
 		assert budget.accept(1, 3, 5);
 		assert !budget.accept(0, 3, 5);
+		budget.commitPacket();
+		budget.beginPacket();
+		assert !budget.accept(1, 3, 5);
+		budget.reset();
+		budget.beginPacket();
+		assert budget.accept(2, 3, 5);
+		budget.commitPacket();
+		budget.beginPacket();
+		assert budget.accept(3, 3, 5);
+		assert !budget.accept(1, 3, 5);
+		// Dropping the whole bundle leaves the three remaining slots available.
+		budget.beginPacket();
+		assert budget.accept(3, 3, 5);
+		assert !budget.accept(1, 3, 5);
 		budget.reset();
 		assert budget.accept(3, 3, 5);
 	}

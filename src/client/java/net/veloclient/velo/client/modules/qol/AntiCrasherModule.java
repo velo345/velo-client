@@ -141,12 +141,15 @@ public final class AntiCrasherModule extends AbstractModule implements Configura
 			java.util.Arrays.fill(counts, 0);
 			perType.clear();
 		}
+		// A rejected bundle never renders any of its particles.
+		particleBudget.beginPacket();
 		String what = inspect(packet);
 		if (what != null) {
 			blockedTotal++;
 			report(what, now);
 			return true;
 		}
+		particleBudget.commitPacket();
 		return false;
 	}
 
