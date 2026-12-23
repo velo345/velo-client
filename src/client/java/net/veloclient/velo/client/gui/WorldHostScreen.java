@@ -156,7 +156,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		codeField = null;
 		if (joinTab) {
 			int w = contentWidth();
-			codeField = new TextFieldWidget(this.textRenderer, contentX() + w - 236, contentY() + 30, 140, 18, Text.literal("Code"));
+			codeField = new TextFieldWidget(this.textRenderer, contentX() + w - 236, contentY() + 12, 140, 18, Text.literal("Code"));
 			codeField.setPlaceholder(VeloUi.placeholder("VELO-ABC123"));
 			codeField.setMaxLength(12);
 			codeField.setText(keep);
@@ -210,20 +210,18 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 	// ---- Discover ----
 
 	private void renderJoin(DrawContext context, int x, int y, int w, int mouseX, int mouseY, float dt) {
-		// Hero: what this tab is, and the code box.
-		heroCard(context, x, y, w, 58, MenuKit.accent());
-		MenuKit.icon(context, "globe", x + 16, y + 17, 24, MenuKit.accentText());
-		MenuKit.text(context, this.textRenderer, MenuKit.display("Find somewhere to play"), x + 50, y + 14, MenuKit.TEXT);
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui("Partner servers, your friends' worlds and public worlds - no IP needed."),
-				w - 320), x + 50, y + 34, MenuKit.TEXT_2);
-		MenuKit.text(context, this.textRenderer, MenuKit.small("HAVE A CODE?"), x + w - 236, y + 18, MenuKit.TEXT_3);
-		pill(context, x + w - 90, y + 29, 80, 20, "Knock", true, mouseX, mouseY, dt, () -> {
+		// What this tab is, and the code box - plain, the servers and worlds below are the content.
+		MenuKit.text(context, this.textRenderer, MenuKit.display("Find somewhere to play"), x + 2, y + 4, MenuKit.TEXT);
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui("Partner servers, friends' worlds and public worlds - no IP needed."),
+				w - 320), x + 2, y + 24, MenuKit.TEXT_2);
+		MenuKit.text(context, this.textRenderer, MenuKit.small("HAVE A CODE?"), x + w - 236, y + 1, MenuKit.TEXT_3);
+		pill(context, x + w - 90, y + 11, 80, 20, "Knock", true, mouseX, mouseY, dt, () -> {
 			String code = codeField == null ? "" : codeField.getText().trim();
 			if (code.isEmpty()) {
 				say("Type the code your friend gave you", false);
 				return;
 			}
-			run("Knocking...", d -> WorldHosting.knock(code, error -> {
+		run("Knocking...", d -> WorldHosting.knock(code, error -> {
 				d.accept(error);
 				if (error == null) {
 					say("Asked the host - you get a Join button as soon as they let you in", true);
@@ -231,7 +229,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 			}));
 		});
 
-		contentTop = y + 66;
+		contentTop = y + 42;
 		contentEnd = contentBottom();
 		context.enableScissor(x - 4, contentTop, x + w + 6, contentEnd);
 		clipTop = contentTop;
@@ -241,10 +239,11 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 
 		if (!partners.isEmpty()) {
 			ry = section(context, "PARTNER SERVERS", x, ry, this::refreshNow, mouseX, mouseY);
-			int columns = w >= 560 ? 3 : 2;
+			// wide cards: one partner takes the whole row, more sit two to a row
+			int columns = partners.size() > 1 && w >= 480 ? 2 : 1;
 			int gap = 8;
 			int tileW = (w - gap * (columns - 1)) / columns;
-			int tileH = partners.stream().anyMatch(pt -> pt.rewardText() != null) ? 82 : 62;
+			int tileH = partners.stream().anyMatch(pt -> pt.rewardText() != null) ? 78 : 64;
 			for (int i = 0; i < partners.size(); i++) {
 				WorldHosting.Partner partner = partners.get(i);
 				int tx = x + (i % columns) * (tileW + gap);
@@ -338,7 +337,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		VeloDraw.strokeRounded(context, x, y, w, h, 10, VeloAnim.lerpArgb(0x17FFFFFF, accent, hv));
 		// A soft band of the partner's colour along the top edge.
 		VeloDraw.fillRoundedGradient(context, x + 1, y + 1, w - 2, 18, 9, (accent & 0xFFFFFF) | 0x26000000, accent & 0xFFFFFF);
-		int icon = 34;
+		int icon = 44;
 		Identifier texture = partner.iconUrl() == null ? null : ICONS.get(partner.iconUrl());
 		if (texture == null && partner.iconUrl() != null) {
 			String url = partner.iconUrl();
@@ -350,30 +349,32 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 			VeloDraw.fillRounded(context, x + 10, y + (h - icon) / 2, icon, icon, 8, (accent & 0xFFFFFF) | 0x33000000);
 			MenuKit.icon(context, "globe", x + 10 + icon / 4, y + (h - icon) / 2 + icon / 4, icon / 2, accent);
 		}
-		int tx = x + 10 + icon + 10;
-		int tw = w - (tx - x) - 10;
+		int tx = x + 10 + icon + 12;
+		int bw = 72;
+		int tw = x + w - bw - 20 - tx;
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(partner.name()), tw), tx, y + 12, MenuKit.TEXT);
 		String line = partner.description().isEmpty() ? partner.address() : partner.description();
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(line), tw), tx, y + 25, MenuKit.TEXT_2);
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(line), tw), tx, y + 26, MenuKit.TEXT_2);
 		int[] local = localStatus(partner.address());
 		boolean online = partner.online() || local != null && local[0] >= 0;
 		int playerCount = local != null && local[0] >= 0 ? local[0] : partner.players();
 		if (online) {
-			livePulse(context, tx + 3, y + 43);
+			livePulse(context, tx + 3, y + 45);
 			String players = String.format(Locale.ROOT, "%,d online", playerCount) + (partner.versions().isEmpty() ? "" : "  ·  " + partner.versions());
-			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.small(players.toUpperCase(Locale.ROOT)), tw - 60), tx + 10, y + 41,
+			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.small(players.toUpperCase(Locale.ROOT)), tw - 10), tx + 10, y + 43,
 					MenuKit.GREEN);
 		} else {
-			MenuKit.text(context, this.textRenderer, MenuKit.small("OFFLINE RIGHT NOW"), tx, y + 41, MenuKit.TEXT_3);
+			MenuKit.text(context, this.textRenderer, MenuKit.small("OFFLINE RIGHT NOW"), tx, y + 43, MenuKit.TEXT_3);
 		}
 		if (partner.rewardText() != null) {
 			// The free reward for playing there, as text (the turning cloak in the corner looked out of place - owner, 2026-11).
-			int textW = tw - 56;
-			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.small("FREE REWARD"), textW), tx, y + 56, accent);
-			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(partner.rewardText()), textW), tx, y + 66, MenuKit.TEXT_2);
+			Text tag = MenuKit.small("FREE REWARD");
+			int tagW = this.textRenderer.getWidth(tag);
+			MenuKit.text(context, this.textRenderer, tag, tx, y + 60, accent);
+			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(partner.rewardText()), x + w - 12 - tx - tagW - 8),
+					tx + tagW + 8, y + 58, MenuKit.TEXT_2);
 		}
-		int bw = 48;
-		pill(context, x + w - bw - 8, y + h - 26, bw, 18, "Join", true, mouseX, mouseY, dt,
+		pill(context, x + w - bw - 10, y + 16, bw, 22, "Join", true, mouseX, mouseY, dt,
 				() -> net.veloclient.velo.client.util.ClientCompat.joinServer(partner.address(), partner.name()));
 		hit(x, y, w, h, () -> net.veloclient.velo.client.util.ClientCompat.joinServer(partner.address(), partner.name()));
 	}
@@ -803,15 +804,14 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		float hv = ease("pill:" + label + ":" + x + ":" + (y - (int) Math.round(scroll)), hot, dt);
 		int lift = Math.round(hv);
 		if (primary) {
-			VeloDraw.shadow(context, x, y - lift, w, h, h / 2, 6 + Math.round(hv * 4), 2, (MenuKit.accent() & 0xFFFFFF) | (Math.round(0x40 + hv * 0x40) << 24));
-			VeloDraw.fillRounded(context, x, y - lift, w, h, h / 2f, VeloAnim.lerpArgb(MenuKit.accent(), 0xFFFFFFFF, hv * 0.12f));
+			MenuKit.whiteButton(context, x, y - lift, w, h, hv);
 		} else {
 			VeloDraw.fillRounded(context, x, y - lift, w, h, h / 2f, VeloAnim.lerpArgb(0x0AFFFFFF, 0x1EFFFFFF, hv));
 			VeloDraw.strokeRounded(context, x, y - lift, w, h, h / 2, VeloAnim.lerpArgb(0x17FFFFFF, 0x45FFFFFF, hv));
 		}
 		Text text = MenuKit.uiBold(label);
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, text, w - 6), x + Math.max(3, (w - this.textRenderer.getWidth(text)) / 2),
-				y - lift + (h - 8) / 2, primary ? MenuKit.onAccent() : MenuKit.TEXT);
+				y - lift + (h - 8) / 2, primary ? MenuKit.DARK_TEXT : MenuKit.TEXT);
 		hit(x, y, w, h, action);
 	}
 

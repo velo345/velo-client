@@ -202,8 +202,8 @@ public final class GuideScreen extends Screen {
 		int cx = 0;
 		int cy = Math.round((1f - open) * 18f);
 		// the glass card of the menus: tint, light edge, light along the top
-		float cardR = net.veloclient.velo.client.gui.glass.GlassPrefs.radius(18f);
-		int tint = net.veloclient.velo.client.gui.glass.GlassPrefs.tint(0xB4141418);
+		float cardR = VeloStyle.classic() ? 9f : net.veloclient.velo.client.gui.glass.GlassPrefs.radius(18f);
+		int tint = VeloStyle.classic() ? 0xFA130F10 : net.veloclient.velo.client.gui.glass.GlassPrefs.tint(0xB4141418);
 		VeloDraw.fillRounded(context, cx, cy, cw, ch, cardR, VeloUi.withAlpha(tint, Math.round(((tint >>> 24) & 0xFF) * open)));
 		VeloDraw.strokeRounded(context, cx, cy, cw, ch, cardR, 1f, VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x26 * open)));
 		context.fill(Math.round(cx + cardR), cy, Math.round(cx + cw - cardR), cy + 1, VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x38 * open)));
@@ -536,20 +536,19 @@ public final class GuideScreen extends Screen {
 			String id = parts[i][0];
 			int bx = p.x + i * (bw + 6);
 			boolean on = id.equals(hudPick);
-			float h = p.live ? hover("hud_" + id, p.mx, p.my, bx, top, bw, 46, p.dt) : 0f;
+			float h = p.live ? hover("hud_" + id, p.mx, p.my, bx, top, bw, 24, p.dt) : 0f;
 			float sel = anim.merge("hudsel_" + id, 0f, (o, n) -> VeloAnim.step(o, on ? 1f : 0f, p.dt * 7f));
 			int bg = VeloAnim.lerpArgb(0x0CFFFFFF, VeloUi.withAlpha(MenuKit.accent(), 0x2A), sel);
-			VeloDraw.fillRounded(p.c, bx, top, bw, 46, 9, p.a(VeloAnim.lerpArgb(bg, 0x1AFFFFFF, h * (1f - sel))));
-			VeloDraw.strokeRounded(p.c, bx, top, bw, 46, 9, p.a(VeloAnim.lerpArgb(0x18FFFFFF, VeloUi.withAlpha(MenuKit.accent(), 0xA0), sel)));
-			drawHudIcon(p, id, bx + bw / 2 - 9, top + 7);
+			VeloDraw.fillRounded(p.c, bx, top, bw, 24, 7, p.a(VeloAnim.lerpArgb(bg, 0x1AFFFFFF, h * (1f - sel))));
+			VeloDraw.strokeRounded(p.c, bx, top, bw, 24, 7, p.a(VeloAnim.lerpArgb(0x18FFFFFF, VeloUi.withAlpha(MenuKit.accent(), 0xA0), sel)));
 			Text label = MenuKit.uiBold(parts[i][1]);
-			MenuKit.text(p.c, GuideScreen.this.textRenderer, label, bx + (bw - GuideScreen.this.textRenderer.getWidth(label)) / 2, top + 31, p.a(on ? 0xFFFFFFFF : MenuKit.TEXT_2));
+			MenuKit.text(p.c, GuideScreen.this.textRenderer, label, bx + (bw - GuideScreen.this.textRenderer.getWidth(label)) / 2, top + 8, p.a(on ? 0xFFFFFFFF : MenuKit.TEXT_2));
 			boolean active = GuideSettings.enabled(id);
 			if (active) {
-				VeloDraw.fillCircle(p.c, bx + bw - 7f, top + 7f, 2.5f, p.a(0xFF39D98A));
+				VeloDraw.fillCircle(p.c, bx + bw - 7f, top + 12f, 2.5f, p.a(0xFF39D98A));
 			}
 			if (p.live) {
-				hits.add(new Hit("hud_" + id, bx, top, bw, 46, () -> {
+				hits.add(new Hit("hud_" + id, bx, top, bw, 24, () -> {
 					if (!id.equals(hudPick)) {
 						VeloUiSounds.tab();
 					}
@@ -557,8 +556,8 @@ public final class GuideScreen extends Screen {
 				}));
 			}
 		}
-		int dy = top + 56;
-		int dh = p.h - 56 - 44;
+		int dy = top + 34;
+		int dh = p.h - 34 - 44;
 		card(p, p.x, dy, p.w, dh, null, null);
 		int pvw = Math.min(300, p.w / 2);
 		previewBox(p, p.x + 8, dy + 8, pvw, dh - 16);
@@ -1264,17 +1263,6 @@ public final class GuideScreen extends Screen {
 		p.c.drawTextWithShadow(GuideScreen.this.textRenderer, lvl, 40 - GuideScreen.this.textRenderer.getWidth(lvl) / 2, -6, p.a(fill | 0xFF000000));
 	}
 
-	private void drawHudIcon(Page p, String id, int x, int y) {
-		switch (id) {
-			case "hearts" -> p.c.drawGuiTexture(RenderPipelines.GUI_TEXTURED, Identifier.of("minecraft", "hud/heart/full"), x + 4, y + 4, 9, 9);
-			case "hunger" -> p.c.drawGuiTexture(RenderPipelines.GUI_TEXTURED, Identifier.of("minecraft", "hud/food_full"), x + 4, y + 4, 9, 9);
-			case "armor-bar" -> p.c.drawGuiTexture(RenderPipelines.GUI_TEXTURED, Identifier.of("minecraft", "hud/armor_full"), x + 4, y + 4, 9, 9);
-			case "hotbar" -> tex(p.c, "item/diamond_sword", x + 1, y, 16, p.a(0xFFFFFFFF));
-			case "glint-colorizer" -> tex(p.c, "item/enchanted_book", x + 1, y, 16, p.a(0xFFFFFFFF));
-			default -> tex(p.c, "item/experience_bottle", x + 1, y, 16, p.a(0xFFFFFFFF));
-		}
-	}
-
 	/** A fake moment of gameplay with the "Clip saved" toast sliding in every few seconds. */
 	private void drawClipPreview(Page p, int x, int y, int w, int h) {
 		p.c.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
@@ -1512,14 +1500,17 @@ public final class GuideScreen extends Screen {
 		float hv = hover("bt_" + id, mouseX, mouseY, x, y, w, h, dt);
 		int a = Math.round(255 * alpha);
 		// glass pills: the main one in the accent with readable text (white on white before), the other one glass
+		float r = VeloStyle.classic() ? 7f : h / 2f;
 		if (primary) {
-			VeloDraw.fillRounded(context, x, y, w, h, h / 2f, VeloUi.withAlpha(VeloAnim.lerpArgb(MenuKit.accent(), 0xFF000000, 0.08f * hv), a));
+			VeloDraw.fillRounded(context, x, y, w, h, r, VeloUi.withAlpha(VeloStyle.classic() ? 0xFFB5AFB8 : 0xFFD3D7E0, a));
+			VeloDraw.fillRounded(context, x, y, w, h - 2, VeloStyle.classic() ? 7f : (h - 2) / 2f,
+					VeloUi.withAlpha(VeloAnim.lerpArgb(0xFFF4F2F5, 0xFFFFFFFF, hv), a));
 		} else {
-			VeloDraw.fillRounded(context, x, y, w, h, h / 2f, VeloUi.withAlpha(0xFFFFFFFF, Math.round((0x16 + 0x18 * hv) * alpha)));
+			VeloDraw.fillRounded(context, x, y, w, h, r, VeloUi.withAlpha(0xFFFFFFFF, Math.round((0x16 + 0x18 * hv) * alpha)));
 		}
 		Text t = MenuKit.uiBold(text);
 		MenuKit.text(context, this.textRenderer, t, x + (w - this.textRenderer.getWidth(t)) / 2, y + (h - 8) / 2 + 1,
-				VeloUi.withAlpha(primary ? MenuKit.onAccent() : 0xFFFFFFFF, a));
+				VeloUi.withAlpha(primary ? MenuKit.DARK_TEXT : 0xFFFFFFFF, a));
 		hits.add(new Hit("bt_" + id, x, y, w, h, action));
 	}
 

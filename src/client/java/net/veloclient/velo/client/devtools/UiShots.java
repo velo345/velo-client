@@ -118,6 +118,17 @@ public final class UiShots {
 			if (only.equals("core")) {
 				continue;
 			}
+			screen(client, look + "-discover", () -> net.veloclient.velo.client.gui.WorldHostScreen.discover(null));
+			net.veloclient.velo.preview.guide.GuideScreen[] guide = new net.veloclient.velo.preview.guide.GuideScreen[1];
+			add(60, () -> {
+				guide[0] = new net.veloclient.velo.preview.guide.GuideScreen(null);
+				client.setScreen(guide[0]);
+			});
+			for (int page : new int[] {0, 1, 3, 4, 8, 9}) {
+				add(20, () -> guide[0].goForTour(page, null));
+				shot(client, look + "-guide-" + page);
+			}
+			add(8, () -> client.setScreen(null));
 			for (net.veloclient.velo.client.gui.window.MenuShell.Entry entry : net.veloclient.velo.client.gui.window.MenuShell.entries()) {
 				screen(client, look + "-entry-" + entry.id(), () -> entry.open().apply(null));
 			}
