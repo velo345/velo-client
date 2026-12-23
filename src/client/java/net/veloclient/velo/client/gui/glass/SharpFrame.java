@@ -1,5 +1,6 @@
 package net.veloclient.velo.client.gui.glass;
 
+import net.veloclient.velo.client.gui.window.ModuleScenes;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
@@ -234,19 +235,25 @@ public final class SharpFrame {
 	}
 
 	/** Like {@link #drawOutside(DrawContext, int, int, int, int, int, int)} for a rounded menu: the corners outside its curve stay sharp too. */
-	public static void drawOutside(DrawContext context, int screenW, int screenH, int x, int y, int w, int h, int radius) {
+	public static void drawOutside(DrawContext context, int screenW, int screenH, float x, float y, float w, float h, float radius) {
 		if (texW == 0 || screenW <= 0 || screenH <= 0) {
 			return;
 		}
-		corners(context, ID, screenW, screenH, x, y, w, h, radius);
-		x = Math.max(0, Math.min(screenW, x));
-		y = Math.max(0, Math.min(screenH, y));
-		int x2 = Math.max(x, Math.min(screenW, x + w));
-		int y2 = Math.max(y, Math.min(screenH, y + h));
-		strip(context, screenW, screenH, 0, 0, screenW, y);
-		strip(context, screenW, screenH, 0, y2, screenW, screenH - y2);
-		strip(context, screenW, screenH, 0, y, x, y2 - y);
-		strip(context, screenW, screenH, x2, y, screenW - x2, y2 - y);
+		// cut in frame pixels: in gui pixels the curve was a staircase of GUI-scale sized blocks, and a moving glass
+		// (R-Shift opening) jumped against it
+		float sx = scaleX(screenW);
+		float sy = scaleY(screenH);
+		int x1 = clamp(Math.round(x * sx), texW);
+		int y1 = clamp(Math.round(y * sy), texH);
+		int x2 = Math.max(x1, clamp(Math.round((x + w) * sx), texW));
+		int y2 = Math.max(y1, clamp(Math.round((y + h) * sy), texH));
+		framePixels(context, sx, sy);
+		corners(context, ID, x1, y1, x2 - x1, y2 - y1, Math.round(radius * sx));
+		piece(context, ID, 0, 0, texW, y1);
+		piece(context, ID, 0, y2, texW, texH - y2);
+		piece(context, ID, 0, y1, x1, y2 - y1);
+		piece(context, ID, x2, y1, texW - x2, y2 - y1);
+		ModuleScenes.pop(context);
 	}
 
 	/**
@@ -285,21 +292,31 @@ public final class SharpFrame {
 	 * The blurred copy of an earlier frame inside a rounded rect (gui pixels) - for the frames between two real blurs:
 	 * the live game stays everywhere else, no blur pass and no copy this frame (2026-11-26, R-Shift cost ~0.5 ms/frame).
 	 */
-	public static void drawBlurredInside(DrawContext context, int screenW, int screenH, int x, int y, int w, int h, int radius) {
+	public static void drawBlurredInside(DrawContext context, int screenW, int screenH, float x, float y, float w, float h, float radius) {
 		if (!hasBlurred() || screenW <= 0 || screenH <= 0 || w <= 0 || h <= 0) {
 			return;
 		}
-		int r = Math.min(radius, Math.min(w, h) / 2);
-		// the rounded ends row by row, the middle in one piece
-		// in 2-pixel steps (the glass edge sits over them): half the elements of row-by-row
-		for (int i = 0; i < r; i += 2) {
-			int rows = Math.min(2, r - i);
-			double dy = r - i - rows / 2.0;
-			int inset = (int) Math.round(r - Math.sqrt(Math.max(0, (double) r * r - dy * dy)));
-			strip(context, BLURRED_ID, screenW, screenH, x + inset, y + i, w - 2 * inset, rows);
-			strip(context, BLURRED_ID, screenW, screenH, x + inset, y + h - i - rows, w - 2 * inset, rows);
+		float sx = scaleX(screenW);
+		float sy = scaleY(screenH);
+		int x1 = Math.round(x * sx);
+		int y1 = Math.round(y * sy);
+		int wide = Math.round((x + w) * sx) - x1;
+		int high = Math.round((y + h) * sy) - y1;
+		int r = Math.max(0, Math.min(Math.round(radius * sx), Math.min(wide, high) / 2));
+		framePixels(context, sx, sy);
+		// the rounded ends row by row (equal rows in one piece), the middle in one
+		for (int i = 0; i < r; ) {
+			int inset = inset(r, i);
+			int rows = 1;
+			while (i + rows < r && inset(r, i + rows) == inset) {
+				rows++;
+			}
+			piece(context, BLURRED_ID, x1 + inset, y1 + i, wide - 2 * inset, rows);
+			piece(context, BLURRED_ID, x1 + inset, y1 + high - i - rows, wide - 2 * inset, rows);
+			i += rows;
 		}
-		strip(context, BLURRED_ID, screenW, screenH, x, y + r, w, h - 2 * r);
+		piece(context, BLURRED_ID, x1, y1 + r, wide, high - 2 * r);
+		ModuleScenes.pop(context);
 	}
 
 	/** Runs the menu blur at this point of the GUI (everything drawn before gets blurred). */
@@ -340,25 +357,48 @@ public final class SharpFrame {
 			int y2 = Math.min(screenH, r[1] + r[3]);
 			strip(context, BLURRED_ID, screenW, screenH, x, y, x2 - x, y2 - y);
 			if (r.length > 4) {
-				corners(context, ID, screenW, screenH, r[0], r[1], r[2], r[3], r[4]);   // rounded: sharp again outside the curve
+				float sx = scaleX(screenW);
+				float sy = scaleY(screenH);
+				framePixels(context, sx, sy);
+				corners(context, ID, Math.round(r[0] * sx), Math.round(r[1] * sy), Math.round(r[2] * sx), Math.round(r[3] * sy),
+						Math.round(r[4] * sx));   // rounded: sharp again outside the curve
+				ModuleScenes.pop(context);
 			}
 		}
 	}
 
-	/** The four corner areas outside a rounded rect's curve, row by row, from texture {@code id}. */
-	private static void corners(DrawContext context, Identifier id, int screenW, int screenH, int x, int y, int w, int h, int radius) {
+	/** The four corner areas outside a rounded rect's curve (frame pixels), from texture {@code id}. */
+	private static void corners(DrawContext context, Identifier id, int x, int y, int w, int h, int radius) {
 		int r = Math.min(radius, Math.min(w, h) / 2);
-		for (int i = 0; i < r; i++) {
-			double dy = r - i - 0.5;
-			int inset = (int) Math.round(r - Math.sqrt(Math.max(0, (double) r * r - dy * dy)));
-			if (inset <= 0) {
-				continue;
+		for (int i = 0; i < r; ) {
+			int inset = inset(r, i);
+			int rows = 1;
+			while (i + rows < r && inset(r, i + rows) == inset) {
+				rows++;
 			}
-			strip(context, id, screenW, screenH, x, y + i, inset, 1);
-			strip(context, id, screenW, screenH, x + w - inset, y + i, inset, 1);
-			strip(context, id, screenW, screenH, x, y + h - 1 - i, inset, 1);
-			strip(context, id, screenW, screenH, x + w - inset, y + h - 1 - i, inset, 1);
+			if (inset > 0) {
+				piece(context, id, x, y + i, inset, rows);
+				piece(context, id, x + w - inset, y + i, inset, rows);
+				piece(context, id, x, y + h - i - rows, inset, rows);
+				piece(context, id, x + w - inset, y + h - i - rows, inset, rows);
+			}
+			i += rows;
 		}
+	}
+
+	private static int inset(int r, int row) {
+		double dy = r - row - 0.5;
+		return (int) Math.round(r - Math.sqrt(Math.max(0, (double) r * r - dy * dy)));
+	}
+
+	private static int clamp(int v, int max) {
+		return Math.max(0, Math.min(max, v));
+	}
+
+	/** Until the matching pop, one unit is one frame pixel. */
+	private static void framePixels(DrawContext context, float sx, float sy) {
+		ModuleScenes.push(context);
+		ModuleScenes.scale(context, 1f / sx, 1f / sy);
 	}
 
 	//? if >=1.21.5 {
@@ -388,14 +428,8 @@ public final class SharpFrame {
 	}
 	//?}
 
-	private static void strip(DrawContext context, int screenW, int screenH, int gx, int gy, int gw, int gh) {
-		strip(context, ID, screenW, screenH, gx, gy, gw, gh);
-	}
-
-	private static void strip(DrawContext context, Identifier id, int screenW, int screenH, int gx, int gy, int gw, int gh) {
-		if (gw <= 0 || gh <= 0) {
-			return;
-		}
+	/** Frame pixels per gui pixel, across. */
+	private static float scaleX(int screenW) {
 		// frame pixels per gui pixel: exactly the GUI scale. The rounded-up gui size doesn't divide the frame evenly when the
 		// window isn't a multiple of the scale (1009 px tall at scale 4 = 253 gui px -> 3.988): the copy came out stretched
 		// by up to 3 px, and every other frame (live game / copy, the blur pacer) the game behind the menu jumped up and
@@ -409,12 +443,39 @@ public final class SharpFrame {
 		// GUI scale ran past the frame's edges (the stripes)
 		float scale = net.veloclient.velo.client.gui.window.DenseGui.active() ? net.veloclient.velo.client.gui.window.DenseGui.effectiveScale()
 				: net.veloclient.velo.client.util.ClientCompat.guiScale();
-		boolean fitsW = texW > (screenW - 1) * scale && texW <= screenW * scale;
-		boolean fitsH = texH > (screenH - 1) * scale && texH <= screenH * scale;
-		float sx = fitsW ? scale : texW / (float) screenW;
-		float sy = fitsH ? scale : texH / (float) screenH;
-		int rw = Math.round(gw * sx);
-		int rh = Math.round(gh * sy);
+		return texW > (screenW - 1) * guiScale() && texW <= screenW * guiScale() ? guiScale() : texW / (float) screenW;
+	}
+
+	private static float scaleY(int screenH) {
+		return texH > (screenH - 1) * guiScale() && texH <= screenH * guiScale() ? guiScale() : texH / (float) screenH;
+	}
+
+	private static float guiScale() {
+		return net.veloclient.velo.client.gui.window.DenseGui.active() ? net.veloclient.velo.client.gui.window.DenseGui.effectiveScale()
+				: net.veloclient.velo.client.util.ClientCompat.guiScale();
+	}
+
+	private static void strip(DrawContext context, int screenW, int screenH, int gx, int gy, int gw, int gh) {
+		strip(context, ID, screenW, screenH, gx, gy, gw, gh);
+	}
+
+	/** A gui rect of the copy. */
+	private static void strip(DrawContext context, Identifier id, int screenW, int screenH, int gx, int gy, int gw, int gh) {
+		if (gw <= 0 || gh <= 0) {
+			return;
+		}
+		float sx = scaleX(screenW);
+		float sy = scaleY(screenH);
+		framePixels(context, sx, sy);
+		piece(context, id, Math.round(gx * sx), Math.round(gy * sy), Math.round(gw * sx), Math.round(gh * sy));
+		ModuleScenes.pop(context);
+	}
+
+	/** A rect of the copy in frame pixels; call between {@link #framePixels} and its pop. */
+	private static void piece(DrawContext context, Identifier id, int x, int y, int w, int h) {
+		if (w <= 0 || h <= 0) {
+			return;
+		}
 		// the copied render target is stored bottom-up: sample it flipped. Drawn without blending: the frame's alpha isn't
 		// 1 everywhere (sky, fog, vignette, above all with server packs) and blending let the blurred frame show through there -
 		// the sky looked blurred and tinted behind Esc / R-Shift (reported 2026-11-26). Vanilla's opaque textured pipeline wasn't
@@ -422,9 +483,9 @@ public final class SharpFrame {
 		// it (toward the horizon, the far fog) the blurred frame stayed: frost in the distance (2026-12-01, 1.6.2). frame_copy
 		// takes the colour only.
 		//? if >=1.21.5 {
-		context.drawTexture(opaque(), id, gx, gy, gx * sx, texH - gy * sy, gw, gh, rw, -rh, texW, texH, 0xFFFFFFFF);
+		context.drawTexture(opaque(), id, x, y, x, texH - y, w, h, w, -h, texW, texH, 0xFFFFFFFF);
 		//?} else {
-		/*context.drawTexture(RenderPipelines.GUI_TEXTURED, id, gx, gy, gx * sx, texH - gy * sy, gw, gh, rw, -rh, texW, texH, 0xFFFFFFFF);
+		/*context.drawTexture(RenderPipelines.GUI_TEXTURED, id, x, y, x, texH - y, w, h, w, -h, texW, texH, 0xFFFFFFFF);
 		*///?}
 	}
 }
