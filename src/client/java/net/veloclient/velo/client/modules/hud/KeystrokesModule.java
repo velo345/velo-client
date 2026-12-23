@@ -98,7 +98,7 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 		// Every key's shape goes out as one gui element (vanilla's layering cost grows with each element).
 		VeloDraw.beginBatch();
 		for (int i = 0; i < n; i++) {
-			drawKeyShape(context, keyX[i], keyY[i], keyW[i], keyH[i], keys[i].isPressed());
+			drawKeyShape(context, keyX[i], keyY[i], keyW[i], keyH[i], net.veloclient.velo.client.util.Keys.pressed(keys[i]));
 		}
 		VeloDraw.endBatch(context);
 		if (showLabels) {
@@ -170,7 +170,7 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 	private void drawLabel(DrawContext context, int i, int x, int y, KeyBinding binding) {
 		int kw = keyW[i], kh = keyH[i];
 		MinecraftClient client = MinecraftClient.getInstance();
-		boolean pressed = binding.isPressed();
+		boolean pressed = net.veloclient.velo.client.util.Keys.pressed(binding);
 		int textColor = style.equals("Minecraft") && pressed ? 0xFF3F3F3F : 0xFFFFFFFF;
 		boolean hudFont = net.veloclient.velo.client.hud.HudLook.on() && !style.equals("Minecraft");
 		String font = hudFont ? net.veloclient.velo.client.hud.HudLook.font() : "";

@@ -9,6 +9,7 @@ public final class HudSample {
 
 	private static int previewing;
 	private static int offScreen;
+	private static long lastPreview;
 
 	private HudSample() {
 	}
@@ -17,9 +18,15 @@ public final class HudSample {
 		return previewing > 0 || net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.veloclient.velo.client.gui.HudEditScreen;
 	}
 
+	/** A preview or the HUD editor is on screen (also between frames, for the ticks that count clicks). */
+	public static boolean lately() {
+		return active() || System.nanoTime() - lastPreview < 500_000_000L;
+	}
+
 	/** Around drawing (and measuring) an element for a preview. */
 	public static void begin() {
 		previewing++;
+		lastPreview = System.nanoTime();
 	}
 
 	public static void end() {
