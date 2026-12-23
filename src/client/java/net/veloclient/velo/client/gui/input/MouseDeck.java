@@ -35,10 +35,10 @@ public final class MouseDeck {
 	private static final int RIM = 0xFF0A0A0D;
 
 	/** Outline control points (x of the body's width, y of its height), clockwise from the nose. */
-	private static final float[] SYMMETRIC = {.50f, .000f, .70f, .012f, .86f, .075f, .93f, .20f, .91f, .40f, .90f, .54f, .95f, .72f, .93f, .86f,
-			.80f, .96f, .50f, 1.0f, .20f, .96f, .07f, .86f, .05f, .72f, .10f, .54f, .09f, .40f, .07f, .20f, .14f, .075f, .30f, .012f};
-	private static final float[] ERGONOMIC = {.52f, .000f, .73f, .015f, .88f, .085f, .93f, .21f, .94f, .40f, .97f, .57f, .99f, .72f, .93f, .87f,
-			.77f, .965f, .50f, 1.0f, .24f, .975f, .07f, .89f, .00f, .75f, .04f, .60f, .13f, .47f, .12f, .32f, .10f, .17f, .17f, .06f, .32f, .008f};
+	private static final float[] SYMMETRIC = {.50f, .000f, .73f, .018f, .87f, .085f, .92f, .20f, .90f, .36f, .875f, .50f, .90f, .66f, .925f, .78f,
+			.87f, .91f, .72f, .98f, .50f, 1.0f, .28f, .98f, .13f, .91f, .075f, .78f, .10f, .66f, .125f, .50f, .10f, .36f, .08f, .20f, .13f, .085f, .27f, .018f};
+	private static final float[] ERGONOMIC = {.52f, .000f, .74f, .018f, .88f, .09f, .93f, .22f, .93f, .38f, .94f, .54f, .97f, .70f, .93f, .86f,
+			.78f, .97f, .52f, 1.0f, .28f, .98f, .11f, .90f, .035f, .76f, .07f, .62f, .13f, .50f, .13f, .34f, .11f, .19f, .17f, .07f, .31f, .012f};
 
 	private record Button(String id, String name, float[] outline) {
 	}
@@ -69,12 +69,12 @@ public final class MouseDeck {
 		float px = 1f / Math.max(1, ClientCompat.guiScale());
 		boolean pad = kind == MouseKind.TRACKPAD;
 		boolean grid = kind == MouseKind.MMO;
-		float bodyH = Math.min(h - 6, (w * (pad ? 0.9f : grid ? 0.45f : 0.55f)) / (pad ? 1.3f : 0.62f));
+		float bodyH = Math.min(h - 6, (w * (pad ? 0.9f : grid ? 0.45f : 0.55f)) / (pad ? 1.3f : 0.58f));
 		bodyH = Math.min(bodyH, 190);
 		if (bodyH < 40) {
 			return;
 		}
-		float bodyW = pad ? Math.min(w - 4, bodyH * 1.3f) : bodyH * 0.62f;
+		float bodyW = pad ? Math.min(w - 4, bodyH * 1.3f) : bodyH * 0.58f;
 		float bx = KeyboardDeck.snap(x + (w - bodyW) / 2f, px);
 		if (grid) {
 			bx = KeyboardDeck.snap(x + w - bodyW - 8, px);
@@ -116,9 +116,9 @@ public final class MouseDeck {
 		float wheelW = Math.max(7f, bodyW * 0.14f);
 		float seam = Math.max(px * 2, bodyW * 0.012f);
 		List<Button> drawn = new ArrayList<>();
-		float[] top = clip(clip(inset(shell, cx, by + bodyH / 2, 2.4f), 1, split, false), 1, by + 2.4f, true);
-		drawn.add(new Button(LEFT, "M1", clip(top, 0, cx - wheelW / 2 - seam, false)));
-		drawn.add(new Button(RIGHT, "M2", clip(top, 0, cx + wheelW / 2 + seam, true)));
+		float[] face = inset(shell, cx, by + bodyH / 2, 2.4f);
+		drawn.add(new Button(LEFT, "M1", clickButton(face, true, cx - wheelW / 2 - seam, by, bodyH)));
+		drawn.add(new Button(RIGHT, "M2", clickButton(face, false, cx + wheelW / 2 + seam, by, bodyH)));
 		float wheelTop = by + bodyH * 0.1f;
 		float wheelH = bodyH * 0.23f;
 		drawn.add(new Button(MIDDLE, "M3", pill(cx - wheelW / 2, wheelTop, wheelW, wheelH, wheelW * 0.45f)));
@@ -138,15 +138,7 @@ public final class MouseDeck {
 			}
 		}
 
-		// Light falling on the hump, a textured thumb rest and the well the wheel turns in.
-		InputShapes.fill(context, pill(bx + bodyW * 0.22f, by + bodyH * 0.5f, bodyW * 0.3f, bodyH * 0.4f, bodyW * 0.15f), 0x1CFFFFFF, 0x00FFFFFF);
-		if (!grid) {
-			float[] rest = flank(shell, bx, bodyW, by + bodyH * 0.67f, by + bodyH * 0.84f);
-			InputShapes.fill(context, rest, 0x60000000, 0x30000000);
-			for (float ty = by + bodyH * 0.7f; ty < by + bodyH * 0.82f; ty += Math.max(3f, bodyH * 0.03f)) {
-				VeloDraw.fillRounded(context, bx + bodyW * 0.12f, ty, bodyW * 0.08f, px * 2, px, 0x30FFFFFF);
-			}
-		}
+		// The well the wheel turns in.
 		VeloDraw.fillRounded(context, cx - wheelW / 2 - seam * 1.5f, wheelTop - seam * 2, wheelW + seam * 3, wheelH + seam * 4, wheelW * 0.6f, 0xFF050507);
 		for (Button button : drawn) {
 			paint(context, button.id(), button.outline(), look.apply(button.id()), mouseX, mouseY, click, hits, placed, px);
@@ -371,21 +363,73 @@ public final class MouseDeck {
 		return best;
 	}
 
-	/** A thumb button: it follows the body's left flank and stands a little proud of it. */
+	/** A thumb button: a sliver set into the body's left flank. */
 	private static float[] flank(float[] shell, float x, float w, float top, float bottom) {
-		int steps = 6;
+		int steps = 8;
 		float[] out = new float[(steps + 1) * 4];
 		for (int i = 0; i <= steps; i++) {
 			float t = i / (float) steps;
 			float y = top + (bottom - top) * t;
 			float edge = leftEdge(shell, y);
-			// rounded ends
-			float taper = (float) Math.pow(Math.abs(t * 2 - 1), 4) * w * 0.045f;
-			out[i * 2] = edge - w * 0.035f + taper;
+			// pointed ends
+			float taper = (float) Math.pow(Math.abs(t * 2 - 1), 3) * w * 0.035f;
+			out[i * 2] = edge + w * 0.015f + taper;
 			out[i * 2 + 1] = y;
-			out[out.length - 2 - i * 2] = edge + w * 0.13f - taper;
+			out[out.length - 2 - i * 2] = edge + w * 0.11f - taper;
 			out[out.length - 1 - i * 2] = y;
 		}
+		return out;
+	}
+
+	/** Where the outline's right edge is at height {@code y}. */
+	private static float rightEdge(float[] p, float y) {
+		float best = -Float.MAX_VALUE;
+		int n = p.length / 2;
+		for (int i = 0; i < n; i++) {
+			int j = (i + 1) % n;
+			float a = p[i * 2 + 1];
+			float b = p[j * 2 + 1];
+			if (a != b && y >= Math.min(a, b) && y <= Math.max(a, b)) {
+				best = Math.max(best, p[i * 2] + (p[j * 2] - p[i * 2]) * (y - a) / (b - a));
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * One of the two main buttons: the body's nose and side, the straight seam beside the wheel, and a rear edge that
+	 * sweeps down toward the middle.
+	 */
+	private static float[] clickButton(float[] shell, boolean left, float inner, float by, float bodyH) {
+		float top = Float.MAX_VALUE;
+		for (int i = 1; i < shell.length; i += 2) {
+			top = Math.min(top, shell[i]);
+		}
+		float outerEnd = by + bodyH * 0.39f;
+		float innerEnd = by + bodyH * 0.47f;
+		int side = 14;
+		int rear = 8;
+		float[] out = new float[(side + 1 + rear + 1) * 2];
+		int k = 0;
+		float edge = inner;
+		for (int i = 0; i <= side; i++) {
+			// closer together at the nose, where the outline turns fastest
+			float t = i / (float) side;
+			float y = top + 0.3f + (outerEnd - top - 0.3f) * t * t;
+			edge = left ? Math.min(inner, leftEdge(shell, y)) : Math.max(inner, rightEdge(shell, y));
+			out[k++] = edge;
+			out[k++] = y;
+		}
+		for (int i = 1; i < rear; i++) {
+			float t = i / (float) rear;
+			out[k++] = edge + (inner - edge) * t;
+			out[k++] = outerEnd + (innerEnd - outerEnd) * (float) Math.sin(t * Math.PI / 2);
+		}
+		out[k++] = inner;
+		out[k++] = innerEnd;
+		float topY = out[1];
+		out[k++] = inner;
+		out[k] = topY;
 		return out;
 	}
 
