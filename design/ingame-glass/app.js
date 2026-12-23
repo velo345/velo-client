@@ -57,7 +57,7 @@ function look(mx,my){
 addEventListener('mousemove',e=>look(e.clientX,e.clientY));
 
 /* ---------- shared pieces ---------- */
-const PAGES=[['mods','grid','Modules'],['hud','move','Edit HUD'],['keys','key','Keybinds'],null,['locker','hanger','Locker'],['store','bag','Store'],null,['friends','users','Friends'],['map','map','Map'],['clips','video','Clips'],['content','pack','Packs & Shaders'],['options','gear','Settings']];
+const PAGES=[['mods','grid','Modules'],['keys','key','Keybinds'],null,['locker','hanger','Locker'],['store','bag','Store'],null,['friends','users','Friends'],['map','map','Map'],['clips','video','Clips'],['content','pack','Packs & Shaders'],['options','gear','Settings']];
 const top_=id=>{let y=10;for(const p of PAGES){if(p&&p[0]==id)return y;y+=p?62:15}return 10};
 const ACC=['#ff3b4e','#8b6cff','#3d8bff','#1fb76c','#ff8a2a'];
 let acc=(location.hash.match(/acc=([0-9a-f]{6})/)||[])[1];acc=acc?'#'+acc:ACC[0];
@@ -65,6 +65,12 @@ document.documentElement.style.setProperty('--acc',acc);
 function frame(id,title,right,body){
   return `<img class="mark" src="${IMG.logo}"><div class="head"><h1 class="in">${title}</h1>${right||''}<div class="btn sq" data-go="pause">${ic('x')}</div></div>
   <div class="glass dock" id="dock"><i style="top:${top_(last||id)}px"></i>${PAGES.map(p=>p?`<a class="${p[0]==id?'on':''}" data-go="${p[0]}">${ic(p[1])}<span>${p[2]}</span></a>`:'<hr>').join('')}</div>${body}`;
+}
+/* R-Shift: one panel, navigation inside it */
+function one(id,title,right,body){
+  return `<div class="glass one in"><div class="side"><div class="brand"><img src="${IMG.logo}"><b class="gab">VELO</b></div>
+   ${PAGES.map(p=>p?`<a class="${p[0]==id?'on':''}" data-go="${p[0]}">${ic(p[1])}<span>${p[2]}</span></a>`:'<hr>').join('')}</div>
+   <div class="main"><div class="top"><h2>${title}</h2>${right||''}<div class="btn sq" data-go="pause">${ic('x')}</div></div>${body}</div></div>`;
 }
 const wallet=`<div class="chip"><img class="coin" src="${IMG.coin}"><span>2,450</span></div>`;
 function song(style){return `<div class="glass song in3" style="${style}">
@@ -110,24 +116,24 @@ S.pause={bg:'bg_reef',blur:9,dim:'rgba(6,9,16,.28)',html:()=>`
   ${song('right:32px;bottom:32px;width:470px')}`};
 
 const MODS=[['FPS','Your frame rate',1,'120'],['Keystrokes','WASD, mouse, CPS',1,'W'],['Coordinates','XYZ and facing',1,'XYZ'],['Zoom','Zoom on a key',1,'4×'],['Armor','Shows durability',0,'87%'],['Effects','Active potions',1,'0:42'],['Ping','Latency to server',0,'23ms'],['Crosshair','Your own reticle',1,'✛'],['Fullbright','See everything',0,'☀'],['Now Playing','Song in game',1,'♪'],['Freelook','Look around while running',0,'360°'],['Clock','Real time',0,'21:04']];
-S.mods={bg:'bg_snow',blur:14,dim:'rgba(6,9,16,.32)',html:()=>frame('mods','Modules',`<div class="field" style="width:320px">${ic('search')}Search</div><div class="btn w" data-go="hud">${ic('move')}Edit HUD</div>`,`
-  <div class="glass" style="left:132px;top:120px;width:1756px;height:928px;padding:20px">
+S.mods={bg:'bg_snow',blur:14,dim:'rgba(6,9,16,.32)',html:()=>one('mods','Modules',`<div class="field" style="width:320px">${ic('search')}Search</div><div class="btn w" data-go="hud">${ic('move')}Edit HUD</div>`,`
+  <div class="scroll">
    ${seg(['All','HUD','Combat','Visual','Comfort','Favorites'])}
-   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:18px">
-   ${MODS.map((m,i)=>`<div class="tile hov card in ${m[2]?'on':''}" style="height:258px;animation-delay:${i*.025}s" data-go="module">
-     <div class="pic" style="height:172px;border-radius:9px 9px 0 0"><div class="gab" style="font-size:52px;opacity:${m[2]?1:.38};text-shadow:0 4px 18px rgba(0,0,0,.4)">${m[3]}</div></div>
+   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px">
+   ${MODS.map((m,i)=>`<div class="tile hov card in ${m[2]?'on':''}" style="height:216px;animation-delay:${i*.025}s" data-go="module">
+     <div class="pic" style="height:136px;border-radius:9px 9px 0 0"><div class="gab" style="font-size:52px;opacity:${m[2]?1:.38};text-shadow:0 4px 18px rgba(0,0,0,.4)">${m[3]}</div></div>
      <div style="display:flex;align-items:center;padding:16px 18px;gap:12px"><div style="flex:1"><h3>${m[0]}</h3><div class="mute" style="font-size:14px">${m[1]}</div></div>${tg(m[2])}</div></div>`).join('')}
    </div></div>`)};
 
-S.module={bg:'bg_snow',blur:6,dim:'rgba(6,9,16,.24)',html:()=>frame('mods','Keystrokes',`<div class="btn" data-go="mods">${ic('back')}All modules</div>`,`
-  <div class="glass in" style="left:132px;top:120px;width:1100px;height:928px;background:rgba(17,19,26,.34)">
+S.module={bg:'bg_snow',blur:6,dim:'rgba(6,9,16,.24)',html:()=>one('mods','Keystrokes',`<div class="btn" data-go="mods">${ic('back')}All modules</div>`,`
+  <div class="split"><div class="preview">
    <div style="position:absolute;left:20px;top:18px" class="mute">Live preview</div>
-   <div data-hudkeys style="position:absolute;left:410px;top:300px;display:grid;grid-template-columns:repeat(3,90px);gap:8px;font:800 30px Gab;text-align:center">
+   <div data-hudkeys style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;grid-template-columns:repeat(3,90px);gap:8px;font:800 30px Gab;text-align:center">
     <span></span><div class="hud" style="height:90px;line-height:72px;background:#fff;color:#0d0f14">W</div><span></span>
     ${['A','S','D'].map(k=>`<div class="hud" style="height:90px;line-height:72px">${k}</div>`).join('')}
     <div class="hud" style="grid-column:span 3;height:44px;line-height:28px;font-size:20px">▬▬▬</div>
     <div class="hud" style="height:64px;line-height:46px;font-size:20px;grid-column:span 1">LMB</div><div class="hud" style="height:64px;line-height:46px;font-size:20px">12</div><div class="hud" style="height:64px;line-height:46px;font-size:20px">RMB</div></div></div>
-  <div class="glass in2" style="left:1248px;top:120px;width:640px;height:928px;padding:22px">
+  <div class="sets">
    <div style="display:flex;align-items:center;gap:14px"><h2 style="flex:1">Enabled</h2>${tg(1)}</div>
    <div style="margin:18px 0 6px">${seg(['Look','Behavior','Position'])}</div>
    ${[['Size',`<div class="bar" style="width:220px;height:6px"><i style="width:55%"></i></div><b style="width:52px;text-align:right">100%</b>`],
@@ -135,7 +141,7 @@ S.module={bg:'bg_snow',blur:6,dim:'rgba(6,9,16,.24)',html:()=>frame('mods','Keys
       ['Corners',seg(['Round','Square'])],['Pressed key',['#fff','#ff3b4e','#4be08a','#59b7ff','#ffd04d'].map((c,i)=>`<span style="width:30px;height:30px;border-radius:8px;background:${c};${i?'':'box-shadow:0 0 0 3px rgba(255,255,255,.4)'}"></span>`).join('')],
       ['Show CPS',tg(1)],['Show space bar',tg(1)],['Text shadow',tg(0)],['Toggle key',`<span class="kbd">K</span>`]]
      .map(r=>`<div class="rowl tile" style="margin-top:10px"><b style="margin-right:auto">${r[0]}</b>${r[1]}</div>`).join('')}
-   <div style="position:absolute;left:22px;right:22px;bottom:22px;display:flex;gap:10px"><div class="btn">${ic('refresh')}Reset</div><div class="btn w done" style="margin-left:auto" data-go="mods">Done</div></div></div>`)};
+   <div style="position:absolute;left:22px;right:22px;bottom:22px;display:flex;gap:10px"><div class="btn">${ic('refresh')}Reset</div><div class="btn w done" style="margin-left:auto" data-go="mods">Done</div></div></div></div>`)};
 
 S.hud={bg:'bg_cherry',blur:0,dim:'rgba(6,9,16,.12)',html:()=>`
   <div class="guide" style="left:959px;top:0;width:1px;height:1080px"></div><div class="guide" style="left:0;top:100px;width:1920px;height:1px;opacity:.6"></div>
