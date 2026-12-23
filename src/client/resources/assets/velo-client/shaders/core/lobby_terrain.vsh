@@ -38,7 +38,10 @@ out vec4 baked;
 out vec3 worldNormal;
 
 void main() {
-    gl_Position = ViewProj * vec4(Position, 1.0);
+    // while the place builds itself, what is new still rises into place
+    float near = clamp((Reveal.x - distance(Position.xz, Person0.xz)) / 16.0, 0.0, 1.0);
+    vec3 risen = Position - vec3(0.0, 6.0 * (1.0 - near) * (1.0 - near), 0.0);
+    gl_Position = ViewProj * vec4(risen, 1.0);
     worldPos = Position;
     vertexColor = Color;
     texCoord0 = UV0;

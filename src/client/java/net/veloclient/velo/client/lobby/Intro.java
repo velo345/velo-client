@@ -7,7 +7,7 @@ package net.veloclient.velo.client.lobby;
  */
 public final class Intro {
 
-	private static final float FIRST = 3.0f, AGAIN = 1.8f;
+	private static final float FIRST = 3.8f, AGAIN = 2.4f;
 	private static volatile Object shown;
 	private static volatile long start;
 	private static volatile float length = FIRST;
@@ -58,8 +58,9 @@ public final class Intro {
 		if (t >= 1) {
 			return 1e9f;
 		}
-		float s = Math.min(1, t / 0.8f);
-		return 1.5f + 70 * s + 260 * s * s * s;
+		// steady near you, so you can watch the blocks arrive; the horizon rushes in at the end
+		float s = Math.min(1, t / 0.86f);
+		return 1.5f + 34 * s + 44 * s * s + 260 * s * s * s * s * s * s;
 	}
 
 	/** How much of the camera's sweep is still to go: 1 at the start, 0 on its spot. */

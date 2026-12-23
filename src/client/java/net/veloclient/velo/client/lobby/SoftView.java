@@ -259,7 +259,9 @@ final class SoftView {
 			double from = 0;
 			if (reveal < 1e8f) {
 				double ax = x + 0.5 - d.x, ay = y + 0.5 - d.y, az = z + 0.5 - d.z;
-				from = Math.sqrt(ax * ax + ay * ay + az * az);
+				// block by block: each one has its own moment
+				int k = x * 73856093 ^ y * 19349663 ^ z * 83492791;
+				from = Math.sqrt(ax * ax + ay * ay + az * az) + 7 * ((k >>> 8 & 255) / 255.0);
 			}
 			if (p != 0 && from <= reveal && (palette.solid()[p] || palette.fluid()[p])) {
 				int nx = x - (axis == 0 ? sx : 0), ny = y - (axis == 1 ? sy : 0), nz = z - (axis == 2 ? sz : 0);
@@ -285,7 +287,7 @@ final class SoftView {
 
 	// the edge of the world while it builds itself: the newest blocks are still bright
 	private int front(int argb, double from) {
-		float k = reveal < 1e8f ? (float) Math.max(0, 1 - (reveal - from) / 3) * 0.65f : 0;
+		float k = reveal < 1e8f ? (float) Math.max(0, 1 - (reveal - from) / 5) * 0.75f : 0;
 		if (k <= 0) {
 			return argb;
 		}

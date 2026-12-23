@@ -194,6 +194,14 @@ public final class EntityPreviewWidget extends ClickableWidget {
 
 	private static float menuPitch;
 
+	/** The title screen's walk-in: how far along the stride you are and how much the limbs swing (0 = standing). */
+	private static float walkPos, walkAmp;
+
+	public static void walking(float pos, float amp) {
+		walkPos = pos;
+		walkAmp = amp;
+	}
+
 	/** Your player in a module preview box, standing and sized like this widget's; {@code hurtPulse} as {@link #hurtPulse()}. */
 	public static void drawPreviewDoll(DrawContext context, int x, int y, int width, int height, boolean hurtPulse) {
 		hurtNow = hurtPulse && System.currentTimeMillis() % 1400 < 350;
@@ -341,6 +349,10 @@ public final class EntityPreviewWidget extends ClickableWidget {
 	 * so a different pose looked like "the character stays the same" (VELO-205).
 	 */
 	private static void showcasePose(EntityRenderState state, net.veloclient.velo.client.cosmetics.wings.WingsPreview.Tag tag) {
+		if (walkAmp > 0 && state instanceof LivingEntityRenderState living) {
+			living.limbSwingAnimationProgress = walkPos;
+			living.limbSwingAmplitude = walkAmp;
+		}
 		if (tag == null || tag.showcase() == null) {
 			return;
 		}
@@ -433,6 +445,10 @@ public final class EntityPreviewWidget extends ClickableWidget {
 
 	// A Store card's pose is the whole preview's pose, not only the wings' (VELO-205) - see the other version's copy.
 	private static void showcasePose(EntityRenderState state, net.veloclient.velo.client.cosmetics.wings.WingsPreview.Tag tag) {
+		if (walkAmp > 0 && state instanceof LivingEntityRenderState living) {
+			living.walkAnimationPos = walkPos;
+			living.walkAnimationSpeed = walkAmp;
+		}
 		if (tag == null || tag.showcase() == null) {
 			return;
 		}

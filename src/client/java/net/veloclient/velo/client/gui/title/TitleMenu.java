@@ -579,7 +579,7 @@ public final class TitleMenu {
 		contentRight = Math.max(contentRight, contentLeft + 2);
 		if (essential) {
 			if (align.equals("left")) {
-				anchorForEssential(byKey, width, contentRight);
+				anchorForEssential(byKey, width, contentRight, false);
 			} else {
 				anchorAroundForEssential(byKey, width, contentLeft, contentRight);
 			}
@@ -984,10 +984,13 @@ public final class TitleMenu {
 	 * edge - see {@link EssentialAnchors}. On screens too narrow for the character it goes off-screen (its Wardrobe is
 	 * also in the side menu) instead of over our words.
 	 */
-	static void anchorForEssential(Map<String, ClickableWidget> byKey, int width, int contentRight) {
+	static void anchorForEssential(Map<String, ClickableWidget> byKey, int width, int contentRight, boolean ownFigure) {
 		ClickableWidget top = byKey.get("menu.singleplayer");
 		ClickableWidget second = byKey.get("menu.multiplayer");
 		EssentialAnchors.Plan plan = EssentialAnchors.plan(width, contentRight, top != null && second != null);
+		if (ownFigure && plan != null) {
+			plan = EssentialAnchors.withoutCharacter(plan, contentRight);   // you stand there already
+		}
 		for (Map.Entry<String, ClickableWidget> entry : byKey.entrySet()) {
 			ClickableWidget widget = entry.getValue();
 			RESTYLED.remove(widget);

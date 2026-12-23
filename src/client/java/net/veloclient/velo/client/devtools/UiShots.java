@@ -57,6 +57,7 @@ public final class UiShots {
 			return;
 		}
 		int m = ++menuTicks;
+		if (System.getProperty("velo.uiShots.only", "").equals("scene")) { SceneShotsTmp.tick(client, m); return; } // TMP
 		if (System.getProperty("velo.uiShots.only", "").equals("title")) {
 			titleShot(client, m);
 			return;
@@ -98,19 +99,19 @@ public final class UiShots {
 			}
 		} else if (m == 100 || m == 200) {
 			wearForTheShot();
-		} else if (m == 205 || m == 228) {
-			net.veloclient.velo.client.lobby.Intro.freeze = m == 205 ? 0.3f : 0.66f;
-		} else if (m == 227 || m == 250) {
-			net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-intro" + (m == 227 ? 1 : 2) + ".png", client.getFramebuffer(), 1, msg -> { });
-		} else if (m == 251) {
+		} else if (m >= 205 && m <= 320 && (m - 205) % 25 == 0) {
+			net.veloclient.velo.client.lobby.Intro.freeze = new float[] {0.15f, 0.3f, 0.45f, 0.58f, 0.7f}[(m - 205) / 25];
+		} else if (m >= 225 && m <= 340 && (m - 225) % 25 == 0) {
+			net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-intro" + ((m - 225) / 25 + 1) + ".png", client.getFramebuffer(), 1, msg -> { });
+		} else if (m == 330) {
 			net.veloclient.velo.client.lobby.Intro.freeze = -1;
-		} else if (m == 260) {
-			net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-title.png", client.getFramebuffer(), 1, msg -> { });
-		} else if (m == 270) {
-			net.veloclient.velo.client.lobby.Lobby.drag(310f, 110f);   // what a drag to the right and down does
-		} else if (m == 360) {
-			net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-title2.png", client.getFramebuffer(), 1, msg -> { });
 		} else if (m == 380) {
+			net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-title.png", client.getFramebuffer(), 1, msg -> { });
+		} else if (m == 390) {
+			net.veloclient.velo.client.lobby.Lobby.drag(310f, 110f);   // what a drag to the right and down does
+		} else if (m == 480) {
+			net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-title2.png", client.getFramebuffer(), 1, msg -> { });
+		} else if (m == 500) {
 			media.setEnabled(mediaWasOn);
 			client.scheduleStop();
 		}

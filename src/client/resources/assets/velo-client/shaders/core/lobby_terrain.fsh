@@ -120,7 +120,9 @@ vec2 personShade(vec4 who, vec3 p) {
 
 void main() {
     vec4 tex = crisp(texCoord0);
-    float built = distance(worldPos, Person0.xyz);
+    // the intro builds block by block: every block has its own moment, a little out of step with its neighbours
+    vec3 cell = floor(worldPos - normalize(worldNormal) * 0.01);
+    float built = distance(cell + 0.5, Person0.xyz) + 7.0 * fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     if (built > Reveal.x) {
         discard;
     }
@@ -184,6 +186,7 @@ void main() {
     float haze = smoothstep(Horizon.w, Zenith.w, dist);
     c = mix(c, veloSky(vec3(dir.x, max(dir.y, 0.0), dir.z)), haze);
     alpha = mix(alpha, 1.0, haze);
-    c = mix(c, vec3(1.0), 0.65 * clamp(1.0 - (Reveal.x - built) / 3.0, 0.0, 1.0));
+    float fresh = clamp(1.0 - (Reveal.x - built) / 5.0, 0.0, 1.0);
+    c = mix(c, vec3(1.0), 0.75 * fresh * fresh);
     fragColor = vec4(c, alpha);
 }

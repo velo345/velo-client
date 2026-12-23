@@ -112,6 +112,18 @@ final class GlassTitle {
 		PANELS.add(new int[] {x, y, w, h, radius});
 	}
 
+	// the highlight's two ends, in rows: the front one runs ahead, the back one catches up
+	private static float flowLead, flowTail;
+	private static long flowAt;
+
+	private static void flow(int row) {
+		long now = System.nanoTime();
+		float dt = Math.min(0.05f, (now - flowAt) / 1e9f);
+		flowAt = now;
+		flowLead += (row - flowLead) * (1 - (float) Math.exp(-dt * 24));
+		flowTail += (row - flowTail) * (1 - (float) Math.exp(-dt * 12));
+	}
+
 	private static float slide(float open, int index) {
 		float local = Math.max(0f, Math.min(1f, (open * 900f - index * 45f) / 380f));
 		return 1f - (float) Math.pow(1f - local, 3);
@@ -136,7 +148,7 @@ final class GlassTitle {
 		MenuKit.hGradient(context, 0, 0, half, height, 0x8C06080E, 0x0D06080E);
 		MenuKit.hGradient(context, half, 0, width - half, height, 0x0D06080E, 0x4006080E);
 		String name = MenuInfo.username();
-		if (!essential && EntityPreviewWidget.STANDING) {
+		if (EntityPreviewWidget.STANDING) {
 			if (TitleScreenTheme.lobbyShown()) {
 				inPlace(context, width, height);
 			} else {
@@ -174,31 +186,56 @@ final class GlassTitle {
 				active = i;
 			}
 		}
+		flow(active);
+		int step = r(76), rowH = r(66), rowR = r(14), top = r(420) + Math.round(shift);
+		float[] grows = new float[entries.length];
+		int[] xs = new int[entries.length], ws = new int[entries.length];
 		for (int i = 0; i < entries.length; i++) {
 			ClickableWidget widget = entries[i];
 			if (widget == null) {
 				continue;
 			}
-			boolean on = i == active && widget.active;
-			boolean hover = widget.active && TitleMenu.hovered(mouseX, mouseY, widget);
-			float grow = MenuKit.hover(widget, on);
+			grows[i] = MenuKit.hover(widget, i == active && widget.active);
 			int x = left - Math.round(travel * (1 - slide(open, i + 1)));
-			int y = r(420 + i * 76) + Math.round(shift);
-			int w = Math.round(m(390) + m(40) * grow);
-			int h = r(66);
-			int radius = r(14);
-			TitleMenu.deckPlace(widget, x, y, w, h);
-			panel(x, y, w, h, radius);
-			int fill = VeloAnim.lerpArgb(0x7511131A, (hover ? 0xD1000000 : 0xAD000000) | accent & 0xFFFFFF, grow);
+			int y = top + i * step;
+			int w = Math.round(m(390) + m(52) * grows[i]);
+			xs[i] = x;
+			ws[i] = w;
+			TitleMenu.deckPlace(widget, x, y, w, rowH);
+			panel(x, y, w, rowH, rowR);
+			PAINT.add(() -> sheet(context, x, y, w, rowH, rowR, 0x7511131A));
+		}
+		int on = active;
+		boolean pointed = entries[on] != null && TitleMenu.hovered(mouseX, mouseY, entries[on]);
+		float upper = Math.min(flowLead, flowTail), lower = Math.max(flowLead, flowTail);
+		int pillY = top + Math.round(upper * step), pillH = Math.round((lower - upper) * step) + rowH;
+		int pillX = xs[on], pillW = ws[on] - Math.round(m(26) * Math.min(1f, lower - upper));
+		PAINT.add(() -> sheet(context, pillX, pillY, pillW, pillH, rowR, (pointed ? 0xE6000000 : 0xAD000000) | accent & 0xFFFFFF));
+		for (int i = 0; i < entries.length; i++) {
+			ClickableWidget widget = entries[i];
+			if (widget == null) {
+				continue;
+			}
+			float grow = grows[i];
+			int x = xs[i], w = ws[i], y = top + i * step;
 			int color = widget.active ? white : 0xFF8A8C94;
 			Text label = font(i < 2 ? words(widget, words[i]) : words[i], "menu");
 			String picture = pictures[i];
 			PAINT.add(() -> {
-				sheet(context, x, y, w, h, radius, fill);
-				icon(context, picture, x + m(34), y + h / 2f, m(20), color);
-				text(context, renderer, label, x + m(62), y + h / 2f, 24, color);
+				// a glint runs along the row once as the highlight reaches it
+				float glint = (float) Math.sin(Math.PI * grow);
+				if (glint > 0.02f) {
+					int gw = Math.round(m(90)), gx = x + rowR + Math.round((w - 2 * rowR - gw) * grow);
+					int light = Math.round(glint * 0x48) << 24 | 0xFFFFFF;
+					MenuKit.hGradient(context, gx, y, gw / 2, rowH, 0x00FFFFFF, light);
+					MenuKit.hGradient(context, gx + gw / 2, y, gw / 2, rowH, light, 0x00FFFFFF);
+				}
+				float push = m(16) * grow;
+				icon(context, picture, x + m(34) + push, y + rowH / 2f, m(20) + m(6) * grow, color);
+				text(context, renderer, label, x + m(62) + push * 1.4f, y + rowH / 2f, 24, color);
 				if (grow > 0.05f) {
-					icon(context, "arrow", x + w - m(34), y + h / 2f, m(20), VeloAnim.lerpArgb(0x00FFFFFF, 0xFFFFFFFF, grow));
+					icon(context, "arrow", x + w - m(34) - m(40) * (1 - grow), y + rowH / 2f, m(20),
+							VeloAnim.lerpArgb(0x00FFFFFF, 0xFFFFFFFF, grow));
 				}
 			});
 		}
@@ -343,7 +380,7 @@ final class GlassTitle {
 		PAINT.clear();
 		drag(env, mouseX, mouseY);
 		if (essential) {
-			TitleMenu.anchorForEssential(byKey, width, left + r(430));
+			TitleMenu.anchorForEssential(byKey, width, left + r(430), EntityPreviewWidget.STANDING);
 		}
 	}
 
@@ -369,21 +406,38 @@ final class GlassTitle {
 	 * You on the ground of the 3D place, with everything you wear and your pet: drawn where the place's camera sees your
 	 * spot, turned and tilted as it looks at you. The only player in the frame: the place leaves its own out.
 	 */
+	private static float lastArrived;
+
 	private static void inPlace(DrawContext context, int width, int height) {
 		float half = net.veloclient.velo.client.gui.widget.MenuAvatar.HEIGHT / 2f;
 		net.veloclient.velo.client.lobby.Lobby.Stand stand = net.veloclient.velo.client.lobby.Lobby.stand(width, height, half);
-		if (stand == null || stand.presence() < 0.35f) {
+		if (stand == null || stand.presence() <= 0.001f) {
+			lastArrived = 0;
 			return;
 		}
 		int size = Math.max(8, Math.min(Math.round(height * 0.6f), Math.round(stand.pixelsPerBlock())));
-		int cx = Math.round(stand.x()), cy = Math.round(stand.y());
+		// you walk in from the right edge and turn to face whoever is looking; leaving, you walk back out
+		float p = Math.min(1f, stand.presence());
+		boolean leaving = p < lastArrived - 0.0005f;
+		lastArrived = p;
+		float way = width + size - stand.x();
+		float left = (1 - p) * (1 - p) * (0.6f + 0.4f * (1 - p));
+		float x = stand.x() + way * (leaving ? 1 - p : left);
+		float walked = way * (leaving ? 1 - p : 1 - left) / size;   // blocks
+		float moving = leaving ? Math.min(1f, (1 - p) * 5f) : Math.min(1f, (1 - p) * 3.5f);
+		float profile = leaving ? -80f : 80f;
+		float turned = leaving ? moving : Math.min(1f, (1 - p) * 4f);
+		float yaw = stand.yaw() + (profile - stand.yaw()) * turned * turned * (3 - 2 * turned);
+		int cx = Math.round(x), cy = Math.round(stand.y());
 		shadow(context, cx, stand.y() + half * size, size, stand.pitch());
-		// you drop onto your spot
-		float air = Math.max(0f, 1f - (stand.presence() - 0.35f) / 0.65f);
-		cy -= Math.round(air * air * air * size * 1.6f);
 		net.veloclient.velo.dev.pets.PetsModule.besideMenuAvatar(net.veloclient.velo.client.util.ClientCompat.currentScreen());
-		EntityPreviewWidget.drawStanding(context, cx - size * 2, cy - size * 8 / 5, cx + size * 2, cy + size * 8 / 5, size, stand.yaw(),
-				stand.pitch());
+		EntityPreviewWidget.walking(walked * 4.4f, moving * 0.55f);
+		try {
+			EntityPreviewWidget.drawStanding(context, cx - size * 2, cy - size * 8 / 5, cx + size * 2, cy + size * 8 / 5, size, yaw,
+					stand.pitch());
+		} finally {
+			EntityPreviewWidget.walking(0, 0);
+		}
 	}
 
 	/** A soft patch of shade under the feet, flatter the lower the camera. */
