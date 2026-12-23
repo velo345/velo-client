@@ -9,10 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Which look Velo's menus wear (2026-12-03): {@code glass} (frosted glass over the blurred game, the default) or
- * {@code classic} (the R-Shift look from before the glass redesign: solid warm-black panels, red accent, no blur). Same
- * layout either way. Saved in {@code menu-theme.json}, which the launcher writes too (first-start setup, or asked once
- * after the update): {@code {"theme": "classic", "chosen": true}}. No file = glass.
+ * Which look Velo's menus wear (2026-12-03): {@code classic} (solid warm-black panels, red
+ * accent, no blur, the default) or {@code glass} (frosted glass over the blurred game). Same
+ * layout either way. Saved in {@code menu-theme.json}, which the launcher writes too (first-start setup):
+ * {@code {"theme": "glass", "chosen": true}}. No file = classic.
  */
 public final class MenuTheme {
 
@@ -50,18 +50,18 @@ public final class MenuTheme {
 		loaded = true;
 		checkedAt = System.currentTimeMillis();
 		fileTime = net.veloclient.velo.client.util.FileStamps.stamp(file());
-		boolean c = false;
+		boolean c = true;
 		boolean ch = false;
 		try {
 			if (Files.exists(file())) {
 				JsonObject o = new Gson().fromJson(Files.readString(file(), StandardCharsets.UTF_8), JsonObject.class);
 				if (o != null) {
-					c = o.has("theme") && CLASSIC.equalsIgnoreCase(o.get("theme").getAsString().trim());
+					c = !(o.has("theme") && GLASS.equalsIgnoreCase(o.get("theme").getAsString().trim()));
 					ch = o.has("chosen") && o.get("chosen").getAsBoolean();
 				}
 			}
 		} catch (Exception ignored) {
-			// unreadable: glass
+			// unreadable: classic
 		}
 		classic = c;
 		chosen = ch;

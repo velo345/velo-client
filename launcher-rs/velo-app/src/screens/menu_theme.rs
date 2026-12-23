@@ -1,6 +1,6 @@
 //! The look of Velo's in-game menus (R-Shift, Edit HUD, module settings, every Velo window): Glass or Classic, written to
 //! `config/menu-theme.json` (`{"theme": "glass" | "classic", "chosen": true}`) which the game reads live
-//! (`gui/glass/MenuTheme`). Chosen in the first-start setup, or asked once after the update; no file = Glass.
+//! (`gui/glass/MenuTheme`). Chosen in the first-start setup; no file = Classic.
 
 use crate::{res, widgets};
 use serde_json::{Map, Value};
@@ -40,9 +40,9 @@ pub fn chosen() -> bool {
     read().get("chosen").and_then(Value::as_bool) == Some(true)
 }
 
-/// The saved look: true = Classic. Glass when nothing is saved.
+/// The saved look: true = Classic (also when nothing is saved), false only once Glass was picked.
 pub fn classic() -> bool {
-    read().get("theme").and_then(Value::as_str).is_some_and(|t| t.trim().eq_ignore_ascii_case("classic"))
+    !read().get("theme").and_then(Value::as_str).is_some_and(|t| t.trim().eq_ignore_ascii_case("glass"))
 }
 
 /// Saves the look and marks the question answered.
@@ -107,7 +107,7 @@ pub fn cards(ui: &mut Ui, on_pick: Rc<dyn Fn(&mut Ui, bool)>) -> NodeId {
     let current = classic();
     let glass = card(ui, false, "Glass", "Frosted glass over your game, white accents", !current);
     let solid = card(ui, true, "Classic", "Solid dark panels and red accents, like before", current);
-    let row = ui.hbox(14.0, &[glass, solid]);
+    let row = ui.hbox(14.0, &[solid, glass]);
     for (node, choice) in [(glass, false), (solid, true)] {
         let on_pick = on_pick.clone();
         ui.on_mouse_clicked(node, move |ui, _| {
@@ -121,7 +121,7 @@ pub fn cards(ui: &mut Ui, on_pick: Rc<dyn Fn(&mut Ui, bool)>) -> NodeId {
     row
 }
 
-/// Once, for players who had Velo before the choice existed. Closing it keeps Glass (marked as answered).
+/// Once, for players who had Velo before the choice existed. Closing it keeps Classic (marked as answered).
 pub fn ask_once(ui: &mut Ui) {
     if chosen() {
         return;

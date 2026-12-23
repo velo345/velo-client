@@ -280,7 +280,7 @@ fn look_step(ui: &mut Ui, view: &Rc<View>) -> NodeId {
         "Continue",
         Some(Rc::new(move |ui| {
             if !menu_theme::chosen() {
-                menu_theme::save(false);
+                menu_theme::save(true);
             }
             go(ui, &v, v.index.get() + 1);
         })),
@@ -544,16 +544,12 @@ fn summary(ui: &mut Ui, ok: bool, text: &str) -> NodeId {
 }
 
 fn make(ui: &mut Ui, sources: Vec<Source>) -> Rc<View> {
-    // fast first start: sign in, bring your stuff over (only when another client is there), Play. The menu questions
-    // take their defaults (Velo menus, Glass) - both stay in R-Shift > Settings; the friend's code sits in the
-    // Getting started corner card.
+    // fast first start: sign in, Glass or Classic (the only setting asked), bring your stuff over (only when another
+    // client is there), Play. Velo screens stay on by default; the friend's code sits in the Getting started corner card.
     if !screen_style::chosen() {
         screen_style::save(true);
     }
-    if !menu_theme::chosen() {
-        menu_theme::save(false);
-    }
-    let mut steps = vec![Step::SignIn];
+    let mut steps = vec![Step::SignIn, Step::Look];
     if !sources.is_empty() {
         steps.push(Step::Import);
     }
