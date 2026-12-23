@@ -37,12 +37,12 @@ public final class VeloServerList extends ClickableWidget {
 	private static final String FAVOURITES = "favourites";
 	private static final String ALL = "all";
 	private static final String LAN = "lan";
-	private static final int CARD_H = 64;
+	private static final int CARD_H = 74;
 	/** A card never gets narrower than this; as many columns as fit, three at most. */
 	private static final int MIN_CARD_W = 136;
 	private static final int MAX_GRID_W = 760;
 	private static final int HEADER_H = 22;
-	private static final int GAP = 5;
+	private static final int GAP = 8;
 	private static final Identifier UNKNOWN = Identifier.of("minecraft", "textures/misc/unknown_server.png");
 
 	/** Partner servers that aren't in servers.dat, kept while the game runs (pinged again each time the list opens). */
@@ -327,7 +327,7 @@ public final class VeloServerList extends ClickableWidget {
 		// vanilla's list is the one the screen lays out (resize, returning from a dialog): follow it
 		if (vanilla.getHeight() > 0) {
 			setY(vanilla.getY());
-			setHeight(vanilla.getHeight());
+			setHeight(vanilla.getHeight() - 8);
 			setWidth(screen.width);
 		}
 		if (tourMouse != null) {
@@ -515,44 +515,44 @@ public final class VeloServerList extends ClickableWidget {
 				VeloDraw.strokeRounded(context, x, y, w, row.h, r, 1f, accent | 0x66000000);
 			}
 		}
-		context.drawTexture(RenderPipelines.GUI_TEXTURED, icon(s), x + 6, y + 6, 0f, 0f, 32, 32, 32, 32, 32, 32);
-		ListLook.playButton(context, x + 6, y + 6, MenuKit.hover("play:" + row.section + s.address(), hovered));
-		int textX = x + 44;
+		context.drawTexture(RenderPipelines.GUI_TEXTURED, icon(s), x + 8, y + 8, 0f, 0f, 32, 32, 32, 32, 32, 32);
+		ListLook.playButton(context, x + 8, y + 8, MenuKit.hover("play:" + row.section + s.address(), hovered));
+		int textX = x + 48;
 		// star
 		boolean fav = ServerPrefs.favourite(s.address());
 		boolean starHover = hovered && onStar(mouseX, mouseY, x, y, w);
-		MenuKit.icon(context, fav ? "star_on" : "star", x + w - 17, y + 6, 10, fav ? 0xFFFFD34D : starHover ? MenuKit.TEXT : 0x66FFFFFF);
+		MenuKit.icon(context, fav ? "star_on" : "star", x + w - 18, y + 8, 10, fav ? 0xFFFFD34D : starHover ? MenuKit.TEXT : 0x66FFFFFF);
 		// name
 		String name = row.title != null ? row.title : s.name().isBlank() ? s.address() : s.name();
-		MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.uiBold(name), Math.max(20, x + w - 21 - textX)), textX, y + 9, MenuKit.TEXT);
+		MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.uiBold(name), Math.max(20, x + w - 22 - textX)), textX, y + 10, MenuKit.TEXT);
 		// ping bars + players, then the partner tag if there's room
 		ServerCompat.State state = s.state();
 		boolean incompatible = state == ServerCompat.State.INCOMPATIBLE;
-		drawPing(context, textX + 1, y + 25, state, s.ping());
+		drawPing(context, textX + 1, y + 26, state, s.ping());
 		Text status = MenuKit.fit(textRenderer, MenuKit.ui(incompatible ? s.version().getString() : s.players().getString()), Math.max(20, x + w - 8 - (textX + 16)));
-		MenuKit.text(context, textRenderer, status, textX + 16, y + 25, incompatible ? 0xFFFF6B6E : MenuKit.TEXT_2);
+		MenuKit.text(context, textRenderer, status, textX + 16, y + 26, incompatible ? 0xFFFF6B6E : MenuKit.TEXT_2);
 		boolean wide = wide(row);
 		if (row.partner) {
 			Text tag = MenuKit.uiBold("Partner");
 			int tagW = MenuKit.width(textRenderer, tag) + 10;
 			int tx = textX + 16 + MenuKit.width(textRenderer, status) + 7;
-			if (tx + tagW <= x + w - (wide ? 64 : 6)) {
-				VeloDraw.fillRounded(context, tx, y + 23, tagW, 12, 6, (ListLook.accent() & 0x00FFFFFF) | 0x52000000);
-				MenuKit.text(context, textRenderer, tag, tx + 5, y + 25, MenuKit.TEXT);
+			if (tx + tagW <= x + w - (wide ? 64 : 8)) {
+				VeloDraw.fillRounded(context, tx, y + 24, tagW, 12, 6, (ListLook.accent() & 0x00FFFFFF) | 0x52000000);
+				MenuKit.text(context, textRenderer, tag, tx + 5, y + 26, MenuKit.TEXT);
 			}
 		}
 		// MOTD, two lines, vanilla's colours
 		boolean waiting = state == ServerCompat.State.PINGING || state == ServerCompat.State.WAITING;
-		var lines = motd(textRenderer, s.raw(), waiting ? Text.literal("Pinging...") : s.motd(), w - 12 - (wide ? 58 : 0)).lines;
+		var lines = motd(textRenderer, s.raw(), waiting ? Text.literal("Pinging...") : s.motd(), w - 16 - (wide ? 60 : 0)).lines;
 		for (int i = 0; i < Math.min(2, lines.size()); i++) {
-			context.drawTextWithShadow(textRenderer, lines.get(i), x + 6, y + 42 + i * 10, waiting ? 0xFF555555 : 0xFF808080);
+			context.drawTextWithShadow(textRenderer, lines.get(i), x + 8, y + 47 + i * 10, waiting ? 0xFF555555 : 0xFF808080);
 		}
 		// a wide partner card has room for a real button
 		if (wide) {
 			boolean over = hovered && onJoin(mouseX, mouseY, x, y, w);
-			VeloDraw.fillRounded(context, x + w - 56, y + row.h - 24, 48, 17, 6, over ? 0xFFFFFFFF : 0xE6ECECEF);
+			VeloDraw.fillRounded(context, x + w - 56, y + row.h - 25, 48, 17, 6, over ? 0xFFFFFFFF : 0xE6ECECEF);
 			Text join = MenuKit.uiBold("Join");
-			MenuKit.text(context, textRenderer, join, x + w - 32 - MenuKit.width(textRenderer, join) / 2, y + row.h - 19, 0xFF0F0F14);
+			MenuKit.text(context, textRenderer, join, x + w - 32 - MenuKit.width(textRenderer, join) / 2, y + row.h - 20, 0xFF0F0F14);
 		}
 	}
 
@@ -561,11 +561,11 @@ public final class VeloServerList extends ClickableWidget {
 	}
 
 	private static boolean onStar(double mx, double my, int x, int y, int w) {
-		return mx >= x + w - 20 && mx <= x + w - 4 && my >= y + 3 && my <= y + 19;
+		return mx >= x + w - 22 && mx <= x + w - 4 && my >= y + 4 && my <= y + 22;
 	}
 
 	private boolean onJoin(double mx, double my, int x, int y, int w) {
-		return mx >= x + w - 56 && mx < x + w - 8 && my >= y + CARD_H - 24 && my < y + CARD_H - 7;
+		return mx >= x + w - 56 && mx < x + w - 8 && my >= y + CARD_H - 25 && my < y + CARD_H - 8;
 	}
 
 	private Motd motd(TextRenderer textRenderer, Object server, Text motd, int width) {
@@ -579,12 +579,12 @@ public final class VeloServerList extends ClickableWidget {
 
 	private void drawLan(DrawContext context, TextRenderer textRenderer, ServerCompat.Lan lan, int x, int y, int w, boolean hovered) {
 		ListLook.card(context, x, y, w, CARD_H, hovered, selected == lan.entry());
-		context.drawTexture(RenderPipelines.GUI_TEXTURED, UNKNOWN, x + 6, y + 6, 0f, 0f, 32, 32, 32, 32, 32, 32);
-		ListLook.playButton(context, x + 6, y + 6, MenuKit.hover("lan:" + lan.address(), hovered));
-		int textX = x + 44;
-		MenuKit.text(context, textRenderer, MenuKit.uiBold("LAN World"), textX, y + 9, MenuKit.TEXT);
-		MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.ui(lan.address()), w - 50), textX, y + 25, MenuKit.TEXT_3);
-		context.drawTextWithShadow(textRenderer, MenuKit.fit(textRenderer, Text.literal(lan.motd()), w - 12), x + 6, y + 42, 0xFF808080);
+		context.drawTexture(RenderPipelines.GUI_TEXTURED, UNKNOWN, x + 8, y + 8, 0f, 0f, 32, 32, 32, 32, 32, 32);
+		ListLook.playButton(context, x + 8, y + 8, MenuKit.hover("lan:" + lan.address(), hovered));
+		int textX = x + 48;
+		MenuKit.text(context, textRenderer, MenuKit.uiBold("LAN World"), textX, y + 10, MenuKit.TEXT);
+		MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.ui(lan.address()), w - 56), textX, y + 26, MenuKit.TEXT_3);
+		context.drawTextWithShadow(textRenderer, MenuKit.fit(textRenderer, Text.literal(lan.motd()), w - 16), x + 8, y + 47, 0xFF808080);
 	}
 
 	/** The signal bars beside a line of text drawn at {@code y}. */
@@ -664,7 +664,7 @@ public final class VeloServerList extends ClickableWidget {
 				continue;
 			}
 			if (row.lan != null) {
-				boolean icon = mx >= x + 6 && mx < x + 38 && my >= y + 6 && my < y + 38;
+				boolean icon = mx >= x + 8 && mx < x + 40 && my >= y + 8 && my < y + 40;
 				long now = System.currentTimeMillis();
 				boolean twice = lastClickOn == row.lan.entry() && now - lastClickAt < 350;
 				lastClickOn = row.lan.entry();
@@ -691,7 +691,7 @@ public final class VeloServerList extends ClickableWidget {
 				net.veloclient.velo.client.sound.VeloUiSounds.click(1.0f);
 				return;
 			}
-			boolean onIcon = mx >= x + 6 && mx < x + 38 && my >= y + 6 && my < y + 38 || wide(row) && onJoin(mx, my, x, y, w);
+			boolean onIcon = mx >= x + 8 && mx < x + 40 && my >= y + 8 && my < y + 40 || wide(row) && onJoin(mx, my, x, y, w);
 			long now = System.currentTimeMillis();
 			boolean twice = lastClickOn == s.raw() && now - lastClickAt < 350;
 			lastClickOn = s.raw();
