@@ -221,7 +221,7 @@ public final class Keys {
 			case "key.mouse.left" -> isMouseDown(MOUSE_LEFT);
 			case "key.mouse.right" -> isMouseDown(MOUSE_RIGHT);
 			case "key.mouse.middle" -> isMouseDown(MOUSE_MIDDLE);
-			default -> !bound.startsWith("key.mouse.") && isKeyDown(net.minecraft.client.util.InputUtil.fromTranslationKey(bound).getCode());
+			default -> !bound.startsWith("key.mouse.") && isKeyDown(net.veloclient.velo.client.keybind.KeybindConfig.currentKeyCode(binding));
 		};
 	}
 

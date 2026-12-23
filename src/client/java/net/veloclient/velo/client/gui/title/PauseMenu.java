@@ -524,9 +524,7 @@ public final class PauseMenu {
 				VeloDraw.strokeRounded(context, colX, ly, colW, leaveH, 7, VeloAnim.lerpArgb(0x59FF5A5F, 0xFFFF5A5F, hover));
 			}
 			Text label = MenuKit.uiBold(label(leave));
-			int lx = colX + (colW - MenuKit.width(renderer, label) - 18) / 2;
-			MenuKit.icon(context, "close", lx + 2, ly + (leaveH - 10) / 2, 10, MenuKit.RED_TEXT);
-			MenuKit.text(context, renderer, label, lx + 18, ly + (leaveH - MenuKit.H_UI) / 2, MenuKit.RED_TEXT);
+			MenuKit.text(context, renderer, label, colX + (colW - MenuKit.width(renderer, label)) / 2, ly + (leaveH - MenuKit.H_UI) / 2, MenuKit.RED_TEXT);
 		}
 		// Vanilla's other leftovers (the other leave button when both exist) go under Disconnect's spot.
 		for (String key : List.of("menu.returnToMenu", "menu.disconnect")) {
