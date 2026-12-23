@@ -77,8 +77,8 @@ function song(style){return `<div class="glass song in3" style="${style}">
 /* ---------- screens ---------- */
 const S={};
 S.title={bg:'bg_cherry',blur:0,dim:'linear-gradient(90deg,rgba(6,8,14,.55),rgba(6,8,14,.05) 45%,rgba(6,8,14,.25))',html:()=>`
-  <div class="in" style="position:absolute;left:112px;top:190px;display:flex;align-items:center;gap:26px">
-   <img src="${IMG.logo}" style="width:120px"><div><div class="gab" style="font-size:108px;line-height:1;text-shadow:0 6px 30px rgba(0,0,0,.35)">VELO</div></div></div>
+  <div class="in" style="position:absolute;left:112px;top:190px;display:flex;align-items:center;gap:22px">
+   <img src="${IMG.logo}" style="width:96px"><div><div class="gab" style="font-size:86px;line-height:1;text-shadow:0 6px 30px rgba(0,0,0,.35)">VELO</div></div></div>
   <div class="tmenu in2">
    <div class="m on" data-go="worlds">${ic('globe')}Singleplayer<span class="go">${ic('arrow')}</span></div>
    <div class="m" data-go="servers">${ic('server')}Multiplayer<span class="go">${ic('arrow')}</span></div>
