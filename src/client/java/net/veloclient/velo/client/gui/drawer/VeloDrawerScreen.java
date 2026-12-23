@@ -1996,7 +1996,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 						net.veloclient.velo.client.gui.window.VeloWindow.markHandoff();
 						this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
 					}
-					case "keys" -> client.setScreen(new net.veloclient.velo.client.gui.VeloKeybindsScreen(this));
+					case "keys" -> this.client.setScreen(new net.veloclient.velo.client.gui.VeloKeybindsScreen(this));
 					case "hud" -> editHud();   // owner 2026-11-25: the side panel slides away too
 					default -> openEntry(id);
 				}
