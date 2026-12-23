@@ -61,11 +61,13 @@ fn surfaces(t: &Palette, darkness: f64) -> String {
     let (glass, solid) = (0.10 + 0.84 * v, 0.76 + 0.23 * v.sqrt());
     let c = |rgb: i32, a: f64| format!("rgba({},{},{},{a:.3})", (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
     format!(
-        " -v-glass: {}; -v-glass-hi: {}; -v-solid: {}; -v-solid-hi: {};",
+        " -v-glass: {}; -v-glass-hi: {}; -v-solid: {}; -v-solid-hi: {}; -v-side: {};",
         c(t.ground, glass),
         c(t.s3, (glass + 0.2).min(0.96)),
         c(t.s1, solid),
         c(t.s3, (solid + 0.03).min(1.0)),
+        // a side column lets a little of the world through, without any blur
+        c(t.ground, 0.62 + 0.32 * v),
     )
 }
 

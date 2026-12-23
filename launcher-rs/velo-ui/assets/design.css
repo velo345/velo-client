@@ -228,16 +228,18 @@
 .server-page .srv-row.server-glass:hover { -fx-background-color: -v-solid-hi; }
 .server-page .v-search.frost, .server-page .srv-refresh.frost { -fx-background-color: -v-solid; -fx-background-radius: 5; -fx-border-radius: 5; }
 
-/* Profiles: one window, the list on the left frosted glass, the open profile opaque beside it */
-.pf-split .pl-side { -fx-background-color: -v-glass; -fx-background-radius: 8 0 0 8; -fx-border-radius: 8 0 0 8; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.10) rgba(255,255,255,0.08) rgba(255,255,255,0.10) rgba(255,255,255,0.10); }
-.pf-split .pf-main { -fx-background-color: -v-s1; -fx-background-radius: 0 8 8 0; -fx-border-radius: 0 8 8 0; -fx-border-width: 1 1 1 0; -fx-border-color: rgba(255,255,255,0.10); -fx-padding: 0; }
+/* Profiles: a slightly see-through list column and, apart from it, the open profile */
+.pf-split .pl-side { -fx-background-color: -v-side; -fx-background-radius: 10; -fx-border-radius: 10; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.09); -fx-padding: 16 10 10 10; }
+.pf-split .pf-main { -fx-background-color: -v-s1; -fx-background-radius: 10; -fx-border-radius: 10; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.09); -fx-padding: 0; }
 .pf-split .pf-main .pf-chrome { -fx-padding: 16 20 0 20; -fx-border-width: 0 0 1 0; -fx-border-color: transparent transparent rgba(255,255,255,0.09) transparent; }
 .pf-split .pf-body { -fx-padding: 12 20 12 20; }
 .pf-split .pf-title { -fx-font-size: 27px; }
 .pf-split .pf-version { -fx-font-size: 12.5px; -fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 4; -fx-padding: 2 8 2 8; }
 .pf-split .pf-tool, .pf-split .pf-tool:focused { -fx-background-color: transparent; }
 .pf-split .pf-tool:hover { -fx-background-color: rgba(255,255,255,0.10); }
-.pf-split .pl-row, .pf-split .pl-row:hover { -fx-background-radius: 4; -fx-border-radius: 4; }
+.pf-split .pl-row, .pf-split .pl-row:hover { -fx-background-radius: 6; -fx-border-radius: 6; -fx-border-width: 0 0 0 3; -fx-border-color: transparent; }
+.pf-split .pl-row-on, .pf-split .pl-row-on:hover { -fx-background-color: rgba(255,255,255,0.10); -fx-border-color: transparent transparent transparent -velo-accent; }
+.pf-split .pl-foot { -fx-padding: 10 0 0 0; -fx-border-width: 1 0 0 0; -fx-border-color: rgba(255,255,255,0.09) transparent transparent transparent; }
 .pf-split .pf-tool, .pf-split .pf-play, .pf-split .v-btn, .pf-split .v-search, .pf-split .view-switch { -fx-background-radius: 4; -fx-border-radius: 4; }
 /* one tab row: a straight bar under the open tab, the counts as plain numbers */
 .pf-split .pf-tabs .snav, .pf-split .pf-tabs .snav:focused, .pf-split .pf-tabs .snav:hover { -fx-background-color: transparent; -fx-background-radius: 0; -fx-border-radius: 0; -fx-border-width: 0 0 2 0; -fx-border-color: transparent; -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; }

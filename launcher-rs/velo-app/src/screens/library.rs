@@ -93,10 +93,10 @@ pub fn present(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>, main: NodeId)
     let list = side(app, ui, selected);
     ui.set_hgrow(main, Priority::Always);
     ui.set_min_width(main, 0.0);
-    let page = ui.hbox(0.0, &[list, main]);
+    let page = ui.hbox(12.0, &[list, main]);
     ui.add_class(page, "pf-split");
     app.set_content(ui, page);
-    // the list and the profile are solid panels of their own, not one pane of glass
+    // the list and the profile are panels of their own, side by side
     ui.remove_class(app.content(), "v-page");
     app.shell().top_bar.set_title(ui, "");
     ui.set_padding(app.content(), (0.0, 0.0, 0.0, 0.0));
@@ -161,10 +161,10 @@ fn side(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>) -> NodeId {
     ui.set_max_width(create, MAX);
     ui.set_min_width(import, USE_PREF_SIZE);
     let add = ui.hbox(8.0, &[create, import]);
-    let side = ui.vbox(8.0, &[heading, add, search_box, scroll]);
+    // the two buttons close the column, under the list they add to
+    ui.add_class(add, "pl-foot");
+    let side = ui.vbox(10.0, &[heading, search_box, scroll, add]);
     ui.add_class(side, "pl-side");
-    // frosted over the 3D place: the list is the window's glass, the profile beside it is solid
-    ui.add_class(side, "frost");
     ui.set_min_width(side, 246.0);
     ui.set_pref_width(side, 246.0);
     ui.set_max_width(side, 246.0);
