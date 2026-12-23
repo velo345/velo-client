@@ -4,286 +4,476 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.Identifier;
 import net.veloclient.velo.client.cosmetics.killfx.KillFxManager;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
 /**
- * The free kill effects in a GUI: the same vanilla particles, in the same shapes as the module spawns them in the world
- * ({@code KillEffectsModule}), with the game's own particle textures, moving about the way vanilla moves them, over your
- * own skin. A function of the clock alone, so any number of tiles can show it.
+ * The free kill effects in a GUI, as they look in the world: the same spawns as {@code KillEffectsModule}, each particle
+ * ticked the way its vanilla class ticks it (speed, drag, gravity, lifetime, size, colour, sprite frames), the vanilla
+ * lightning bolt's shape, and your own player dying under it. A function of the clock alone, so any number of tiles can
+ * show it.
  */
 public final class FreeKillFxPreview {
 
-	private static final float LOOP = 2.6f;
 	/** How long the victim stands there before the hit. */
 	private static final float HIT = 0.6f;
 	private static final float PITCH = (float) Math.toRadians(16);
+	private static final float PPB = ModelScene.PIXELS_PER_BLOCK;
+	/** Where the module spawns, above the victim's feet. */
+	private static final double SPAWN = 0.9;
 
 	private static final Identifier[] GLOW = {Identifier.of("minecraft", "textures/particle/glow.png")};
-	private static final Identifier[] GENERIC = frames("generic", 8);
-	private static final Identifier[] SOUL = frames("soul", 11);
-	private static final Identifier[] GLITTER = frames("glitter", 8);
-	private static final Identifier[] SPARK = frames("spark", 8);
-	private static final Identifier[] EXPLOSION = frames("explosion", 16);
+	// The sprite lists in the order the game's particle files give them.
+	private static final Identifier[] GENERIC_DOWN = frames("generic", 8, true);
+	private static final Identifier[] GENERIC = frames("generic", 8, false);
+	private static final Identifier[] SOUL = frames("soul", 11, false);
+	private static final Identifier[] GLITTER = frames("glitter", 8, true);
+	private static final Identifier[] SPARK = frames("spark", 8, true);
+	private static final Identifier[] EXPLOSION = frames("explosion", 16, false);
 
-	private final DrawContext context;
-	private final float cx;
-	private final float feetY;
-	private final float scale;
-	private final float cos;
-	private final float sin;
-	/** Seconds since the hit. */
-	private final float t;
-	private long seed = 0x5DEECE66DL;
+	private enum Type { SPARK, DUST, SOUL, EXPLOSION, TOTEM, FIREWORK, PORTAL, REVERSE_PORTAL }
 
-	private FreeKillFxPreview(DrawContext context, float cx, float feetY, float scale, double yaw, float t) {
-		this.context = context;
-		this.cx = cx;
-		this.feetY = feetY;
-		this.scale = scale;
-		this.cos = (float) Math.cos(yaw);
-		this.sin = (float) Math.sin(yaw);
-		this.t = t;
+	private static final class Particle {
+		Type type;
+		double x, y, z, xd, yd, zd, sx, sy, sz;
+		double px, py, pz;
+		float size, r = 1, g = 1, b = 1;
+		int life, frame;
 	}
 
-	private static Identifier[] frames(String name, int count) {
+	private final Random random;
+	private final List<Particle> particles = new ArrayList<>(256);
+
+	private FreeKillFxPreview(String id) {
+		this.random = new Random(id.hashCode() * 31L + 7);
+	}
+
+	private static Identifier[] frames(String name, int count, boolean reversed) {
 		Identifier[] out = new Identifier[count];
 		for (int i = 0; i < count; i++) {
-			out[i] = Identifier.of("minecraft", "textures/particle/" + name + "_" + i + ".png");
+			out[i] = Identifier.of("minecraft", "textures/particle/" + name + "_" + (reversed ? count - 1 - i : i) + ".png");
 		}
 		return out;
 	}
 
+	/** Seconds one round of {@code id} takes: the wait, the effect's longest life, a short pause. */
+	private static float length(String id) {
+		return HIT + switch (id) {
+			case "free_surge" -> 1.2f;
+			case "free_soul" -> 2.4f;
+			case "free_void" -> 3.1f;
+			case "free_firework" -> 3.1f;
+			case "free_totem" -> 3.7f;
+			case "free_lightning" -> 1.4f;
+			default -> 3.8f;
+		};
+	}
+
 	/** Draws {@code id} (a key of {@link KillFxManager#FREE}) with the victim's feet at ({@code cx}, {@code feetY}). */
 	public static void draw(DrawContext context, String id, float cx, float feetY, float scale, double yaw) {
-		float clock = (System.currentTimeMillis() % 3_600_000L) / 1000f % LOOP;
-		if (clock < HIT) {
-			KillFxGuiRenderer.figure(context, cx, feetY, scale, yaw, 255);
-			return;
+		float clock = (System.currentTimeMillis() % 3_600_000L) / 1000f % length(id);
+		float t = clock - HIT;
+		ModelScene scene = new ModelScene((float) yaw, PITCH);
+		KillFxGuiRenderer.death(scene, t < 0 ? -1 : t);
+		if (t >= 0) {
+			FreeKillFxPreview fx = new FreeKillFxPreview(id);
+			fx.spawn(id);
+			fx.render(scene, t * 20);
+			if (id.equals("free_lightning")) {
+				fx.bolt(scene, (int) (t * 20));
+			}
 		}
-		new FreeKillFxPreview(context, cx, feetY, scale, yaw, clock - HIT).effect(id);
+		scene.bake().draw(context, cx, feetY, scale / PPB);
 	}
 
-	private void effect(String id) {
+	// ------------------------------------------------------------------ the module's spawns
+
+	private void spawn(String id) {
+		double y = SPAWN;
 		switch (id) {
-			case "free_burst" -> colorBurst();
-			case "free_soul" -> soulImplosion();
-			case "free_totem" -> totemShatter();
-			case "free_firework" -> fireworkSalute();
-			case "free_void" -> voidPull();
-			case "free_surge" -> electricSurge();
-			case "free_confetti" -> confettiRain();
-			default -> lightningStrike();
-		}
-	}
-
-	// Heights are blocks above the victim's feet; the module's spawn point is 0.9 up. A tick is 1/20 s.
-
-	private void lightningStrike() {
-		if (t < 0.45f && ((int) (t * 14) & 3) != 3) {
-			long shape = 0x9E3779B9L + (int) (t * 7);
-			for (int pass = 0; pass < 2; pass++) {
-				seed = shape;
-				float x = 0;
-				for (int i = 0; i < 10; i++) {
-					float next = i == 9 ? 0 : (random() - 0.5f) * 1.1f;
-					line(x, (10 - i) * 0.8f, next, (9 - i) * 0.8f, pass == 0 ? 0.3f : 0.09f, pass == 0 ? 0x607FA8FF : 0xFFF2F6FF);
-					x = next;
+			case "free_burst" -> {
+				int color = KillFxManager.freeColor() & 0xFFFFFF;
+				for (int wave = 0; wave < 3; wave++) {
+					for (int i = 0; i < 70; i++) {
+						double angle = random.nextDouble() * Math.PI * 2;
+						double speed = 0.25 + random.nextDouble() * 0.55;
+						dust(0, y + 0.5 + wave * 0.4, 0, Math.cos(angle) * speed, 0.15 + random.nextDouble() * 0.55, Math.sin(angle) * speed, color, 1.8f);
+					}
+				}
+			}
+			case "free_soul" -> {
+				for (int i = 0; i < 90; i++) {
+					double angle = random.nextDouble() * Math.PI * 2;
+					double radius = 1.5 + random.nextDouble() * 1.5;
+					double x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+					soul(x, y + random.nextDouble(), z, -x * 0.06, 0.08, -z * 0.06);
+				}
+				for (int i = 0; i < 3; i++) {
+					explosion(0, y + i * 0.4, 0);
+				}
+			}
+			case "free_totem" -> {
+				for (int i = 0; i < 90; i++) {
+					double angle = random.nextDouble() * Math.PI * 2;
+					double speed = 0.25 + random.nextDouble() * 0.45;
+					totem(0, y + 0.5, 0, Math.cos(angle) * speed, random.nextDouble() * 0.6, Math.sin(angle) * speed);
+				}
+			}
+			case "free_firework" -> {
+				for (int i = 0; i < 6; i++) {
+					firework(0, y + i * 0.5, 0, 0, 0.15, 0);
+				}
+				for (int r = 0; r < 2; r++) {
+					ring(Type.FIREWORK, y + 0.5 + r * 0.8, 1.0 + r * 0.7, 20);
+				}
+			}
+			case "free_void" -> {
+				for (int i = 0; i < 80; i++) {
+					double angle = random.nextDouble() * Math.PI * 2;
+					double x = Math.cos(angle) * 2.2, z = Math.sin(angle) * 2.2;
+					portal(x, y + random.nextDouble() * 2, z, -x * 0.09, 0.03, -z * 0.09);
+				}
+				reversePortal(0, y + 0.5, 0, 0, 0.1, 0);
+			}
+			case "free_surge" -> {
+				for (int i = 0; i < 5; i++) {
+					ring(Type.SPARK, y + i * 0.45, 0.5 + i * 0.5, 18);
+				}
+				for (int i = 0; i < 30; i++) {
+					spark(0, y + random.nextDouble() * 2, 0, (random.nextDouble() - 0.5) * 0.3, 0, (random.nextDouble() - 0.5) * 0.3);
+				}
+			}
+			case "free_confetti" -> {
+				int[] colors = {0xFF3030, 0x30FF30, 0x3030FF, 0xFFFF30, 0xFF30FF, 0x30FFFF};
+				for (int i = 0; i < 100; i++) {
+					double x = (random.nextDouble() - 0.5) * 3;
+					double z = (random.nextDouble() - 0.5) * 3;
+					int color = colors[random.nextInt(colors.length)];
+					dust(x, y + 1.5 + random.nextDouble() * 1.5, z, 0, -0.05, 0, color, 1.3f);
+				}
+			}
+			default -> {
+				for (int r = 0; r < 3; r++) {
+					ring(Type.SPARK, y + r * 0.7, 1.0 + r * 0.6, 24);
+				}
+				for (int i = 0; i < 80; i++) {
+					spark(0, y + i * 0.25, 0, (random.nextDouble() - 0.5) * 0.15, 0, (random.nextDouble() - 0.5) * 0.15);
 				}
 			}
 		}
-		for (int r = 0; r < 3; r++) {
-			ring(GLOW, 0.9f + r * 0.7f, 1f + r * 0.6f, 24, 0.14f, 0x9FE8FF, 0.7f);
-		}
-		for (int i = 0; i < 60; i++) {
-			float vx = (random() - 0.5f) * 0.15f, vz = (random() - 0.5f) * 0.15f;
-			float life = 0.35f + random() * 0.5f;
-			if (t < life) {
-				put(GLOW, vx * t * 8, 0.9f + i * 0.25f, vz * t * 8, 0.13f, 0xC8F4FF, 1 - t / life);
-			}
-		}
 	}
 
-	private void colorBurst() {
-		int color = KillFxManager.freeColor() & 0xFFFFFF;
-		for (int wave = 0; wave < 3; wave++) {
-			for (int i = 0; i < 36; i++) {
-				float angle = random() * 6.2832f;
-				float speed = 0.25f + random() * 0.55f;
-				float up = 0.15f + random() * 0.55f;
-				float life = 0.7f + random() * 1f;
-				if (t < life) {
-					float d = travel(0.9f) * speed * 0.45f;
-					put(GENERIC, (float) Math.cos(angle) * d, 1.4f + wave * 0.4f + travel(0.9f) * up * 0.3f - t * t * 0.3f, (float) Math.sin(angle) * d,
-							0.2f, color, fade(life), 1 - t / life);
-				}
-			}
-		}
-	}
-
-	private void soulImplosion() {
-		for (int i = 0; i < 60; i++) {
-			float angle = random() * 6.2832f;
-			float radius = 1.5f + random() * 1.5f;
-			float y = 0.9f + random();
-			float life = 1f + random() * 0.9f;
-			if (t < life) {
-				float left = radius * Math.max(0.05f, 1 - travel(0.96f) * 0.06f);
-				put(SOUL, (float) Math.cos(angle) * left, y + travel(0.96f) * 0.08f, (float) Math.sin(angle) * left, 0.24f, 0xFFFFFF, fade(life), t / life);
-			}
-		}
-		if (t < 0.45f) {
-			for (int i = 0; i < 3; i++) {
-				put(EXPLOSION, (random() - 0.5f) * 0.3f, 0.9f + i * 0.4f, 0, 0.95f, 0xE0E0E0, 1, t / 0.45f);
-			}
-		}
-	}
-
-	private void totemShatter() {
-		for (int i = 0; i < 80; i++) {
-			float angle = random() * 6.2832f;
-			float speed = 0.25f + random() * 0.45f;
-			float up = random() * 0.6f;
-			int color = random() < 0.25f ? 0xD9D24A : random() < 0.5f ? 0x3FBF2E : 0x8FDA3C;
-			float life = 1f + random();
-			if (t < life) {
-				// thrown out, slowed by drag, then sinking
-				float d = travel(0.8f) * speed * 1.1f;
-				float y = 1.4f + travel(0.8f) * up - 0.9f * t * t;
-				put(GLITTER, (float) Math.cos(angle) * d, Math.max(0.05f, y), (float) Math.sin(angle) * d, 0.17f, color, fade(life), t / life);
-			}
-		}
-	}
-
-	private void fireworkSalute() {
-		for (int i = 0; i < 6; i++) {
-			spark(0, 0.9f + i * 0.5f + travel(0.91f) * 0.15f, 0);
-		}
-		for (int r = 0; r < 2; r++) {
-			for (int i = 0; i < 20; i++) {
-				float angle = 6.2832f * i / 20;
-				float radius = 1f + r * 0.7f;
-				spark((float) Math.cos(angle) * radius, 1.4f + r * 0.8f + travel(0.91f) * 0.02f - t * t * 0.25f, (float) Math.sin(angle) * radius);
-			}
-		}
-	}
-
-	private void spark(float x, float y, float z) {
-		float life = 1f + random() * 0.8f;
-		// vanilla's firework sparks twinkle out
-		if (t < life && (t < life * 0.6f || ((int) (t * 20) & 1) == 0)) {
-			put(SPARK, x, y, z, 0.22f, 0xFFFFFF, fade(life), 1 - t / life);
-		}
-	}
-
-	private void voidPull() {
-		for (int i = 0; i < 70; i++) {
-			float angle = random() * 6.2832f;
-			float y = 0.9f + random() * 2;
-			float late = random() * 0.6f;
-			float life = 0.9f + random() * 0.4f;
-			float at = t - late;
-			if (at > 0 && at < life) {
-				float in = at / life;
-				float radius = 2.2f * (1 - in * in);
-				put(GENERIC, (float) Math.cos(angle + in) * radius, y + (1.4f - y) * in * in, (float) Math.sin(angle + in) * radius,
-						0.16f, random() < 0.5f ? 0x8A2BE2 : 0xC45CFF, Math.min(1, in * 3), 0.6f);
-			} else {
-				random();
-			}
-		}
-		for (int i = 0; i < 8; i++) {
-			if (t < 1.2f) {
-				put(GENERIC, (random() - 0.5f) * 0.3f, 1.4f + t * 1.6f * random(), 0, 0.2f, 0xE079FA, 1 - t / 1.2f, 0.8f);
-			}
-		}
-	}
-
-	private void electricSurge() {
-		for (int r = 0; r < 5; r++) {
-			float at = t - r * 0.09f;
-			if (at > 0 && at < 0.55f) {
-				float radius = 0.5f + r * 0.5f;
-				for (int i = 0; i < 18; i++) {
-					float angle = 6.2832f * i / 18;
-					put(GLOW, (float) Math.cos(angle) * radius, 0.9f + r * 0.45f + at * 0.4f, (float) Math.sin(angle) * radius, 0.15f, 0xD8FBFF, 1 - at / 0.55f);
-				}
-			}
-		}
-		for (int i = 0; i < 30; i++) {
-			float x = (random() - 0.5f) * 0.3f, z = (random() - 0.5f) * 0.3f, y = 0.9f + random() * 2;
-			float life = 0.4f + random() * 0.8f;
-			if (t < life) {
-				put(GLOW, x * t * 14, y, z * t * 14, 0.13f, 0x9FE8FF, 1 - t / life);
-			}
-		}
-	}
-
-	private void confettiRain() {
-		int[] colors = {0xFF3030, 0x30FF30, 0x3030FF, 0xFFFF30, 0xFF30FF, 0x30FFFF};
-		for (int i = 0; i < 90; i++) {
-			float x = (random() - 0.5f) * 3, z = (random() - 0.5f) * 3;
-			int color = colors[(int) (random() * colors.length)];
-			float y = 2.4f + random() * 1.5f - t * (1f + random() * 0.5f);
-			if (y > 0.05f) {
-				put(GENERIC, x, y, z, 0.15f, color, 1, 0.9f);
-			}
-		}
-	}
-
-	private void ring(Identifier[] art, float y, float radius, int count, float size, int rgb, float life) {
-		if (t >= life) {
-			return;
-		}
+	private void ring(Type type, double y, double radius, int count) {
 		for (int i = 0; i < count; i++) {
-			float angle = 6.2832f * i / count;
-			put(art, (float) Math.cos(angle) * radius, y + t * 0.4f, (float) Math.sin(angle) * radius, size, rgb, 1 - t / life);
+			double angle = Math.PI * 2 * i / count;
+			double x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+			if (type == Type.SPARK) {
+				spark(x, y, z, 0, 0.02, 0);
+			} else {
+				firework(x, y, z, 0, 0.02, 0);
+			}
 		}
 	}
 
-	/** The distance factor of a speed (blocks per tick) after {@code t} seconds under vanilla's per-tick drag. */
-	private float travel(float drag) {
-		return (float) ((1 - Math.pow(drag, t * 20)) / (1 - drag));
+	// ------------------------------------------------------------------ vanilla's particle constructors
+
+	private Particle add(Type type, double x, double y, double z) {
+		Particle p = new Particle();
+		p.type = type;
+		p.x = p.sx = x;
+		p.y = p.sy = y;
+		p.z = p.sz = z;
+		p.size = 0.1f * (random.nextFloat() * 0.5f + 0.5f) * 2;
+		particles.add(p);
+		return p;
 	}
 
-	private float fade(float life) {
-		return Math.min(1, (life - t) * 4);
+	/** The base particle's velocity: the given one with jitter, then rescaled to its own speed. */
+	private void jitter(Particle p, double vx, double vy, double vz) {
+		double x = vx + (random.nextFloat() * 2 - 1) * 0.4;
+		double y = vy + (random.nextFloat() * 2 - 1) * 0.4;
+		double z = vz + (random.nextFloat() * 2 - 1) * 0.4;
+		double speed = (random.nextFloat() + random.nextFloat() + 1) * 0.15;
+		double length = Math.sqrt(x * x + y * y + z * z);
+		velocity(p, x / length * speed * 0.4, y / length * speed * 0.4 + 0.1, z / length * speed * 0.4);
 	}
 
-	private float random() {
-		seed = (seed * 0x5DEECE66DL + 0xBL) & 0xFFFFFFFFFFFFL;
-		return (seed >>> 24) / (float) (1 << 24);
+	private static void velocity(Particle p, double x, double y, double z) {
+		p.xd = x;
+		p.yd = y;
+		p.zd = z;
 	}
 
-	private void put(Identifier[] art, float x, float y, float z, float size, int rgb, float alpha) {
-		put(art, x, y, z, size, rgb, alpha, 0);
+	private void spark(double x, double y, double z, double vx, double vy, double vz) {
+		Particle p = add(Type.SPARK, x, y, z);
+		velocity(p, vx * 0.25, vy * 0.25, vz * 0.25);
+		p.size *= 0.75f;
+		p.g = 0.9f;
+		p.life = 2 + random.nextInt(2);
 	}
 
-	/** One particle, {@code size} blocks across, showing the frame at {@code age} (0..1) of its sheet. */
-	private void put(Identifier[] art, float x, float y, float z, float size, int rgb, float alpha, float age) {
-		if (alpha <= 0.02f) {
-			return;
+	private void dust(double x, double y, double z, double vx, double vy, double vz, int color, float scale) {
+		Particle p = add(Type.DUST, x, y, z);
+		jitter(p, vx, vy, vz);
+		velocity(p, p.xd * 0.1, p.yd * 0.1, p.zd * 0.1);
+		p.size *= 0.75f * scale;
+		p.life = (int) Math.max((int) (8 / (random.nextFloat() * 0.8 + 0.2)) * scale, 1);
+		float f = random.nextFloat() * 0.4f + 0.6f;
+		p.r = (random.nextFloat() * 0.2f + 0.8f) * ((color >> 16 & 255) / 255f) * f;
+		p.g = (random.nextFloat() * 0.2f + 0.8f) * ((color >> 8 & 255) / 255f) * f;
+		p.b = (random.nextFloat() * 0.2f + 0.8f) * ((color & 255) / 255f) * f;
+	}
+
+	private void soul(double x, double y, double z, double vx, double vy, double vz) {
+		Particle p = add(Type.SOUL, x, y, z);
+		jitter(p, vx, vy, vz);
+		velocity(p, p.xd * 0.01 + vx, p.yd * 0.01 + vy, p.zd * 0.01 + vz);
+		p.x += (random.nextFloat() - random.nextFloat()) * 0.05f;
+		p.y += (random.nextFloat() - random.nextFloat()) * 0.05f;
+		p.z += (random.nextFloat() - random.nextFloat()) * 0.05f;
+		p.size *= 1.5f;
+		p.life = (int) (8 / (random.nextFloat() * 0.8 + 0.2)) + 4;
+	}
+
+	private void explosion(double x, double y, double z) {
+		Particle p = add(Type.EXPLOSION, x, y, z);
+		p.life = 6 + random.nextInt(4);
+		p.r = p.g = p.b = random.nextFloat() * 0.6f + 0.4f;
+		p.size = 2;
+	}
+
+	private void totem(double x, double y, double z, double vx, double vy, double vz) {
+		Particle p = add(Type.TOTEM, x, y, z);
+		velocity(p, vx, vy, vz);
+		p.size *= 0.75f;
+		p.life = 60 + random.nextInt(12);
+		if (random.nextInt(4) == 0) {
+			p.r = 0.6f + random.nextFloat() * 0.2f;
+			p.g = 0.6f + random.nextFloat() * 0.3f;
+			p.b = random.nextFloat() * 0.2f;
+		} else {
+			p.r = 0.1f + random.nextFloat() * 0.2f;
+			p.g = 0.4f + random.nextFloat() * 0.3f;
+			p.b = random.nextFloat() * 0.2f;
 		}
-		float zr = x * sin + z * cos;
-		float sx = cx + (x * cos - z * sin) * scale;
-		float sy = feetY - (y * (float) Math.cos(PITCH) - zr * (float) Math.sin(PITCH)) * scale;
-		float half = Math.max(0.8f, size * scale / 2);
-		Identifier texture = art[Math.max(0, Math.min(art.length - 1, (int) (age * art.length)))];
-		int argb = Math.round(Math.min(1, alpha) * 255) << 24 | rgb;
-		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(sx - half, sy - half);
-		context.getMatrices().scale(half / 4, half / 4);
-		context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, texture, 0, 0, 0, 0, 8, 8, 8, 8, argb);
-		context.getMatrices().popMatrix();
 	}
 
-	/** A straight piece of the bolt, {@code width} blocks thick. */
-	private void line(float x1, float y1, float x2, float y2, float width, int argb) {
-		float ax = cx + x1 * scale, ay = feetY - y1 * scale;
-		float dx = (x2 - x1) * scale, dy = -(y2 - y1) * scale;
-		float length = (float) Math.sqrt(dx * dx + dy * dy);
-		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(ax, ay);
-		context.getMatrices().rotate((float) Math.atan2(dy, dx));
-		context.getMatrices().scale(length / 8, Math.max(1f, width * scale) / 8);
-		context.fill(0, -4, 9, 4, argb);
-		context.getMatrices().popMatrix();
+	private void firework(double x, double y, double z, double vx, double vy, double vz) {
+		Particle p = add(Type.FIREWORK, x, y, z);
+		velocity(p, vx, vy, vz);
+		p.size *= 0.75f;
+		p.life = 48 + random.nextInt(12);
+	}
+
+	private Particle portal(double x, double y, double z, double vx, double vy, double vz) {
+		Particle p = add(Type.PORTAL, x, y, z);
+		velocity(p, vx, vy, vz);
+		p.size = 0.1f * (random.nextFloat() * 0.2f + 0.5f);
+		float f = random.nextFloat() * 0.6f + 0.4f;
+		p.r = f * 0.9f;
+		p.g = f * 0.3f;
+		p.b = f;
+		p.life = (int) (random.nextFloat() * 10) + 40;
+		p.frame = random.nextInt(8);
+		// it starts its velocity away and flies back to where it was spawned
+		p.x += vx;
+		p.y += vy;
+		p.z += vz;
+		return p;
+	}
+
+	private void reversePortal(double x, double y, double z, double vx, double vy, double vz) {
+		Particle p = portal(x, y, z, vx, vy, vz);
+		p.type = Type.REVERSE_PORTAL;
+		p.x = x;
+		p.y = y;
+		p.z = z;
+		p.size *= 1.5f;
+		p.life = (int) (random.nextFloat() * 2) + 60;
+	}
+
+	// ------------------------------------------------------------------ vanilla's ticks
+
+	private static void tick(Particle p, int age) {
+		p.px = p.x;
+		p.py = p.y;
+		p.pz = p.z;
+		switch (p.type) {
+			case EXPLOSION -> {
+			}
+			case PORTAL -> {
+				float g = (float) age / p.life;
+				float f = 1 - (-g + g * g * 2);
+				p.x = p.sx + p.xd * f;
+				p.y = p.sy + p.yd * f + (1 - g);
+				p.z = p.sz + p.zd * f;
+			}
+			case REVERSE_PORTAL -> {
+				float f = (float) age / p.life;
+				p.x += p.xd * f;
+				p.y += p.yd * f;
+				p.z += p.zd * f;
+			}
+			default -> {
+				float gravity = p.type == Type.TOTEM ? 1.25f : p.type == Type.FIREWORK ? 0.1f : 0;
+				float friction = p.type == Type.TOTEM ? 0.6f : p.type == Type.FIREWORK ? 0.91f : 0.96f;
+				p.yd -= 0.04 * gravity;
+				double before = p.y;
+				p.x += p.xd;
+				p.y += p.yd;
+				p.z += p.zd;
+				boolean ground = false;
+				// The floor the victim stands on (sparks pass through it).
+				if (p.type != Type.SPARK && p.y < 0 && p.yd < 0) {
+					p.y = 0;
+					ground = true;
+				}
+				if (p.type == Type.DUST && p.y == before) {
+					p.xd *= 1.1;
+					p.zd *= 1.1;
+				}
+				p.xd *= friction;
+				p.yd *= friction;
+				p.zd *= friction;
+				if (ground) {
+					p.xd *= 0.7;
+					p.zd *= 0.7;
+				}
+			}
+		}
+	}
+
+	private void render(ModelScene scene, float ticks) {
+		int whole = (int) ticks;
+		float partial = ticks - whole;
+		for (Particle p : particles) {
+			if (whole > p.life) {
+				continue;
+			}
+			// one tick ahead, so the position between two ticks can be drawn
+			for (int age = 1; age <= whole + 1; age++) {
+				tick(p, age);
+			}
+			double x = p.px + (p.x - p.px) * partial, y = p.py + (p.y - p.py) * partial, z = p.pz + (p.z - p.pz) * partial;
+			float age = (float) whole / p.life;
+			float size = p.size;
+			float alpha = 1;
+			Identifier[] art;
+			int frame = -1;
+			switch (p.type) {
+				case SPARK -> art = GLOW;
+				case DUST -> {
+					art = GENERIC_DOWN;
+					size *= Math.max(0, Math.min(1, ticks / p.life * 32));
+				}
+				case SOUL -> art = SOUL;
+				case EXPLOSION -> art = EXPLOSION;
+				case TOTEM, FIREWORK -> {
+					art = p.type == Type.TOTEM ? GLITTER : SPARK;
+					if (whole > p.life / 2) {
+						alpha = 1 - (whole - p.life / 2f) / p.life;
+					}
+				}
+				case PORTAL -> {
+					art = GENERIC;
+					frame = p.frame;
+					float f = 1 - Math.min(1, ticks / p.life);
+					size *= 1 - f * f;
+				}
+				default -> {
+					art = GENERIC;
+					frame = p.frame;
+					size *= Math.max(0, 1 - ticks / (p.life * 1.5f));
+				}
+			}
+			if (frame < 0) {
+				frame = Math.min(art.length - 1, (int) (age * (art.length - 1)));
+			}
+			int argb = Math.round(alpha * 255) << 24 | channel(p.r) << 16 | channel(p.g) << 8 | channel(p.b);
+			scene.sprite(art[frame], (float) x * PPB, (float) y * PPB, (float) z * PPB, size * PPB, 1, 0, 0, 1, 1, argb);
+		}
+	}
+
+	private static int channel(float v) {
+		return Math.max(0, Math.min(255, Math.round(v * 255)));
+	}
+
+	// ------------------------------------------------------------------ the lightning bolt
+
+	/** Vanilla's bolt: it stands for a few ticks and flashes again with a new shape, up to three times. */
+	private void bolt(ModelScene scene, int ticks) {
+		Random entity = new Random(41);
+		long seed = entity.nextLong();
+		int life = 2;
+		int flashes = entity.nextInt(3) + 1;
+		for (int i = 0; i < ticks; i++) {
+			if (--life < 0) {
+				if (flashes == 0) {
+					return;
+				}
+				if (life < -entity.nextInt(10)) {
+					flashes--;
+					life = 1;
+					seed = entity.nextLong();
+				}
+			}
+		}
+		float[] offsetX = new float[8];
+		float[] offsetZ = new float[8];
+		float x = 0;
+		float z = 0;
+		Random shape = new Random(seed);
+		for (int i = 7; i >= 0; i--) {
+			offsetX[i] = x;
+			offsetZ[i] = z;
+			x += shape.nextInt(11) - 5;
+			z += shape.nextInt(11) - 5;
+		}
+		for (int shell = 0; shell < 4; shell++) {
+			Random walk = new Random(seed);
+			for (int branch = 0; branch < 3; branch++) {
+				int top = branch > 0 ? 7 - branch : 7;
+				int bottom = branch > 0 ? top - 2 : 0;
+				float ax = offsetX[top] - x;
+				float az = offsetZ[top] - z;
+				for (int part = top; part >= bottom; part--) {
+					float fromX = ax;
+					float fromZ = az;
+					int spread = branch == 0 ? 11 : 31;
+					ax += walk.nextInt(spread) - spread / 2;
+					az += walk.nextInt(spread) - spread / 2;
+					// only the lowest segments are ever in the picture
+					if (part > 2) {
+						continue;
+					}
+					float upper = 0.1f + shell * 0.2f;
+					float lower = 0.1f + shell * 0.2f;
+					if (branch == 0) {
+						upper *= part * 0.1f + 1;
+						lower *= (part - 1) * 0.1f + 1;
+					}
+					side(scene, ax, az, part, fromX, fromZ, upper, lower, false, false, true, false);
+					side(scene, ax, az, part, fromX, fromZ, upper, lower, true, false, true, true);
+					side(scene, ax, az, part, fromX, fromZ, upper, lower, true, true, false, true);
+					side(scene, ax, az, part, fromX, fromZ, upper, lower, false, true, false, false);
+				}
+			}
+		}
+	}
+
+	/** An opaque white texel of a vanilla particle, for the bolt's flat colour. */
+	private static final float[] WHITE = {0.56f, 0.56f, 0.56f, 0.56f, 0.56f, 0.56f, 0.56f, 0.56f};
+
+	private void side(ModelScene scene, float x1, float z1, int part, float x2, float z2, float upper, float lower, boolean a, boolean b,
+			boolean c, boolean d) {
+		float y = (float) SPAWN + part * 16;
+		float[] quad = {
+				(x1 + (a ? lower : -lower)) * PPB, y * PPB, (z1 + (b ? lower : -lower)) * PPB,
+				(x2 + (a ? upper : -upper)) * PPB, (y + 16) * PPB, (z2 + (b ? upper : -upper)) * PPB,
+				(x2 + (c ? upper : -upper)) * PPB, (y + 16) * PPB, (z2 + (d ? upper : -upper)) * PPB,
+				(x1 + (c ? lower : -lower)) * PPB, y * PPB, (z1 + (d ? lower : -lower)) * PPB};
+		// The game adds this light on top; over the GUI's dark tiles a pale tint at the same strength reads the same.
+		scene.quad(GENERIC[7], quad, WHITE, 0x22E6E6FF, 0);
 	}
 }

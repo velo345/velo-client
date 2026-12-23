@@ -88,13 +88,6 @@ public final class KillFxGuiRenderer {
 		scene.bake().draw(context, cx, feetY, scale / 16f);
 	}
 
-	/** Your own player just standing there, feet at ({@code cx}, {@code feetY}), {@code scale} pixels per block. */
-	static void figure(DrawContext context, float cx, float feetY, float scale, double yaw, int alpha) {
-		ModelScene scene = new ModelScene((float) yaw, (float) PITCH);
-		scene.player(ModelScene.BODY, alpha);
-		scene.bake().draw(context, cx, feetY, scale / 16f);
-	}
-
 	/**
 	 * Your own player as the victim {@code seconds} after the hit (negative: not hit): tipping over sideways, red, like
 	 * the game's dying entity, and gone after its 20 ticks.
