@@ -261,6 +261,12 @@ public final class TitleMenu {
 		int margin = clamp(Math.round(width * 0.065f), 14, 72);
 		int top = clamp(Math.round(height * 0.1f), 10, 80);
 		float open = openProgress();
+		// with a 3D place the menu waits for it and comes in at the end of its intro
+		if (net.veloclient.velo.client.lobby.Intro.pending() && net.veloclient.velo.client.lobby.Lobby.loading()) {
+			open = 0;
+		} else if (net.veloclient.velo.client.lobby.Intro.running() && TitleScreenTheme.lobbyShown()) {
+			open = net.veloclient.velo.client.lobby.Intro.menu();
+		}
 
 		// ---- Sort the buttons ----
 		java.util.Map<String, ClickableWidget> byKey = new java.util.HashMap<>();

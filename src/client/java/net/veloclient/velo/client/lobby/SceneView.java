@@ -270,7 +270,8 @@ final class SceneView {
 			put(ubo, data.dimension, 2, 1, -1);
 			float presence = Lobby.figureOutside() ? 0 : Lobby.presence(this);
 			put(ubo, data.x, data.y, data.z, presence > 0.5f ? 1 : 0);
-			put(ubo, new float[12]);
+			put(ubo, new float[8]);
+			put(ubo, Intro.radius(), 0, 0, 0);
 			ubo.flip();
 
 			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
@@ -656,7 +657,8 @@ final class SceneView {
 			put(ubo, data.dimension, 2, 1, -1);
 			float presence = Lobby.figureOutside() ? 0 : Lobby.presence(this);
 			put(ubo, data.x, data.y, data.z, presence > 0.5f ? 1 : 0);
-			put(ubo, new float[12]);
+			put(ubo, new float[8]);
+			put(ubo, Intro.radius(), 0, 0, 0);
 			ubo.flip();
 
 			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();

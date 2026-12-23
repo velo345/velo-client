@@ -48,6 +48,9 @@ public final class Lobby {
 			left = 0;
 		}
 		seen = now;
+		if (left == 0 && Intro.running()) {
+			return Intro.presence();
+		}
 		float p = Math.max(0, Math.min(1, (now - born) / 1e9f / LobbyPlayer.ARRIVE));
 		return left == 0 ? p : Math.max(0, Math.min(p, 1 - (now - left) / 1e9f / LobbyPlayer.LEAVE));
 	}
@@ -258,8 +261,9 @@ public final class Lobby {
 			shift += (target - shift) * Math.min(1f, dt * 4f);
 			LobbyPlayer.step(view.data, view::full, view.age(), dt);
 			wanted = true; // drawn by paint()
+			Intro.frame(view);
 			// a short fade from black so the picture never pops in
-			float fade = 1f - view.age() / 0.9f;
+			float fade = Intro.black();
 			if (fade > 0f) {
 				context.fill(0, 0, width, height, Math.round(Math.min(1f, fade) * 255) << 24);
 			}

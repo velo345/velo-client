@@ -133,6 +133,7 @@ final class SoftLobby {
 			lastFrameNs = now;
 			shift += ((focus - 0.5f) * 2 - shift) * Math.min(1f, dt * 4f);
 			shiftNow = shift;
+			Intro.frame(view);
 			presence = Lobby.presence(view);
 			wantedStyle = Lobby.style();
 			lastDraw = now;
@@ -146,7 +147,7 @@ final class SoftLobby {
 			int w = Math.round(SoftView.W * scale), h = Math.round(SoftView.H * scale);
 			context.drawTexture(RenderPipelines.GUI_TEXTURED, TEXTURE, (width - w) / 2, (height - h) / 2, 0f, 0f, w, h, SoftView.W, SoftView.H, SoftView.W, SoftView.H, 0xFFFFFFFF);
 			// a short fade from black so the picture never pops in
-			float fade = 1f - view.age() / 0.9f;
+			float fade = Intro.black();
 			if (fade > 0f) {
 				context.fill(0, 0, width, height, Math.round(Math.min(1f, fade) * 255) << 24);
 			}
@@ -338,7 +339,7 @@ final class SoftLobby {
 					int[] pixels = v.render(wantedStyle, v.age(), shiftNow, wears, presence);
 					frame = new Picture(pixels, v.lastCamera, wears != null);
 					long took = (System.nanoTime() - start) / 1_000_000L;
-					boolean dragging = start - draggedAt < 600_000_000L;
+					boolean dragging = start - draggedAt < 600_000_000L || Intro.running();
 					Thread.sleep(dragging ? Math.max(2, 33 - took) : Math.max(15, 90 - took));
 				}
 			} catch (InterruptedException | RuntimeException e) {

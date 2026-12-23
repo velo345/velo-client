@@ -88,6 +88,15 @@ final class LobbyPlayer {
 			eye[i] = mid[i] + (eye[i] - mid[i]) * near;
 			to[i] = mid[i] + (to[i] - mid[i]) * near;
 		}
+		float sweep = Intro.sweep();
+		if (sweep > 0) {
+			// the intro comes down to the spot from high up and to the side
+			float cos = (float) Math.cos(1.3f * sweep), sin = (float) Math.sin(1.3f * sweep), out = 1 + 1.1f * sweep;
+			float ex = (eye[0] - mid[0]) * out, ez = (eye[2] - mid[2]) * out;
+			eye[0] = mid[0] + ex * cos + ez * sin;
+			eye[2] = mid[2] - ex * sin + ez * cos;
+			eye[1] += 11 * sweep;
+		}
 	}
 
 	// the camera before it dodges blocks; returns eye

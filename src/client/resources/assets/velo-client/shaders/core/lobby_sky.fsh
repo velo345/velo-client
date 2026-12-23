@@ -20,7 +20,7 @@ layout(std140) uniform VeloLobby {
     vec4 Person0;     // feet, 1 = someone stands there
     vec4 Person1;
     vec4 Person2;
-    vec4 Person3;
+    vec4 Reveal;      // x: how far from your feet the world exists (the intro)
 };
 
 in vec3 viewRay;

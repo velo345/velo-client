@@ -23,7 +23,7 @@ layout(std140) uniform VeloLobby {
     vec4 Person0;     // feet, 1 = someone stands there
     vec4 Person1;
     vec4 Person2;
-    vec4 Person3;
+    vec4 Reveal;      // x: how far from your feet the world exists (the intro)
 };
 
 uniform sampler2D Atlas;
@@ -112,6 +112,10 @@ vec2 personShade(vec4 who, vec3 p) {
 
 void main() {
     vec4 tex = crisp(texCoord0);
+    float built = distance(worldPos, Person0.xyz);
+    if (built > Reveal.x) {
+        discard;
+    }
 #ifdef CUTOUT
     if (tex.a < 0.5) {
         discard;
@@ -124,7 +128,7 @@ void main() {
 #ifdef FIGURE
     vec2 a = vec2(1.0); // a player doesn't stand in their own shade
 #else
-    vec2 a = personShade(Person0, worldPos) * personShade(Person1, worldPos) * personShade(Person2, worldPos) * personShade(Person3, worldPos);
+    vec2 a = personShade(Person0, worldPos) * personShade(Person1, worldPos) * personShade(Person2, worldPos);
 #endif
 
     float facing = clamp(dot(n, Light.xyz), 0.0, 1.0);
@@ -172,5 +176,6 @@ void main() {
     float haze = smoothstep(Horizon.w, Zenith.w, dist);
     c = mix(c, veloSky(vec3(dir.x, max(dir.y, 0.0), dir.z)), haze);
     alpha = mix(alpha, 1.0, haze);
+    c = mix(c, vec3(1.0), 0.65 * clamp(1.0 - (Reveal.x - built) / 3.0, 0.0, 1.0));
     fragColor = vec4(c, alpha);
 }

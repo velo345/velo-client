@@ -45,6 +45,8 @@ final class SoftView {
 	private final long born = System.nanoTime();
 	/** The camera of the last picture: eye, target, shift. */
 	float[] lastCamera;
+	// the intro: nothing further from your feet than this exists yet
+	private float reveal = 1e9f;
 
 	SoftView(SceneData data, Palette palette) {
 		this.d = data;
@@ -69,6 +71,7 @@ final class SoftView {
 
 	/** One picture. {@code skin} may be null; {@code presence}: how much of the player is there. {@code shift}: -1..1, moves the subject sideways to make room for the menu. */
 	int[] render(int style, float seconds, float shift, Skin skin, float presence) {
+		reveal = Intro.radius();
 		final Look look = look(style, d.dimension);
 		final int[] out = new int[W * H];
 		final float[] eye = new float[3], to = new float[3];
@@ -253,7 +256,12 @@ final class SoftView {
 				break;
 			}
 			int p = d.blocks[SceneData.index(x, y, z)];
-			if (p != 0 && (palette.solid()[p] || palette.fluid()[p])) {
+			double from = 0;
+			if (reveal < 1e8f) {
+				double ax = x + 0.5 - d.x, ay = y + 0.5 - d.y, az = z + 0.5 - d.z;
+				from = Math.sqrt(ax * ax + ay * ay + az * az);
+			}
+			if (p != 0 && from <= reveal && (palette.solid()[p] || palette.fluid()[p])) {
 				int nx = x - (axis == 0 ? sx : 0), ny = y - (axis == 1 ? sy : 0), nz = z - (axis == 2 ? sz : 0);
 				int light = SceneData.inside(nx, ny, nz) ? d.light[SceneData.index(nx, ny, nz)] & 255 : 0xF;
 				float[] n = {axis == 0 ? -sx : 0, axis == 1 ? -sy : 0, axis == 2 ? -sz : 0};
@@ -263,7 +271,7 @@ final class SoftView {
 				h ^= h >>> 15;
 				int rgb = palette.color()[p], k = 244 + (h & 7); // a few percent of variation keeps flat colours from looking dead
 				rgb = Math.min(255, (rgb >> 16 & 255) * k / 250) << 16 | Math.min(255, (rgb >> 8 & 255) * k / 250) << 8 | Math.min(255, (rgb & 255) * k / 250);
-				return shade(look, sun, rgb, palette.fluid()[p], n, light & 15, light >> 4, hx, hy, hz, t, dx, dy, dz, true, seconds);
+				return front(shade(look, sun, rgb, palette.fluid()[p], n, light & 15, light >> 4, hx, hy, hz, t, dx, dy, dz, true, seconds), from);
 			}
 		}
 		if (outside && !(dy > 0 && y >= HT) && !(dy < 0 && y < 0)) {
@@ -273,6 +281,16 @@ final class SoftView {
 			}
 		}
 		return sky(look, sun, dx, dy, dz, seconds);
+	}
+
+	// the edge of the world while it builds itself: the newest blocks are still bright
+	private int front(int argb, double from) {
+		float k = reveal < 1e8f ? (float) Math.max(0, 1 - (reveal - from) / 3) * 0.65f : 0;
+		if (k <= 0) {
+			return argb;
+		}
+		int r = argb >> 16 & 255, g = argb >> 8 & 255, b = argb & 255;
+		return argb & 0xFF000000 | r + (int) ((255 - r) * k) << 16 | g + (int) ((255 - g) * k) << 8 | b + (int) ((255 - b) * k);
 	}
 
 	// the far ring as a height field, walked in 2-block cells
@@ -299,7 +317,8 @@ final class SoftView {
 			double tOut = Math.min(tx, tz);
 			int cell = cz * SceneData.FAR + cx;
 			short h = d.farY[cell];
-			if (h != SceneData.NO_HEIGHT) {
+			double from = reveal < 1e8f ? Math.hypot(SceneData.FAR_START + (cx + 0.5) * cs - d.x, SceneData.FAR_START + (cz + 0.5) * cs - d.z) : 0;
+			if (h != SceneData.NO_HEIGHT && from <= reveal) {
 				double top = h + 1;
 				double yIn = oy + dy * tIn, yOut = oy + dy * tOut;
 				if (Math.min(yIn, yOut) <= top) {
@@ -307,7 +326,7 @@ final class SoftView {
 					double th = fromTop ? (top - oy) / dy : tIn;
 					int p = d.farBlock[cell];
 					float[] n = fromTop ? new float[] {0, 1, 0} : lastX ? new float[] {-sx, 0, 0} : new float[] {0, 0, -sz};
-					return shade(look, sun, palette.color()[p], palette.fluid()[p], n, 15, 0, ox + dx * th, oy + dy * th, oz + dz * th, th, dx, dy, dz, false, seconds);
+					return front(shade(look, sun, palette.color()[p], palette.fluid()[p], n, 15, 0, ox + dx * th, oy + dy * th, oz + dz * th, th, dx, dy, dz, false, seconds), from);
 				}
 			}
 			if (tx < tz) {

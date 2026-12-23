@@ -127,6 +127,9 @@ final class GlassTitle {
 		int white = look.color >= 0 ? 0xFF000000 | look.color : 0xFFFFFFFF;
 		PANELS.clear();
 		PAINT.clear();
+		// how far the pieces come from: a nudge, or from outside the picture while the place introduces itself
+		int travel = net.veloclient.velo.client.lobby.Intro.running() || net.veloclient.velo.client.lobby.Intro.pending()
+				&& net.veloclient.velo.client.lobby.Lobby.loading() ? r(600) : 28;
 
 		// ---- behind the glass: the left fade and you ----
 		int half = Math.round(width * 0.45f);
@@ -153,7 +156,7 @@ final class GlassTitle {
 		int logo = r(82);
 		float logoCy = m(335) + shift;
 		float enter = slide(open, 0);
-		int lx = left - Math.round(28 * (1 - enter));
+		int lx = left - Math.round(travel * (1 - enter));
 		PAINT.add(() -> {
 			MenuKit.logo(context, lx, Math.round(logoCy - logo / 2f), logo);
 			TitleMenu.d1Text(context, renderer, font("VELO", "velo"), lx + logo + m(19), logoCy, 43, white, 7);
@@ -179,7 +182,7 @@ final class GlassTitle {
 			boolean on = i == active && widget.active;
 			boolean hover = widget.active && TitleMenu.hovered(mouseX, mouseY, widget);
 			float grow = MenuKit.hover(widget, on);
-			int x = left - Math.round(28 * (1 - slide(open, i + 1)));
+			int x = left - Math.round(travel * (1 - slide(open, i + 1)));
 			int y = r(420 + i * 76) + Math.round(shift);
 			int w = Math.round(m(390) + m(40) * grow);
 			int h = r(66);
@@ -202,7 +205,7 @@ final class GlassTitle {
 
 		// ---- Options, Locker, Store ----
 		int rowY = r(730) + Math.round(shift);
-		float rowEnter = 28 * (1 - slide(open, 4));
+		float rowEnter = travel * (1 - slide(open, 4));
 		int ox = left - Math.round(rowEnter);
 		small(context, renderer, options, ox, rowY, r(138), "gear", options == null ? "Options" : words(options, "Options"), white, mouseX, mouseY);
 		small(context, renderer, locker, ox + r(149), rowY, r(138), "hanger", "Locker", white, mouseX, mouseY);
@@ -261,7 +264,7 @@ final class GlassTitle {
 		}
 
 		// ---- top right: you, friends, guide, quit ----
-		float topEnter = 28 * (1 - slide(open, 2));
+		float topEnter = travel * (1 - slide(open, 2));
 		int ty = r(32);
 		int tx = width - r(32) - square + Math.round(topEnter);
 		square(context, quit, tx, ty, square, "door", mouseX, mouseY);
@@ -299,7 +302,7 @@ final class GlassTitle {
 
 		// ---- bottom right: the song, the last server above it ----
 		int cardW = r(470);
-		int cardX = width - r(32) - cardW + Math.round(28 * (1 - slide(open, 3)));
+		int cardX = width - r(32) - cardW + Math.round(travel * (1 - slide(open, 3)));
 		int bottom = height - Math.max(r(34), 14);   // the copyright line runs below
 		MediaState song = null;
 		if (MediaControls.available()) {
@@ -375,6 +378,9 @@ final class GlassTitle {
 		int size = Math.max(8, Math.min(Math.round(height * 0.6f), Math.round(stand.pixelsPerBlock())));
 		int cx = Math.round(stand.x()), cy = Math.round(stand.y());
 		shadow(context, cx, stand.y() + half * size, size, stand.pitch());
+		// you drop onto your spot
+		float air = Math.max(0f, 1f - (stand.presence() - 0.35f) / 0.65f);
+		cy -= Math.round(air * air * air * size * 1.6f);
 		net.veloclient.velo.dev.pets.PetsModule.besideMenuAvatar(net.veloclient.velo.client.util.ClientCompat.currentScreen());
 		EntityPreviewWidget.drawStanding(context, cx - size * 2, cy - size * 8 / 5, cx + size * 2, cy + size * 8 / 5, size, stand.yaw(),
 				stand.pitch());

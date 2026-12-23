@@ -98,6 +98,12 @@ public final class UiShots {
 			}
 		} else if (m == 100 || m == 200) {
 			wearForTheShot();
+		} else if (m == 205 || m == 228) {
+			net.veloclient.velo.client.lobby.Intro.freeze = m == 205 ? 0.3f : 0.66f;
+		} else if (m == 227 || m == 250) {
+			net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-intro" + (m == 227 ? 1 : 2) + ".png", client.getFramebuffer(), 1, msg -> { });
+		} else if (m == 251) {
+			net.veloclient.velo.client.lobby.Intro.freeze = -1;
 		} else if (m == 260) {
 			net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-title.png", client.getFramebuffer(), 1, msg -> { });
 		} else if (m == 270) {
