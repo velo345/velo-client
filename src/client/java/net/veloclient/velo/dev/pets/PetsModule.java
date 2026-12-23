@@ -418,13 +418,41 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 	/** A pet shown on you without owning it, like the Locker's try-on (the cosmetics benchmark). */
 	public static volatile String preview;
 
-	/** The pet you have equipped as its turning picture (title screen); nothing without one. */
-	public static void drawEquipped(net.minecraft.client.gui.DrawContext context, int x, int y, int size) {
-		String shown = preview != null ? preview : pet;
-		if (!shown.isEmpty() && (preview != null || owns(shown))) {
-			PetPreviews.draw(context, shown, x, y, size, true);
-		}
+	/** The screen that shows your pet beside its menu avatar (the title screen); null anywhere else. */
+	private static Object menuScreen;
+	private static PetBrain menuBrain;
+	private static long menuNanos;
+
+	/** Title screen: draw your pet together with the menu avatar while this screen is open. */
+	public static void besideMenuAvatar(Object screen) {
+		menuScreen = screen;
 	}
+
+	/** The idling pet beside the menu avatar, in entity space around it; null when there's none to draw. Render thread. */
+	static Frame menuFrame(Object screen) {
+		PetsModule m = instance;
+		String shown = preview != null ? preview : pet;
+		if (m == null || screen == null || screen != menuScreen || !m.isEnabled() || shown.isEmpty() || preview == null && !owns(shown)) {
+			return null;
+		}
+		if (menuBrain == null || !menuBrain.model.id.equals(shown)) {
+			PetModel model = PetModel.load(shown);
+			if (model == null) {
+				return null;
+			}
+			menuBrain = new PetBrain(model);
+		}
+		long now = System.nanoTime();
+		float dt = menuNanos == 0 ? 0.016f : (now - menuNanos) / 1e9f;
+		menuNanos = now;
+		menuBrain.ride(MENU_X, 0, 0);
+		// "riding" at a small size = stand exactly there and play the idle loop
+		menuBrain.update(dt, 0, 0, 0, 180f, 180f, 1f, 0, m, 1.2f);
+		return new Frame(menuBrain, 0, 0, 0, 0, 0, 0, null);
+	}
+
+	/** Blocks beside the avatar, towards the menu. */
+	private static final float MENU_X = 1.05f;
 
 	static String pet() {
 		return pet;

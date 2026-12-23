@@ -115,6 +115,14 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 		}
 		// The title screen's menu avatar has no entity: it's you, standing still.
 		boolean menu = net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id);
+		if (menu) {
+			// back to entity space (y up, at the feet) for the pet that stands beside you
+			matrices.push();
+			matrices.translate(0f, 1.501f, 0f);
+			matrices.scale(-1f, -1f, 1f);
+			net.veloclient.velo.dev.pets.PetRenderer.submitMenu(matrices, queue);
+			matrices.pop();
+		}
 		net.minecraft.entity.player.PlayerEntity player = menu || client.world == null ? null
 				: client.world.getEntityById(state.id) instanceof net.minecraft.entity.player.PlayerEntity p ? p : null;
 		if (player == null && !menu) {
@@ -276,6 +284,14 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 		}
 		// The title screen's menu avatar has no entity: it's you, standing still.
 		boolean menu = net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id);
+		if (menu) {
+			// back to entity space (y up, at the feet) for the pet that stands beside you
+			matrices.pushPose();
+			matrices.translate(0f, 1.501f, 0f);
+			matrices.scale(-1f, -1f, 1f);
+			net.veloclient.velo.dev.pets.PetRenderer.submitMenu(matrices, queue);
+			matrices.popPose();
+		}
 		net.minecraft.world.entity.player.Player player = menu || client.level == null ? null
 				: client.level.getEntity(state.id) instanceof net.minecraft.world.entity.player.Player p ? p : null;
 		if (player == null && !menu) {

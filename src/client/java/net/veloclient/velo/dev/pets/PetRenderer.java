@@ -476,6 +476,14 @@ public final class PetRenderer {
 		}
 	}
 
+	/** The pet beside the title screen's menu avatar; {@code matrices} in entity space (y up) at the avatar's feet. */
+	public static void submitMenu(net.minecraft.client.util.math.MatrixStack matrices, net.minecraft.client.render.command.OrderedRenderCommandQueue queue) {
+		PetsModule.Frame frame = PetsModule.menuFrame(net.minecraft.client.MinecraftClient.getInstance().currentScreen);
+		if (frame != null) {
+			submitOne(matrices, queue, frame);
+		}
+	}
+
 	private static void submitOne(net.minecraft.client.util.math.MatrixStack matrices, net.minecraft.client.render.command.OrderedRenderCommandQueue queue,
 			PetsModule.Frame frame) {
 		PetModel model = frame.brain().model;
@@ -540,6 +548,18 @@ public final class PetRenderer {
 	private static void submit(com.mojang.blaze3d.vertex.PoseStack matrices, net.minecraft.client.renderer.SubmitNodeCollector queue) {
 		submitFrame++;
 		for (PetsModule.Frame frame : PetsModule.frames()) {
+			submitOne(matrices, queue, frame);
+		}
+	}
+
+	public static void submitMenu(com.mojang.blaze3d.vertex.PoseStack matrices, net.minecraft.client.renderer.SubmitNodeCollector queue) {
+		//? if <26.2 {
+		var screen = net.minecraft.client.Minecraft.getInstance().screen;
+		//?} else {
+		/^var screen = net.minecraft.client.Minecraft.getInstance().gui.screen();
+		^///?}
+		PetsModule.Frame frame = PetsModule.menuFrame(screen);
+		if (frame != null) {
 			submitOne(matrices, queue, frame);
 		}
 	}
