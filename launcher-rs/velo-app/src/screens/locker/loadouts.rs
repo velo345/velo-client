@@ -307,6 +307,12 @@ pub fn set_active(name: &str) {
     STATE.with(|s| s.borrow_mut().active = Some((velo_paths::account(), active_stamp(), name.to_string())));
 }
 
+/// The one saved look to mark as worn: the one last put on while it still matches, else the first that does.
+pub fn worn(list: &[Loadout]) -> Option<String> {
+    let active = active();
+    list.iter().find(|l| l.title() == active && l.is_worn()).or_else(|| list.iter().find(|l| l.is_worn())).map(|l| l.title().to_string())
+}
+
 /// Something you wear changed: the loadout you're wearing takes it straight away.
 pub fn sync_active() {
     let name = active();

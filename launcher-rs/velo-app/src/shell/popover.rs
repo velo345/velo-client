@@ -26,11 +26,6 @@ pub fn hide(ui: &mut Ui, popup: PopupId) {
     ui.hide_popup(popup);
 }
 
-/// The next [`show`] opens even at the anchor that just closed one: a menu's second page.
-pub fn reopen() {
-    OPEN.with(|o| o.borrow_mut().closed = None);
-}
-
 /// Closes the popover that is open, if any.
 pub fn hide_current(ui: &mut Ui) {
     if let Some((popup, _)) = OPEN.with(|o| o.borrow().current) {

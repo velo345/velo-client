@@ -940,7 +940,7 @@ fn loadouts_card(ui: &mut Ui, page: NodeId, compact: bool) -> NodeId {
     // in the dock the looks are a third bar like the two above it: same plate, same items
     let list = loadouts::load();
     let count = list.len();
-    let worn = list.iter().find(|l| l.is_worn()).map(|l| l.title().to_string());
+    let worn = loadouts::worn(&list);
     let looks = (count > 0).then(|| {
         let text = worn.clone().unwrap_or_else(|| format!("Looks ({count})"));
         let anchor: Rc<Cell<Option<NodeId>>> = Rc::default();
@@ -978,50 +978,119 @@ fn loadouts_card(ui: &mut Ui, page: NodeId, compact: bool) -> NodeId {
     actions
 }
 
-/// The saved looks under `anchor`: pick one to wear it.
+/// The saved looks under `anchor`: a row wears its look, its bin asks once and deletes it.
 fn looks_menu(ui: &mut Ui, page: NodeId, anchor: NodeId, above: bool) {
-    use crate::shell::popover::Side;
-    let side = if above { Side::AboveRight } else { Side::BelowLeft };
-    let mut items: Vec<parts::Item> = loadouts::load()
-        .into_iter()
-        .map(|look| {
-            let worn = look.is_worn();
-            parts::Item::new(look.title()).selected(worn).on(move |ui| {
-                // not synced while switching: applying B's colours mustn't overwrite A
-                loadouts::set_active("");
-                look.wear(ui);
-                loadouts::set_active(look.title());
-                // show the look just put on, not what was being browsed before
-                with(|s| {
-                    s.selected_cape = None;
-                    s.selected_wings = None;
-                    s.selected_aura = None;
-                });
-                toasts::show(ui, page, "check", "#3DDC97", &format!("\"{}\" equipped", look.title()));
-                refresh(ui, page);
-            })
-        })
-        .collect();
-    items.push(parts::Item::line());
-    items.push(parts::Item::new("Delete a look").icon("trash").on(move |ui| {
-        ui.run_later(move |ui| {
-            let items = loadouts::load()
-                .into_iter()
-                .map(|look| {
-                    let name = look.title().to_string();
-                    parts::Item::new(&format!("Delete \"{name}\"")).icon("trash").danger().on(move |ui| {
-                        let mut next = loadouts::load();
-                        next.retain(|l| l.title() != name);
-                        loadouts::save(&next);
-                        refresh(ui, page);
-                    })
-                })
-                .collect();
-            crate::shell::popover::reopen();
-            parts::menu(ui, anchor, side, items);
+    use crate::shell::popover::{self, Side};
+    let list = ui.vbox(0.0, &[]);
+    let looks = loadouts::load();
+    let worn = loadouts::worn(&looks);
+    for look in looks {
+        let row = look_row(ui, page, list, look, worn.as_deref());
+        ui.add(list, row);
+    }
+    let rows = ui.children(list).len() as f64;
+    let scroll = ui.scroll_pane(Some(list));
+    ui.set_fit_to_width(scroll, true);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    let height = (rows * LOOK_ROW + 2.0).min(LOOK_ROW * 9.0 + 2.0);
+    ui.set_min_height(scroll, height);
+    ui.set_pref_height(scroll, height);
+    ui.set_max_height(scroll, height);
+    popover::show(ui, anchor, scroll, if above { Side::AboveRight } else { Side::BelowLeft }, 260.0);
+}
+
+const LOOK_ROW: f64 = 36.0;
+
+fn look_row(ui: &mut Ui, page: NodeId, list: NodeId, look: Loadout, worn: Option<&str>) -> NodeId {
+    let row = ui.hbox(6.0, &[]);
+    ui.add_class(row, "lk-look");
+    ui.set_min_height(row, LOOK_ROW);
+    ui.set_pref_height(row, LOOK_ROW);
+    ui.set_max_height(row, LOOK_ROW);
+    ui.set_alignment(row, Pos::CenterLeft);
+    let worn = worn == Some(look.title());
+    fill_look_row(ui, page, list, row, look, worn);
+    row
+}
+
+/// The row at rest: name, a tick on the one you're wearing, the bin.
+fn fill_look_row(ui: &mut Ui, page: NodeId, list: NodeId, row: NodeId, look: Loadout, worn: bool) {
+    let name = widgets::label(ui, look.title(), &["lk-look-name"]);
+    ui.set_min_width(name, 0.0);
+    let space = widgets::hspacer(ui);
+    let pick = ui.hbox(8.0, &[name, space]);
+    ui.set_alignment(pick, Pos::CenterLeft);
+    ui.set_min_width(pick, 0.0);
+    ui.set_max_height(pick, MAX);
+    ui.set_hgrow(pick, Priority::Always);
+    ui.set_cursor(pick, Cursor::Hand);
+    if worn {
+        let tick = icons::icon(ui, "check", 15.0, Rgba::web("#4cd07d"));
+        ui.add(pick, tick);
+    }
+    let wear = look.clone();
+    ui.on_mouse_clicked(pick, move |ui, e| {
+        if e.button != MouseButton::Primary {
+            return;
+        }
+        crate::shell::popover::hide_current(ui);
+        // not synced while switching: applying B's colours mustn't overwrite A
+        loadouts::set_active("");
+        wear.wear(ui);
+        loadouts::set_active(wear.title());
+        // show the look just put on, not what was being browsed before
+        with(|s| {
+            s.selected_cape = None;
+            s.selected_wings = None;
+            s.selected_aura = None;
         });
-    }));
-    parts::menu(ui, anchor, side, items);
+        toasts::show(ui, page, "check", "#3DDC97", &format!("\"{}\" equipped", wear.title()));
+        refresh(ui, page);
+    });
+    let bin = widgets::button(ui, "", &["lk-bin", "no-motion"]);
+    let glyph = icons::icon(ui, "trash", 14.0, Rgba::web("#85858F"));
+    ui.set_graphic(bin, Some(glyph));
+    widgets::tooltip(ui, bin, "Delete");
+    ui.on_action(bin, move |ui, _| {
+        let look = look.clone();
+        // the button can't be replaced while it is still handling its own press
+        ui.run_later(move |ui| confirm_look_row(ui, page, list, row, look));
+    });
+    ui.rebuild(row, &[pick, bin]);
+}
+
+/// The row asking: delete it or keep it.
+fn confirm_look_row(ui: &mut Ui, page: NodeId, list: NodeId, row: NodeId, look: Loadout) {
+    let ask = widgets::label(ui, look.title(), &["lk-look-name"]);
+    ui.set_min_width(ask, 0.0);
+    let space = widgets::hspacer(ui);
+    ui.set_hgrow(space, Priority::Always);
+    let delete = widgets::button(ui, "Delete", &["lk-yes", "no-motion"]);
+    let keep = widgets::button(ui, "Keep", &["lk-no", "no-motion"]);
+    for b in [delete, keep] {
+        ui.set_min_width(b, USE_PREF_SIZE);
+    }
+    let name = look.title().to_string();
+    ui.on_action(delete, move |ui, _| {
+        let mut next = loadouts::load();
+        next.retain(|l| l.title() != name);
+        loadouts::save(&next);
+        ui.run_later(move |ui| {
+            ui.remove(list, row);
+            if ui.children(list).is_empty() {
+                crate::shell::popover::hide_current(ui);
+            }
+        });
+        refresh(ui, page);
+    });
+    ui.on_action(keep, move |ui, _| {
+        let look = look.clone();
+        ui.run_later(move |ui| {
+            let worn = loadouts::worn(&loadouts::load()).as_deref() == Some(look.title());
+            fill_look_row(ui, page, list, row, look, worn);
+        });
+    });
+    ui.rebuild(row, &[ask, space, delete, keep]);
 }
 
 /// A bar that fills the dock, its items all the same width.
