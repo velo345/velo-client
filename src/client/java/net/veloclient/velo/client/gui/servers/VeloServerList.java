@@ -129,6 +129,9 @@ public final class VeloServerList extends ClickableWidget {
 
 	private final ClickableWidget vanilla;
 
+	/** Opened from the title screen: a column over its place. */
+	private final SceneColumn column = new SceneColumn();
+
 	// -- drag to reorder (Favourites / All servers), the scrollbar, and the glide of every row --
 	/** Where each row is drawn (content y), gliding to where it belongs - so cards make room and settle smoothly. */
 	private final Map<String, float[]> shown = new HashMap<>();
@@ -183,11 +186,11 @@ public final class VeloServerList extends ClickableWidget {
 	}
 
 	private int gridW() {
-		return Math.min(getWidth() - 24, MAX_GRID_W);
+		return Math.min(column.areaW(getWidth()) - 24, MAX_GRID_W);
 	}
 
 	private int gridX() {
-		return getX() + (getWidth() - gridW()) / 2;
+		return getX() + (column.areaW(getWidth()) - gridW()) / 2 + column.slideX(getWidth());
 	}
 
 	private int columns() {
@@ -331,7 +334,11 @@ public final class VeloServerList extends ClickableWidget {
 			mouseX = tourMouse[0];
 			mouseY = tourMouse[1];
 		}
-		ListLook.background(context, screen.width, screen.height, openedAt);
+		if (SceneColumn.available()) {
+			column.draw(context, screen, this);
+		} else {
+			ListLook.background(context, screen.width, screen.height, openedAt);
+		}
 		long nowNs = System.nanoTime();
 		float dt = Math.min(0.05f, (nowNs - lastFrame) / 1_000_000_000f);
 		lastFrame = nowNs;
@@ -375,7 +382,7 @@ public final class VeloServerList extends ClickableWidget {
 		for (Row row : rows) {
 			float[] cur = shown.get(row.key);
 			float[] v = cur == null ? new float[] {row.x, row.y} : cur;
-			v[0] += (row.x - v[0]) * follow;
+			v[0] += (row.x - v[0]) * (column.sliding() ? 1f : follow);   // the sliding column carries its cards in
 			v[1] += (row.y - v[1]) * follow;
 			if (Math.abs(row.x - v[0]) < 0.3f) {
 				v[0] = row.x;

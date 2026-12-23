@@ -136,6 +136,11 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		addDrawableChild(preview);
 	}
 
+	@Override
+	protected boolean sceneStandsPlayer() {
+		return showsRealPlayer();
+	}
+
 	/** The real player on the stage already wears what's previewed (the account's skin or the equipped one). */
 	private boolean showsRealPlayer() {
 		SkinLibrary.Skin skin = previewSkin();

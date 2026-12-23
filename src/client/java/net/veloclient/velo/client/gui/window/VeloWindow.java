@@ -84,9 +84,67 @@ public abstract class VeloWindow extends Screen {
 	/** When the stage came up from a page without one (the world fades in), else 0. */
 	private long stageOpenedAt;
 
-	/** True while the stage shows your real player in the world instead of a drawn one (see {@link LiveStage}). */
+	/** From the title screen the stage is the title screen's 3D place, with you standing in it (see {@link MenuScene}). */
+	private final boolean stageScene = MenuScene.available()
+			&& net.veloclient.velo.client.gui.widget.EntityPreviewWidget.STANDING;
+
+	/** True while the stage shows you in the world (or the title screen's place) instead of in a drawn preview box. */
 	public boolean liveStage() {
-		return hasStage() && stageWorld;
+		return hasStage() && (stageWorld || stageScene);
+	}
+
+	/** False while the page draws you itself (a preview of something you don't wear yet). */
+	protected boolean sceneStandsPlayer() {
+		return true;
+	}
+
+	/** Opened from the title screen: the place stays behind, the page slides in over it. */
+	private boolean overScene() {
+		return !warming && MenuScene.available();
+	}
+
+	private void drawScene(DrawContext context) {
+		// in normal GUI pixels: the 3D player ignores the matrix a dense window draws under
+		float f = dense();
+		int width = Math.round(this.width / f);
+		int height = Math.round(this.height / f);
+		int[] stage = stageRect();
+		if (stage != null) {
+			stage = new int[] {Math.round(stage[0] / f), Math.round(stage[1] / f), Math.round(stage[2] / f), Math.round(stage[3] / f)};
+		}
+		float focus = stage == null ? 0.5f : (stage[0] + stage[2] / 2f) / Math.max(1, width);
+		context.getMatrices().pushMatrix();
+		context.getMatrices().scale(f, f);
+		MenuScene.draw(context, width, height, focus);
+		if (stage != null && stageScene && sceneStandsPlayer()) {
+			MenuScene.player(context, width, height, stage);
+		}
+		context.getMatrices().popMatrix();
+	}
+
+	private static final float SCENE_IN_NANOS = 380_000_000f;
+	private static final float SCENE_OUT_NANOS = 220_000_000f;
+	private long sceneInNanos;
+
+	/** 0 = the page is off screen, 1 = in place. Over the scene a page moves as a whole, once its content is there. */
+	private float sceneSlide(long now) {
+		if (closing) {
+			float t = Math.min(1f, (now - closingAtNanos) / SCENE_OUT_NANOS);
+			openProgress = 1f - t;
+			return 1f - t * t * t;
+		}
+		openProgress = 1f;
+		if (handedOff) {
+			return 1f;   // from another page of the menu: the navigation stays where it is
+		}
+		if (sceneInNanos == 0) {
+			if (showingSkeleton()) {
+				return 0f;
+			}
+			sceneInNanos = now;
+		}
+		float u = 1f - Math.min(1f, (now - sceneInNanos) / SCENE_IN_NANOS);
+		return 1f - u * u * u;
 	}
 
 	/** The Locker's stage: everything between the categories and the item panel. */
@@ -199,6 +257,10 @@ public abstract class VeloWindow extends Screen {
 	//? if >=1.21.5 && <26.1 {
 	@Override
 	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+		if (overScene()) {
+			drawScene(context);
+			return;
+		}
 		if (MinecraftClient.getInstance().world != null) {
 			if (VeloStyle.classic() || liveStage()) {
 				return;   // Classic: solid window, no blur - the dim below darkens the game instead
@@ -218,6 +280,10 @@ public abstract class VeloWindow extends Screen {
 	public void extractBackground(net.minecraft.client.gui.GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
 		if (System.getProperty("velo.promoMatte") != null) {
 			context.fill(0, 0, this.width, this.height, 0xFF000000);   // promo capture: the window alone, over black
+			return;
+		}
+		if (overScene()) {
+			drawScene(context);
 			return;
 		}
 		if (net.minecraft.client.Minecraft.getInstance().level != null) {
@@ -245,6 +311,10 @@ public abstract class VeloWindow extends Screen {
 	@Override
 	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
 		if (velo$backgroundDone || (VeloStyle.classic() || liveStage()) && MinecraftClient.getInstance().world != null) {
+			return;
+		}
+		if (overScene()) {
+			drawScene(context);
 			return;
 		}
 		super.renderBackground(context, mouseX, mouseY, delta);
@@ -376,11 +446,11 @@ public abstract class VeloWindow extends Screen {
 			windowHeight = Math.round(frame[3] * f);
 		}
 		boolean live = liveStage();
-		if (live && stageOpenedAt == 0 && !LiveStage.active()) {
+		if (live && !stageScene && stageOpenedAt == 0 && !LiveStage.active()) {
 			stageOpenedAt = System.nanoTime();
 		}
 		layoutContent();
-		if (live) {
+		if (live && !stageScene) {
 			int[] stage = stageRect();
 			LiveStage.show((stage[0] + stage[2] / 2f) / Math.max(1, this.width));
 		}
@@ -509,6 +579,14 @@ public abstract class VeloWindow extends Screen {
 		} else {
 			openProgress = VeloAnim.step(openProgress, closing ? 0f : 1f, Math.max(deltaSeconds, 1 / 60f) * 4.5f);
 		}
+		float slideIn = 1f;
+		boolean scene = overScene();
+		if (scene && !(closing && (returnScreen instanceof VeloWindow
+				|| returnScreen instanceof net.veloclient.velo.client.gui.drawer.VeloDrawerScreen))) {
+			slideIn = sceneSlide(frameNanos);
+			springScale = 1f;
+			springRise = 0f;
+		}
 		if (closing && openProgress < 0.02f) {
 			if (onClosed != null) {
 				onClosed.run();
@@ -576,6 +654,13 @@ public abstract class VeloWindow extends Screen {
 		context.getMatrices().pushMatrix();
 		float centerX = windowX + windowWidth / 2f;
 		float centerY = windowY + windowHeight / 2f;
+		if (scene) {
+			// the Store's panel comes from the left (you stand on the right), everything else from below
+			scaleX = 1f;
+			scaleY = 1f;
+			shiftX = stageRight() && open != null ? -(1f - slideIn) * open[0] : 0f;
+			rise = stageRight() ? 0f : (1f - slideIn) * this.height;
+		}
 		context.getMatrices().translate(centerX + shiftX, centerY + rise);
 		context.getMatrices().scale(scaleX, scaleY);
 		context.getMatrices().translate(-centerX, -centerY);
@@ -702,7 +787,7 @@ public abstract class VeloWindow extends Screen {
 		windowX += navWidth;
 		windowWidth -= navWidth;
 		renderHeader(context, mouseX, mouseY, alpha);
-		if (openProgress > 0.4f) {
+		if (openProgress > 0.4f || scene) {
 			renderHeaderExtras(context, mouseX, mouseY);
 		}
 
@@ -725,7 +810,7 @@ public abstract class VeloWindow extends Screen {
 			MenuShell.draw(context, shellState, windowX + PADDING, windowY + HEADER_HEIGHT + PADDING, contentBottom(), railId, mouseX, mouseY,
 					openProgress);
 		}
-		if (openProgress > 0.4f) {
+		if (openProgress > 0.4f || scene) {
 			// a page switched to from the rail slides in from the direction you moved; the frame and rail stay put
 			float slide = railId != null && look.pages.equals("slide") ? MenuShell.slideIn(railId) : 0f;
 			if (slide != 0f) {
@@ -746,7 +831,9 @@ public abstract class VeloWindow extends Screen {
 			}
 			try {
 				if (showingSkeleton()) {
-					drawSkeleton(context);
+					if (!scene) {
+						drawSkeleton(context);
+					}
 				} else {
 					renderContentLayer(context, mouseX, mouseY, delta);
 					super.render(context, mouseX, mouseY, delta);
@@ -1250,7 +1337,7 @@ public abstract class VeloWindow extends Screen {
 			return false;
 		}
 		boolean handled = velo$superMouseClicked(click, doubled);
-		if (!handled && click.button() == 0 && onStage(mouseX, mouseY)) {
+		if (!handled && click.button() == 0 && (onStage(mouseX, mouseY) || !overWindow && overScene())) {
 			turningStage = true;
 			return true;
 		}
@@ -1259,7 +1346,7 @@ public abstract class VeloWindow extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-		if (onStage(mouseX, mouseY)) {
+		if (!stageScene && onStage(mouseX, mouseY)) {
 			LiveStage.zoom(verticalAmount);
 			return true;
 		}
@@ -1272,6 +1359,11 @@ public abstract class VeloWindow extends Screen {
 			return true;
 		}
 		if (turningStage) {
+			if (overScene()) {
+				float pixels = net.veloclient.velo.client.util.ClientCompat.guiScale() / dense();
+				net.veloclient.velo.client.lobby.Lobby.drag((float) offsetX * pixels, (float) offsetY * pixels);
+				return true;
+			}
 			LiveStage.rotate(offsetX);
 			return true;
 		}

@@ -45,6 +45,14 @@ public abstract class TitlePanoramaMixin {
 		if (!net.veloclient.velo.client.gui.VeloScreens.title()) {
 			return; // the player picked vanilla's screen (Settings > Screens)
 		}
+		// add / edit server and direct connect over the multiplayer screen: the same place behind them
+		if (net.veloclient.velo.client.gui.window.MenuScene.available()
+				&& (((Object) this) instanceof net.minecraft.client.gui.screen.multiplayer.AddServerScreen || ((Object) this) instanceof net.minecraft.client.gui.screen.multiplayer.DirectConnectScreen)) {
+			Screen dialog = (Screen) (Object) this;
+			net.veloclient.velo.client.gui.window.MenuScene.draw(context, dialog.width, dialog.height, 0.5f);
+			ci.cancel();
+			return;
+		}
 		// the connecting screen keeps the place too: your figure leaves it there
 		if (!(((Object) this) instanceof TitleScreen || ((Object) this) instanceof ConnectScreen)) {
 			return;
@@ -63,6 +71,14 @@ public abstract class TitlePanoramaMixin {
 	private void velo$panorama(GuiGraphicsExtractor context, float delta, CallbackInfo ci) {
 		if (!net.veloclient.velo.client.gui.VeloScreens.title()) {
 			return; // the player picked vanilla's screen (Settings > Screens)
+		}
+		// add / edit server and direct connect over the multiplayer screen: the same place behind them
+		if (net.veloclient.velo.client.gui.window.MenuScene.available()
+				&& (((Object) this) instanceof net.minecraft.client.gui.screens.ManageServerScreen || ((Object) this) instanceof net.minecraft.client.gui.screens.DirectJoinServerScreen)) {
+			Screen dialog = (Screen) (Object) this;
+			net.veloclient.velo.client.gui.window.MenuScene.draw(context, dialog.width, dialog.height, 0.5f);
+			ci.cancel();
+			return;
 		}
 		// the connecting screen keeps the place too: your figure leaves it there
 		if (!(((Object) this) instanceof TitleScreen || ((Object) this) instanceof ConnectScreen)) {

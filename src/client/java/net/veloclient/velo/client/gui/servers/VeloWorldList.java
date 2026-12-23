@@ -57,12 +57,15 @@ public final class VeloWorldList extends ClickableWidget {
 		this.screen = screen;
 	}
 
+	/** Opened from the title screen: a column over its place. */
+	private final SceneColumn column = new SceneColumn();
+
 	private int cardW() {
-		return Math.min(getWidth() - 24, 420);
+		return Math.min(column.areaW(getWidth()) - 24, 420);
 	}
 
 	private int cardX() {
-		return getX() + (getWidth() - cardW()) / 2;
+		return getX() + (column.areaW(getWidth()) - cardW()) / 2 + column.slideX(getWidth());
 	}
 
 	@Override
@@ -81,7 +84,11 @@ public final class VeloWorldList extends ClickableWidget {
 		/*vanilla.extractRenderState(context, -1000, -1000, delta);
 		*///?}
 		context.disableScissor();
-		ListLook.background(context, screen.width, screen.height, openedAt);
+		if (SceneColumn.available()) {
+			column.draw(context, screen, this);
+		} else {
+			ListLook.background(context, screen.width, screen.height, openedAt);
+		}
 		collect();
 		var textRenderer = MinecraftClient.getInstance().textRenderer;
 		int x = cardX();
@@ -96,7 +103,7 @@ public final class VeloWorldList extends ClickableWidget {
 		context.enableScissor(getX(), top, getX() + getWidth(), top + getHeight());
 		if (worlds.isEmpty()) {
 			Text empty = MenuKit.ui(loading ? "Loading worlds..." : "No worlds match");
-			MenuKit.text(context, textRenderer, empty, getX() + (getWidth() - MenuKit.width(textRenderer, empty)) / 2, top + 30, MenuKit.TEXT_3);
+			MenuKit.text(context, textRenderer, empty, x + (w - MenuKit.width(textRenderer, empty)) / 2, top + 30, MenuKit.TEXT_3);
 		}
 		int y = top + 4 - (int) scroll;
 		int shownIndex = 0;
