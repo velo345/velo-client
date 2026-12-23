@@ -89,6 +89,8 @@ struct State {
     full_look: bool,
     /// The last few 3D previews (access order), so a rebuild doesn't drop back to the placeholder.
     viewers: Vec<(String, NodeId, Option<Wings3D>, Option<Live>)>,
+    /// The card's settings sheet is open: it stays so while you browse.
+    customize_open: bool,
     /// The wings and aura of the preview on screen: the sliders move them live.
     wings_model: Option<Wings3D>,
     aura_live: Option<Live>,
@@ -100,6 +102,7 @@ struct State {
 impl Default for State {
     fn default() -> State {
         State {
+            customize_open: false,
             slot: Slot::Cape,
             pending_slide: 0,
             selected_cape: None,
@@ -476,7 +479,30 @@ fn begin() -> Slot {
 }
 
 /// The open tab's items.
+/// What the card under the figure is about, filled in while the panel is built.
+struct Chosen {
+    name: String,
+    equipped: bool,
+    toggle: Option<Action>,
+}
+
+thread_local! {
+    static CHOSEN: RefCell<Option<Chosen>> = const { RefCell::new(None) };
+    static SHEET: Cell<Option<NodeId>> = const { Cell::new(None) };
+}
+
+/// The chosen item's settings: in the card under the figure, in the list where there is no figure card.
+fn settings_place(ui: &mut Ui, content: NodeId, settings: NodeId) {
+    if stage::world() {
+        SHEET.with(|s| s.set(Some(settings)));
+    } else {
+        ui.add(content, settings);
+    }
+}
+
 fn panel_for(ui: &mut Ui, page: NodeId, current: Slot, player: Option<&str>) -> NodeId {
+    CHOSEN.with(|c| *c.borrow_mut() = None);
+    SHEET.with(|s| s.set(None));
     let panel = match current {
         Slot::Skin => skins_panel(ui, page),
         Slot::Cape => capes_panel(ui, page),
@@ -511,7 +537,7 @@ fn content(ui: &mut Ui, page: NodeId) -> NodeId {
     ui.set_vgrow(stage, Priority::Always);
     ui.set_hgrow(stage, Priority::Never);
     ui.set_min_height(stage, 220.0);
-    let loadouts = loadouts_card(ui, page, false);
+    let loadouts = loadouts_card(ui, page);
     ui.set_min_height(loadouts, USE_PREF_SIZE);
     let left = ui.vbox(14.0, &[stage, loadouts]);
     ui.set_min_width(left, 270.0);
@@ -709,27 +735,104 @@ fn world_stage(ui: &mut Ui, kept: &mut Staged, player: Option<&str>) {
     });
 
     let look = world_look();
-    // under the figure (at the top it would sit beneath the name tag): one dock - view, pose, looks
     let pose = motion_chips(ui);
     stretch_segments(ui, pose);
-    let looks = loadouts_card(ui, page, true);
-    let dock = ui.vbox(6.0, &[]);
-    ui.add_all(dock, &toggle.into_iter().chain([pose, looks]).collect::<Vec<_>>());
-    ui.add_classes(dock, &["lk-dock", "v-float"]);
-    ui.set_padding(dock, 8.0);
-    ui.set_min_width(dock, 0.0);
-    ui.set_pref_width(dock, DOCK_WIDTH);
-    ui.set_max_size(dock, DOCK_WIDTH, USE_PREF_SIZE);
     let mut under: Vec<NodeId> = Vec::new();
-    if let Some(id) = look.emote.clone() {
-        under.push(parts::button_small(ui, "Play again", Kind::Plain, move |ui| stage::play_emote(ui, holder, &id)));
-    }
     if !stage::signed_in() {
         under.push(muted(ui, "Sign in to see everything on your own skin"));
     }
-    under.push(dock);
+    under.push(item_card(ui, page, toggle, pose, look.emote.clone().map(|id| (holder, id))));
     ui.rebuild(bottom, &under);
     stage::wear(ui, holder, tag, look);
+}
+
+/// Under the figure, like the Store's card: what you picked, its button and settings, then view, pose and looks.
+fn item_card(ui: &mut Ui, page: NodeId, view: Option<NodeId>, pose: NodeId, emote: Option<(NodeId, String)>) -> NodeId {
+    let chosen = CHOSEN.with(|c| c.borrow_mut().take());
+    let settings = SHEET.with(Cell::take);
+    let block = ui.vbox(10.0, &[]);
+    ui.set_alignment(block, Pos::Center);
+    ui.set_padding(block, 12.0);
+    ui.add_class(block, "shop-item");
+    ui.set_style(block, "-fx-background-color: rgba(15,16,20,0.87); -fx-background-radius: 14;");
+    ui.set_min_width(block, 0.0);
+    ui.set_pref_width(block, DOCK_WIDTH);
+    ui.set_max_size(block, DOCK_WIDTH, USE_PREF_SIZE);
+
+    let sheet = settings.map(|settings| {
+        let sheet = kit::page_scroll(ui, settings);
+        ui.set_fit_to_width(sheet, true);
+        ui.set_hbar_policy(sheet, ScrollPolicy::Never);
+        ui.set_min_height(sheet, 0.0);
+        ui.set_max_height(sheet, 300.0);
+        ui.listen(settings, Prop::Height, move |ui, n| {
+            let height = ui.height(n);
+            ui.set_pref_height(sheet, height);
+            ui.set_vbar_policy(sheet, if height > 300.0 { ScrollPolicy::AsNeeded } else { ScrollPolicy::Never });
+        });
+        ui.set_shown(sheet, with(|s| s.customize_open));
+        ui.add(block, sheet);
+        sheet
+    });
+
+    let mut row: Vec<NodeId> = Vec::new();
+    if let Some(chosen) = chosen {
+        let kind_name = match slot() {
+            Slot::Skin => "Skin",
+            Slot::Cape => "Cloak",
+            Slot::Wings => "Wings",
+            Slot::Aura => "Aura",
+            Slot::Emotes => "Emote",
+            Slot::KillFx => "Kill effect",
+            Slot::Headwear => "Headwear",
+            Slot::Wear => "Bodywear",
+            Slot::Pets => "Pet",
+            Slot::Shield => "Shield",
+            Slot::Name => "Name",
+            Slot::Badge => "Badge",
+        };
+        let crumb = if chosen.equipped { format!("{kind_name} \u{b7} Equipped") } else { kind_name.to_string() };
+        let crumb = widgets::label(ui, &crumb, &["stage-crumb"]);
+        let name = widgets::label(ui, &chosen.name, &["stage-name"]);
+        ui.set_style(name, "-fx-font-size: 30px;");
+        let head = ui.vbox(0.0, &[crumb, name]);
+        ui.set_alignment(head, Pos::Center);
+        ui.add(block, head);
+        if let Some(toggle) = chosen.toggle {
+            let (words, kind) = if chosen.equipped { ("Take off", Kind::Plain) } else { ("Equip", Kind::Primary) };
+            let button = parts::button(ui, words, kind, move |ui| toggle(ui));
+            ui.set_max_width(button, MAX);
+            ui.set_hgrow(button, Priority::Always);
+            row.push(button);
+        }
+    }
+    if let Some((holder, id)) = emote {
+        row.push(parts::button(ui, "Play again", Kind::Plain, move |ui| stage::play_emote(ui, holder, &id)));
+    }
+    if let Some(sheet) = sheet {
+        let lit = "-fx-background-color: rgba(255,255,255,0.22);";
+        let customize = parts::button_icon(ui, "sliders", "Customize", Kind::Plain, |_| {});
+        ui.set_min_width(customize, USE_PREF_SIZE);
+        ui.set_style(customize, if with(|s| s.customize_open) { lit } else { "" });
+        ui.on_action(customize, move |ui, _| {
+            let open = with(|s| {
+                s.customize_open = !s.customize_open;
+                s.customize_open
+            });
+            ui.set_shown(sheet, open);
+            ui.set_style(customize, if open { lit } else { "" });
+        });
+        row.push(customize);
+    }
+    row.extend(loadout_buttons(ui, page, true));
+    let row = ui.hbox(8.0, &row);
+    ui.set_alignment(row, Pos::Center);
+    ui.add(block, row);
+    if let Some(view) = view {
+        ui.add(block, view);
+    }
+    ui.add(block, pose);
+    block
 }
 
 /// What the figure wears for the open tab.
@@ -936,41 +1039,38 @@ fn library_frames(cape: &cape_library::CapeEntry) -> cosmetic_ui::FrameSource {
 }
 
 /// `compact`: only the chips, floating over the place.
-fn loadouts_card(ui: &mut Ui, page: NodeId, compact: bool) -> NodeId {
-    // in the dock the looks are a third bar like the two above it: same plate, same items
+fn loadouts_card(ui: &mut Ui, page: NodeId) -> NodeId {
+    let buttons = loadout_buttons(ui, page, false);
+    let row = ui.flow(6.0, 6.0, &buttons);
+    let title = parts::strong(ui, "Loadouts");
+    parts::card(ui, 10.0, &[title, row])
+}
+
+/// "Surprise me" and the looks switcher; `under_figure` = in the card there, where the menu opens upwards.
+fn loadout_buttons(ui: &mut Ui, page: NodeId, under_figure: bool) -> [NodeId; 2] {
     let list = loadouts::load();
     let count = list.len();
     let worn = loadouts::worn(&list);
-    let random = look_button(ui, compact, "Surprise me", Kind::Ghost, move |ui| surprise(ui, page));
+    let words = if under_figure { "" } else { "Surprise me" };
+    let random = parts::button_small(ui, words, Kind::Ghost, move |ui| surprise(ui, page));
     let shuffle = icons::icon_width(ui, "refresh", 12.0, Rgba::web("#A9A9B3"), 2.4);
     ui.set_graphic(random, Some(shuffle));
+    widgets::tooltip(ui, random, "Surprise me");
     // the switcher is always there: with nothing saved yet it is where you save the first one
     let text = worn.clone().unwrap_or_else(|| if count > 0 { format!("Looks ({count})") } else { "Looks".into() });
     let anchor: Rc<Cell<Option<NodeId>>> = Rc::default();
     let at = anchor.clone();
-    let looks = look_button(ui, compact, &text, if worn.is_some() { Kind::White } else { Kind::Ghost }, move |ui| {
+    let looks = parts::button_small(ui, &text, if worn.is_some() { Kind::White } else { Kind::Ghost }, move |ui| {
         if let Some(anchor) = at.get() {
-            looks_menu(ui, page, anchor, compact);
+            looks_menu(ui, page, anchor, under_figure);
         }
     });
     anchor.set(Some(looks));
     let chevron = icons::icon_width(ui, "down", 12.0, Rgba::web("#A9A9B3"), 2.4);
     ui.set_graphic(looks, Some(chevron));
     ui.set_content_display(looks, ContentDisplay::Right);
-    if compact && worn.is_some() {
-        ui.add_class(looks, "lk-worn");
-    }
     widgets::tooltip(ui, looks, "Saved looks");
-    let buttons = [random, looks];
-    if !compact {
-        let row = ui.flow(6.0, 6.0, &buttons);
-        let title = parts::strong(ui, "Loadouts");
-        return parts::card(ui, 10.0, &[title, row]);
-    }
-    let actions = ui.hbox(0.0, &buttons);
-    ui.add_class(actions, "v-seg");
-    stretch_segments(ui, actions);
-    actions
+    [random, looks]
 }
 
 /// The saved looks under `anchor`: a row wears its look, its bin asks once and deletes it. The last row saves
@@ -1117,16 +1217,6 @@ fn stretch_segments(ui: &mut Ui, bar: NodeId) {
             ui.set_hgrow(item, Priority::Always);
         }
     }
-}
-
-/// A button of the looks row: an item of the bar under the figure, else a small button of the card.
-fn look_button(ui: &mut Ui, bar: bool, text: &str, kind: Kind, action: impl Fn(&mut Ui) + 'static) -> NodeId {
-    if !bar {
-        return parts::button_small(ui, text, kind, action);
-    }
-    let b = widgets::button(ui, text, &["v-seg-item"]);
-    ui.on_action(b, move |ui, _| action(ui));
-    b
 }
 
 /// The `TextInputDialog` naming a look.
@@ -1921,6 +2011,7 @@ fn action_bar_with(ui: &mut Ui, name: &str, equipped: bool, toggle: Action, dele
         let toggle = toggle.clone();
         ui.run_later(move |ui| toggle(ui));
     }
+    CHOSEN.with(|c| *c.borrow_mut() = Some(Chosen { name: name.to_string(), equipped, toggle: Some(toggle.clone()) }));
     if let Some((x, y)) = with(|s| s.menu_now.take()) {
         let name = name.to_string();
         ui.run_later(move |ui| {
@@ -1929,7 +2020,12 @@ fn action_bar_with(ui: &mut Ui, name: &str, equipped: bool, toggle: Action, dele
             let mut items = vec![MenuItem::new(&words).action(move |ui| t(ui))];
             if matches!(slot(), Slot::Wings | Slot::Aura | Slot::KillFx | Slot::Headwear | Slot::Wear) {
                 // the item is selected now: its settings are open in the panel
-                items.push(MenuItem::new("Edit properties"));
+                items.push(MenuItem::new("Edit properties").action(|ui| {
+                    with(|s| s.customize_open = true);
+                    if let Some(page) = STAGED.with(|s| s.borrow().as_ref().map(|k| k.page)) {
+                        refresh(ui, page);
+                    }
+                }));
             }
             items.extend(extras.iter().cloned());
             if let Some(delete) = delete.clone() {
@@ -2624,7 +2720,7 @@ fn wings_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     let chosen = owned.iter().find(|w| w.id == selected).cloned();
     if let Some(kind) = &chosen {
         let settings = wings_settings(ui, page, kind);
-        ui.add(content, settings);
+        settings_place(ui, content, settings);
     }
     let list = scroll(ui, content);
     ui.add(panel, list);
@@ -2862,7 +2958,7 @@ fn auras_panel(ui: &mut Ui, page: NodeId) -> NodeId {
         let card = ui.vbox(0.0, &[settings]);
         ui.add_class(card, "card");
         ui.set_padding(card, 16.0);
-        ui.add(content, card);
+        settings_place(ui, content, card);
     }
     let list = scroll(ui, content);
     ui.add(panel, list);
@@ -2999,6 +3095,9 @@ fn pets_panel(ui: &mut Ui, page: NodeId) -> NodeId {
         let name = pets::name((!selected.is_empty()).then_some(selected.as_str()));
         let bar = action_bar(ui, &name, false, toggle, None);
         ui.add(panel, bar);
+    } else if selected_owned {
+        let name = pets::name((!selected.is_empty()).then_some(selected.as_str()));
+        CHOSEN.with(|c| *c.borrow_mut() = Some(Chosen { name: name.to_string(), equipped: true, toggle: None }));
     }
     panel
 }
@@ -3217,7 +3316,7 @@ fn kill_fx_panel(ui: &mut Ui, page: NodeId) -> NodeId {
     ui.add(settings, when);
     ui.add_class(settings, "card");
     ui.set_padding(settings, 16.0);
-    ui.add(content, settings);
+    settings_place(ui, content, settings);
     let list = scroll(ui, content);
     ui.add(panel, list);
     let is_equipped = if selected.is_empty() { equipped.is_none() } else { equipped.as_deref() == Some(selected.as_str()) };
@@ -3327,7 +3426,7 @@ fn wear_panel(ui: &mut Ui, page: NodeId, head: bool) -> NodeId {
         }
         ui.add_class(settings, "card");
         ui.set_padding(settings, 16.0);
-        ui.add(content, settings);
+        settings_place(ui, content, settings);
     }
     if let Some(kind) = selected_type.filter(|_| !selected_owned) {
         let price = tiles::format(i64::from(app().net.store.price(&kind.item_id(), kind.price)));

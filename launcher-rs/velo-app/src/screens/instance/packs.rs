@@ -268,6 +268,11 @@ fn version_column(ui: &mut Ui, chip: NodeId, newer: NodeId, update: NodeId, prog
         let busy = ui.is_visible(bar);
         ui.set_visible(line, !busy);
     });
+    // long version numbers are cut off with "..." instead of pushing the button under the toggle
+    ui.set_min_width(line, 0.0);
+    ui.set_min_width(chip, 0.0);
+    ui.set_min_width(newer, 0.0);
+    ui.set_min_width(update, USE_PREF_SIZE);
     let column = ui.stack(&[line, progress]);
     ui.set_child_alignment(progress, Pos::CenterRight);
     ui.set_min_width(column, VERSION_COLUMN);
@@ -276,7 +281,7 @@ fn version_column(ui: &mut Ui, chip: NodeId, newer: NodeId, update: NodeId, prog
     column
 }
 
-const VERSION_COLUMN: f64 = 210.0;
+const VERSION_COLUMN: f64 = 280.0;
 
 /// "Update to X", shown once a newer version is known.
 fn update_button(ui: &mut Ui) -> NodeId {
@@ -1251,7 +1256,6 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
         ui.set_min_width(info, 0.0);
         ui.set_hgrow(info, Priority::Always);
         let newer = widgets::label(ui, "", &["pk-new"]);
-        ui.set_min_width(newer, USE_PREF_SIZE);
         // the list shows the new number beside the button, which is only its icon here
         let split = move |ui: &mut Ui, badge: NodeId| {
             if let Some(number) = ui.get_text(badge).strip_prefix("Update to ").map(str::to_string) {

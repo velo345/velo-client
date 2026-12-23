@@ -120,7 +120,6 @@
 .v-seg-item:pressed, .v-seg-item:focused { -fx-background-color: transparent; -fx-border-color: transparent; }
 .v-seg-item-on, .v-seg-item-on:hover { -fx-text-fill: -v-text; }
 /* the worn look in the Locker's looks bar: the plate a picked tab slides onto */
-.v-seg-item.lk-worn, .v-seg-item.lk-worn:hover, .v-seg-item.lk-worn:focused { -fx-background-color: -v-s3; -fx-text-fill: -v-text; }
 
 /* the X of a panel */
 .v-ib.v-close { -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 8; }

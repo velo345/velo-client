@@ -37,8 +37,6 @@
 .shop-sub-on .shop-cat-count { -fx-text-fill: #e4e2dc; }
 
 /* the Locker's controls under the figure: one plate, bars of one width */
-.lk-dock .v-seg { -fx-background-color: rgba(255,255,255,0.06); }
-.lk-dock .v-seg-pill { -fx-background-color: rgba(255,255,255,0.15); }
 .shop-cat-on .shop-cat-name { -fx-font-family: "Onest SemiBold"; -fx-text-fill: #161718; }
 .shop-cat-on .shop-cat-count { -fx-text-fill: #6a6862; }
 .shop-title { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 28px; -fx-text-fill: -v-text; }
