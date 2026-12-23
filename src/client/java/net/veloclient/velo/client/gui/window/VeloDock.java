@@ -46,8 +46,8 @@ final class VeloDock {
 		if (id == null) {
 			return false;
 		}
-		if (id.equals("account")) {
-			net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.navAccount();
+		if (id.startsWith("account") || id.equals("rejoin")) {
+			net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.navAccount(id);
 		} else if (!id.equals(active(window))) {
 			open(window, id);
 		}

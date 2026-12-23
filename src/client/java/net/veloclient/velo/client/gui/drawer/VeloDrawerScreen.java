@@ -571,9 +571,16 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		return null;
 	}
 
-	/** The account card clicked on a page: switching needs the title screen, in a world a second click confirms. */
-	public static void navAccount() {
-		if (nav != null) {
+	/** A click on the account part of a page's navigation: the card, an account in its list, or Rejoin. */
+	public static void navAccount(String id) {
+		if (nav == null) {
+			return;
+		}
+		if (id.equals("rejoin")) {
+			rejoin();
+		} else if (id.startsWith("account:")) {
+			switchNow(id.substring("account:".length()));
+		} else {
 			nav.switchAccount();
 		}
 	}
@@ -1653,11 +1660,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		}
 	}
 
-	/** Who you play as, at the foot of the navigation; a click opens the account list on the title screen. */
+	/** Who you play as, at the foot of the navigation; a click lists the other accounts and switches on the spot. */
 	private void renderAccount(DrawContext c, float x, float y, float w, float h, float a) {
 		boolean can = net.veloclient.velo.devbuild.accounts.AccountSwitcher.available();
-		boolean inWorld = net.veloclient.velo.client.util.ClientCompat.inWorld();
-		boolean armed = System.currentTimeMillis() < leaveArmedUntil;
 		boolean hover = can && inside(x, y, w, h);
 		rect(c, x, y, w, h, 7f, hover ? raised() : surface(), a);
 		String name = net.veloclient.velo.client.util.ClientCompat.sessionName();
@@ -1666,31 +1671,83 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 					Math.round(x + 6f), Math.round(y + 6f), 20);
 		}
 		text(c, fit(name, true, w - 36f), x + 32f, y + 7f, WHITE, a);
-		String sub = armed ? "Click to leave" : can ? "Switch" : "Signed in";
-		text(c, fit(sub, false, w - 36f), x + 32f, y + 18f, armed ? acc() : TEXT_3, a);
+		String status = can ? net.veloclient.velo.devbuild.accounts.AccountSwitcher.status() : null;
+		String sub = status != null ? status : can ? "Switch" : "Signed in";
+		text(c, fit(sub, false, w - 36f), x + 32f, y + 18f, status != null ? acc() : TEXT_3, a);
 		if (!can) {
 			return;
 		}
-		navBoxes.add(new float[] {x, y, w, h});
-		navIds.add("account");
-		hits.add(new Hit(x, y, w, h, this::switchAccount));
+		navBox("account", x, y, w, h, this::switchAccount);
+		float top = y - 4f;
+		if (rejoinNeeded()) {
+			float ry = top - 22f;
+			whiteButton(c, x, ry, w, 20f, null, "Rejoin", inside(x, ry, w, 20f), a);
+			navBox("rejoin", x, ry, w, 20f, VeloDrawerScreen::rejoin);
+			top = ry - 4f;
+		}
+		if (!accountList) {
+			return;
+		}
+		var others = net.veloclient.velo.devbuild.accounts.AccountSwitcher.others();
+		int rows = Math.max(1, others.size());
+		float ly = top - rows * 24f - 8f;
+		rect(c, x, ly, w, rows * 24f + 8f, 8f, 0xFF1C1D20, a);
+		if (others.isEmpty()) {
+			text(c, fit("Add more in the launcher", false, w - 12f), x + 8f, ly + 12f, TEXT_3, a);
+		}
+		for (int i = 0; i < others.size(); i++) {
+			String[] o = others.get(i);
+			float ry = ly + 4f + i * 24f;
+			if (inside(x + 4f, ry, w - 8f, 24f)) {
+				rect(c, x + 4f, ry, w - 8f, 24f, 6f, 0x18FFFFFF, a);
+			}
+			if (a > 0.5f) {
+				net.veloclient.velo.client.gui.PlayerHeads.draw(c, o[0], o[1], Math.round(x + 9f), Math.round(ry + 4f), 16);
+			}
+			text(c, fit(o[1], true, w - 38f), x + 31f, ry + 8f, WHITE, a);
+			navBox("account:" + o[0], x + 4f, ry, w - 8f, 24f, () -> switchNow(o[0]));
+		}
 	}
 
-	/** Switching needs the title screen: in a world a second click confirms leaving it. */
+	/** A clickable spot of the navigation, for the menu itself (hits) and for pages (navBoxes, newest on top). */
+	private void navBox(String id, float x, float y, float w, float h, Runnable click) {
+		navBoxes.add(0, new float[] {x, y, w, h});
+		navIds.add(0, id);
+		hits.add(new Hit(x, y, w, h, click));
+	}
+
+	private static boolean accountList;
+	/** The world you switched accounts in, and who you were when you joined it. */
+	private static Object switchedWorld;
+	private static String joinedAs;
+
 	private void switchAccount() {
-		if (!net.veloclient.velo.devbuild.accounts.AccountSwitcher.available()) {
-			return;
+		if (net.veloclient.velo.devbuild.accounts.AccountSwitcher.available()) {
+			accountList = !accountList;
 		}
-		if (net.veloclient.velo.client.util.ClientCompat.inWorld() && System.currentTimeMillis() >= leaveArmedUntil) {
-			leaveArmedUntil = System.currentTimeMillis() + 4000;
-			return;
-		}
-		leaveArmedUntil = 0;
-		net.veloclient.velo.devbuild.accounts.AccountSwitcher.openOnTitle();
-		net.veloclient.velo.client.util.ClientCompat.leaveToTitle();
 	}
 
-	private long leaveArmedUntil;
+	private static void switchNow(String uuid) {
+		accountList = false;
+		Object world = net.veloclient.velo.client.util.ClientCompat.worldRef();
+		if (world != null && world != switchedWorld) {
+			switchedWorld = world;
+			joinedAs = net.veloclient.velo.client.util.ClientCompat.sessionUuid();
+		}
+		net.veloclient.velo.devbuild.accounts.AccountSwitcher.switchNow(uuid);
+	}
+
+	/** The server or world still knows you as the account you joined with. */
+	private static boolean rejoinNeeded() {
+		return switchedWorld != null && switchedWorld == net.veloclient.velo.client.util.ClientCompat.worldRef()
+				&& !net.veloclient.velo.client.util.ClientCompat.sessionUuid().equals(joinedAs);
+	}
+
+	private static void rejoin() {
+		accountList = false;
+		switchedWorld = null;
+		net.veloclient.velo.client.util.ClientCompat.rejoin();
+	}
 
 	/** The Edit HUD and "enabled" button: the theme colour with its hard lower edge in Classic, a white pill in glass. */
 	private void whiteButton(DrawContext c, float x, float y, float w, float h, String iconKey, String label, boolean hover, float a) {

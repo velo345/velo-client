@@ -310,6 +310,33 @@ public final class AccountSwitcher {
 		mc.setScreen(new net.veloclient.velo.devbuild.rewind.RewindLibraryScreen(mc.currentScreen));
 	}
 
+	/** The saved accounts other than the one playing, as {uuid, name}. */
+	public static List<String[]> others() {
+		String current = net.veloclient.velo.client.util.ClientCompat.sessionUuid();
+		List<String[]> out = new ArrayList<>();
+		for (Account a : accounts()) {
+			if (!a.uuid().replace("-", "").equalsIgnoreCase(current.replace("-", ""))) {
+				out.add(new String[] {a.uuid(), a.name()});
+			}
+		}
+		return out;
+	}
+
+	/** Switches right where you are (no title screen): the game's session is replaced at once. */
+	public static void switchNow(String uuid) {
+		for (Account a : accounts()) {
+			if (a.uuid().equals(uuid)) {
+				switchTo(a);
+				return;
+			}
+		}
+	}
+
+	/** What the last switch is doing or why it failed; null when all is well. */
+	public static String status() {
+		return status;
+	}
+
 	// ---- switching ----
 
 	private static void switchTo(Account acc) {
@@ -522,6 +549,17 @@ public final class AccountSwitcher {
 
 	public static boolean toggle() {
 		return false;
+	}
+
+	public static java.util.List<String[]> others() {
+		return java.util.List.of();
+	}
+
+	public static void switchNow(String uuid) {
+	}
+
+	public static String status() {
+		return null;
 	}
 
 	public static void register() {
@@ -829,6 +867,33 @@ public final class AccountSwitcher {
 	private static void openRewind() {
 		Minecraft mc = Minecraft.getInstance();
 		mc.setScreen(new net.veloclient.velo.devbuild.rewind.RewindLibraryScreen(net.veloclient.velo.devbuild.rewind.RewindCompat.screen(mc)));
+	}
+
+	/^* The saved accounts other than the one playing, as {uuid, name}. *^/
+	public static List<String[]> others() {
+		String current = net.veloclient.velo.client.util.ClientCompat.sessionUuid();
+		List<String[]> out = new ArrayList<>();
+		for (Account a : accounts()) {
+			if (!a.uuid().replace("-", "").equalsIgnoreCase(current.replace("-", ""))) {
+				out.add(new String[] {a.uuid(), a.name()});
+			}
+		}
+		return out;
+	}
+
+	/^* Switches right where you are (no title screen): the game's session is replaced at once. *^/
+	public static void switchNow(String uuid) {
+		for (Account a : accounts()) {
+			if (a.uuid().equals(uuid)) {
+				switchTo(a);
+				return;
+			}
+		}
+	}
+
+	/^* What the last switch is doing or why it failed; null when all is well. *^/
+	public static String status() {
+		return status;
 	}
 
 	// ---- switching ----
