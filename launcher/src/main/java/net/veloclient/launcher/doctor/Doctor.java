@@ -62,6 +62,10 @@ public final class Doctor {
 		String text = crash != null ? crash : log;
 		List<Issue> crashIssues = new ArrayList<>(LearnedRules.match(s, result.signature(), text));
 		crashIssues.addAll(result.issues());
+		Issue ixeris = ixerisHang(s, log);
+		if (ixeris != null) {
+			crashIssues.add(0, ixeris);
+		}
 		if (crashIssues.isEmpty() && exitCode != 0 && (text == null || !CrashAnalyzer.errorsOnly(text).matches("(?s).*\\b\\w+(Exception|Error)\\b.*"))) {
 			crashIssues.add(suddenExit(s, exitCode));
 		}
@@ -269,6 +273,34 @@ public final class Doctor {
 	 * The game was just gone - no exception, no crash report (Windows exit codes like -805306369). That's the graphics
 	 * driver or memory nearly every time.
 	 */
+	/**
+	 * Ixeris logs "Exiting event polling thread" when its window thread stops. On a normal quit that comes after the
+	 * game's "Stopping!"; before it, the thread died while the game was still starting and the window froze until the
+	 * player ended it (any exit code - BUG-252: killed from Task Manager after 7 minutes, 2026-12-22).
+	 */
+	static Issue ixerisHang(Snapshot s, String log) {
+		if (!ixerisStoppedEarly(log)) {
+			return null;
+		}
+		ModScanner.ModInfo mod = s.enabledById("ixeris");
+		if (mod == null) {
+			return null;
+		}
+		return new Issue("ixeris-hang", Severity.CRASH, "Ixeris froze the game while it started",
+				"Its window thread stopped during loading, so the game stopped responding. Turn Ixeris off - Velo works without it.",
+				List.of(new Fix("Turn Ixeris off", "It can freeze the window while the game starts",
+						List.of(new Action.Disable(mod.file(), mod.displayName())))), List.of());
+	}
+
+	/** The last game run in {@code log} had Ixeris' event thread stop without the game quitting first. */
+	static boolean ixerisStoppedEarly(String log) {
+		if (log == null) {
+			return false;
+		}
+		int exit = log.lastIndexOf("Ixeris Event Polling Thread/INFO]: Exiting event polling thread");
+		return exit >= 0 && log.lastIndexOf("]: Stopping!", exit) <= log.lastIndexOf("Loading Minecraft ", exit);
+	}
+
 	private static Issue suddenExit(Snapshot s, int exitCode) {
 		List<Fix> fixes = new ArrayList<>();
 		if (net.veloclient.launcher.launch.GraphicsApi.supported(s.instance().mcVersion())) {
