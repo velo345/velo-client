@@ -650,7 +650,8 @@ fn stand(mesh: &PlaceMesh, right: f32, forward: f32, taken: &[(f32, f32)]) -> Op
         for turn in 0..if ring == 0 { 1 } else { 10 } {
             let (sin, cos) = (turn as f32 * std::f32::consts::TAU / 10.0).sin_cos();
             let (r, f) = (right + radius * cos, forward + radius * sin);
-            if taken.iter().any(|&(tr, tf)| (aside(r, f) - aside(tr, tf)).abs() < 1.05 || (r - tr).hypot(f - tf) < 1.1) {
+            // a row further back may peek between the ones in front
+            if taken.iter().any(|&(tr, tf)| (aside(r, f) - aside(tr, tf)).abs() < if (f - tf).abs() > 1.2 { 0.75 } else { 1.05 } || (r - tr).hypot(f - tf) < 1.1) {
                 continue;
             }
             let p = place_at(mesh, r, f, 0.0);

@@ -246,7 +246,12 @@ fn fill_model(ui: &mut Ui, model: NodeId, member: &Member) {
             ui.remove(old, cached);
         }
         ui.rebuild(model, &[cached]);
-        stand(ui, model, cached);
+        // the slot is not in its holder yet: it takes its place on the stage once it is
+        widgets::later(ui, 1.0, move |ui| {
+            if ui.exists(model) && ui.exists(cached) {
+                stand(ui, model, cached);
+            }
+        });
         return;
     }
     let placeholder = crate::screens::skeleton_more::player(ui);
