@@ -30,6 +30,8 @@ public final class ShaderPacksScreen extends VeloWindow {
 	private String selected;
 	private String applied;
 	private long lastScan;
+	private String notice = "";
+	private long noticeAt;
 	private double scroll;
 	private int listX;
 	private int listY;
@@ -140,8 +142,7 @@ public final class ShaderPacksScreen extends VeloWindow {
 		}
 		context.disableScissor();
 		if (packs.isEmpty()) {
-			label(context, "No packs yet - add some in the", listX + 12, listY + 4 + ROW_H + 6, VeloUi.muted());
-			label(context, "launcher's Shaders tab, or Open Folder.", listX + 12, listY + 4 + ROW_H + 18, VeloUi.muted());
+			label(context, "No packs yet.", listX + 12, listY + 4 + ROW_H + 6, VeloUi.muted());
 		}
 
 		// right: what's selected, what runs, why not
@@ -174,10 +175,23 @@ public final class ShaderPacksScreen extends VeloWindow {
 			}
 		}
 
-		// buttons: Open Folder left; Apply, Done right
+		// buttons: Browse, Import, Open Folder left; Apply, Done right
+		int bx = x;
+		String browse = "Browse Online";
+		int bw = VeloUi.pillWidth(browse, 1) + 8;
+		hits.add(VeloUi.pill(context, bx, buttonsY, bw, 20, browse, 1, mouseX, mouseY,
+				() -> this.client.setScreen(new net.veloclient.velo.client.gui.packs.PackLibraryScreen(this, true))));
+		bx += bw + 6;
+		String add = "+ Import";
+		int iw = VeloUi.pillWidth(add, 0) + 8;
+		hits.add(VeloUi.pill(context, bx, buttonsY, iw, 20, add, 0, mouseX, mouseY, this::pickFile));
+		bx += iw + 6;
 		String folder = "Open Folder";
 		int fw = VeloUi.pillWidth(folder, 0) + 8;
-		hits.add(VeloUi.pill(context, x, buttonsY, fw, 20, folder, 0, mouseX, mouseY, this::openFolder));
+		hits.add(VeloUi.pill(context, bx, buttonsY, fw, 20, folder, 0, mouseX, mouseY, this::openFolder));
+		if (!notice.isEmpty() && System.currentTimeMillis() - noticeAt < 6000) {
+			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(notice), w), x, buttonsY - 9, VeloUi.muted());
+		}
 		String done = "Done";
 		int dw = Math.max(64, VeloUi.pillWidth(done, 1) + 8);
 		hits.add(VeloUi.pill(context, x + w - dw, buttonsY, dw, 20, done, 1, mouseX, mouseY, () -> {
@@ -226,6 +240,61 @@ public final class ShaderPacksScreen extends VeloWindow {
 		}
 		return text();
 	}
+
+	private void pickFile() {
+		java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor().submit(() -> {
+			try {
+				java.nio.file.Path file = net.veloclient.velo.client.gui.NativeFileDialog.pickFile("Choose a shader pack", "Shader packs", "zip");
+				if (file != null) {
+					net.minecraft.client.MinecraftClient.getInstance().execute(() -> add(List.of(file)));
+				}
+			} catch (Throwable t) {
+				net.veloclient.velo.VeloClient.LOGGER.warn("Shader packs: the file picker failed", t);
+				net.minecraft.client.MinecraftClient.getInstance().execute(() -> say("File picker failed - drop the .zip on this window instead."));
+			}
+		});
+	}
+
+	/** Copies picked or dropped .zip packs into the shaderpacks folder and selects the last one. */
+	private void add(List<java.nio.file.Path> files) {
+		for (java.nio.file.Path file : files) {
+			String name = String.valueOf(file.getFileName());
+			if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
+				say("Shader packs are .zip files: " + name);
+				continue;
+			}
+			try {
+				java.nio.file.Path dir = ShaderPackSelection.folder();
+				java.nio.file.Files.createDirectories(dir);
+				java.nio.file.Path target = dir.resolve(name);
+				if (!java.nio.file.Files.exists(target)) {
+					java.nio.file.Files.copy(file, target);
+				}
+				selected = name;
+				say("Added " + display(name));
+			} catch (java.io.IOException e) {
+				say("Couldn't add " + name + ": " + e.getMessage());
+			}
+		}
+		rescan();
+	}
+
+	private void say(String text) {
+		notice = text;
+		noticeAt = System.currentTimeMillis();
+	}
+
+	//? if <26.1 {
+	@Override
+	public void onFilesDropped(List<java.nio.file.Path> paths) {
+		add(paths);
+	}
+	//?} else {
+	/*@Override
+	public void onFilesDrop(List<java.nio.file.Path> paths) {
+		add(paths);
+	}
+	*///?}
 
 	private void openFolder() {
 		try {

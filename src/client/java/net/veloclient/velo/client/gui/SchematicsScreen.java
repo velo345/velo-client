@@ -471,6 +471,44 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 		});
 	}
 
+	/** Schematic files dropped on the window go to the folder their format reads from. */
+	private void filesDropped(java.util.List<Path> paths) {
+		for (Path file : paths) {
+			String name = String.valueOf(file.getFileName());
+			String lower = name.toLowerCase(java.util.Locale.ROOT);
+			SchematicFormat into = lower.endsWith(this.format.extension()) ? this.format : null;
+			for (SchematicFormat other : SchematicFormat.values()) {
+				if (into == null && lower.endsWith(other.extension())) {
+					into = other;
+				}
+			}
+			if (into == null) {
+				status = Text.literal("Not a schematic: " + name);
+				continue;
+			}
+			try {
+				Files.createDirectories(into.folder());
+				Files.copy(file, into.folder().resolve(name), StandardCopyOption.REPLACE_EXISTING);
+				status = Text.literal("Imported \"" + name + "\"");
+			} catch (IOException e) {
+				status = Text.literal("Import failed: " + e.getMessage());
+			}
+		}
+		layoutContent();
+	}
+
+	//? if <26.1 {
+	@Override
+	public void onFilesDropped(java.util.List<Path> paths) {
+		filesDropped(paths);
+	}
+	//?} else {
+	/*@Override
+	public void onFilesDrop(java.util.List<Path> paths) {
+		filesDropped(paths);
+	}
+	*///?}
+
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
 		if (scrollRegion != null && scrollRegion.scroll(mouseX, mouseY, verticalAmount)) {
