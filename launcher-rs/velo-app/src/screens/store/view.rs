@@ -1926,21 +1926,34 @@ fn plus_page(ui: &mut Ui) -> NodeId {
         row
     };
 
-    let perks = ui.flow(14.0, 14.0, &[]);
-    for (icon, title, text) in PLUS_FEATURES {
+    // equal columns across the whole panel: two beside the figure, four on the full page
+    let columns = if stage::world() { 2 } else { 4 };
+    let perks = ui.grid();
+    ui.set_hgap(perks, 10.0);
+    ui.set_vgap(perks, 10.0);
+    let column = ColumnConstraints { percent_width: 100.0 / columns as f64, fill_width: true, ..Default::default() };
+    ui.set_column_constraints(perks, vec![column; columns]);
+    for (i, (icon, title, text)) in PLUS_FEATURES.into_iter().enumerate() {
         let glyph = icons::icon(ui, icon, 18.0, Rgba::web("#FF7A7E"));
         let chip = ui.stack(&[glyph]);
-        widgets::fixed(ui, chip, 38.0, 38.0);
-        ui.set_style(chip, "-fx-background-color: -velo-accent-soft; -fx-background-radius: 10;");
+        widgets::fixed(ui, chip, 34.0, 34.0);
+        ui.set_style(chip, "-fx-background-color: -velo-accent-soft; -fx-background-radius: 9;");
         let t = widgets::label(ui, title, &["t-strong"]);
         let body = muted(ui, text);
-        ui.set_wrap_text(body, true);
-        let card = ui.vbox(10.0, &[chip, t, body]);
+        for label in [t, body] {
+            ui.set_wrap_text(label, true);
+            ui.set_min_height(label, USE_PREF_SIZE);
+            ui.set_min_width(label, 0.0);
+        }
+        let head = ui.hbox(10.0, &[chip, t]);
+        ui.set_alignment(head, Pos::CenterLeft);
+        ui.set_hgrow(t, Priority::Always);
+        let card = ui.vbox(10.0, &[head, body]);
         ui.add_class(card, "card");
-        ui.set_padding(card, 16.0);
-        ui.set_pref_width(card, 300.0);
-        ui.set_min_height(card, 150.0);
-        ui.add(perks, card);
+        ui.set_padding(card, 14.0);
+        ui.set_min_width(card, 0.0);
+        ui.set_max_height(card, MAX);
+        ui.grid_add(perks, card, i % columns, i / columns, 1, 1);
     }
     let show_plus = ui.check_box("Show the + of Velo+ on my badge");
     ui.set_selected(show_plus, badges::plus_show(&app().env));
