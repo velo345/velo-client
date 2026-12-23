@@ -240,7 +240,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		Text label = MenuKit.ui("Get more");
 		getMoreW = 8 + 10 + 4 + this.textRenderer.getWidth(label) + 8;
 		getMoreX = headerRight() - getMoreW;
-		int y = windowY + (HEADER_HEIGHT - 18) / 2;
+		int y = windowY + (titleRow() - 18) / 2;
 		boolean hovered = MenuKit.inside(mouseX, mouseY, getMoreX, y, getMoreW, 18);
 		VeloDraw.fillRounded(context, getMoreX, y, getMoreW, 18, 6, net.veloclient.velo.client.gui.title.TitleKit.floating ? hovered ? 0xD0353844 : net.veloclient.velo.client.gui.title.TitleKit.SHEET : hovered ? 0x1AFFFFFF : 0x0DFFFFFF);
 		VeloDraw.strokeRounded(context, getMoreX, y, getMoreW, 18, 6, hovered ? 0x38FFFFFF : 0x17FFFFFF);
@@ -250,7 +250,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 
 	@Override
 	protected boolean headerClick(int mouseX, int mouseY) {
-		int y = windowY + (HEADER_HEIGHT - 18) / 2;
+		int y = windowY + (titleRow() - 18) / 2;
 		if (MenuKit.inside(mouseX, mouseY, getMoreX, y, getMoreW, 18)) {
 			this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
 			return true;

@@ -269,7 +269,7 @@ public final class StoreScreen extends VeloWindow {
 	@Override
 	protected void renderHeaderExtras(DrawContext context, int mouseX, int mouseY) {
 		int h = 18;
-		int y = windowY + (HEADER_HEIGHT - h) / 2;
+		int y = windowY + (titleRow() - h) / 2;
 		// Coins: gold pill with "+" (buys more).
 		Text amount = MenuKit.uiBold(balanceText());
 		Text plus = MenuKit.uiBold("+");
@@ -350,7 +350,7 @@ public final class StoreScreen extends VeloWindow {
 	@Override
 	protected boolean headerClick(int mouseX, int mouseY) {
 		int h = 18;
-		int y = windowY + (HEADER_HEIGHT - h) / 2;
+		int y = windowY + (titleRow() - h) / 2;
 		if (MenuKit.inside(mouseX, mouseY, coinsX, y, coinsW, h) || MenuKit.inside(mouseX, mouseY, freeX, y, freeW, h)) {
 			this.client.setScreen(new BuyCoinsScreen(this));
 			return true;

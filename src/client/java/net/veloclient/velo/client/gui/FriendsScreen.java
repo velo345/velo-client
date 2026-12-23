@@ -184,7 +184,7 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 		long online = state.friends.stream().filter(f -> f.online).count();
 		Text line = net.veloclient.velo.client.gui.title.MenuKit.ui(online + " online  ·  " + state.friends.size() + (state.friends.size() == 1 ? " friend" : " friends"));
 		int w = this.textRenderer.getWidth(line);
-		net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, line, headerRight() - w, windowY + (HEADER_HEIGHT - 8) / 2 + 1,
+		net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, line, headerRight() - w, windowY + (titleRow() - 8) / 2 + 1,
 				net.veloclient.velo.client.gui.title.MenuKit.TEXT_3);
 	}
 

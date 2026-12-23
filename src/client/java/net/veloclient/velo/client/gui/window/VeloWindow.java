@@ -585,7 +585,26 @@ public abstract class VeloWindow extends Screen {
 	}
 
 	protected int contentY() {
-		return windowY + HEADER_HEIGHT + PADDING;
+		if (!pageHeader()) {
+			return windowY + HEADER_HEIGHT + PADDING;
+		}
+		String[] tabs = headerTabs();
+		return windowY + Math.round((tabs == null || tabs.length == 0 ? 46f : 79f) * pageUnit());
+	}
+
+	/** Whether this window is a page of the R-Shift menu, with that menu's header. */
+	private boolean pageHeader() {
+		return framed() && !overScene() && !tabsInColumn() && !hasStage();
+	}
+
+	private float pageUnit() {
+		return net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.pageUnit(
+				net.minecraft.client.MinecraftClient.getInstance().getWindow().getScaledHeight(), dense());
+	}
+
+	/** The title row's height: header extras centre on it. */
+	protected int titleRow() {
+		return pageHeader() ? Math.round(48f * pageUnit()) : HEADER_HEIGHT;
 	}
 
 	protected int contentWidth() {
@@ -873,12 +892,14 @@ public abstract class VeloWindow extends Screen {
 		closeHover = VeloAnim.step(closeHover, closeHovered ? 1f : 0f, dt);
 		int closeX = closeButtonX();
 		int closeY = closeButtonY();
+		if (!pageHeader()) {
 		VeloDraw.fillRounded(context, closeX, closeY, CLOSE_SIZE, CLOSE_SIZE, glassLook() ? CLOSE_SIZE / 2f : 5,
 				VeloAnim.lerpArgb(VeloUi.withAlpha(0xFFFFFFFF, Math.round((glassLook() ? 0x1A : 0x0D) * openProgress)),
 						VeloUi.withAlpha(0xFFE5484D, Math.round(0xD0 * openProgress)), closeHover));
 		int glyph = VeloAnim.lerpArgb(VeloUi.withAlpha(theme.text(), Math.round(0xB0 * openProgress)),
 				VeloUi.withAlpha(0xFFFFFFFF, alpha), closeHover);
 		VeloDraw.cross(context, closeX + CLOSE_SIZE / 2f, closeY + CLOSE_SIZE / 2f, 7.5f, 1.6f, glyph);
+		}
 		context.getMatrices().popMatrix();
 
 		String railId = shell() ? ((MenuPage) this).railId() : null;
@@ -1169,7 +1190,24 @@ public abstract class VeloWindow extends Screen {
 
 	private void renderHeader(DrawContext context, int mouseX, int mouseY, int alpha) {
 		String[] tabs = headerTabs();
-		renderPillHeader(context, mouseX, mouseY, alpha, tabs);
+		if (!pageHeader()) {
+			renderPillHeader(context, mouseX, mouseY, alpha, tabs);
+			return;
+		}
+		int n = tabs == null ? 0 : tabs.length;
+		String[] badges = new String[n];
+		for (int i = 0; i < n; i++) {
+			badges[i] = headerTabBadge(i);
+		}
+		float f = dense();
+		float[][] boxes = net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.drawPageHeader(context, this.title.getString(), tabs, badges,
+				headerTab(), mouseX / f, mouseY / f, windowX / f, windowY / f, windowWidth / f, f, alpha / 255f);
+		tabX = new int[n];
+		tabW = new int[n];
+		for (int i = 0; i < n; i++) {
+			tabX[i] = Math.round(boxes[i][0] * f);
+			tabW[i] = Math.round(boxes[i][2] * f);
+		}
 	}
 
 	private static final Identifier LOGO = Identifier.of("velo-client", "textures/icon/logo.png");
@@ -1291,7 +1329,7 @@ public abstract class VeloWindow extends Screen {
 			}
 		}
 		for (int i = 0; i < tabX.length; i++) {
-			if (mouseX >= tabX[i] - 6 && mouseX < tabX[i] + tabW[i] + 6 && mouseY >= windowY && mouseY < windowY + HEADER_HEIGHT) {
+			if (mouseX >= tabX[i] - 6 && mouseX < tabX[i] + tabW[i] + 6 && mouseY >= windowY && mouseY < (pageHeader() ? contentY() : windowY + HEADER_HEIGHT)) {
 				if (i != headerTab()) {
 					selectHeaderTab(i);
 					restartPageIn();
@@ -1352,17 +1390,24 @@ public abstract class VeloWindow extends Screen {
 	private float closeHover;
 	private long lastFrameNanos;
 
+	private int closeSize() {
+		return pageHeader() ? Math.round(24f * pageUnit()) : CLOSE_SIZE;
+	}
+
 	private int closeButtonX() {
+		if (pageHeader()) {
+			return windowX + windowWidth - Math.round(14f * pageUnit()) - closeSize();
+		}
 		return windowX + windowWidth - 7 - CLOSE_SIZE;
 	}
 
 	private int closeButtonY() {
-		return windowY + (HEADER_HEIGHT - CLOSE_SIZE) / 2;
+		return pageHeader() ? windowY + Math.round(12f * pageUnit()) : windowY + (HEADER_HEIGHT - CLOSE_SIZE) / 2;
 	}
 
 	private boolean isOverClose(double mouseX, double mouseY) {
-		return mouseX >= closeButtonX() - 2 && mouseX <= closeButtonX() + CLOSE_SIZE + 2
-				&& mouseY >= closeButtonY() - 2 && mouseY <= closeButtonY() + CLOSE_SIZE + 2;
+		return mouseX >= closeButtonX() - 2 && mouseX <= closeButtonX() + closeSize() + 2
+				&& mouseY >= closeButtonY() - 2 && mouseY <= closeButtonY() + closeSize() + 2;
 	}
 
 	/**

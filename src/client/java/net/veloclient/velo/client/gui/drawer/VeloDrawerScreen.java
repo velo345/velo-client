@@ -576,6 +576,119 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		ModuleScenes.pop(c);
 	}
 
+	private float headPill = Float.NaN;
+	private float headPillW;
+	private String headPillPage = "";
+
+	/** Window units per drawer unit on a page drawn with {@code dense} units per gui px. */
+	public static float pageUnit(int guiH, float dense) {
+		return unit(guiH) * dense;
+	}
+
+	/**
+	 * A page's header exactly like the Modules page: title, close button and the tabs as one segmented bar.
+	 * {@code x/top/w} is the content part of the frame in gui px, the mouse in gui px. Returns the tab boxes and, last,
+	 * the close button's, each {x, y, w, h} in gui px. Call after {@link #drawNav}.
+	 */
+	public static float[][] drawPageHeader(DrawContext c, String heading, String[] tabs, String[] badges, int active,
+			float mouseX, float mouseY, float x, float top, float w, float dense, float alpha) {
+		if (nav == null) {
+			nav = new VeloDrawerScreen();
+		}
+		int guiH = net.minecraft.client.MinecraftClient.getInstance().getWindow().getScaledHeight();
+		float u = unit(guiH);
+		nav.k = u;
+		nav.mouseU = mouseX / u;
+		nav.mouseV = mouseY / u;
+		float dev = nav.devScale();
+		nav.fontN = Math.max(2, Math.min(16, Math.round(2f * dev * TS)));
+		nav.textScale = nav.fontN / 2f / dev;
+		ModuleScenes.push(c);
+		ModuleScenes.scale(c, dense, dense);
+		ModuleScenes.push(c);
+		ModuleScenes.scale(c, u, u);
+		float[][] boxes = nav.pageHeader(c, heading, tabs, badges, active, x / u, top / u, w / u, alpha);
+		ModuleScenes.pop(c);
+		ModuleScenes.pop(c);
+		for (float[] b : boxes) {
+			for (int i = 0; i < b.length; i++) {
+				b[i] *= u;
+			}
+		}
+		return boxes;
+	}
+
+	private float[][] pageHeader(DrawContext c, String heading, String[] tabs, String[] badges, int active,
+			float x, float y, float w, float a) {
+		int n = tabs == null ? 0 : tabs.length;
+		float[][] boxes = new float[n + 1][];
+		float rowTop = y + 12f;
+		title(c, heading, x + 17f, rowTop + 12f, a);
+		float closeX = x + w - 14f - 24f;
+		boolean over = mouseU >= closeX && mouseU < closeX + 24f && mouseV >= rowTop && mouseV < rowTop + 24f;
+		rect(c, closeX, rowTop, 24f, 24f, 6f, over ? raised() : surface(), a);
+		icon(c, "d_x", closeX + 5.4f, rowTop + 5.4f, 13.2f, WHITE, a);
+		boxes[n] = new float[] {closeX, rowTop, 24f, 24f};
+		if (n == 0) {
+			return boxes;
+		}
+		boolean glass = !classic();
+		float words = 0f;
+		float[] extra = new float[n];
+		for (int i = 0; i < n; i++) {
+			extra[i] = badges[i] == null ? 0f : tw(B(badges[i])) + 12f;
+			words += tw(B(tabs[i])) + extra[i];
+		}
+		float pad = Math.max(2f, Math.min(10f, (w - 28f - words - (n - 1) * 3f) / (2f * n)));
+		float px = x + 14f;
+		float py = rowTop + 33f;
+		if (glass) {
+			rect(c, px - 3f, py - 3f, n * (pad * 2f + 3f) + words - 3f + 6f, 28f, 9f, 0x38000000, a);
+		}
+		float at = px;
+		for (int i = 0; i < n; i++) {
+			float tabW = tw(B(tabs[i])) + extra[i] + pad * 2f;
+			boxes[i] = new float[] {at, py, tabW, 22f};
+			at += tabW + 3f;
+		}
+		if (active >= 0 && active < n) {
+			float rel = boxes[active][0] - x;
+			// the same set of tabs keeps its pill, so it glides over from the page before
+			String set = String.join("|", tabs);
+			if (Float.isNaN(headPill) || !set.equals(headPillPage)) {
+				headPill = rel;
+				headPillW = boxes[active][2];
+				headPillPage = set;
+			} else {
+				float step = 1f - (float) Math.exp(-Math.min(1f / 30f, (System.nanoTime() - headNanos) / 1_000_000_000f) * 18f);
+				headPill += (rel - headPill) * step;
+				headPillW += (boxes[active][2] - headPillW) * step;
+			}
+			headNanos = System.nanoTime();
+			rect(c, x + headPill, py, headPillW, 22f, 6f, 0xFFF5F6F9, a);
+		}
+		for (int i = 0; i < n; i++) {
+			float bx = boxes[i][0];
+			float bw = boxes[i][2];
+			boolean on = i == active;
+			boolean hover = mouseU >= bx && mouseU < bx + bw && mouseV >= py && mouseV < py + 22f;
+			boolean under = active >= 0 && Math.abs(x + headPill + headPillW / 2f - (bx + bw / 2f)) < bw / 2f;
+			if (!under) {
+				rect(c, bx, py, bw, 22f, 6f, hover && !on ? raised() : glass ? 0 : surface(), a);
+			}
+			Text label = B(tabs[i]);
+			text(c, label, bx + pad, py + 7f, under ? DARK_TEXT : hover ? WHITE : TEXT_2, a);
+			if (badges[i] != null) {
+				float gx = bx + pad + tw(label) + 4f;
+				rect(c, gx, py + 4f, extra[i] - 4f, 14f, 7f, MenuKit.accent(), a);
+				text(c, B(badges[i]), gx + 4f, py + 7f, MenuKit.onAccent(), a);
+			}
+		}
+		return boxes;
+	}
+
+	private long headNanos;
+
 	/** The navigation row under this point (gui px) of the page drawn last: an entry id, "hud", "account" or null. */
 	public static String navAt(double x, double y) {
 		if (nav == null) {
