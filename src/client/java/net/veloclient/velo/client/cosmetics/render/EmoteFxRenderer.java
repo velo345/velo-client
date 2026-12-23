@@ -3,6 +3,7 @@ package net.veloclient.velo.client.cosmetics.render;
 import net.veloclient.velo.client.emotes.EmoteEffects;
 import net.veloclient.velo.client.emotes.EmoteFx;
 import net.veloclient.velo.client.emotes.EmoteProps;
+import net.veloclient.velo.client.gui.widget.EmoteStage;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -278,21 +279,36 @@ public final class EmoteFxRenderer extends net.minecraft.client.render.entity.fe
 		if (state.invisible) {
 			return;
 		}
-		boolean menu = net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id);
-		UUID uuid = null;
-		if (!menu) {
-			if (client.world == null || !(client.world.getEntityById(state.id) instanceof net.minecraft.entity.player.PlayerEntity player)) {
+		EmoteStage.Slot stage = EmoteStage.slot(state.id);
+		EmoteFx.Emitter emitter;
+		EmoteFx.Anchors anchors;
+		Mesh mesh;
+		if (stage != null) {
+			// a preview tile brings its own effects, already advanced
+			emitter = stage.emitter();
+			anchors = stage.anchors();
+			float[][] axes = EmoteStage.billboard();
+			mesh = new Mesh(axes[0], axes[1]);
+			if (EmoteEffects.particlesOn()) {
+				emitter.draw(mesh, anchors);
+			}
+		} else {
+			boolean menu = net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id);
+			UUID uuid = null;
+			if (!menu) {
+				if (client.world == null || !(client.world.getEntityById(state.id) instanceof net.minecraft.entity.player.PlayerEntity player)) {
+					return;
+				}
+				uuid = player.getUuid();
+			}
+			emitter = menu ? EmoteEffects.previewEmitter() : EmoteEffects.emitter(uuid);
+			if (emitter == null) {
 				return;
 			}
-			uuid = player.getUuid();
+			boolean preview = menu || emitter == EmoteEffects.previewEmitter();
+			anchors = EmoteEffects.anchors(uuid, preview);
+			mesh = sprites(emitter, anchors, menu || preview && guiOpen(), state.bodyYaw);
 		}
-		EmoteFx.Emitter emitter = menu ? EmoteEffects.previewEmitter() : EmoteEffects.emitter(uuid);
-		if (emitter == null) {
-			return;
-		}
-		boolean preview = menu || emitter == EmoteEffects.previewEmitter();
-		EmoteFx.Anchors anchors = EmoteEffects.anchors(uuid, preview);
-		Mesh mesh = sprites(emitter, anchors, menu || preview && guiOpen(), state.bodyYaw);
 		var atlas = net.minecraft.util.Identifier.of("velo-client", ATLAS);
 		float[] solid = mesh.solid.copy();
 		float[] glow = mesh.glow.copy();
@@ -352,21 +368,36 @@ public final class EmoteFxRenderer extends net.minecraft.client.render.entity.fe
 		if (state.isInvisible) {
 			return;
 		}
-		boolean menu = net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id);
-		UUID uuid = null;
-		if (!menu) {
-			if (client.level == null || !(client.level.getEntity(state.id) instanceof net.minecraft.world.entity.player.Player player)) {
+		EmoteStage.Slot stage = EmoteStage.slot(state.id);
+		EmoteFx.Emitter emitter;
+		EmoteFx.Anchors anchors;
+		Mesh mesh;
+		if (stage != null) {
+			// a preview tile brings its own effects, already advanced
+			emitter = stage.emitter();
+			anchors = stage.anchors();
+			float[][] axes = EmoteStage.billboard();
+			mesh = new Mesh(axes[0], axes[1]);
+			if (EmoteEffects.particlesOn()) {
+				emitter.draw(mesh, anchors);
+			}
+		} else {
+			boolean menu = net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id);
+			UUID uuid = null;
+			if (!menu) {
+				if (client.level == null || !(client.level.getEntity(state.id) instanceof net.minecraft.world.entity.player.Player player)) {
+					return;
+				}
+				uuid = player.getUUID();
+			}
+			emitter = menu ? EmoteEffects.previewEmitter() : EmoteEffects.emitter(uuid);
+			if (emitter == null) {
 				return;
 			}
-			uuid = player.getUUID();
+			boolean preview = menu || emitter == EmoteEffects.previewEmitter();
+			anchors = EmoteEffects.anchors(uuid, preview);
+			mesh = sprites(emitter, anchors, menu || preview && guiOpen(), state.bodyRot);
 		}
-		EmoteFx.Emitter emitter = menu ? EmoteEffects.previewEmitter() : EmoteEffects.emitter(uuid);
-		if (emitter == null) {
-			return;
-		}
-		boolean preview = menu || emitter == EmoteEffects.previewEmitter();
-		EmoteFx.Anchors anchors = EmoteEffects.anchors(uuid, preview);
-		Mesh mesh = sprites(emitter, anchors, menu || preview && guiOpen(), state.bodyRot);
 		var atlas = net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", ATLAS);
 		float[] solid = mesh.solid.copy();
 		float[] glow = mesh.glow.copy();

@@ -57,6 +57,7 @@
 		"EmojiSendMixin",
 		"EmojiSuggestMixin",
 		"EmotePoseMixin",
+		"EmoteStageGuiMixin",
 		"EmoteArmorPoseMixin",
 		"EmptyScissorGuardMixin",
 		"PipSizeGuardMixin",

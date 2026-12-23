@@ -172,10 +172,8 @@ final class StoreItems {
 		}
 		var emote = emote(itemId);
 		if (emote.isPresent()) {
-			context.enableScissor(x, y, x + size, y + size);
-			net.veloclient.velo.client.gui.widget.EmoteFigure.draw(context, ("store-art:" + itemId).intern(), emote.get().id(), x + size / 2f, y + size - 3,
-					(size - 6) / 34f, emote.get().accent());
-			context.disableScissor();
+			net.veloclient.velo.client.gui.widget.EmoteStage.draw(context, ("store-art:" + itemId).intern(), emote.get().id(), x + 1, y + 1,
+					x + size - 1, y + size - 1, false);
 			return;
 		}
 		var killFx = killFx(itemId);

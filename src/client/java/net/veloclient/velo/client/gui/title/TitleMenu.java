@@ -1229,10 +1229,7 @@ public final class TitleMenu {
 		if (!emotes.isEmpty()) {
 			// a little figure dancing through the emotes on sale, one after the other
 			var emote = emotes.get((int) (System.currentTimeMillis() / 6000 % emotes.size()));
-			context.enableScissor(x + 6, y + 6, x + h - 6, y + h - 6);
-			net.veloclient.velo.client.gui.widget.EmoteFigure.draw(context, STORE_CARD_FIGURE, emote.id(), x + h / 2f, y + h - 7, (h - 14) / 34f,
-					emote.accent());
-			context.disableScissor();
+			net.veloclient.velo.client.gui.widget.EmoteStage.draw(context, STORE_CARD_FIGURE, emote.id(), x + 7, y + 7, x + h - 7, y + h - 6, true);
 			MenuKit.text(context, renderer, MenuKit.mono("NEW: EMOTES"), x + h + 2, y + 8, 0xFFBCA6FF);
 			MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.uiBold(emote.name() + " and more"), w - h - 8), x + h + 2, y + 18, MenuKit.TEXT);
 			return;

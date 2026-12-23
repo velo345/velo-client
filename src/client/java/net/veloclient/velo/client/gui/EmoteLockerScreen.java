@@ -7,7 +7,7 @@ import net.minecraft.text.Text;
 import net.veloclient.velo.client.emotes.EmoteCatalog;
 import net.veloclient.velo.client.emotes.Emotes;
 import net.veloclient.velo.client.gui.title.MenuKit;
-import net.veloclient.velo.client.gui.widget.EmoteFigure;
+import net.veloclient.velo.client.gui.widget.EmoteStage;
 import net.veloclient.velo.client.gui.widget.EntityPreviewWidget;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.gui.widget.VeloUi;
@@ -227,7 +227,7 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 		if (active) {
 			VeloDraw.strokeRounded(context, x, y, TILE, TILE, 10, MenuKit.accent());
 		}
-		EmoteFigure.draw(context, t, t.id(), x + TILE / 2f, y + TILE - 5, (TILE - 12) / 34f, owned ? t.accent() : 0xFF55555F);
+		EmoteStage.draw(context, t, t.id(), x + 3, y + 3, x + TILE - 3, y + TILE - 2, hovered || active);
 		if (slot >= 0 && owned) {
 			VeloDraw.fillRounded(context, x + 4, y + 4, 13, 13, 6.5f, MenuKit.accent());
 			net.minecraft.text.Text n = MenuKit.uiBold(String.valueOf(slot + 1));

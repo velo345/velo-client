@@ -134,9 +134,9 @@ public final class EmoteWheelScreen extends Screen {
 			float fx = cx + (float) Math.cos(angle) * (mid + grow / 2f);
 			float fy = cy + (float) Math.sin(angle) * (mid + grow / 2f);
 			if (id != null) {
-				float figScale = (thick - 16f) / 34f * (1f + 0.08f * h);
-				net.veloclient.velo.client.gui.widget.EmoteFigure.draw(context, slotFigures[i], id, fx, fy + 34f * figScale / 2f, figScale,
-						EmoteCatalog.accent(id));
+				float half = (thick - 6f) / 2f * (1f + 0.08f * h) * (0.6f + 0.4f * ease);
+				net.veloclient.velo.client.gui.widget.EmoteStage.draw(context, slotFigures[i], id, fx - half, fy - half, fx + half, fy + half,
+						i == hovered);
 			} else {
 				Text plus = Text.literal("+");
 				net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, plus, Math.round(fx - this.textRenderer.getWidth(plus) / 2f),
