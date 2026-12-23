@@ -25,7 +25,11 @@ final class ChristmasScene {
 	static final ChristmasGeo ground = new ChristmasGeo();
 	static int staticX;
 	static int staticZ;
-	/** Per-frame geometry, relative to the camera. */
+	// Animated models use a fixed origin between pose updates. Flakes follow the camera each frame.
+	private static double originX, originY, originZ;
+	static float offsetX, offsetY, offsetZ;
+	private static long poseTime;
+	private static int modelSize;
 	static final ChristmasGeo lit = new ChristmasGeo();
 	static final ChristmasGeo glow = new ChristmasGeo();
 
@@ -49,6 +53,10 @@ final class ChristmasScene {
 		stands = List.of();
 		kinds = new IdentityHashMap<>();
 		ground.clear();
+		lit.clear();
+		glow.clear();
+		modelSize = 0;
+		poseTime = standNanos = 0;
 	}
 
 	static int kindForName(String name) {
@@ -66,8 +74,6 @@ final class ChristmasScene {
 
 	/** Rebuilds what changed and this frame's moving parts. Returns false when there is nothing to draw. */
 	static boolean update(ChristmasModule m) {
-		lit.clear();
-		glow.clear();
 		if (!ChristmasWorld.loaded()) {
 			reset();
 			return false;
@@ -92,7 +98,8 @@ final class ChristmasScene {
 				buildGround(m, snap);
 			}
 		}
-		if (m.stands && now - standNanos > 300_000_000L) {
+		if (m.stands && (standNanos == 0 || now - standNanos > 300_000_000L)) {
+			poseTime = 0;
 			standNanos = now;
 			stands = ChristmasWorld.armorStands();
 			Map<Object, Integer> next = new IdentityHashMap<>();
@@ -105,7 +112,13 @@ final class ChristmasScene {
 			stands = List.of();
 		}
 		float t = (float) ((now / 1_000_000L % 3_600_000L) / 1000.0);
-		if (m.stands) {
+		if (!m.stands || poseTime == 0 || now - poseTime >= 8_333_333L) {
+			poseTime = m.stands ? now : 0;
+			originX = cam[0];
+			originY = cam[1];
+			originZ = cam[2];
+			lit.clear();
+			glow.clear();
 			for (ChristmasWorld.Stand s : stands) {
 				double[] p = ChristmasWorld.pos(s.entity());
 				double dx = p[0] - cam[0], dy = p[1] - cam[1], dz = p[2] - cam[2];
@@ -124,7 +137,7 @@ final class ChristmasScene {
 						.rotateY((float) Math.toRadians(-ChristmasWorld.yaw(s.entity())));
 				int light = ChristmasWorld.light(p[0], p[1] + 1, p[2]);
 				int seed = s.entity().hashCode();
-				switch (kindForName(s.name())) {
+				switch (kindOf(s.entity())) {
 					case TREE -> tree(base, t, light, seed);
 					case SANTA -> santa(base, t, light, seed);
 					case REINDEER -> reindeer(base, t, light, seed);
@@ -132,10 +145,15 @@ final class ChristmasScene {
 					default -> snowman(base, t, light, seed);
 				}
 			}
+			modelSize = lit.size;
 		}
+		offsetX = (float) (originX - cam[0]);
+		offsetY = (float) (originY - cam[1]);
+		offsetZ = (float) (originZ - cam[2]);
+		lit.size = modelSize;
 		if (m.gifts && snap != null) {
 			float dt = Math.min(0.1f, (now - lastFrame) / 1e9f);
-			presents(snap, cam, dt);
+			presents(snap, new double[] {originX, originY, originZ}, dt);
 		}
 		lastFrame = now;
 		if (false && m.snowfall && snap != null) {
@@ -266,7 +284,7 @@ final class ChristmasScene {
 			}
 			int light = s.snow[idx] ? s.light[idx] : 0xF000F0;
 			float w = 0.028f + (h >>> 5 & 3) * 0.008f;
-			lit.billboardTall(wx, y - (float) cam[1], wz, w, 0.14f + (h >>> 8 & 3) * 0.03f, rx, rz, nx, nz, ChristmasGeo.WHITE, light);
+			lit.billboardTall(wx - offsetX, y - (float) cam[1] - offsetY, wz - offsetZ, w, 0.14f + (h >>> 8 & 3) * 0.03f, rx, rz, nx, nz, ChristmasGeo.WHITE, light);
 		}
 	}
 

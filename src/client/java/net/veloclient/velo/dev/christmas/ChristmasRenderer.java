@@ -39,7 +39,7 @@ public final class ChristmasRenderer {
 	private static void submit(net.minecraft.client.util.math.MatrixStack matrices, net.minecraft.client.render.command.OrderedRenderCommandQueue queue) {
 		ChristmasModule m = ChristmasModule.active();
 		if (m == null) {
-			if (ChristmasScene.ground.size > 0) {
+			if (ChristmasScene.ground.size > 0 || ChristmasScene.lit.size > 0 || ChristmasScene.glow.size > 0) {
 				ChristmasScene.reset();
 			}
 			return;
@@ -56,11 +56,11 @@ public final class ChristmasRenderer {
 					(x, y, z, u, v, nx, ny, nz, light) -> consumer.vertex(x, y, z, 0xFFFFFFFF, u, v, overlay, light, nx, ny, nz)));
 		}
 		if (ChristmasScene.lit.size > 0) {
-			queue.submitCustom(matrices, layer, (entry, consumer) -> emit(ChristmasScene.lit, 0, 0, 0, entry.getPositionMatrix(),
+			queue.submitCustom(matrices, layer, (entry, consumer) -> emit(ChristmasScene.lit, ChristmasScene.offsetX, ChristmasScene.offsetY, ChristmasScene.offsetZ, entry.getPositionMatrix(),
 					(x, y, z, u, v, nx, ny, nz, light) -> consumer.vertex(x, y, z, 0xFFFFFFFF, u, v, overlay, light, nx, ny, nz)));
 		}
 		if (ChristmasScene.glow.size > 0) {
-			queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.eyes(palette()), (entry, consumer) -> emit(ChristmasScene.glow, 0, 0, 0,
+			queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.eyes(palette()), (entry, consumer) -> emit(ChristmasScene.glow, ChristmasScene.offsetX, ChristmasScene.offsetY, ChristmasScene.offsetZ,
 					entry.getPositionMatrix(), (x, y, z, u, v, nx, ny, nz, light) -> consumer.vertex(x, y, z, 0xFFFFFFFF, u, v, overlay, 0xF000F0, nx, ny, nz)));
 		}
 	}
@@ -77,7 +77,7 @@ public final class ChristmasRenderer {
 	private static void submit(com.mojang.blaze3d.vertex.PoseStack matrices, net.minecraft.client.renderer.SubmitNodeCollector queue) {
 		ChristmasModule m = ChristmasModule.active();
 		if (m == null) {
-			if (ChristmasScene.ground.size > 0) {
+			if (ChristmasScene.ground.size > 0 || ChristmasScene.lit.size > 0 || ChristmasScene.glow.size > 0) {
 				ChristmasScene.reset();
 			}
 			return;
@@ -94,11 +94,11 @@ public final class ChristmasRenderer {
 					(x, y, z, u, v, nx, ny, nz, light) -> consumer.addVertex(x, y, z, 0xFFFFFFFF, u, v, overlay, light, nx, ny, nz)));
 		}
 		if (ChristmasScene.lit.size > 0) {
-			queue.submitCustomGeometry(matrices, layer, (pose, consumer) -> emit(ChristmasScene.lit, 0, 0, 0, new Matrix4f(pose.pose()),
+			queue.submitCustomGeometry(matrices, layer, (pose, consumer) -> emit(ChristmasScene.lit, ChristmasScene.offsetX, ChristmasScene.offsetY, ChristmasScene.offsetZ, new Matrix4f(pose.pose()),
 					(x, y, z, u, v, nx, ny, nz, light) -> consumer.addVertex(x, y, z, 0xFFFFFFFF, u, v, overlay, light, nx, ny, nz)));
 		}
 		if (ChristmasScene.glow.size > 0) {
-			queue.submitCustomGeometry(matrices, net.minecraft.client.renderer.rendertype.RenderTypes.eyes(palette()), (pose, consumer) -> emit(ChristmasScene.glow, 0, 0, 0,
+			queue.submitCustomGeometry(matrices, net.minecraft.client.renderer.rendertype.RenderTypes.eyes(palette()), (pose, consumer) -> emit(ChristmasScene.glow, ChristmasScene.offsetX, ChristmasScene.offsetY, ChristmasScene.offsetZ,
 					new Matrix4f(pose.pose()), (x, y, z, u, v, nx, ny, nz, light) -> consumer.addVertex(x, y, z, 0xFFFFFFFF, u, v, overlay, 0xF000F0, nx, ny, nz)));
 		}
 	}
