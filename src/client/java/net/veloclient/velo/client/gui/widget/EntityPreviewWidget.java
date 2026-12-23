@@ -194,12 +194,20 @@ public final class EntityPreviewWidget extends ClickableWidget {
 
 	private static float menuPitch;
 
-	/** The title screen's walk-in: how far along the stride you are and how much the limbs swing (0 = standing). */
-	private static float walkPos, walkAmp;
+	/** The title screen's player: stride and limb swing for the walk-in, and where the head looks. */
+	private static float walkPos, walkAmp, headYaw, headPitch;
+	private static boolean posed;
 
-	public static void walking(float pos, float amp) {
-		walkPos = pos;
-		walkAmp = amp;
+	public static void titlePose(float stride, float swing, float yaw, float pitch) {
+		walkPos = stride;
+		walkAmp = swing;
+		headYaw = yaw;
+		headPitch = pitch;
+		posed = true;
+	}
+
+	public static void titlePoseDone() {
+		posed = false;
 	}
 
 	/** Your player in a module preview box, standing and sized like this widget's; {@code hurtPulse} as {@link #hurtPulse()}. */
@@ -349,9 +357,11 @@ public final class EntityPreviewWidget extends ClickableWidget {
 	 * so a different pose looked like "the character stays the same" (VELO-205).
 	 */
 	private static void showcasePose(EntityRenderState state, net.veloclient.velo.client.cosmetics.wings.WingsPreview.Tag tag) {
-		if (walkAmp > 0 && state instanceof LivingEntityRenderState living) {
+		if (posed && state instanceof LivingEntityRenderState living) {
 			living.limbSwingAnimationProgress = walkPos;
 			living.limbSwingAmplitude = walkAmp;
+			living.relativeHeadYaw = headYaw;
+			living.pitch = headPitch;
 		}
 		if (tag == null || tag.showcase() == null) {
 			return;
@@ -445,9 +455,11 @@ public final class EntityPreviewWidget extends ClickableWidget {
 
 	// A Store card's pose is the whole preview's pose, not only the wings' (VELO-205) - see the other version's copy.
 	private static void showcasePose(EntityRenderState state, net.veloclient.velo.client.cosmetics.wings.WingsPreview.Tag tag) {
-		if (walkAmp > 0 && state instanceof LivingEntityRenderState living) {
+		if (posed && state instanceof LivingEntityRenderState living) {
 			living.walkAnimationPos = walkPos;
 			living.walkAnimationSpeed = walkAmp;
+			living.yRot = headYaw;
+			living.xRot = headPitch;
 		}
 		if (tag == null || tag.showcase() == null) {
 			return;

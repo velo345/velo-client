@@ -150,7 +150,7 @@ final class GlassTitle {
 		String name = MenuInfo.username();
 		if (EntityPreviewWidget.STANDING) {
 			if (TitleScreenTheme.lobbyShown()) {
-				inPlace(context, width, height);
+				inPlace(context, width, height, mouseX, mouseY);
 			} else {
 				figure(context, width, height);
 			}
@@ -411,7 +411,9 @@ final class GlassTitle {
 	 */
 	private static float lastArrived;
 
-	private static void inPlace(DrawContext context, int width, int height) {
+	private static float lookYaw, lookPitch;
+
+	private static void inPlace(DrawContext context, int width, int height, int mouseX, int mouseY) {
 		float half = net.veloclient.velo.client.gui.widget.MenuAvatar.HEIGHT / 2f;
 		net.veloclient.velo.client.lobby.Lobby.Stand stand = net.veloclient.velo.client.lobby.Lobby.stand(width, height, half);
 		if (stand == null || stand.presence() <= 0.001f) {
@@ -431,28 +433,40 @@ final class GlassTitle {
 		float profile = leaving ? -80f : 80f;
 		float turned = leaving ? moving : Math.min(1f, (1 - p) * 4f);
 		float yaw = stand.yaw() + (profile - stand.yaw()) * turned * turned * (3 - 2 * turned);
-		int cx = Math.round(x), cy = Math.round(stand.y());
-		shadow(context, cx, stand.y() + half * size, size, stand.pitch());
+		// feet on the ground the camera sees, whatever size you are drawn at
+		net.veloclient.velo.client.lobby.Lobby.Stand ground = net.veloclient.velo.client.lobby.Lobby.stand(width, height, 0f);
+		float feet = ground != null ? ground.y() : stand.y() + half * size;
+		int cx = Math.round(x), cy = Math.round(feet - half * size * (float) Math.cos(stand.pitch()));
+		shadow(context, cx, feet, size, stand.pitch());
+		// alive while standing: a slow shift of weight, and your eyes follow the pointer
+		float seconds = (System.nanoTime() / 1_000_000L % 3_600_000L) / 1000f;
+		float standing = 1 - moving;
+		yaw += 4f * (float) Math.sin(seconds * 0.55) * standing;
+		float wantYaw = Math.max(-38f, Math.min(38f, (stand.x() - mouseX) / width * 90f)) * standing;
+		float wantPitch = Math.max(-18f, Math.min(20f, (mouseY - (feet - 1.6f * size)) / height * 40f)) * standing;
+		lookYaw += (wantYaw - lookYaw) * 0.1f;
+		lookPitch += (wantPitch - lookPitch) * 0.1f;
 		net.veloclient.velo.dev.pets.PetsModule.besideMenuAvatar(net.veloclient.velo.client.util.ClientCompat.currentScreen());
-		EntityPreviewWidget.walking(walked * 4.4f, moving * 0.55f);
+		EntityPreviewWidget.titlePose(walked * 4.4f, moving * 0.55f, lookYaw + 3f * (float) Math.sin(seconds * 0.9) * standing,
+				lookPitch + 1.5f * (float) Math.sin(seconds * 1.3) * standing);
 		try {
 			EntityPreviewWidget.drawStanding(context, cx - size * 2, cy - size * 8 / 5, cx + size * 2, cy + size * 8 / 5, size, yaw,
 					stand.pitch());
 		} finally {
-			EntityPreviewWidget.walking(0, 0);
+			EntityPreviewWidget.titlePoseDone();
 		}
 	}
 
 	/** A soft patch of shade under the feet, flatter the lower the camera. */
 	private static void shadow(DrawContext context, int cx, float feet, int size, float pitch) {
 		float flat = Math.max(0.16f, (float) Math.sin(Math.max(0f, pitch)));
-		for (int ring = 0; ring < 4; ring++) {
-			float rx = size * (0.55f - ring * 0.1f), ry = Math.max(1f, rx * flat);
+		for (int ring = 0; ring < 5; ring++) {
+			float rx = size * (0.62f - ring * 0.1f), ry = Math.max(1f, rx * flat);
 			// an ellipse, one row at a time
 			for (int y = (int) Math.floor(feet - ry); y < Math.ceil(feet + ry); y++) {
 				float off = (y + 0.5f - feet) / ry;
 				int half = off * off < 1f ? Math.round(rx * (float) Math.sqrt(1f - off * off)) : 0;
-				context.fill(cx - half, y, cx + half, y + 1, 0x12000000);
+				context.fill(cx - half, y, cx + half, y + 1, 0x1E000000);
 			}
 		}
 	}
