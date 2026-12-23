@@ -160,7 +160,8 @@ public final class ModuleItems {
 	/** Draws the module's item in a {@code size} square. False (nothing drawn) when there's none to draw here. */
 	public static boolean draw(DrawContext context, String moduleId, float x, float y, float size) {
 		String id = ITEMS.get(moduleId);
-		if (id == null || MinecraftClient.getInstance().world == null) {
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (id == null || client.world == null) {
 			return false;
 		}
 		ModuleScenes.push(context);

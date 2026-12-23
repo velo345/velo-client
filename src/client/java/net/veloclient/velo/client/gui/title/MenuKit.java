@@ -330,13 +330,17 @@ public final class MenuKit {
 				VeloAnim.lerpArgb(glass ? 0xFFF5F6F9 : 0xFFF4F2F5, 0xFFFFFFFF, hover));
 	}
 
-	/** A small on/off button: white while it's on, dim while it's off. */
+	/** A small on/off button: filled while it's on (theme colour in Classic, white in glass), dim while it's off. */
 	public static void onOff(DrawContext context, TextRenderer renderer, int x, int y, int w, int h, boolean on) {
 		boolean glass = net.veloclient.velo.client.gui.widget.VeloStyle.glass();
 		float r = glass ? h / 2f : 4f;
-		VeloDraw.fillRounded(context, x, y, w, h, r, on ? 0xFFF4F2F5 : glass ? 0x22FFFFFF : 0xFF29262B);
+		int accent = net.veloclient.velo.client.gui.widget.VeloStyle.classicAccent();
+		int fill = on ? glass ? 0xFFF4F2F5 : accent : glass ? 0x22FFFFFF : (accent & 0x00FFFFFF) | 0x2C000000;
+		int ink = on ? glass ? DARK_TEXT : net.veloclient.velo.client.gui.widget.VeloStyle.onAccent()
+				: glass ? TEXT_3 : VeloAnim.lerpArgb(accent, 0xFFFFFFFF, 0.45f);
+		VeloDraw.fillRounded(context, x, y, w, h, r, fill);
 		Text word = uiBold(on ? "ON" : "OFF");
-		text(context, renderer, word, x + (w - width(renderer, word)) / 2, y + (h - H_UI) / 2, on ? DARK_TEXT : TEXT_3);
+		text(context, renderer, word, x + (w - width(renderer, word)) / 2, y + (h - H_UI) / 2, ink);
 	}
 
 	/** A keyboard key hint ("ESC", "R-SHIFT") in mono, right-aligned at {@code right}. */

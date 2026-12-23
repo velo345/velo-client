@@ -1554,30 +1554,34 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		return y + h;
 	}
 
-	/** The menu's main button: white (not the accent), dark words; Classic with its hard lower edge, glass as a pill. */
+	/** The Edit HUD and "enabled" button: the theme colour with its hard lower edge in Classic, a white pill in glass. */
 	private void whiteButton(DrawContext c, float x, float y, float w, float h, String iconKey, String label, boolean hover, float a) {
 		float r = classic() ? 6f : h / 2f;
-		rect(c, x, y, w, h, r, classic() ? 0xFFB5AFB8 : 0xFFD3D7E0, a);
+		int accent = acc();
+		int ink = classic() ? onAcc() : DARK_TEXT;
+		rect(c, x, y, w, h, r, classic() ? VeloAnim.lerpArgb(accent, 0xFF000000, 0.28f) : 0xFFD3D7E0, a);
 		float face = h - (classic() ? 2.5f : 1.5f);
-		rect(c, x, y, w, face, classic() ? 6f : face / 2f, hover ? WHITE : classic() ? 0xFFF4F2F5 : 0xFFF5F6F9, a);
+		rect(c, x, y, w, face, classic() ? 6f : face / 2f,
+				classic() ? hover ? VeloAnim.lerpArgb(accent, WHITE, 0.14f) : accent : hover ? WHITE : 0xFFF5F6F9, a);
 		Text t = fit(label, true, w - 12f);
 		float iw = iconKey == null ? 0f : 17f;
 		float tx = x + (w - tw(t) - iw) / 2f;
 		if (iconKey != null) {
-			icon(c, iconKey, tx, y + (face - 12f) / 2f, 12f, DARK_TEXT, a);
+			icon(c, iconKey, tx, y + (face - 12f) / 2f, 12f, ink, a);
 		}
-		text(c, t, tx + iw, y + (face - 8f) / 2f, DARK_TEXT, a);
+		text(c, t, tx + iw, y + (face - 8f) / 2f, ink, a);
 	}
 
-	/** A module's on/off button: white while it's on, dim while it's off. */
+	/** A module's on/off button: filled while it's on (theme colour in Classic, white in glass), dim while it's off. */
 	private void powerButton(DrawContext c, Object key, float x, float y, float w, float h, boolean on, float a) {
 		boolean hover = inside(x, y, w, h);
 		if (on) {
 			whiteButton(c, x, y, w, h, null, w < 50f ? "ON" : "ENABLED", hover, a);
 		} else {
-			rect(c, x, y, w, h, classic() ? 6f : h / 2f, classic() ? hover ? 0xFF332E34 : 0xFF262327 : hover ? 0x2EFFFFFF : 0x17FFFFFF, a);
+			rect(c, x, y, w, h, classic() ? 6f : h / 2f, classic() ? VeloUi.withAlpha(acc(), hover ? 0x48 : 0x2C) : hover ? 0x2EFFFFFF : 0x17FFFFFF, a);
 			Text t = B(w < 50f ? "OFF" : "DISABLED");
-			text(c, t, x + (w - tw(t)) / 2f, y + (h - 8f) / 2f, hover ? WHITE : TEXT_3, a);
+			int word = classic() ? VeloAnim.lerpArgb(acc() | 0xFF000000, WHITE, 0.45f) : TEXT_3;
+			text(c, t, x + (w - tw(t)) / 2f, y + (h - 8f) / 2f, hover ? WHITE : word, a);
 		}
 		glow(c, key.hashCode(), x, y, w, h, classic() ? 6f : h / 2f, hover, a);
 	}
