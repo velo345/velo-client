@@ -325,6 +325,28 @@ public final class MenuKit {
 		VeloDraw.fillCircle(context, knobX + (h - 2) / 2f, y + h / 2f, (h - 2) / 2f, knob);
 	}
 
+	/** Words on a white button. */
+	public static final int DARK_TEXT = 0xFF17141A;
+
+	/** The white button of the menus: a darker lip under the face, so it reads as something you press. */
+	public static void whiteButton(DrawContext context, int x, int y, int w, int h, float hover) {
+		boolean glass = net.veloclient.velo.client.gui.widget.VeloStyle.glass();
+		float r = glass ? h / 2f : 7f;
+		VeloDraw.fillRounded(context, x, y, w, h, r, glass ? 0xFFD3D7E0 : 0xFFB5AFB8);
+		int face = h - 2;
+		VeloDraw.fillRounded(context, x, y, w, face, glass ? face / 2f : 7f,
+				VeloAnim.lerpArgb(glass ? 0xFFF5F6F9 : 0xFFF4F2F5, 0xFFFFFFFF, hover));
+	}
+
+	/** A small on/off button: white while it's on, dim while it's off. */
+	public static void onOff(DrawContext context, TextRenderer renderer, int x, int y, int w, int h, boolean on) {
+		boolean glass = net.veloclient.velo.client.gui.widget.VeloStyle.glass();
+		float r = glass ? h / 2f : 4f;
+		VeloDraw.fillRounded(context, x, y, w, h, r, on ? 0xFFF4F2F5 : glass ? 0x22FFFFFF : 0xFF29262B);
+		Text word = uiBold(on ? "ON" : "OFF");
+		text(context, renderer, word, x + (w - width(renderer, word)) / 2, y + (h - H_UI) / 2, on ? DARK_TEXT : TEXT_3);
+	}
+
 	/** A keyboard key hint ("ESC", "R-SHIFT") in mono, right-aligned at {@code right}. */
 	public static void keyHint(DrawContext context, TextRenderer renderer, String key, int right, int y, int color) {
 		if (key == null || key.isEmpty()) {
