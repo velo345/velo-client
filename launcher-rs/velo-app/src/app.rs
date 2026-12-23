@@ -312,7 +312,10 @@ impl App {
         let target = self.state.borrow().home_target.clone();
         let address = self.state.borrow().launch_override.clone().or_else(|| target.as_ref().and_then(|t| t.server_address.clone())).filter(|a| !a.trim().is_empty());
         let version = target.as_ref().map(|t| data::version_of(&t.instance).to_string()).unwrap_or_default();
-        let about = PlaceView::available().then(|| place::show(ui, &self.env, &shell.place, address.as_deref(), &version)).flatten();
+        let settings = data::settings(&self.env);
+        let picked = settings.backdrop_picked && crate::shell::world::picked(&settings.backdrop).is_some();
+        let world = self.world_for(target.as_ref().map_or("", |t| data::id_of(&t.instance))).id;
+        let about = PlaceView::available().then(|| place::show(ui, &self.env, &shell.place, address.as_deref(), &version, world, picked)).flatten();
         let Some(bar) = self.launch_bar() else { return };
         let (line, title) = match about {
             Some(place::About { server: Some(server), left: Some(at) }) => (format!("You logged out here {}", place::ago(at)), server),

@@ -68,22 +68,29 @@ pub fn jar(env: &EnvRef, wanted: &str) -> Option<PathBuf> {
     found.pop().map(|f| f.1)
 }
 
-/// Puts the place for `address` (empty or None = title screen) into `view`; `version` picks the textures. None when
-/// nothing can draw it (no game installed yet).
-pub fn show(ui: &mut Ui, env: &EnvRef, view: &PlaceView, address: Option<&str>, version: &str) -> Option<About> {
+/// Puts the place for `address` (empty or None = title screen) into `view`; `version` picks the textures. `world` is the
+/// background of the settings: `picked` there, it stands instead of your capture; the profile's own one only where
+/// nothing was captured. None when nothing can draw it (no game installed yet).
+pub fn show(ui: &mut Ui, env: &EnvRef, view: &PlaceView, address: Option<&str>, version: &str, world: &'static str, picked: bool) -> Option<About> {
     let jar = jar(env, version)?;
     let address = address.map(str::trim).filter(|a| !a.is_empty());
-    let own = address.and_then(|a| capture(env, a));
+    let own = address.filter(|_| !picked).and_then(|a| capture(env, a));
     let mut about = About { server: address.map(|a| data::server_name_for(env, a)), left: None };
     if let Some(path) = &own {
         about.left = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
     }
-    let key = scene_key(own.as_deref());
+    // the bundled grove is the cherry place: picking it must not swap it for itself
+    let remade = Some(world).filter(|&id| own.is_none() && id != "cherry");
+    let key = remade.map_or_else(|| scene_key(own.as_deref()), |id| format!("world:{id}"));
     view.load(ui, &key, move || {
         let scene = own
             .and_then(|p| std::fs::read(p).ok())
             .and_then(|bytes| Scene::read(&bytes).ok())
             .map_or_else(|| Scene::read(DEFAULT), Ok)?;
+        let scene = match remade {
+            Some(id) => super::scenes::remake(scene, id),
+            None => scene,
+        };
         let mut assets = Assets::open(&jar)?;
         Ok(mesh::build(&scene, &mut assets))
     });
