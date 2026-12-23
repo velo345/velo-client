@@ -48,24 +48,21 @@ final class ChristmasGeo {
 	private final Vector3f t = new Vector3f();
 	private final Vector3f n = new Vector3f();
 
-	private void corner(Matrix4f m, float x, float y, float z, float nx, float ny, float nz, int cell, int light) {
-		m.transformPosition(x, y, z, t);
+	// One palette cell, light and normal per face. Keep the four corners off the heap.
+	private void face(Matrix4f m, int cell, int light, float nx, float ny, float nz,
+			float ax, float ay, float az, float bx, float by, float bz,
+			float cx, float cy, float cz, float dx, float dy, float dz) {
 		m.transformDirection(nx, ny, nz, n);
-		put(t.x, t.y, t.z, cellU(cell), cellV(cell), n.x, n.y, n.z, light);
+		float u = cellU(cell), v = cellV(cell);
+		corner(m, ax, ay, az, u, v, light);
+		corner(m, bx, by, bz, u, v, light);
+		corner(m, cx, cy, cz, u, v, light);
+		corner(m, dx, dy, dz, u, v, light);
 	}
 
-	/** One quad, corners counter-clockwise seen from outside, through {@code m}. */
-	void quad(Matrix4f m, float[] c, float nx, float ny, float nz, int cell, int light) {
-		for (int i = 0; i < 4; i++) {
-			corner(m, c[i * 3], c[i * 3 + 1], c[i * 3 + 2], nx, ny, nz, cell, light);
-		}
-	}
-
-	private final float[] q = new float[12];
-
-	private void face(Matrix4f m, int cell, int light, float nx, float ny, float nz, float... c) {
-		System.arraycopy(c, 0, q, 0, 12);
-		quad(m, q, nx, ny, nz, cell, light);
+	private void corner(Matrix4f m, float x, float y, float z, float u, float v, int light) {
+		m.transformPosition(x, y, z, t);
+		put(t.x, t.y, t.z, u, v, n.x, n.y, n.z, light);
 	}
 
 	/** An axis-aligned box in the frame of {@code m}; {@code sides} = bit mask of -x, +x, -y, +y, -z, +z faces to draw. */

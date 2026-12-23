@@ -19,10 +19,13 @@ public final class ChristmasRenderer {
 		Vector3f p = new Vector3f();
 		Vector3f n = new Vector3f();
 		float[] d = geo.data;
-		for (int i = 0; i < geo.size; i += ChristmasGeo.STRIDE) {
-			pose.transformPosition(d[i] + ox, d[i + 1] + oy, d[i + 2] + oz, p);
-			pose.transformDirection(d[i + 5], d[i + 6], d[i + 7], n);
-			sink.accept(p.x, p.y, p.z, d[i + 3], d[i + 4], n.x, n.y, n.z, Float.floatToRawIntBits(d[i + 8]));
+		for (int face = 0; face < geo.size; face += 4 * ChristmasGeo.STRIDE) {
+			pose.transformDirection(d[face + 5], d[face + 6], d[face + 7], n);
+			int light = Float.floatToRawIntBits(d[face + 8]);
+			for (int i = face; i < face + 4 * ChristmasGeo.STRIDE; i += ChristmasGeo.STRIDE) {
+				pose.transformPosition(d[i] + ox, d[i + 1] + oy, d[i + 2] + oz, p);
+				sink.accept(p.x, p.y, p.z, d[face + 3], d[face + 4], n.x, n.y, n.z, light);
+			}
 		}
 	}
 
