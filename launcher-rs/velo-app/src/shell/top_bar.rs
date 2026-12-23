@@ -73,7 +73,8 @@ impl TopBar {
         widgets::tooltip(ui, back, "Back to Home");
         ui.on_action(back, move |ui, _| go(ui, "home"));
         ui.set_shown(back, false);
-        let lead = ui.hbox(8.0, &[brand, back]);
+        let offline = crate::shell::offline_banner::build(ui, |ui| crate::app::app().retry_online(ui));
+        let lead = ui.hbox(8.0, &[brand, back, offline]);
         ui.set_alignment(lead, Pos::CenterLeft);
         ui.set_min_width(lead, USE_PREF_SIZE);
         ui.set_margin(lead, (0.0, 8.0, 0.0, 0.0));

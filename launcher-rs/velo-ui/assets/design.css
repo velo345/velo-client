@@ -172,3 +172,10 @@
 .date-picker .text-field, .date-picker .text-field:hover, .date-picker .text-field:focused { -fx-background-color: transparent; -fx-border-color: transparent; }
 .date-picker { -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 8; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 8; }
 .date-picker > .arrow-button { -fx-background-color: transparent; }
+
+/* ---- offline chip beside the logo ---- */
+.offline-chip { -fx-background-color: rgba(18,19,20,0.72); -fx-background-radius: 12; -fx-border-color: rgba(255,194,92,0.38); -fx-border-radius: 12; -fx-border-width: 1; -fx-padding: 0 5 0 5; -fx-min-height: 40; -fx-pref-height: 40; -fx-max-height: 40; }
+.offline-badge { -fx-background-color: rgba(255,194,92,0.16); -fx-background-radius: 8; -fx-min-width: 30; -fx-pref-width: 30; -fx-max-width: 30; -fx-min-height: 30; -fx-pref-height: 30; -fx-max-height: 30; }
+.offline-chip .offline-title { -fx-font-family: "Onest SemiBold"; -fx-font-weight: normal; -fx-font-size: 13.5px; -fx-text-fill: #ffd394; }
+.offline-chip .button.offline-retry, .offline-chip .button.offline-retry:focused { -fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 8; -fx-padding: 0; -fx-min-width: 30; -fx-pref-width: 30; -fx-max-width: 30; -fx-min-height: 30; -fx-pref-height: 30; -fx-max-height: 30; -fx-cursor: hand; }
+.offline-chip .button.offline-retry:hover { -fx-background-color: rgba(255,194,92,0.30); }

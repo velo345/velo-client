@@ -2,7 +2,7 @@
 //! in `screens/`, the Play flow in `launch.rs`. One `App` per process, reached through [`app`].
 
 use crate::screens::{self, home, home::HomeNodes};
-use crate::shell::{home_search, launch_bar, nav_rail::NavRail, offline_banner, place, splash::Splash, stage, toasts, top_bar::TopBar, world::WorldView};
+use crate::shell::{home_search, launch_bar, nav_rail::NavRail, place, splash::Splash, stage, toasts, top_bar::TopBar, world::WorldView};
 use crate::{data, res, widgets};
 use serde_json::Value;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -1498,9 +1498,7 @@ pub fn build_shell(app: &Rc<App>, ui: &mut Ui, offscreen: Option<(f64, f64)>) ->
         },
         search,
     ));
-    let banner = offline_banner::build(ui, |ui| crate::app::app().retry_online(ui));
-    let top = ui.vbox(0.0, &[top_bar.node, banner]);
-    ui.set_top(column, Some(top));
+    ui.set_top(column, Some(top_bar.node));
     ui.set_center(column, Some(content));
     ui.set_min_size(column, 0.0, 0.0);
     let nav_rail = NavRail::new(
