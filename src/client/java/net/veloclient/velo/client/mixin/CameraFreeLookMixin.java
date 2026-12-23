@@ -15,6 +15,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 *///?}
+import net.veloclient.velo.client.gui.window.LiveStage;
 import net.veloclient.velo.client.modules.qol.FreeLookModule;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -60,6 +61,19 @@ public abstract class CameraFreeLookMixin {
 	private void velo$applyFreeLook(net.minecraft.world.World area, net.minecraft.entity.Entity focusedEntity,
 	//?}
 			boolean thirdPerson, boolean inverseView, float tickDelta, CallbackInfo ci) {
+		if (LiveStage.active() && focusedEntity != null) {
+			// The Locker's stage: in front of you, pulled in at walls like the orbit below.
+			double[] stage = LiveStage.cameraOffset();
+			Vec3d eyes = focusedEntity.getCameraPosVec(tickDelta);
+			Vec3d wanted = eyes.add(stage[0], stage[1], stage[2]);
+			BlockHitResult wall = area.raycast(new RaycastContext(eyes, wanted,
+					RaycastContext.ShapeType.VISUAL, RaycastContext.FluidHandling.NONE, focusedEntity));
+			double keep = wall.getType() == HitResult.Type.MISS ? 1.0
+					: Math.max(0.2, (eyes.distanceTo(wall.getPos()) - 0.1) / Math.max(0.01, eyes.distanceTo(wanted)));
+			this.setPos(eyes.x + stage[0] * keep, eyes.y + stage[1] * keep, eyes.z + stage[2] * keep);
+			this.setRotation(LiveStage.cameraYaw(), LiveStage.cameraPitch());
+			return;
+		}
 		if (!FreeLookModule.isActive() || focusedEntity == null) {
 			return;
 		}
@@ -104,7 +118,7 @@ public abstract class CameraFreeLookMixin {
 	// the other way, and everything behind you vanished in free look.
 	@Inject(method = "update", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;alignWithEntity(F)V", shift = At.Shift.AFTER))
 	private void velo$applyFreeLook(net.minecraft.client.DeltaTracker deltaTracker, CallbackInfo ci) {
-		if (!FreeLookModule.isActive()) {
+		if (!FreeLookModule.isActive() && !LiveStage.active()) {
 			return;
 		}
 		net.minecraft.world.entity.Entity focusedEntity = ((Camera) (Object) this).entity();
@@ -112,6 +126,19 @@ public abstract class CameraFreeLookMixin {
 			return;
 		}
 		float tickDelta = deltaTracker.getGameTimeDeltaPartialTick(true);
+		if (LiveStage.active()) {
+			// The Locker's stage: in front of you, pulled in at walls like the orbit below.
+			double[] stage = LiveStage.cameraOffset();
+			Vec3 eyes = focusedEntity.getEyePosition(tickDelta);
+			Vec3 wanted = eyes.add(stage[0], stage[1], stage[2]);
+			BlockHitResult wall = this.level.clip(new ClipContext(eyes, wanted,
+					ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, focusedEntity));
+			double keep = wall.getType() == HitResult.Type.MISS ? 1.0
+					: Math.max(0.2, (eyes.distanceTo(wall.getLocation()) - 0.1) / Math.max(0.01, eyes.distanceTo(wanted)));
+			this.setPosition(eyes.x + stage[0] * keep, eyes.y + stage[1] * keep, eyes.z + stage[2] * keep);
+			this.setRotation(LiveStage.cameraYaw(), LiveStage.cameraPitch());
+			return;
+		}
 		FreeLookModule.captureBaseIfNeeded(this.yRot, this.xRot);
 		float orbitYaw = FreeLookModule.effectiveYaw();
 		float orbitPitch = FreeLookModule.effectivePitch();

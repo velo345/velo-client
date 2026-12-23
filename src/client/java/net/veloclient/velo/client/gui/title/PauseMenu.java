@@ -29,7 +29,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * The pause menu over the game: where you are, a big white "Back to Game", the other buttons as tiles with item icons,
+ * The pause menu over the game: where you are, a big white "Back to Game", the other buttons as tiles with line icons,
  * every menu entry (Velo menu, Advancements, Statistics, Store, Options, Friends, Report a bug, then whatever the
  * server adds - custom options, server links, quick actions, LAN - and buttons other mods put into the menu), and
  * Disconnect right under the menu panel; on the right the server you're on (ping, session, FPS, players), your quick toggles,
@@ -429,14 +429,15 @@ public final class PauseMenu {
 		if (face != null) {
 			MenuKit.texture(context, face, colX, y, headH, 64);
 		} else {
-			item(context, "minecraft:grass_block", colX, y, headH / 16f);
+			MenuKit.tile(context, colX, y, headH, headH, 7);
+			MenuKit.icon(context, "globe", colX + headH / 4, y + headH / 4, headH / 2, MenuKit.TEXT);
 		}
 		int headX = colX + headH + 8;
-		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.displayLg(place == null ? "Paused" : place), colX + colW - headX), headX, y - (compact ? 1 : 0), MenuKit.TEXT);
+		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.displayLg(place == null ? "Paused" : place), colX + colW - headX), headX, y - 3, MenuKit.TEXT);
 		String where = single ? "Singleplayer" : MenuInfo.serverAddress();
 		int ping = MenuInfo.ping();
 		String line = (where == null ? "Paused" : where) + (single || ping < 0 ? "" : "  ·  " + ping + " ms");
-		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(line), colX + colW - headX), headX, y + headH - 8, MenuKit.TEXT_2);
+		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(line), colX + colW - headX), headX, y + headH - (compact ? 5 : 6), MenuKit.TEXT_2);
 		y += headH + (compact ? 6 : 10);
 
 		ClickableWidget back = byKey.get("menu.returnToGame");
@@ -532,7 +533,7 @@ public final class PauseMenu {
 			}
 			Text label = MenuKit.uiBold(label(leave));
 			int lx = colX + (colW - MenuKit.width(renderer, label) - 18) / 2;
-			item(context, "minecraft:oak_door", lx, ly + (leaveH - 14) / 2, 14 / 16f);
+			MenuKit.icon(context, "close", lx + 2, ly + (leaveH - 10) / 2, 10, MenuKit.RED_TEXT);
 			MenuKit.text(context, renderer, label, lx + 18, ly + (leaveH - MenuKit.H_UI) / 2, MenuKit.RED_TEXT);
 		}
 		// Vanilla's other leftovers (the other leave button when both exist) go under Disconnect's spot.
@@ -675,23 +676,6 @@ public final class PauseMenu {
 		}
 	}
 
-	private static final Map<String, String> ITEMS = Map.ofEntries(
-			Map.entry("grid", "nether_star"), Map.entry("trophy", "knowledge_book"), Map.entry("stats", "filled_map"),
-			Map.entry("store", "emerald"), Map.entry("sliders", "comparator"), Map.entry("mods", "crafting_table"),
-			Map.entry("friends", "player_head"), Map.entry("bug", "spider_eye"), Map.entry("flag", "white_banner"),
-			Map.entry("link", "compass"), Map.entry("bolt", "redstone_torch"), Map.entry("globe", "ender_pearl"),
-			Map.entry("extensions", "chest"));
-	private static final Map<String, net.minecraft.item.ItemStack> STACKS = new java.util.HashMap<>();
-
-	/** A real Minecraft item as an icon, scaled from its 16 px. */
-	private static void item(DrawContext context, String id, int x, int y, float scale) {
-		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(x, y);
-		context.getMatrices().scale(scale, scale);
-		context.drawItemWithoutEntity(STACKS.computeIfAbsent(id, net.veloclient.velo.client.pvp.PvpCompat::itemStack), 0, 0);
-		context.getMatrices().popMatrix();
-	}
-
 	private static void drawTile(DrawContext context, TextRenderer renderer, Row row, int x, int y, int w, int h, String style,
 			int mouseX, int mouseY) {
 		ClickableWidget widget = row.widget();
@@ -702,11 +686,10 @@ public final class PauseMenu {
 			VeloDraw.fillRounded(context, x, y, w, h, 7, (Math.round(0x1E * hover) << 24) | 0xFFFFFF);
 			VeloDraw.strokeRounded(context, x, y, w, h, 7, (Math.round(0x66 * hover) << 24) | 0xFFFFFF);
 		}
-		float size = Math.min(14, h - 4);
-		// the item hops up a little under the mouse
-		item(context, "minecraft:" + ITEMS.getOrDefault(row.icon(), "chest"), x + 4, Math.round(y + (h - size) / 2f - hover), size / 16f);
+		int size = Math.min(12, h - 4);
 		int color = widget.active ? VeloAnim.lerpArgb(navColor, 0xFFFFFFFF, hover) : 0xFF6E6E78;
-		int textX = x + 7 + Math.round(size);
+		MenuKit.icon(context, row.icon(), x + 7, y + (h - size) / 2, size, color);
+		int textX = x + 12 + size;
 		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.uiBold(row.label()), x + w - 2 - textX), textX, y + (h - MenuKit.H_UI) / 2, color);
 	}
 

@@ -877,11 +877,6 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	private void moduleIcon(DrawContext c, Module m, float x, float y, float size, int color, float a) {
-		// the item can't fade with the page: it joins once the page is mostly there
-		// (a block or item fills less of its square than a line icon does, so it gets a bigger one)
-		if (a > 0.5f && net.veloclient.velo.client.gui.widget.ModuleItems.draw(c, m.id(), x - size * 0.22f, y - size * 0.22f, size * 1.44f)) {
-			return;
-		}
 		img(c, ModuleIcons.textureFor(m.id()), x, y, size, color, a);
 	}
 

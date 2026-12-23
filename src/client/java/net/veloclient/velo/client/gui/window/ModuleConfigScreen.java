@@ -825,11 +825,9 @@ public final class ModuleConfigScreen extends VeloWindow {
 		int ty = y + 17;
 		boolean on = module.isEnabled();
 		VeloDraw.fillRounded(context, x, ty, 30, 30, 7, 0xFF1E1819);
-		if (!net.veloclient.velo.client.gui.widget.ModuleItems.draw(context, module.id(), x + 5, ty + 5, 20)) {
-			context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, ModuleIcons.textureFor(module.id()),
-					x + 7, ty + 7, 0f, 0f, 16, 16, 1024, 1024, 1024, 1024,
-					on ? net.veloclient.velo.client.gui.title.MenuKit.accentText() : 0xFF8E8384);
-		}
+		context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, ModuleIcons.textureFor(module.id()),
+				x + 7, ty + 7, 0f, 0f, 16, 16, 1024, 1024, 1024, 1024,
+				on ? net.veloclient.velo.client.gui.title.MenuKit.accentText() : 0xFF8E8384);
 		Text name = net.veloclient.velo.client.gui.title.MenuKit.fit(this.textRenderer,
 				net.veloclient.velo.client.gui.title.MenuKit.displayLg(module.displayName()), listWidth() - 40 - SWITCH_WIDTH - 10);
 		// name on top, the category as a quiet label under it - a clear gap between them (they touched before)

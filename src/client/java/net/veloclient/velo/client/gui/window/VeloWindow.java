@@ -68,12 +68,24 @@ public abstract class VeloWindow extends Screen {
 		return false;
 	}
 
+	/** True while this window shows your real player beside itself instead of a drawn one (see {@link LiveStage}). */
+	public boolean liveStage() {
+		return false;
+	}
+
+	/** With {@link #liveStage()}: the window's body starts at this x; everything left of it is the world. */
+	protected int liveSplit() {
+		return windowX;
+	}
+
+	private boolean turningStage;
+
 	// 2026-11-24 glass: in a world, the game's own blur behind the window - not vanilla's dark gradient on top of it
 	//? if >=1.21.5 && <26.1 {
 	@Override
 	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
 		if (MinecraftClient.getInstance().world != null) {
-			if (VeloStyle.classic()) {
+			if (VeloStyle.classic() || liveStage()) {
 				return;   // Classic: solid window, no blur - the dim below darkens the game instead
 			}
 			if (reuseBlur()) {
@@ -94,7 +106,7 @@ public abstract class VeloWindow extends Screen {
 			return;
 		}
 		if (net.minecraft.client.Minecraft.getInstance().level != null) {
-			if (VeloStyle.classic()) {
+			if (VeloStyle.classic() || liveStage()) {
 				return;   // Classic: solid window, no blur - the dim below darkens the game instead
 			}
 			if (reuseBlur()) {
@@ -215,7 +227,18 @@ public abstract class VeloWindow extends Screen {
 			windowX = Math.max(0, Math.min(MenuShell.savedX, this.width - windowWidth));
 			windowY = Math.max(0, Math.min(MenuShell.savedY, this.height - windowHeight));
 		}
+		boolean live = liveStage();
+		if (live) {
+			// docked right, so the world - with you in it - stays clear on the left
+			windowWidth = Math.min(requestedWidth, this.width - 16);
+			windowHeight = this.height - 16;
+			windowX = this.width - 8 - windowWidth;
+			windowY = 8;
+		}
 		layoutContent();
+		if (live) {
+			LiveStage.show(liveSplit() / 2f / Math.max(1, this.width));
+		}
 	}
 
 	/** Called on init and after every drag movement; (re)position all child widgets from {@link #contentX()}/{@link #contentY()}. */
@@ -343,9 +366,12 @@ public abstract class VeloWindow extends Screen {
 			net.veloclient.velo.client.gui.glass.SharpFrame.drawBlurredInside(context, this.width, this.height, windowX, windowY, windowWidth, windowHeight,
 					Math.round(net.veloclient.velo.client.gui.glass.GlassPrefs.radius(14f)));
 		}
-		int[] hole = openProgress > 0.97f && !closing ? windowHole() : null;
+		boolean live = liveStage();
+		int[] hole = openProgress > 0.97f && !closing && !live ? windowHole() : null;
 		int dimMax = Math.round(look.dim * 2.55f * (glassLook() ? 0.15f : 1f));   // glass: barely a veil - the game around the window stays clear
-		if (hole == null) {
+		if (live) {
+			dimMax = 0;
+		} else if (hole == null) {
 			context.fill(0, 0, this.width, this.height, (int) (dimMax * openProgress) << 24);
 		} else {
 			// dim everything but the hole (the world shows through it untouched)
@@ -377,6 +403,10 @@ public abstract class VeloWindow extends Screen {
 		int accentRgb = net.veloclient.velo.client.gui.title.MenuKit.accent() & 0xFFFFFF;
 		// glass: one clean edge, no coloured glow; Classic: the solid window from before the glass look
 		String style = glassLook() ? "velo" : VeloStyle.classic() ? "classic" : look.style;
+		if (live) {
+			// only the part right of the stage gets a body: the stage itself is the world
+			context.enableScissor(liveSplit(), 0, this.width, this.height);
+		}
 		switch (style) {
 			case "minimal" -> {
 				// flat: no shadow at all
@@ -483,6 +513,9 @@ public abstract class VeloWindow extends Screen {
 					(Math.round(0x50 * openProgress) << 24) | accentRgb);
 		}
 
+		if (live) {
+			context.disableScissor();
+		}
 		renderHeader(context, mouseX, mouseY, alpha);
 		if (openProgress > 0.4f) {
 			renderHeaderExtras(context, mouseX, mouseY);
@@ -1010,12 +1043,30 @@ public abstract class VeloWindow extends Screen {
 			}
 			return false;
 		}
-		return velo$superMouseClicked(click, doubled);
+		boolean handled = velo$superMouseClicked(click, doubled);
+		if (!handled && click.button() == 0 && liveStage() && mouseX < liveSplit()) {
+			turningStage = true;
+			return true;
+		}
+		return handled;
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+		if (liveStage() && mouseX < liveSplit()) {
+			LiveStage.zoom(verticalAmount);
+			return true;
+		}
+		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 	}
 
 	@Override
 	public boolean mouseDragged(Click click, double offsetX, double offsetY) {
 		if (net.veloclient.velo.client.gui.widget.VeloScrollRegion.dragScrollbar(click.y())) {
+			return true;
+		}
+		if (turningStage) {
+			LiveStage.rotate(offsetX);
 			return true;
 		}
 		if (draggingHeader) {
@@ -1037,6 +1088,7 @@ public abstract class VeloWindow extends Screen {
 
 	@Override
 	public boolean mouseReleased(Click click) {
+		turningStage = false;
 		if (net.veloclient.velo.client.gui.widget.VeloScrollRegion.releaseScrollbar()) {
 			return true;
 		}

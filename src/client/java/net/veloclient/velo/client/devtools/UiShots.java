@@ -90,6 +90,17 @@ public final class UiShots {
 
 	private static void plan(net.minecraft.client.MinecraftClient client) {
 		String only = System.getProperty("velo.uiShots.only", "");
+		// A safe spot in the open: creative, on a platform in the sky, at noon.
+		add(40, () -> {
+			var server = client.getServer();
+			server.execute(() -> {
+				for (String command : new String[] {"gamemode creative @a", "gamerule doMobSpawning false", "time set noon",
+						"weather clear", "forceload add -16 -16 16 16", "fill -8 199 -8 8 199 8 minecraft:smooth_stone",
+						"tp @a 0.5 200 0.5 180 0", "kill @e[type=!player]"}) {
+					server.getCommandManager().parseAndExecute(server.getCommandSource(), command);
+				}
+			});
+		});
 		for (String look : new String[] {"classic", "glass"}) {
 			add(10, () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(look));
 			net.veloclient.velo.client.gui.drawer.VeloDrawerScreen[] drawer = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen[1];
