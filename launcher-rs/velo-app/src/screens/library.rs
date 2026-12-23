@@ -93,7 +93,7 @@ pub fn present(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>, main: NodeId)
     let list = side(app, ui, selected);
     ui.set_hgrow(main, Priority::Always);
     ui.set_min_width(main, 0.0);
-    let page = ui.hbox(10.0, &[list, main]);
+    let page = ui.hbox(0.0, &[list, main]);
     ui.add_class(page, "pf-split");
     app.set_content(ui, page);
     // the list and the profile are solid panels of their own, not one pane of glass
@@ -150,7 +150,8 @@ fn side(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>) -> NodeId {
     ui.set_vgrow(scroll, Priority::Always);
 
     let create = parts::button_icon(ui, "plus", "New profile", Kind::White, |ui| crate::app::app().navigate(ui, "new-profile"));
-    let import = parts::button_icon(ui, "download", "Import", Kind::Plain, |_| {});
+    let import = parts::button_icon(ui, "download", "", Kind::Plain, |_| {});
+    widgets::tooltip(ui, import, "Import a profile");
     ui.on_action(import, move |ui, _| import_menu(ui, import));
     // both fit the column exactly: the white one takes what Import leaves
     ui.add_class(create, "pl-add");
@@ -162,6 +163,8 @@ fn side(app: &Rc<App>, ui: &mut Ui, selected: Option<&str>) -> NodeId {
     let add = ui.hbox(8.0, &[create, import]);
     let side = ui.vbox(8.0, &[heading, add, search_box, scroll]);
     ui.add_class(side, "pl-side");
+    // frosted over the 3D place: the list is the window's glass, the profile beside it is solid
+    ui.add_class(side, "frost");
     ui.set_min_width(side, 246.0);
     ui.set_pref_width(side, 246.0);
     ui.set_max_width(side, 246.0);

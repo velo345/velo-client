@@ -1,7 +1,7 @@
 /* Friends, News, Settings, Account, Customize, dialogs and onboarding: one calm glass look. */
 
 /* ---- page panels ---- */
-.pg-panel { -fx-background-color: rgba(18,19,20,0.88); -fx-background-radius: 14; -fx-border-color: rgba(255,255,255,0.10); -fx-border-radius: 14; -fx-border-width: 1; -fx-padding: 22 18 14 26; }
+.pg-panel { -fx-background-color: -v-solid; -fx-background-radius: 14; -fx-border-color: rgba(255,255,255,0.10); -fx-border-radius: 14; -fx-border-width: 1; -fx-padding: 22 18 14 26; }
 .pg-title { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 34px; -fx-text-fill: -v-text; }
 .pg-tabs { -fx-background-color: transparent; -fx-padding: 0; }
 
@@ -29,7 +29,7 @@
 /* ---- dialogs ---- */
 .v-veil, .modal-scrim, .update-scrim { -fx-background-color: rgba(6,6,8,0.66); }
 .v-dialog, .dialog-pane, .dialog-pane.velo-dialog, .update-card, .pg-modal {
-	-fx-background-color: rgba(20,21,23,0.97); -fx-background-radius: 14; -fx-border-color: rgba(255,255,255,0.10); -fx-border-radius: 14; -fx-border-width: 1; -fx-effect: null;
+	-fx-background-color: -v-solid; -fx-background-radius: 14; -fx-border-color: rgba(255,255,255,0.10); -fx-border-radius: 14; -fx-border-width: 1; -fx-effect: null;
 }
 .dialog-pane > .header-panel, .dialog-pane.velo-dialog > .header-panel { -fx-background-color: transparent; -fx-border-color: transparent; }
 .dialog-pane > .header-panel .label, .dialog-pane.velo-dialog > .header-panel .label { -fx-font-family: "Gabarito ExtraBold"; -fx-font-weight: normal; -fx-font-size: 19px; -fx-text-fill: -v-text; }

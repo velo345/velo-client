@@ -47,6 +47,7 @@ pub mod update_popup;
 pub mod client_import;
 pub mod running_instance;
 pub mod theme_editor;
+pub mod theme_preview;
 pub mod menu_theme;
 pub mod screen_style;
 pub mod getting_started;

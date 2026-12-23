@@ -215,12 +215,10 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
     let note_text = widgets::label(ui, "", &["pf-note-text"]);
     ui.set_min_width(note_text, 0.0);
     ui.set_text_overrun(note_text, Overrun::Ellipsis);
-    ui.set_hgrow(note_text, Priority::Always);
-    ui.set_max_width(note_text, MAX);
-    let note_show = widgets::button(ui, "Show", &["pf-note-show"]);
+        let note_show = widgets::button(ui, "Show", &["pf-note-show"]);
     ui.set_min_width(note_show, USE_PREF_SIZE);
-    let note_icon = icons::icon_width(ui, "warning", 18.0, Rgba::web("#ffb84d"), 2.2);
-    let note = ui.hbox(12.0, &[note_icon, note_title, note_text, note_show]);
+    let note_icon = icons::icon_width(ui, "warning", 14.0, Rgba::web("#ffb84d"), 2.2);
+    let note = ui.hbox(9.0, &[note_icon, note_title, note_text, note_show]);
     ui.set_alignment(note, Pos::CenterLeft);
     ui.add_class(note, "pf-note");
     ui.set_shown(note, false);
@@ -326,7 +324,7 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
     let body = ui.vbox(12.0, &[note, section_host]);
     ui.add_class(body, "pf-body");
     ui.set_vgrow(body, Priority::Always);
-    let root = ui.vbox(10.0, &[chrome, body]);
+    let root = ui.vbox(0.0, &[chrome, body]);
     ui.add_class(root, "pf-main");
     let first = LAST_SECTION.with(|l| l.borrow().get(&id).cloned()).unwrap_or_else(|| "Mods".into());
     let badge = nav_buttons.iter().find(|(n, ..)| n == "Doctor").and_then(|(.., b)| *b);

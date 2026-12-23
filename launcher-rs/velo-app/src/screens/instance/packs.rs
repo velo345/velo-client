@@ -178,6 +178,7 @@ fn row_actions(ui: &mut Ui, file: &Path, project: Option<&str>, remove: Rc<dyn F
     ui.add_all(actions, &[show, trash]);
     ui.set_alignment(actions, Pos::CenterRight);
     ui.set_min_width(actions, USE_PREF_SIZE);
+    ui.add_class(actions, "mod-actions");
     actions
 }
 
@@ -255,19 +256,27 @@ fn card(ui: &mut Ui, c: Card) -> (NodeId, NodeId) {
 }
 
 /// The version in a column of its own, so the versions line up down the list. A download's bar takes its place.
-fn version_column(ui: &mut Ui, chip: NodeId, progress: NodeId) -> NodeId {
+fn version_column(ui: &mut Ui, chip: NodeId, newer: NodeId, update: NodeId, progress: NodeId) -> NodeId {
+    let line = ui.hbox(6.0, &[chip, newer, update]);
+    ui.set_alignment(line, Pos::CenterRight);
+    ui.set_shown(newer, false);
+    ui.listen(update, Prop::Visible, move |ui, button| {
+        let waiting = ui.is_visible(button);
+        ui.set_shown(newer, waiting);
+    });
     ui.listen(progress, Prop::Visible, move |ui, bar| {
         let busy = ui.is_visible(bar);
-        ui.set_visible(chip, !busy);
+        ui.set_visible(line, !busy);
     });
-    let column = ui.stack(&[chip, progress]);
-    ui.set_child_alignment(chip, Pos::CenterRight);
+    let column = ui.stack(&[line, progress]);
     ui.set_child_alignment(progress, Pos::CenterRight);
-    ui.set_min_width(column, 132.0);
-    ui.set_pref_width(column, 132.0);
-    ui.set_max_width(column, 132.0);
+    ui.set_min_width(column, VERSION_COLUMN);
+    ui.set_pref_width(column, VERSION_COLUMN);
+    ui.set_max_width(column, VERSION_COLUMN);
     column
 }
+
+const VERSION_COLUMN: f64 = 210.0;
 
 /// "Update to X", shown once a newer version is known.
 fn update_button(ui: &mut Ui) -> NodeId {
@@ -775,7 +784,7 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
             let n = pending.len();
             let names: Vec<String> = pending.iter().map(|(_, a, _)| a.title.clone().or_else(|| a.filename.clone()).unwrap_or_default()).collect();
             drop(pending);
-            ui.set_text(update_all, &if n == 1 { format!("Update 1 {}", singular(noun)) } else { format!("Update all {n}") });
+            ui.set_text(update_all, &if n == 1 { "Update all (1)".to_string() } else { format!("Update all ({n})") });
             ui.set_shown(update_all, n > 0);
             ui.install_tooltip(update_all, Tooltip::new(&names.join("\n")));
         }));
@@ -861,7 +870,7 @@ fn installed_view(ui: &mut Ui, pack: &Rc<Pack>) -> (NodeId, Refresh) {
     ui.set_min_width(update_all, USE_PREF_SIZE);
     ui.set_min_width(filter_box, 130.0);
     ui.set_hgrow(filter_box, Priority::Always);
-    ui.set_classes(update_all, &["button", "v-btn"]);
+    ui.set_classes(update_all, &["button", "v-btn", "pk-update-all"]);
     let glyph = icons::icon(ui, "download", 15.0, Rgba::web("#f5f1f0"));
     ui.set_graphic(update_all, Some(glyph));
     let toolbar = ui.hbox(8.0, &[filter_box, bulk_progress, update_all, add, view_switch]);
@@ -1226,23 +1235,41 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
     } else {
         ui.set_min_width(author, 0.0);
         let by = line_with_size(ui, author, file);
-        let head = ui.hbox(8.0, &[title, by]);
+        // no author (yet): the size starts the line, with no gap before it
+        let named = move |ui: &mut Ui, author: NodeId| {
+            let some = !ui.get_text(author).is_empty();
+            ui.set_shown(author, some);
+        };
+        named(ui, author);
+        ui.listen(author, Prop::Text, named);
+        let head = ui.hbox(8.0, &[title]);
         ui.set_alignment(head, Pos::CenterLeft);
         ui.set_min_width(head, 0.0);
         ui.add_all(head, &notes);
-        let about = widgets::label(ui, asset.description.as_deref().unwrap_or("").trim(), &["pk-about"]);
-        ui.set_min_width(about, 0.0);
-        ui.set_text_overrun(about, Overrun::Ellipsis);
-        ui.set_shown(about, asset.description.as_deref().is_some_and(|d| !d.trim().is_empty()));
-        let info = ui.vbox(3.0, &[head, about]);
+        let info = ui.vbox(3.0, &[head, by]);
         ui.set_alignment(info, Pos::CenterLeft);
         ui.set_min_width(info, 0.0);
         ui.set_hgrow(info, Priority::Always);
-        let version = version_column(ui, chip, progress);
+        let newer = widgets::label(ui, "", &["pk-new"]);
+        ui.set_min_width(newer, USE_PREF_SIZE);
+        // the list shows the new number beside the button, which is only its icon here
+        let split = move |ui: &mut Ui, badge: NodeId| {
+            if let Some(number) = ui.get_text(badge).strip_prefix("Update to ").map(str::to_string) {
+                ui.set_text(newer, &format!("\u{2192} {number}"));
+                ui.set_text(badge, "");
+            }
+        };
+        ui.listen(update_badge, Prop::Text, split);
+        let version = version_column(ui, chip, newer, update_badge, progress);
+        split(ui, update_badge);
+        if ui.is_visible(update_badge) {
+            ui.set_shown(newer, true);
+        }
         ui.set_min_width(more, 90.0);
-        let row = ui.hbox(12.0, &[icon, info, update_badge, version, toggle, more]);
+        let row = ui.hbox(12.0, &[icon, info, version, toggle, more]);
         ui.add_class(row, "mod-row");
         ui.set_alignment(row, Pos::CenterLeft);
+        hint(ui, row, asset.description.as_deref());
         (row, row)
     };
     ui.set_opacity(row, if disabled { 0.5 } else { 1.0 });
@@ -1329,9 +1356,9 @@ fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refres
         ui.set_hgrow(info, Priority::Always);
         // the same columns as the other rows: version, switch, menu
         let version = ui.stack(&[]);
-        ui.set_min_width(version, 132.0);
-        ui.set_pref_width(version, 132.0);
-        ui.set_max_width(version, 132.0);
+        ui.set_min_width(version, VERSION_COLUMN);
+        ui.set_pref_width(version, VERSION_COLUMN);
+        ui.set_max_width(version, VERSION_COLUMN);
         if let Some(managed) = managed {
             ui.add(version, managed);
             ui.set_child_alignment(managed, Pos::CenterRight);

@@ -11,8 +11,8 @@ const CORNERS: &str = "velo-corners.css";
 
 /// `themeStyle()`: the theme's colours for the older classes (`-velo-*`) and the tokens of the 2026 look (`-v-*`).
 /// Velo Dark is the design itself; every other theme (also the player's own) gives its background, surface, accent
-/// and text to the same roles. The surfaces are solid: `tint` and `darkness` (the glass of the old look) are unused.
-pub fn theme_style(theme: &LauncherTheme, _tint: Rgba, _darkness: f64) -> String {
+/// and text to the same roles. `darkness` is the Glass slider (0.15 clear ..= 0.85 dark): see `surfaces`.
+pub fn theme_style(theme: &LauncherTheme, _tint: Rgba, darkness: f64) -> String {
     let t = Palette::of(theme);
     let c = |v: i32| format!("#{:06X}", v & 0xFFFFFF);
     let mut out = tokens::style(theme);
@@ -50,7 +50,23 @@ pub fn theme_style(theme: &LauncherTheme, _tint: Rgba, _darkness: f64) -> String
     ] {
         out.push_str(&format!(" {name}: {};", c(value)));
     }
+    out.push_str(&surfaces(&t, darkness));
     out
+}
+
+/// The panel materials in the theme's colours. Glass (bars, headers) runs from see-through to nearly opaque with the
+/// Glass slider; the solid sheets under content follow it moderately.
+fn surfaces(t: &Palette, darkness: f64) -> String {
+    let v = ((darkness - 0.15) / 0.7).clamp(0.0, 1.0);
+    let (glass, solid) = (0.10 + 0.84 * v, 0.76 + 0.23 * v.sqrt());
+    let c = |rgb: i32, a: f64| format!("rgba({},{},{},{a:.3})", (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+    format!(
+        " -v-glass: {}; -v-glass-hi: {}; -v-solid: {}; -v-solid-hi: {};",
+        c(t.ground, glass),
+        c(t.s3, (glass + 0.2).min(0.96)),
+        c(t.s1, solid),
+        c(t.s3, (solid + 0.03).min(1.0)),
+    )
 }
 
 /// The roles of the 2026 look as packed RGB, for code that paints by hand.

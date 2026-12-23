@@ -43,8 +43,7 @@ pub fn build(ui: &mut Ui) -> NodeId {
     let list = panel(ui, list, 250.0);
     let controls = controls(ui);
     let controls = panel(ui, controls, 400.0);
-    let darkness = (data::settings(&env()).glass_darkness - 0.15) / 0.7;
-    let preview = preview(ui, &active(), darkness);
+    let preview = preview(ui, &active());
     let preview = panel(ui, preview, -1.0);
     let body = ui.hbox(16.0, &[list, controls, preview]);
     ui.set_hgrow(preview, Priority::Always);
@@ -349,25 +348,22 @@ fn controls(ui: &mut Ui) -> NodeId {
     let start = (data::settings(&env()).glass_darkness - 0.15) / 0.7;
     let darkness = ui.slider(0.0, 1.0, start);
     let value = widgets::label(ui, &format!("{} %", (ui.slider_value(darkness) * 100.0).round()), &["t-mono"]);
+    // the panels follow while the slider moves
     ui.listen(darkness, Prop::Value, move |ui, s| {
-        let v = (ui.slider_value(s) * 100.0).round();
-        ui.set_text(value, &format!("{v} %"));
-    });
-    let commit_darkness = move |ui: &mut Ui| {
-        let v = 0.15 + ui.slider_value(darkness) * 0.7;
-        data::update_settings(&env(), |s| s.glass_darkness = v);
+        let v = ui.slider_value(s);
+        ui.set_text(value, &format!("{} %", (v * 100.0).round()));
+        let glass = 0.15 + v * 0.7;
+        data::update_settings(&env(), |s| s.glass_darkness = glass);
         let app = crate::app::app();
-        app.shell().backdrop.set_glass_alpha(ui, v);
+        app.shell().backdrop.set_glass_alpha(ui, glass);
         app.apply_theme(ui);
-        rebuild(ui);
-    };
-    ui.on_mouse_released(darkness, move |ui, _| commit_darkness(ui));
+    });
     ui.set_hgrow(darkness, Priority::Always);
     let darkness_row = ui.hbox(12.0, &[darkness, value]);
     ui.set_alignment(darkness_row, Pos::CenterLeft);
     let row = labeled(ui, "GLASS", darkness_row, None);
     ui.add(boxed, row);
-    let hint = widgets::label(ui, "How dark the panels are over the picture behind them. The picture itself is chosen in Settings > Appearance.", &["t-muted"]);
+    let hint = widgets::label(ui, "How dark the panels are over the world behind them. The picture itself is chosen in Settings > Appearance.", &["t-muted"]);
     ui.set_wrap_text(hint, true);
     ui.add(boxed, hint);
 
@@ -390,24 +386,6 @@ fn controls(ui: &mut Ui) -> NodeId {
     let row = labeled(ui, "CORNERS", corners, Some(&format!("{} px", t.corner_radius)));
     ui.add(boxed, row);
 
-    let speed = ui.slider(0.0, 2.0, f64::from(t.animation_speed));
-    let speed_value = widgets::label(ui, &format!("{}x", velo_core::files::java_fixed(f64::from(t.animation_speed), 1)), &["t-mono"]);
-    ui.listen(speed, Prop::Value, move |ui, s| {
-        let v = ui.slider_value(s);
-        ui.set_text(speed_value, &format!("{}x", velo_core::files::java_fixed(v, 1)));
-    });
-    ui.on_mouse_released(speed, move |ui, _| {
-        let v = ui.slider_value(speed) as f32;
-        let edit: Edit = Rc::new(move |t| t.animation_speed = v);
-        apply(ui, &edit);
-        rebuild(ui);
-    });
-    ui.set_hgrow(speed, Priority::Always);
-    let speed_row = ui.hbox(12.0, &[speed, speed_value]);
-    ui.set_alignment(speed_row, Pos::CenterLeft);
-    let row = labeled(ui, "ANIMATION SPEED", speed_row, None);
-    ui.add(boxed, row);
-
     let share = ui.button("Copy theme code");
     let glyph = icons::icon(ui, "share", 15.0, Rgba::web("#E4E4E8"));
     ui.set_graphic(share, Some(glyph));
@@ -425,106 +403,11 @@ fn controls(ui: &mut Ui) -> NodeId {
     scroll
 }
 
-fn mix(rgb: i32, other: i32, t: f64) -> i32 {
-    let ch = |s: i32| (f64::from((rgb >> s) & 0xFF) * (1.0 - t) + f64::from((other >> s) & 0xFF) * t).round() as i32;
-    (ch(16) << 16) | (ch(8) << 8) | ch(0)
-}
 
-fn hex(rgb: i32) -> String {
-    format!("#{:06X}", rgb & 0xFF_FFFF)
-}
 
-/// The launcher as the glass design draws it: rail, hero, tiles and Play bar as see-through panels over a picture.
-fn preview(ui: &mut Ui, t: &LauncherTheme, darkness: f64) -> NodeId {
-    let radius = (t.corner_radius + 6).max(6);
-    let accent_rgb = t.accent_start & 0xFF_FFFF;
-    let css = |argb: i32| theme::to_css_rgba(with_alpha(argb));
-    let alpha_rgb = |a: u32, rgb: i32| theme::to_css_rgba((rgb as u32 | (a << 24)) as i32);
-    let accent = css(t.accent_start);
-    let text = css(t.text);
-    let muted = alpha_rgb(0x99, t.text & 0xFF_FFFF);
-    let on_accent = if t.on_accent() == -1 { "white" } else { "#111111" };
-    // the picture: the accent's colour sinking into black
-    let deep = mix(accent_rgb, 0, 0.80);
-    let mid = mix(accent_rgb, 0, 0.90);
-    let alpha = 0.18 + darkness * 0.5;
-    let glass = format!("rgba({},{},{},{:.2})", (mid >> 16) & 0xFF, (mid >> 8) & 0xFF, mid & 0xFF, (alpha + 0.2).min(0.9));
-    let edge = "rgba(255,255,255,0.16)";
-    let panel_style = format!("-fx-background-color: {glass}; -fx-background-radius: {radius}; -fx-border-color: {edge}; -fx-border-radius: {radius};");
-
-    let rail = ui.vbox(10.0, &[]);
-    ui.set_alignment(rail, Pos::TopCenter);
-    ui.set_padding(rail, (12.0, 0.0, 12.0, 0.0));
-    ui.set_min_width(rail, 46.0);
-    ui.set_max_width(rail, 46.0);
-    ui.set_style(rail, &panel_style);
-    for (i, name) in ["home", "layers", "hanger", "store", "friends"].into_iter().enumerate() {
-        let color = if i == 0 { Rgba::web(&hex(t.text)) } else { Rgba::web("#9A9AA6") };
-        let glyph = icons::icon_width(ui, name, 15.0, color, 2.0);
-        let icon = ui.stack(&[glyph]);
-        ui.set_min_size(icon, 32.0, 32.0);
-        ui.set_max_size(icon, 32.0, 32.0);
-        if i == 0 {
-            ui.set_style(icon, &format!("-fx-background-color: {}; -fx-background-radius: 10;", alpha_rgb(0x38, accent_rgb)));
-        }
-        ui.add(rail, icon);
-    }
-    let hero = ui.stack(&[]);
-    ui.set_min_height(hero, 130.0);
-    ui.set_style(hero, &panel_style);
-    let over = ui.label("CONTINUE PLAYING");
-    ui.set_style(over, &format!("-fx-text-fill: {accent}; -fx-font-size: 9px; -fx-font-weight: bold;"));
-    let name = ui.label("AsteriaSMP");
-    ui.set_style(name, &format!("-fx-text-fill: {text}; -fx-font-family: 'Archivo SemiExpanded'; -fx-font-weight: bold; -fx-font-size: 22px;"));
-    let hero_text = ui.vbox(4.0, &[over, name]);
-    ui.set_alignment(hero_text, Pos::BottomLeft);
-    ui.set_padding(hero_text, 14.0);
-    ui.add(hero, hero_text);
-    let tiles = ui.hbox(10.0, &[]);
-    for i in 0..3 {
-        let tile = ui.region();
-        ui.set_min_height(tile, 60.0);
-        ui.set_hgrow(tile, Priority::Always);
-        let border = if i == 2 { accent.as_str() } else { edge };
-        ui.set_style(tile, &format!("-fx-background-color: {glass}; -fx-background-radius: {radius}; -fx-border-radius: {radius}; -fx-border-color: {border};"));
-        ui.add(tiles, tile);
-    }
-    let chip = ui.label("Velo+");
-    ui.set_style(
-        chip,
-        &format!("-fx-background-color: {}; -fx-text-fill: {accent}; -fx-background-radius: 99; -fx-padding: 4 10 4 10; -fx-font-size: 11px; -fx-font-weight: bold;", alpha_rgb(0x2E, accent_rgb)),
-    );
-    let chip2 = ui.label("Fabric 26.2");
-    ui.set_style(chip2, &format!("-fx-background-color: rgba(255,255,255,0.10); -fx-text-fill: {muted}; -fx-background-radius: 99; -fx-padding: 4 10 4 10; -fx-font-size: 11px;"));
-    let play = ui.label("PLAY");
-    ui.set_style(
-        play,
-        &format!("-fx-background-color: {accent}; -fx-text-fill: {on_accent}; -fx-background-radius: 99; -fx-padding: 9 30 9 30; -fx-font-family: 'Archivo SemiExpanded'; -fx-font-weight: bold; -fx-font-size: 12px;"),
-    );
-    let profile = ui.label("AsteriaSMP");
-    ui.set_style(profile, &format!("-fx-text-fill: {text}; -fx-font-size: 12px; -fx-font-weight: bold;"));
-    let spacer = widgets::hspacer(ui);
-    let bar = ui.hbox(10.0, &[profile, spacer, play]);
-    ui.set_alignment(bar, Pos::CenterLeft);
-    ui.set_padding(bar, (8.0, 10.0, 8.0, 16.0));
-    ui.set_style(bar, &format!("-fx-background-color: {glass}; -fx-background-radius: 99; -fx-border-color: {edge}; -fx-border-radius: 99;"));
-    let chips = ui.hbox(8.0, &[chip, chip2]);
-    let main = ui.vbox(12.0, &[hero, tiles, chips]);
-    ui.set_vgrow(main, Priority::Always);
-    let right = ui.vbox(12.0, &[main, bar]);
-    ui.set_hgrow(right, Priority::Always);
-    let mock = ui.hbox(12.0, &[rail, right]);
-    ui.set_padding(mock, 14.0);
-    ui.set_style(
-        mock,
-        &format!(
-            "-fx-background-color: linear-gradient(to bottom right, {} 0%, {} 55%, #07060a 100%); -fx-background-radius: 16; -fx-border-color: rgba(255,255,255,0.10); -fx-border-radius: 16;",
-            hex(deep),
-            hex(mid)
-        ),
-    );
-    ui.set_min_height(mock, 400.0);
-    ui.set_max_height(mock, 470.0);
+/// Home in miniature, in the theme's colours.
+fn preview(ui: &mut Ui, t: &LauncherTheme) -> NodeId {
+    let mock = crate::screens::theme_preview::sample(ui, t, 320.0);
     let title = widgets::label(ui, "LIVE PREVIEW", &["popover-section"]);
     ui.set_padding(title, 0.0);
     let push = widgets::hspacer(ui);

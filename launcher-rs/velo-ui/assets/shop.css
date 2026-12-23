@@ -26,7 +26,7 @@
 .shop-group { -fx-font-family: "Onest SemiBold"; -fx-font-size: 12.5px; -fx-text-fill: #b4afb7; -fx-padding: 12 11 5 11; }
 .shop-cat { -fx-background-radius: 8; -fx-padding: 0 9 0 11; -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; }
 .shop-cat:hover { -fx-background-color: rgba(255,255,255,0.07); }
-.shop-cat-on, .shop-cat-on:hover { -fx-background-color: #f5f3ee; }
+.shop-cat-on, .shop-cat-on:hover { -fx-background-color: -v-text; }
 .shop-cat-name { -fx-font-family: "Onest Medium"; -fx-font-size: 14.5px; -fx-text-fill: #d6d3cc; }
 .shop-cat-count { -fx-font-family: "Onest Medium"; -fx-font-size: 13px; -fx-text-fill: #b4afb7; }
 .shop-sub { -fx-background-radius: 7; -fx-padding: 0 9 0 38; }
@@ -52,7 +52,7 @@
 .shop-item .segmented-button { -fx-text-fill: #e4e2dc; }
 .shop-item .segmented-button-active { -fx-text-fill: white; }
 .shop-item .stage-crumb { -fx-text-fill: #e4e2dc; }
-.shop-status { -fx-font-family: "Onest Medium"; -fx-font-size: 13.5px; -fx-text-fill: #f5f3ee; }
+.shop-status { -fx-font-family: "Onest Medium"; -fx-font-size: 13.5px; -fx-text-fill: -v-text; }
 .v-btn.shop-liked, .v-btn.shop-liked:hover { -fx-background-color: rgba(255,90,104,0.20); -fx-border-color: rgba(255,90,104,0.65); }
 
 /* gift dialog */
@@ -60,16 +60,16 @@
 .gift-label { -fx-font-family: "Onest Medium"; -fx-font-size: 14px; -fx-text-fill: #e4e2dc; }
 .gift-have { -fx-font-family: "Onest"; -fx-font-size: 13px; -fx-text-fill: #b9b6ae; }
 .gift-error { -fx-font-family: "Onest Medium"; -fx-font-size: 13.5px; -fx-text-fill: #ff8a90; }
-.gift-friend { -fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-width: 1.5; -fx-border-color: transparent; -fx-padding: 5 11 5 6; -fx-font-family: "Onest Medium"; -fx-font-size: 13px; -fx-text-fill: #f5f3ee; -fx-cursor: hand; }
+.gift-friend { -fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 8; -fx-border-radius: 8; -fx-border-width: 1.5; -fx-border-color: transparent; -fx-padding: 5 11 5 6; -fx-font-family: "Onest Medium"; -fx-font-size: 13px; -fx-text-fill: -v-text; -fx-cursor: hand; }
 .gift-friend:hover { -fx-background-color: rgba(255,255,255,0.12); }
-.gift-friend-on, .gift-friend-on:hover { -fx-border-color: #f5f3ee; -fx-background-color: rgba(255,255,255,0.14); }
+.gift-friend-on, .gift-friend-on:hover { -fx-border-color: -v-text; -fx-background-color: rgba(255,255,255,0.14); }
 .gift-done-chip { -fx-background-color: rgba(247,192,74,0.14); -fx-background-radius: 56; }
 
 /* locker */
 .v-locker .locker-items { -fx-background-color: rgba(255,255,255,0.035); -fx-background-radius: 12; }
 .v-locker .locker-cell, .v-locker .locker-cell-worn { -fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 12; -fx-border-radius: 12; -fx-border-width: 2; -fx-border-color: transparent; }
 .v-locker .locker-cell:hover, .v-locker .locker-cell-worn:hover { -fx-background-color: rgba(255,255,255,0.10); }
-.v-locker .locker-cell-worn, .v-locker .locker-cell-worn:hover { -fx-border-color: #f5f3ee; }
+.v-locker .locker-cell-worn, .v-locker .locker-cell-worn:hover { -fx-border-color: -v-text; }
 .v-locker .v-cell-ft, .v-locker .v-cell-ft-on, .v-locker .locker-cell:hover .v-cell-ft { -fx-background-color: transparent; }
 .v-locker .v-cell-ft-on .v-cell-name-on, .v-locker .v-cell-ft-on .locker-worn { -fx-text-fill: -v-text; }
 .v-locker .v-cell-ft-on .locker-worn { -fx-text-fill: -v-mute; }
@@ -81,9 +81,9 @@
 .disc-name { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 42px; -fx-text-fill: white; }
 .disc-live { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14px; -fx-text-fill: white; }
 .disc-dim { -fx-font-family: "Onest"; -fx-font-size: 14px; -fx-text-fill: #b9b3b7; }
-.disc-chip { -fx-background-color: rgba(14,12,15,0.72); -fx-background-radius: 8; -fx-padding: 0 12 0 12; -fx-min-height: 32; -fx-pref-height: 32; -fx-max-height: 32; -fx-font-family: "Onest Medium"; -fx-font-size: 13px; -fx-text-fill: #f5f3ee; -fx-graphic-text-gap: 8; }
-.disc-copy { -fx-background-color: rgba(14,12,15,0.78); -fx-background-radius: 10; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 10; -fx-padding: 0 16 0 16; -fx-min-height: 50; -fx-pref-height: 50; -fx-max-height: 50; -fx-font-family: "Onest Medium"; -fx-font-size: 14px; -fx-text-fill: #f5f3ee; -fx-graphic-text-gap: 9; -fx-cursor: hand; }
-.disc-copy:hover { -fx-background-color: rgba(34,30,36,0.9); }
+.disc-chip { -fx-background-color: -v-glass-hi; -fx-background-radius: 8; -fx-padding: 0 12 0 12; -fx-min-height: 32; -fx-pref-height: 32; -fx-max-height: 32; -fx-font-family: "Onest Medium"; -fx-font-size: 13px; -fx-text-fill: -v-text; -fx-graphic-text-gap: 8; }
+.disc-copy { -fx-background-color: -v-solid; -fx-background-radius: 10; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 10; -fx-padding: 0 16 0 16; -fx-min-height: 50; -fx-pref-height: 50; -fx-max-height: 50; -fx-font-family: "Onest Medium"; -fx-font-size: 14px; -fx-text-fill: -v-text; -fx-graphic-text-gap: 9; -fx-cursor: hand; }
+.disc-copy:hover { -fx-background-color: -v-solid-hi; }
 .disc-join { -fx-background-color: -v-red; -fx-background-radius: 10; -fx-border-color: transparent; -fx-padding: 0 40 0 36; -fx-min-height: 50; -fx-pref-height: 50; -fx-max-height: 50; -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 19px; -fx-text-fill: white; -fx-graphic-text-gap: 10; -fx-cursor: hand; }
 .disc-join:hover { -fx-background-color: -v-red-hover; }
 .disc-thumb { -fx-border-color: rgba(255,255,255,0.22); -fx-border-width: 2; -fx-border-radius: 9; -fx-padding: 2; }
@@ -101,8 +101,8 @@
 .server-page .srv-refresh.frost { -fx-min-width: 36; -fx-pref-width: 36; -fx-max-width: 36; -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; -fx-padding: 0; -fx-background-radius: 10; }
 .server-page .srv-refresh.frost:hover { -fx-background-color: rgba(70,74,86,0.60); }
 .server-page .srv-note.frost { -fx-background-radius: 14; -fx-padding: 22 36 22 36; }
-.server-page .srv-note .label { -fx-text-fill: #f5f3ee; }
-.server-page .disc-head.frost { -fx-background-radius: 10; -fx-padding: 7 14 7 14; -fx-text-fill: #f5f3ee; }
+.server-page .srv-note .label { -fx-text-fill: -v-text; }
+.server-page .disc-head.frost { -fx-background-radius: 10; -fx-padding: 7 14 7 14; -fx-text-fill: -v-text; }
 .server-page .partner-card.frost { -fx-background-radius: 14; }
 /* text on glass over a bright world */
 .server-page .v-search.frost .text-field { -fx-prompt-text-fill: #d6d2d5; }

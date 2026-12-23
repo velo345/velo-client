@@ -76,7 +76,7 @@ fn tile(ui: &mut Ui, host: &Rc<Host>, id: &'static str, name: &str, art: NodeId)
     tile
 }
 
-fn slider_row(ui: &mut Ui, name: &str, low: &str, high: &str, value: f64, on_change: Rc<dyn Fn(&mut Ui, f64)>) -> NodeId {
+fn slider_row(ui: &mut Ui, name: &str, low: &str, high: &str, value: f64, live: bool, on_change: Rc<dyn Fn(&mut Ui, f64)>) -> NodeId {
     let title = widgets::label(ui, name, &["t-strong"]);
     ui.set_min_width(title, 54.0);
     let slider = ui.slider(0.0, 1.0, value);
@@ -97,7 +97,7 @@ fn slider_row(ui: &mut Ui, name: &str, low: &str, high: &str, value: f64, on_cha
         ui.on_mouse_released(slider, move |ui, _| apply(ui));
     }
     ui.listen(slider, Prop::Value, move |ui, s| {
-        if !ui.is_value_changing(s) {
+        if live || !ui.is_value_changing(s) {
             apply(ui);
         }
     });
@@ -134,7 +134,7 @@ pub fn build(ui: &mut Ui, host: Host) -> NodeId {
     let custom = tile(ui, &host, "custom", "Custom", art);
     ui.add(tiles, custom);
     let boxed = ui.vbox(12.0, &[tiles]);
-    let glass = slider_row(ui, "Glass", "Clear", "Dark", host.glass_darkness, host.set_glass_darkness.clone());
+    let glass = slider_row(ui, "Glass", "Clear", "Dark", host.glass_darkness, true, host.set_glass_darkness.clone());
     ui.add(boxed, glass);
     if host.current == "custom" && host.plus {
         let values = Rc::new(Cell::new((host.custom_blur, host.custom_dim)));
@@ -146,6 +146,7 @@ pub fn build(ui: &mut Ui, host: Host) -> NodeId {
             "Sharp",
             "Soft",
             host.custom_blur,
+            false,
             Rc::new(move |ui, value| {
                 v.set((value, v.get().1));
                 s(ui, v.get().0, v.get().1);
@@ -158,6 +159,7 @@ pub fn build(ui: &mut Ui, host: Host) -> NodeId {
             "Bright",
             "Dark",
             host.custom_dim,
+            false,
             Rc::new(move |ui, value| {
                 v.set((v.get().0, value));
                 s(ui, v.get().0, v.get().1);

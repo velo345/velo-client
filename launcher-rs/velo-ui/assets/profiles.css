@@ -25,7 +25,7 @@
 .pf-tabs .snav:hover { -fx-background-color: rgba(255,255,255,0.06); -fx-text-fill: -v-text; }
 .pf-tabs .snav-active, .pf-tabs .snav-active:hover, .pf-tabs .snav-active:focused { -fx-background-color: rgba(255,255,255,0.13); -fx-text-fill: -v-text; }
 .pf-tabs .snav .snav-count { -fx-background-color: rgba(255,255,255,0.15); -fx-background-radius: 9; -fx-padding: 0 6 0 6; -fx-min-width: 19; -fx-min-height: 18; -fx-alignment: center; -fx-text-fill: -v-text; -fx-font-family: "Onest SemiBold"; -fx-font-size: 11.5px; }
-.pf-tabs .snav-active .snav-count { -fx-background-color: #f5f3ee; -fx-text-fill: #161718; }
+.pf-tabs .snav-active .snav-count { -fx-background-color: -v-text; -fx-text-fill: #161718; }
 .pf-tabs .snav .snav-count.pf-warn { -fx-background-color: rgba(240,161,58,0.2); -fx-background-radius: 9; -fx-text-fill: #ffc56b; -fx-padding: 0 6 0 6; }
 .pf-note { -fx-background-color: rgba(240,161,58,0.13); -fx-background-radius: 9; -fx-padding: 8 10 8 14; }
 .pf-note-title { -fx-font-family: "Onest SemiBold"; -fx-font-size: 13px; -fx-text-fill: #ffd394; }
@@ -33,7 +33,7 @@
 .pf-note-show, .pf-note-show:focused { -fx-background-color: rgba(255,255,255,0.10); -fx-border-color: transparent; -fx-background-radius: 7; -fx-text-fill: -v-text; -fx-font-size: 12.5px; -fx-padding: 4 14 4 14; -fx-cursor: hand; }
 
 /* ---- switches: white, as in game ---- */
-.pf-main .v-toggle-on, .st-panel .v-toggle-on { -fx-background-color: #f5f3ee; }
+.pf-main .v-toggle-on, .st-panel .v-toggle-on { -fx-background-color: -v-text; }
 .pf-main .v-toggle-on .v-toggle-knob, .st-panel .v-toggle-on .v-toggle-knob { -fx-background-color: #161718; }
 
 /* ---- installed list ---- */
@@ -50,7 +50,7 @@
 .pf-main .check-box.select-check { -fx-opacity: 0; }
 .pf-main .mod-row:hover .check-box.select-check, .pf-main .mod-card:hover .check-box.select-check, .pf-main .mod-row-selected .check-box.select-check { -fx-opacity: 1; }
 .pf-main .check-box.select-check .box { -fx-background-color: #1a181b; -fx-border-color: rgba(255,255,255,0.22); }
-.pf-main .check-box.select-check:selected .box { -fx-background-color: #f5f3ee; -fx-border-color: #f5f3ee; }
+.pf-main .check-box.select-check:selected .box { -fx-background-color: -v-text; -fx-border-color: -v-text; }
 .pf-main .check-box.select-check:selected .mark { -fx-background-color: #161718; }
 .pk-title { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
 .pk-about { -fx-font-size: 12.5px; -fx-text-fill: -v-mute; }
@@ -96,7 +96,7 @@
 .nw-panel { -fx-padding: 18 20 18 20; }
 .ie-icon, .ie-icon:focused, .ie-icon:pressed { -fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 10; -fx-border-color: transparent; -fx-border-radius: 10; -fx-border-width: 2; -fx-padding: 0; -fx-effect: null; -fx-cursor: hand; -fx-min-width: 48; -fx-pref-width: 48; -fx-max-width: 48; -fx-min-height: 48; -fx-pref-height: 48; -fx-max-height: 48; }
 .ie-icon:hover { -fx-background-color: rgba(255,255,255,0.11); }
-.ie-icon:selected, .ie-icon:selected:hover { -fx-background-color: rgba(255,255,255,0.11); -fx-border-color: #f5f3ee; }
+.ie-icon:selected, .ie-icon:selected:hover { -fx-background-color: rgba(255,255,255,0.11); -fx-border-color: -v-text; }
 .nw-row.ie-row { -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; -fx-background-radius: 8; -fx-border-radius: 8; }
 .nw-title { -fx-font-family: "Gabarito"; -fx-font-weight: 800; -fx-font-size: 24px; -fx-text-fill: -v-text; }
 .nw-step { -fx-font-family: "Onest Medium"; -fx-font-size: 12.5px; -fx-text-fill: -v-dim; -fx-padding: 5 12 5 12; -fx-background-radius: 7; }
@@ -104,7 +104,7 @@
 .nw-card { -fx-padding: 4; -fx-background-radius: 14; -fx-border-color: transparent; -fx-border-radius: 14; -fx-border-width: 2; }
 .nw-card:hover { -fx-background-color: rgba(255,255,255,0.06); }
 .nw-card:focused { -fx-border-color: -v-line2; }
-.nw-card.nw-on { -fx-border-color: #f5f3ee; }
+.nw-card.nw-on { -fx-border-color: -v-text; }
 .nw-blank { -fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 10; }
 .nw-number { -fx-font-family: "Gabarito"; -fx-font-weight: 800; -fx-font-size: 16px; -fx-text-fill: -v-text; }
 .nw-note { -fx-font-size: 12px; -fx-text-fill: -v-mute; }

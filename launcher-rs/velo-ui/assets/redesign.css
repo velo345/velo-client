@@ -4,6 +4,10 @@
 .root {
 	/* tokens; `theme::theme_style` sets them again from the picked theme */
 	-v-ground: #121013;
+	-v-glass: rgba(18,16,19,0.46);
+	-v-glass-hi: rgba(46,42,48,0.66);
+	-v-solid: rgba(26,24,27,0.91);
+	-v-solid-hi: rgba(46,42,48,0.94);
 	-v-side: #0c0b0d;
 	-v-s1: #1a181b;
 	-v-s2: #232024;

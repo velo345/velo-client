@@ -374,10 +374,6 @@ fn manual_check(ui: &mut Ui, status: NodeId) {
 
 // ---- appearance ----
 
-fn css_color(argb: i32) -> String {
-    theme::to_css_rgba(argb)
-}
-
 /// Theme presets and your own themes as small previews; clicking one switches the whole launcher.
 fn theme_picker(app: &Rc<App>, ui: &mut Ui) -> NodeId {
     let tiles = ui.flow(12.0, 12.0, &[]);
@@ -390,21 +386,7 @@ fn theme_picker(app: &Rc<App>, ui: &mut Ui) -> NodeId {
     }
     let current = app.theme().name;
     for candidate in all {
-        let preview = ui.stack(&[]);
-        ui.set_pref_size(preview, 150.0, 84.0);
-        ui.set_min_size(preview, 150.0, 84.0);
-        ui.set_style(preview, &format!("-fx-background-color: {}; -fx-background-radius: 9;", css_color(candidate.background)));
-        let part = |ui: &mut Ui, w: f64, h: f64, color: i32, radius: u8, at: Pos, margin: (f64, f64, f64, f64)| {
-            let r = ui.region();
-            ui.set_max_size(r, w, h);
-            ui.set_style(r, &format!("-fx-background-color: {}; -fx-background-radius: {radius};", css_color(color)));
-            ui.set_child_alignment(r, at);
-            ui.set_margin(r, margin);
-            ui.add(preview, r);
-        };
-        part(ui, 130.0, 8.0, candidate.surface, 3, Pos::TopCenter, (10.0, 0.0, 0.0, 0.0));
-        part(ui, 62.0, 40.0, candidate.surface, 6, Pos::BottomLeft, (0.0, 0.0, 10.0, 10.0));
-        part(ui, 52.0, 16.0, candidate.accent_start, 5, Pos::BottomRight, (0.0, 10.0, 10.0, 0.0));
+        let preview = crate::screens::theme_preview::sample(ui, &candidate, 214.0);
         let name = widgets::label(ui, &candidate.name, &["t-strong"]);
         ui.set_style(name, "-fx-font-size: 12px;");
         let label = ui.hbox(6.0, &[name]);
@@ -434,7 +416,7 @@ fn theme_picker(app: &Rc<App>, ui: &mut Ui) -> NodeId {
     let create = ui.vbox(8.0, &[glyph, words]);
     ui.add_class(create, "dashed-tile");
     ui.set_alignment(create, Pos::Center);
-    ui.set_pref_size(create, 162.0, 120.0);
+    ui.set_pref_size(create, 226.0, 172.0);
     ui.on_mouse_clicked(create, |ui, _| crate::app::app().navigate(ui, "themes"));
     ui.add(tiles, create);
     ui.set_padding(tiles, (10.0, 0.0, 4.0, 0.0));
