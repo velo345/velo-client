@@ -198,9 +198,18 @@ public final class VeloServerClient {
 
 	/** The configured server's base URL, or null if none - shared with {@code RemoteCapeCache}'s downloads. */
 	public static String serverBaseUrl() {
-		VeloNetworkConfig config = VeloNetworkConfig.load();
-		return config.isConfigured() ? config.normalizedUrl() : null;
+		long now = System.currentTimeMillis();
+		if (now - baseUrlReadAt > 2000) {
+			// asked from screens every frame: not a read of network.json each time
+			VeloNetworkConfig config = VeloNetworkConfig.load();
+			baseUrl = config.isConfigured() ? config.normalizedUrl() : null;
+			baseUrlReadAt = now;
+		}
+		return baseUrl;
 	}
+
+	private static volatile String baseUrl;
+	private static volatile long baseUrlReadAt;
 
 	private static void tick() {
 		try {

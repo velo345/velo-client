@@ -38,8 +38,11 @@ public final class VeloPaths {
 		return ROOT;
 	}
 
+	/** Asked several times a tick: one Path, not a new one each time. */
+	private static final Path CONFIG = ROOT.resolve("config");
+
 	public static Path config() {
-		return ROOT.resolve("config");
+		return CONFIG;
 	}
 
 	/** The Minecraft account (dashless uuid) the per-account files belong to; null = none known yet. */
