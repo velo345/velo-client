@@ -65,6 +65,8 @@ public final class DirectPreview extends ClickableWidget {
 	private final TextFieldWidget field;
 	/** Add / Edit Server only: the name field (Direct Connect has none). */
 	private final TextFieldWidget nameField;
+	/** The fields and buttons standing on the card, lifted a shade off it over the title's place. */
+	private final java.util.List<ClickableWidget> standing = new java.util.ArrayList<>();
 	private int panelX;
 	private int panelY;
 	private int panelW;
@@ -146,14 +148,15 @@ public final class DirectPreview extends ClickableWidget {
 		int pad = 12;
 		// title 10, gap 8, [label 8, gap 5, name field 20, gap 8,] label 8, gap 5, field 20, gap 10, entry, gap 10,
 		// [rows of 20, gap 8 each,] buttons 20 - one gap less where the screen is short
+		int titleBlock = net.veloclient.velo.client.gui.window.MenuScene.available() ? 24 : 10;   // over the title's place the heading is the title's big one
 		int nameBlock = nameField != null ? 8 + 5 + 20 + 8 : 0;
 		int extraBlock = rows.size() * (20 + 8);
-		panelH = pad + 10 + 8 + nameBlock + 8 + 5 + 20 + 10 + ENTRY_H + (rows.isEmpty() ? 12 : 10) + extraBlock + 20 + pad;
+		panelH = pad + titleBlock + 8 + nameBlock + 8 + 5 + 20 + 10 + ENTRY_H + (rows.isEmpty() ? 12 : 10) + extraBlock + 20 + pad;
 		panelX = (screen.width - panelW) / 2;
 		panelY = Math.max(4, (screen.height - panelH) / 2);
 		int inner = panelX + pad;
 		int innerW = panelW - pad * 2;
-		int y = panelY + pad + 10 + 8;
+		int y = panelY + pad + titleBlock + 8;
 		if (nameField != null) {
 			nameLabelY = y;
 			VeloSkin.place(nameField, inner, y + 8 + 5, innerW);
@@ -170,6 +173,10 @@ public final class DirectPreview extends ClickableWidget {
 			row.setWidth(innerW);
 			buttonY += 20 + 8;
 		}
+		standing.clear();
+		standing.addAll(rows);
+		standing.add(join);
+		standing.add(cancel);
 		int half = (innerW - 6) / 2;
 		join.setX(inner);
 		join.setY(buttonY);
@@ -242,11 +249,39 @@ public final class DirectPreview extends ClickableWidget {
 	protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
 		update();
 		TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
-		MenuKit.panel(context, panelX, panelY, panelW, panelH, 10);
+		boolean scene = net.veloclient.velo.client.gui.window.MenuScene.available();
+		if (scene) {
+			// the same place as behind the lists, a little further back
+			net.veloclient.velo.client.gui.window.MenuScene.draw(context, screen.width, screen.height, 0.5f);
+			context.fill(0, 0, screen.width, screen.height, 0x5A06080E);
+			net.veloclient.velo.client.gui.title.TitleKit.sheet(context, panelX, panelY, panelW, panelH, net.veloclient.velo.client.gui.title.TitleKit.radius(), 0xC411131A);
+			for (TextFieldWidget w : new TextFieldWidget[] {nameField, field}) {
+				if (w != null) {
+					net.veloclient.velo.client.gui.widget.VeloDraw.fillRounded(context, w.getX() - 7, w.getY() - 6, w.getWidth() + 14, w.getHeight() + 6,
+							Math.min(10f, net.veloclient.velo.client.gui.title.TitleKit.radius()), 0x1CFFFFFF);
+				}
+			}
+			for (ClickableWidget w : standing) {
+				if (w.visible) {
+					net.veloclient.velo.client.gui.widget.VeloDraw.fillRounded(context, w.getX(), w.getY(), w.getWidth(), w.getHeight(),
+							Math.min(w.getHeight() / 2f, net.veloclient.velo.client.gui.title.TitleKit.radius()), 0x1CFFFFFF);
+				}
+			}
+		} else {
+			MenuKit.panel(context, panelX, panelY, panelW, panelH, 10);
+		}
 		int inner = panelX + 12;
 		int innerW = panelW - 24;
 		Text title = MenuKit.uiBold(screen.getTitle().getString());
-		MenuKit.text(context, textRenderer, title, panelX + (panelW - MenuKit.width(textRenderer, title)) / 2, panelY + 13, MenuKit.TEXT);
+		if (scene) {
+			String words = screen.getTitle().getString();
+			if (nameField != null && words.indexOf(' ') < 0) {
+				words += " Server";   // vanilla's "Add" alone says too little as a big heading
+			}
+			net.veloclient.velo.client.gui.title.TitleKit.heading(context, words, panelX + (panelW - net.veloclient.velo.client.gui.title.TitleKit.headingWidth(words)) / 2f, panelY + 24, 0xFFFFFFFF);
+		} else {
+			MenuKit.text(context, textRenderer, title, panelX + (panelW - MenuKit.width(textRenderer, title)) / 2, panelY + 13, MenuKit.TEXT);
+		}
 		if (nameField != null) {
 			MenuKit.text(context, textRenderer, MenuKit.ui(Text.translatableWithFallback("manageServer.enterName", "Server Name").getString()), inner + 1, nameLabelY, MenuKit.TEXT_3);
 		}
