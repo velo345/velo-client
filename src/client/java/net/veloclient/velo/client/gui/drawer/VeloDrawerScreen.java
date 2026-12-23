@@ -47,11 +47,11 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	private static final float REF_H = 540f;
 	/** The full menu (and every page of it) at most this big, and this much screen left free around it. */
 	private static final float FULL_W = 850f;
-	private static final float FULL_H = 468f;
+	private static final float FULL_H = 410f;
 	private static final float FULL_SIDE = 64f;
-	private static final float FULL_TOP = 68f;
+	private static final float FULL_TOP = 126f;
 	/** The panel stops this much short of the screen's top and bottom margin. */
-	private static final float PANEL_INSET = 22f;
+	private static final float PANEL_INSET = 50f;
 	private static final float DW = 300f;   // drawer width
 	private static final float M = 10f;     // gap to the screen edge
 	private static final float HEADER = 44f;

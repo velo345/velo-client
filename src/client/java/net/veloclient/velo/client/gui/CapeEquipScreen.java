@@ -606,7 +606,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 			int[] last = chips.get(chips.size() - 1);
 			ph = Math.min(ph, last[1] + last[3] + 8 - py);
 		}
-		VeloDraw.fillRounded(context, px, py, showcaseW(), ph, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x12FFFFFF));
+		VeloDraw.fillRounded(context, px, py, showcaseW(), ph, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x8C14161C));
 		VeloDraw.strokeRounded(context, px, py, showcaseW(), ph, 8, 0x10FFFFFF);
 		MenuKit.text(context, font, MenuKit.uiBold("Loadouts"), px + 10, py + 9, MenuKit.TEXT);
 		for (int[] c : loadoutChips(font)) {
