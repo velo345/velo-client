@@ -230,6 +230,48 @@ public final class UiShots {
 		list.mouseClicked(new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(0, 0)), false);
 	}
 
+	/** only=keybinds: the drawn keyboard and mouse, at two GUI scales and on a few chosen setups. */
+	private static void keybindShots(net.minecraft.client.MinecraftClient client) {
+		var screen = new net.veloclient.velo.client.gui.VeloKeybindsScreen[1];
+		add(10, () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride("glass"));
+		for (int scale : new int[] {3, 2}) {
+			add(10, () -> {
+				client.options.getGuiScale().setValue(scale);
+				client.onResolutionChanged();
+				screen[0] = new net.veloclient.velo.client.gui.VeloKeybindsScreen(null);
+				screen[0].keyboardForTour("key.keyboard.v", false);
+				client.setScreen(screen[0]);
+			});
+			add(50, () -> { });
+			shot(client, "kb-auto-" + scale);
+			add(10, () -> screen[0].keyboardForTour("key.mouse.left", true));
+			add(20, () -> { });
+			shot(client, "kb-setup-" + scale);
+			add(10, () -> {
+				screen[0].keyboardForTour("key.keyboard.f", false);
+				net.veloclient.velo.client.input.InputDevices.chooseSize(net.veloclient.velo.client.input.InputDevices.Size.TKL);
+				net.veloclient.velo.client.input.InputDevices.chooseIso(false);
+				net.veloclient.velo.client.input.InputDevices.chooseMouse(net.veloclient.velo.client.input.InputDevices.MouseKind.MMO);
+			});
+			add(20, () -> { });
+			shot(client, "kb-tkl-mmo-" + scale);
+			add(10, () -> {
+				net.veloclient.velo.client.input.InputDevices.chooseSize(net.veloclient.velo.client.input.InputDevices.Size.P65);
+				net.veloclient.velo.client.input.InputDevices.chooseIso(true);
+				net.veloclient.velo.client.input.InputDevices.chooseMouse(net.veloclient.velo.client.input.InputDevices.MouseKind.SYMMETRIC);
+			});
+			add(20, () -> { });
+			shot(client, "kb-65-sym-" + scale);
+			add(10, () -> {
+				net.veloclient.velo.client.input.InputDevices.chooseSize(null);
+				net.veloclient.velo.client.input.InputDevices.chooseIso(null);
+				net.veloclient.velo.client.input.InputDevices.chooseMouse(null);
+				client.setScreen(null);
+			});
+		}
+		add(10, () -> net.veloclient.velo.VeloClient.LOGGER.info("[UiShots] devices {}", net.veloclient.velo.client.input.InputDevices.detected()));
+	}
+
 	private static void plan(net.minecraft.client.MinecraftClient client) {
 		String only = System.getProperty("velo.uiShots.only", "");
 		// A safe spot in the open: creative, on a platform in the sky, at noon.
@@ -249,6 +291,10 @@ public final class UiShots {
 		}
 		if (only.equals("servers")) {
 			serverShots(client);
+			return;
+		}
+		if (only.equals("keybinds")) {
+			keybindShots(client);
 			return;
 		}
 		for (String look : new String[] {"classic", "glass"}) {

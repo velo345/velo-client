@@ -106,6 +106,11 @@ public final class VeloKeybindsScreen extends VeloWindow {
 	}
 
 	/** Dev-only (screenshot tour): open the list on Movement and Gameplay. */
+	public void keyboardForTour(String keyId, boolean setup) {
+		mapView = true;
+		map.tour(keyId, setup);
+	}
+
 	public static void expandForTour() {
 		mapView = false;
 		EXPANDED.add("minecraft:movement");
@@ -466,6 +471,7 @@ public final class VeloKeybindsScreen extends VeloWindow {
 
 	@Override
 	public boolean keyPressed(net.minecraft.client.input.KeyInput input) {
+		map.observeKey(input.key());
 		if (listening != null) {
 			KeyBinding binding = listening;
 			listening = null;
@@ -486,6 +492,9 @@ public final class VeloKeybindsScreen extends VeloWindow {
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		if (mapView) {
+			map.observeButton(click.button());
+		}
 		if (listening != null) {
 			KeyBinding binding = listening;
 			listening = null;
