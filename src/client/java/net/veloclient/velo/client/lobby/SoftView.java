@@ -10,7 +10,7 @@ import java.util.stream.IntStream;
  */
 final class SoftView {
 
-	static final int W = 384, H = 216;
+	static final int W = 640, H = 360;
 
 	/** What the game says about each palette entry: its colour (0xRRGGBB) and whether rays stop at it. */
 	record Palette(int[] color, boolean[] solid, boolean[] fluid) {
@@ -93,10 +93,39 @@ final class SoftView {
 				depth[py * W + px] = (float) hit[0];
 			}
 		});
+		// silhouettes (horizon, block edges against the sky): four rays there instead of one, or they upscale as stairs
+		final int[] one = out.clone();
+		IntStream.range(0, H).parallel().forEach(py -> {
+			double[] hit = new double[1];
+			for (int px = 0; px < W; px++) {
+				int i = py * W + px;
+				if (!(px + 1 < W && differs(one[i], one[i + 1]) || px > 0 && differs(one[i], one[i - 1])
+						|| py + 1 < H && differs(one[i], one[i + W]) || py > 0 && differs(one[i], one[i - W]))) {
+					continue;
+				}
+				int red = 0, green = 0, blue = 0;
+				for (int k = 0; k < 4; k++) {
+					double u = ((px + 0.25 + 0.5 * (k & 1)) / W * 2 - 1 - shift) * tanX;
+					double v = (1 - (py + 0.25 + 0.5 * (k >> 1)) / H * 2) * tanY;
+					double dx = f[0] + r[0] * u + up[0] * v, dy = f[1] + up[1] * v, dz = f[2] + r[2] * u + up[2] * v;
+					double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+					hit[0] = Double.MAX_VALUE;
+					int c = trace(look, sun, ox, oy, oz, dx / len, dy / len, dz / len, seconds, hit);
+					red += c >> 16 & 255;
+					green += c >> 8 & 255;
+					blue += c & 255;
+				}
+				out[i] = one[i] & 0xFF000000 | red / 4 << 16 | green / 4 << 8 | blue / 4;
+			}
+		});
 		if (skin != null && presence > 0) {
 			player(look, sun, out, depth, new double[] {ox, oy, oz}, f, r, up, tanX, tanY, shift, LobbyPlayer.placed(d, skin.slim(), seconds, presence), skin.argb());
 		}
 		return out;
+	}
+
+	private static boolean differs(int a, int b) {
+		return Math.abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.abs((a & 255) - (b & 255)) > 20;
 	}
 
 	boolean fullAt(int x, int y, int z) {
