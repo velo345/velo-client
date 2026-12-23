@@ -48,7 +48,7 @@ final class SoftLobby {
 	private static volatile SoftView.Skin skin;
 	private static boolean skinAsked;
 	private static volatile float presence;
-	private static volatile int[] frame;
+	private static volatile Picture frame;
 	private static volatile long lastDraw;
 	private static volatile int wantedStyle;
 	private static volatile float shiftNow;
@@ -56,7 +56,20 @@ final class SoftLobby {
 
 	private static NativeImage image;
 	private static NativeImageBackedTexture texture;
-	private static int[] uploaded;
+	private static Picture uploaded;
+	static volatile long draggedAt;
+
+	/** A finished picture, the camera it was taken with and whether you are painted into it. */
+	record Picture(int[] pixels, float[] camera, boolean figure) {
+	}
+
+	static Picture shown() {
+		return uploaded;
+	}
+
+	static SoftView view() {
+		return view;
+	}
 	private static float shift;
 	private static long lastFrameNs = System.nanoTime();
 
@@ -123,7 +136,8 @@ final class SoftLobby {
 			presence = Lobby.presence(view);
 			wantedStyle = Lobby.style();
 			lastDraw = now;
-			int[] latest = frame;
+			LobbyPlayer.step(view.data(), view::fullAt, view.age(), dt);
+			Picture latest = frame;
 			if (latest != uploaded) {
 				upload(latest);
 			}
@@ -198,7 +212,9 @@ final class SoftLobby {
 					loadingKey = null;
 					return;
 				}
-				SoftView next = new SoftView(data, palette(data));
+				SoftView.Palette colors = palette(data);
+				data.y = LobbyPlayer.ground(data, (x, y, z) -> colors.solid()[data.blocks[SceneData.index(x, y, z)]], true);
+				SoftView next = new SoftView(data, colors);
 				preparedKey = key;
 				prepared = next;
 			} catch (RuntimeException | LinkageError e) {
@@ -318,9 +334,12 @@ final class SoftLobby {
 						continue;
 					}
 					long start = System.nanoTime();
-					frame = v.render(wantedStyle, v.age(), shiftNow, skin, presence);
+					SoftView.Skin wears = Lobby.figureOutside() ? null : skin;
+					int[] pixels = v.render(wantedStyle, v.age(), shiftNow, wears, presence);
+					frame = new Picture(pixels, v.lastCamera, wears != null);
 					long took = (System.nanoTime() - start) / 1_000_000L;
-					Thread.sleep(Math.max(15, 90 - took));
+					boolean dragging = start - draggedAt < 600_000_000L;
+					Thread.sleep(dragging ? Math.max(2, 33 - took) : Math.max(15, 90 - took));
 				}
 			} catch (InterruptedException | RuntimeException e) {
 				if (e instanceof RuntimeException) {
@@ -334,7 +353,7 @@ final class SoftLobby {
 		worker.start();
 	}
 
-	private static void upload(int[] pixels) {
+	private static void upload(Picture pixels) {
 		if (texture == null) {
 			image = new NativeImage(SoftView.W, SoftView.H, false);
 			texture = new SmoothTexture(image);
@@ -342,7 +361,7 @@ final class SoftLobby {
 		}
 		for (int y = 0; y < SoftView.H; y++) {
 			for (int x = 0; x < SoftView.W; x++) {
-				image.setColorArgb(x, y, pixels[y * SoftView.W + x]);
+				image.setColorArgb(x, y, pixels.pixels()[y * SoftView.W + x]);
 			}
 		}
 		texture.upload();

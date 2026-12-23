@@ -96,12 +96,38 @@ public final class UiShots {
 			} catch (ReflectiveOperationException e) {
 				net.veloclient.velo.VeloClient.LOGGER.error("[UiShots] no fake song", e);
 			}
+		} else if (m == 100 || m == 200) {
+			wearForTheShot();
 		} else if (m == 260) {
 			net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-title.png", client.getFramebuffer(), 1, msg -> { });
-		} else if (m == 280) {
+		} else if (m == 270) {
+			net.veloclient.velo.client.lobby.Lobby.drag(310f, 110f);   // what a drag to the right and down does
+		} else if (m == 360) {
+			net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-title2.png", client.getFramebuffer(), 1, msg -> { });
+		} else if (m == 380) {
 			media.setEnabled(mediaWasOn);
 			client.scheduleStop();
 		}
+	}
+
+	/** Tries one of everything on (nothing is bought or saved), to see it all reaches the title screen's player. */
+	private static void wearForTheShot() {
+		var cloak = net.veloclient.velo.client.cosmetics.CapeManager.library().values().stream().findFirst();
+		cloak.ifPresent(net.veloclient.velo.client.cosmetics.CapeManager::setPreviewOverride);
+		var wings = net.veloclient.velo.client.cosmetics.wings.WingsManager.catalog();
+		if (!wings.isEmpty()) {
+			// (a pair the throwaway home has downloaded before, else the first one)
+			net.veloclient.velo.client.cosmetics.wings.WingsManager.setPreview(wings.stream().anyMatch(w -> w.id().equals("phoenix"))
+					? "phoenix" : wings.get(0).id());
+		}
+		java.util.Set<String> slots = new java.util.HashSet<>();
+		for (var item : net.veloclient.velo.client.cosmetics.wear.WearManager.all()) {
+			if (slots.add(item.slot())) {
+				net.veloclient.velo.client.cosmetics.wear.WearManager.setPreview(item.slot(), item.id());
+			}
+		}
+		net.veloclient.velo.dev.pets.PetsModule.tourShoulder("cat", 1.0, false);
+		net.veloclient.velo.VeloClient.LOGGER.info("[UiShots] trying on: cloak {}, {} wings, wear slots {}", cloak.isPresent(), wings.size(), slots);
 	}
 
 	/** Dev: the menu's transitions held at fixed points, to look at them frame by frame. */

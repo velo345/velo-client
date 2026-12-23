@@ -39,6 +39,9 @@ public final class Lobby {
 	/** How much of you stands in {@code shown}: comes together when the place appears, comes apart once {@link #leave} was told. */
 	static float presence(Object shown) {
 		long now = System.nanoTime();
+		if (shown != place) {
+			LobbyPlayer.rest(); // another place: from the front again
+		}
 		if (shown != place || now - seen > 700_000_000L) {
 			place = shown;
 			born = now + 350_000_000L; // the place fades in first
@@ -56,6 +59,95 @@ public final class Lobby {
 		} else if (left == 0) {
 			left = System.nanoTime();
 		}
+	}
+
+	// the screen over the place draws you itself (with everything you wear): the place leaves its own figure out
+	private static volatile boolean figureOutside;
+
+	public static void figureOutside(boolean outside) {
+		figureOutside = outside;
+	}
+
+	static boolean figureOutside() {
+		return figureOutside;
+	}
+
+	/**
+	 * Where you stand in the drawn picture, in GUI pixels: the point halfway up your body, how many pixels a block is
+	 * there, how far you are turned from the viewer (degrees), how far the camera looks down (radians) and how much of
+	 * you has arrived (0..1).
+	 */
+	public record Stand(float x, float y, float pixelsPerBlock, float yaw, float pitch, float presence) {
+	}
+
+	/** {@link Stand} at the point {@code above} blocks over your feet, or null while the place has nowhere to stand yet. */
+	public static Stand stand(int width, int height, float above) {
+		float[] eye = new float[3], to = new float[3];
+		float screenShift, tanX, tanY, arrived;
+		float picX = 0, picY = 0, picW = width, picH = height;
+		SceneData data;
+		//? if >=26.1 {
+		/*if (!ready()) {
+			return null;
+		}
+		data = view.data;
+		LobbyPlayer.shot(data, view::full, view.age(), eye, to);
+		screenShift = shift;
+		var window = net.minecraft.client.Minecraft.getInstance().getWindow();
+		float aspect = window.getWidth() / (float) Math.max(1, window.getHeight());
+		tanX = Math.min(0.404f * aspect, 1.1f);
+		tanY = tanX / aspect;
+		arrived = presence(view);
+		*///?} else if <26 {
+		SoftLobby.Picture picture = SoftLobby.shown();
+		SoftView view = SoftLobby.view();
+		if (picture == null || view == null || picture.figure()) {
+			return null;
+		}
+		data = view.data();
+		float[] c = picture.camera();
+		System.arraycopy(c, 0, eye, 0, 3);
+		System.arraycopy(c, 3, to, 0, 3);
+		screenShift = c[6];
+		tanY = 0.404f;
+		tanX = tanY * SoftView.W / SoftView.H;
+		float scale = Math.max(width / (float) SoftView.W, height / (float) SoftView.H);
+		picW = Math.round(SoftView.W * scale);
+		picH = Math.round(SoftView.H * scale);
+		picX = (width - (int) picW) / 2;
+		picY = (height - (int) picH) / 2;
+		arrived = presence(view);
+		//?} else {
+		/*if (true) {
+			return null;
+		}
+		*///?}
+		//? if <26 || >=26.1 {
+		double fx = to[0] - eye[0], fy = to[1] - eye[1], fz = to[2] - eye[2];
+		double length = Math.sqrt(fx * fx + fy * fy + fz * fz), flat = Math.sqrt(fx * fx + fz * fz);
+		fx /= length;
+		fy /= length;
+		fz /= length;
+		double rx = -(to[2] - eye[2]) / flat, rz = (to[0] - eye[0]) / flat;
+		double ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+		double px = data.x - eye[0], py = data.y + above - eye[1], pz = data.z - eye[2];
+		double depth = px * fx + py * fy + pz * fz;
+		if (depth < 0.3) {
+			return null;
+		}
+		double u = (px * rx + pz * rz) / depth / tanX, v = (px * ux + py * uy + pz * uz) / depth / tanY;
+		float x = picX + (float) ((u + screenShift + 1) / 2) * picW;
+		float y = picY + (float) ((1 - v) / 2) * picH;
+		float ppb = (float) (picH / 2 / (tanY * depth));
+		float yaw = wrap(data.yaw - (float) Math.toDegrees(Math.atan2(-px, pz)));
+		float pitch = (float) Math.atan2(-py, Math.sqrt(px * px + pz * pz));
+		return new Stand(x, y, ppb, yaw, pitch, arrived);
+		//?}
+	}
+
+	private static float wrap(float degrees) {
+		float d = degrees % 360;
+		return d > 180 ? d - 360 : d < -180 ? d + 360 : d;
 	}
 
 	private static final String[] STYLES = {"Off", "Clear", "Dusk", "Misty"};
@@ -164,6 +256,7 @@ public final class Lobby {
 			float dt = Math.min(0.1f, (now - lastDraw) / 1e9f);
 			lastDraw = now;
 			shift += (target - shift) * Math.min(1f, dt * 4f);
+			LobbyPlayer.step(view.data, view::full, view.age(), dt);
 			wanted = true; // drawn by paint()
 			// a short fade from black so the picture never pops in
 			float fade = 1f - view.age() / 0.9f;
@@ -265,8 +358,17 @@ public final class Lobby {
 	public static void slot(int slot, UUID uuid, String name) {
 	}
 
-	/** Turns a player by a mouse drag (GUI pixels); springs back a few seconds after the last drag. */
-	public static void spin(int slot, double dragX) {
+	/** A mouse drag in screen pixels: left and right circles you, up and down raises and lowers the camera. */
+	public static void drag(float dx, float dy) {
+		LobbyPlayer.drag(dx, dy);
+		//? if <26 {
+		SoftLobby.draggedAt = System.nanoTime();
+		//?}
+	}
+
+	/** Back to the first view. */
+	public static void rest() {
+		LobbyPlayer.rest();
 	}
 
 	/** The slot under the mouse (GUI pixels), or -1. */
@@ -412,6 +514,7 @@ public final class Lobby {
 					return;
 				}
 				SceneLevel level = new SceneLevel(data);
+				data.y = LobbyPlayer.ground(data, (x, y, z) -> !level.state(x, y, z).isAir(), false);
 				mesher = new SceneMesher(level, models, fluids, colors, eye(data, level));
 				mesher.build();
 				float[][] shapes = new float[level.palette.length][];

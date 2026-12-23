@@ -22,38 +22,105 @@ final class LobbyPlayer {
 	private LobbyPlayer() {
 	}
 
+	// ---- dragging the camera around you (the launcher's numbers) ----
+
+	/** Height of the figure in blocks. */
+	static final float TALL = 32 * PIXEL;
+
+	private static float goalTurn, goalUp;
+	private static volatile float turn, up, lift, pull = 1;
+	private static volatile SceneData eased;
+
+	/** A drag in screen pixels: left and right circles you, up and down raises and lowers the camera. Render thread. */
+	static void drag(float dx, float dy) {
+		goalTurn += dx * 0.009f;
+		goalUp = Math.max(-0.7f, Math.min(3.5f, goalUp + dy * 0.012f));
+	}
+
+	/** Back to the first view. Render thread. */
+	static void rest() {
+		goalTurn = goalUp = turn = up = 0;
+		eased = null;
+	}
+
+	/** Once per drawn frame: glides towards the dragged view, so a wall behind you moves the camera softly. */
+	static void step(SceneData data, Full full, float seconds, float dt) {
+		float k = Math.min(1, (1 - (float) Math.exp(-dt * 5)) * 1.4f);
+		turn += (goalTurn - turn) * k;
+		up += (goalUp - up) * k;
+		float[] want = clear(data, full, orbit(data, seconds, new float[3], new float[3]));
+		float e = eased == data ? Math.min(1, dt * 7) : 1;
+		lift += (want[0] - lift) * e;
+		pull += (want[1] - pull) * e;
+		eased = data;
+	}
+
+	/** The height of the ground under the spot: a place saved mid-jump, or drawn with whole cubes, still has you standing. */
+	static float ground(SceneData data, Full solid, boolean cubes) {
+		int top = (int) Math.floor(data.y - 0.01f);
+		int found = -1;
+		for (float[] corner : new float[][] {{0, 0}, {-0.3f, -0.3f}, {0.3f, -0.3f}, {-0.3f, 0.3f}, {0.3f, 0.3f}}) {
+			int x = (int) Math.floor(data.x + corner[0]), z = (int) Math.floor(data.z + corner[1]);
+			for (int y = top; y >= 0 && y > found; y--) {
+				if (SceneData.inside(x, y, z) && solid.at(x, y, z)) {
+					found = y;
+					break;
+				}
+			}
+		}
+		return found >= 0 && (cubes || found < top) ? found + 1 : data.y;
+	}
+
 	// ---- the camera ----
 
 	/** {@code eye} and {@code to} for the screen's picture: in front of the player, drifting around them a few degrees. */
 	static void shot(SceneData data, Full full, float seconds, float[] eye, float[] to) {
+		orbit(data, seconds, eye, to);
+		float raise = lift, near = pull;
+		if (eased != data) {
+			float[] want = clear(data, full, eye);
+			raise = want[0];
+			near = want[1];
+		}
+		eye[1] += raise;
+		float[] mid = {data.x, data.y + 1f, data.z};
+		for (int i = 0; i < 3; i++) {
+			eye[i] = mid[i] + (eye[i] - mid[i]) * near;
+			to[i] = mid[i] + (to[i] - mid[i]) * near;
+		}
+	}
+
+	// the camera before it dodges blocks; returns eye
+	private static float[] orbit(SceneData data, float seconds, float[] eye, float[] to) {
 		double yaw = Math.toRadians(data.yaw) + 0.09 * Math.sin(seconds * 0.11) + 0.03 * Math.sin(seconds * 0.043 + 2);
 		float fx = (float) -Math.sin(yaw), fz = (float) Math.cos(yaw), rx = -fz, rz = fx;
-		eye[0] = data.x - fx * 6.2f - rx * 0.7f;
-		eye[1] = data.y + 1.6f;
-		eye[2] = data.z - fz * 6.2f - rz * 0.7f;
+		float ex = -fx * 6.2f - rx * 0.7f, ez = -fz * 6.2f - rz * 0.7f;
+		float cos = (float) Math.cos(turn), sin = (float) Math.sin(turn);
+		eye[0] = data.x + ex * cos + ez * sin;
+		eye[1] = data.y + 1.6f + up;
+		eye[2] = data.z - ex * sin + ez * cos;
 		to[0] = data.x;
 		to[1] = data.y + 1.25f;
 		to[2] = data.z;
-		float best = -1, lift = 0;
+		return eye;
+	}
+
+	// {how far up, how much of the way out} keeps the view of you free
+	private static float[] clear(SceneData data, Full full, float[] eye) {
+		float best = -1, raise = 0;
 		for (float l : new float[] {0, 0.5f, 1.1f, 1.9f, 2.9f}) {
 			float k = free(full, data, eye[0], eye[1] + l, eye[2]);
 			if (k >= 0.95f) {
 				best = 1;
-				lift = l;
+				raise = l;
 				break;
 			}
 			if (k > best + 0.12f) {
 				best = k;
-				lift = l;
+				raise = l;
 			}
 		}
-		eye[1] += lift;
-		float pull = Math.max(0.3f, best);
-		float[] mid = {data.x, data.y + 1f, data.z};
-		for (int i = 0; i < 3; i++) {
-			eye[i] = mid[i] + (eye[i] - mid[i]) * pull;
-			to[i] = mid[i] + (to[i] - mid[i]) * pull;
-		}
+		return new float[] {raise, Math.max(0.3f, best)};
 	}
 
 	// how much of the way from the player's head to the camera is free of full blocks

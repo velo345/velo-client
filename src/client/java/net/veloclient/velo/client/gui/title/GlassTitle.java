@@ -43,6 +43,11 @@ final class GlassTitle {
 	/** What goes on top of the blur. */
 	private static final List<Runnable> PAINT = new ArrayList<>();
 
+	// the drag that turns the camera around you
+	private static boolean dragging, wasDown;
+	private static int lastX, lastY;
+	private static long dragSeen;
+
 	private GlassTitle() {
 	}
 
@@ -91,7 +96,9 @@ final class GlassTitle {
 	}
 
 	private static void icon(DrawContext context, String name, float cx, float cy, float size, int color) {
-		TitleMenu.d1Icon(context, Identifier.of("velo-client", "textures/icon/title/" + name + ".png"), ICON_SRC, cx, cy, size, color);
+		Identifier texture = name.startsWith("nav:") ? VeloNavIcons.of(name.substring(4))
+				: Identifier.of("velo-client", "textures/icon/title/" + name + ".png");
+		TitleMenu.d1Icon(context, texture, ICON_SRC, cx, cy, size, color);
 	}
 
 	/** A sheet of glass: blurred behind, tinted, with the light catching its top edge. */
@@ -126,8 +133,12 @@ final class GlassTitle {
 		MenuKit.hGradient(context, 0, 0, half, height, 0x8C06080E, 0x0D06080E);
 		MenuKit.hGradient(context, half, 0, width - half, height, 0x0D06080E, 0x4006080E);
 		String name = MenuInfo.username();
-		if (!essential && !TitleScreenTheme.lobbyShown() && EntityPreviewWidget.STANDING) {
-			figure(context, width, height);
+		if (!essential && EntityPreviewWidget.STANDING) {
+			if (TitleScreenTheme.lobbyShown()) {
+				inPlace(context, width, height);
+			} else {
+				figure(context, width, height);
+			}
 		}
 
 		ClickableWidget single = TitleMenu.deckButton(byKey, "menu.singleplayer", essential);
@@ -135,16 +146,12 @@ final class GlassTitle {
 		ClickableWidget options = TitleMenu.deckButton(byKey, "menu.options", essential);
 		ClickableWidget quit = TitleMenu.deckButton(byKey, "menu.quit", essential);
 		ClickableWidget realms = TitleMenu.deckButton(byKey, "menu.online", essential);
-		if (realms != null) {
-			TitleMenu.deckPlace(realms, -10000, -10000, 1, 1);   // not part of this menu
-		}
-
 		float shift = (height - m(1080)) / 2f;
 		int left = r(112);
 
 		// ---- logo ----
 		int logo = r(82);
-		float logoCy = m(238) + shift;
+		float logoCy = m(335) + shift;
 		float enter = slide(open, 0);
 		int lx = left - Math.round(28 * (1 - enter));
 		PAINT.add(() -> {
@@ -153,10 +160,10 @@ final class GlassTitle {
 		});
 		TitleMenu.placeLogoSpot(left, Math.round(logoCy - logo / 2f), logo);
 
-		// ---- Singleplayer, Multiplayer, Modules ----
-		ClickableWidget[] entries = {single, multi, modules};
-		String[] words = {"Singleplayer", "Multiplayer", "Modules"};
-		String[] pictures = {"globe", "server", "grid"};
+		// ---- Singleplayer, Multiplayer, Realms, Modules ----
+		ClickableWidget[] entries = {single, multi, realms, modules};
+		String[] words = {"Singleplayer", "Multiplayer", "Realms", "Modules"};
+		String[] pictures = {"globe", "server", "nav:d_cloud", "grid"};
 		int active = 0;
 		for (int i = 0; i < entries.length; i++) {
 			if (entries[i] != null && mouseX >= left && mouseX < left + r(430) && mouseY >= r(420 + i * 76) + Math.round(shift)
@@ -194,7 +201,7 @@ final class GlassTitle {
 		}
 
 		// ---- Options, Locker, Store ----
-		int rowY = r(654) + Math.round(shift);
+		int rowY = r(730) + Math.round(shift);
 		float rowEnter = 28 * (1 - slide(open, 4));
 		int ox = left - Math.round(rowEnter);
 		small(context, renderer, options, ox, rowY, r(138), "gear", options == null ? "Options" : words(options, "Options"), white, mouseX, mouseY);
@@ -221,11 +228,20 @@ final class GlassTitle {
 			ex += w + r(11);
 		}
 		int square = r(44);
+		ClickableWidget language = null, accessibility = null;
 		for (TitleMenu.Icon extra : icons) {
 			ClickableWidget widget = extra.widget();
 			env.undraw(widget);
-			if (extra.key().equals("language") || extra.key().equals("accessibility") || extra.key().equals("friends")) {
-				TitleMenu.deckPlace(widget, -10000, -10000, 1, 1);   // both are in Options; Friends has its own button
+			if (extra.key().equals("language")) {
+				language = widget;   // top right
+				continue;
+			}
+			if (extra.key().equals("accessibility")) {
+				accessibility = widget;
+				continue;
+			}
+			if (extra.key().equals("friends")) {
+				TitleMenu.deckPlace(widget, -10000, -10000, 1, 1);   // Friends has its own button
 				continue;
 			}
 			if (ex + square > width / 2) {
@@ -257,6 +273,14 @@ final class GlassTitle {
 			int fx = tx;
 			PAINT.add(() -> VeloDraw.fillCircle(context, fx + square - m(9), ty + m(9), m(4), MenuKit.GREEN));
 		}
+		if (accessibility != null) {
+			tx -= square + r(10);
+			square(context, accessibility, tx, ty, square, "nav:accessibility", mouseX, mouseY);
+		}
+		if (language != null) {
+			tx -= square + r(10);
+			square(context, language, tx, ty, square, "nav:language", mouseX, mouseY);
+		}
 		Text who = MenuKit.fit(renderer, font(name == null || name.isEmpty() ? "Player" : name, "label"), r(220));
 		int chipW = Math.round(m(8 + 32 + 12 + 14) + MenuKit.width(renderer, who));
 		int cx = tx - r(10) - chipW;
@@ -276,7 +300,7 @@ final class GlassTitle {
 		// ---- bottom right: the song, the last server above it ----
 		int cardW = r(470);
 		int cardX = width - r(32) - cardW + Math.round(28 * (1 - slide(open, 3)));
-		int bottom = height - Math.max(r(32), 12);
+		int bottom = height - Math.max(r(34), 14);   // the copyright line runs below
 		MediaState song = null;
 		if (MediaControls.available()) {
 			NowPlaying.syncCover();
@@ -299,6 +323,10 @@ final class GlassTitle {
 		Text versions = font("Minecraft " + mc + " · Velo", "small");
 		PAINT.add(() -> text(context, renderer, versions, left, height - m(32) - m(7), 14, 0x80FFFFFF));
 
+		if (TitleMenu.copyright != null && !essential) {
+			copyright(context, renderer, env, width, height, mouseX, mouseY);
+		}
+
 		TitleMenu.storeCard.place(0, 0, 0, 0, false);
 		TitleMenu.discoverRow.place(0, 0, 0, 0, false);
 
@@ -310,12 +338,100 @@ final class GlassTitle {
 			paint.run();
 		}
 		PAINT.clear();
+		drag(env, mouseX, mouseY);
 		if (essential) {
 			TitleMenu.anchorForEssential(byKey, width, left + r(430));
 		}
 	}
 
-	/** You with every cosmetic you wear, and your pet. */
+	/** Vanilla's line, still the way to the credits, but thin and faint in the very corner. */
+	private static void copyright(DrawContext context, TextRenderer renderer, TitleMenu.Env env, int width, int height, int mouseX,
+			int mouseY) {
+		ClickableWidget widget = TitleMenu.copyright;
+		env.undraw(widget);
+		Text line = MenuKit.inFont(widget.getMessage().getString(), "title_fine");
+		int w = MenuKit.width(renderer, line);
+		int x = width - w - 4, y = height - 9;
+		TitleMenu.deckPlace(widget, x, y, w, 8);
+		int color = TitleMenu.hovered(mouseX, mouseY, widget) ? 0xD0FFFFFF : 0x60FFFFFF;
+		PAINT.add(() -> {
+			context.getMatrices().pushMatrix();
+			context.getMatrices().translate(x, y);
+			MenuKit.text(context, renderer, line, 0, 0, color);
+			context.getMatrices().popMatrix();
+		});
+	}
+
+	/**
+	 * You on the ground of the 3D place, with everything you wear and your pet: drawn where the place's camera sees your
+	 * spot, turned and tilted as it looks at you. The only player in the frame: the place leaves its own out.
+	 */
+	private static void inPlace(DrawContext context, int width, int height) {
+		float half = net.veloclient.velo.client.gui.widget.MenuAvatar.HEIGHT / 2f;
+		net.veloclient.velo.client.lobby.Lobby.Stand stand = net.veloclient.velo.client.lobby.Lobby.stand(width, height, half);
+		if (stand == null || stand.presence() < 0.35f) {
+			return;
+		}
+		int size = Math.max(8, Math.min(Math.round(height * 0.6f), Math.round(stand.pixelsPerBlock())));
+		int cx = Math.round(stand.x()), cy = Math.round(stand.y());
+		shadow(context, cx, stand.y() + half * size, size, stand.pitch());
+		net.veloclient.velo.dev.pets.PetsModule.besideMenuAvatar(net.veloclient.velo.client.util.ClientCompat.currentScreen());
+		EntityPreviewWidget.drawStanding(context, cx - size * 2, cy - size * 8 / 5, cx + size * 2, cy + size * 8 / 5, size, stand.yaw(),
+				stand.pitch());
+	}
+
+	/** A soft patch of shade under the feet, flatter the lower the camera. */
+	private static void shadow(DrawContext context, int cx, float feet, int size, float pitch) {
+		float flat = Math.max(0.16f, (float) Math.sin(Math.max(0f, pitch)));
+		for (int ring = 0; ring < 4; ring++) {
+			float rx = size * (0.55f - ring * 0.1f), ry = Math.max(1f, rx * flat);
+			// an ellipse, one row at a time
+			for (int y = (int) Math.floor(feet - ry); y < Math.ceil(feet + ry); y++) {
+				float off = (y + 0.5f - feet) / ry;
+				int half = off * off < 1f ? Math.round(rx * (float) Math.sqrt(1f - off * off)) : 0;
+				context.fill(cx - half, y, cx + half, y + 1, 0x12000000);
+			}
+		}
+	}
+
+	/** Holding the mouse on the free part of the screen turns the camera around you (the launcher's feel). */
+	private static void drag(TitleMenu.Env env, int mouseX, int mouseY) {
+		long now = System.nanoTime();
+		boolean steady = now - dragSeen < 300_000_000L;   // a press that began on another screen isn't ours
+		dragSeen = now;
+		boolean down = net.veloclient.velo.client.util.Keys.isMouseDown(net.veloclient.velo.client.util.Keys.MOUSE_LEFT);
+		if (!down || !steady || !TitleScreenTheme.lobbyShown()) {
+			dragging = false;
+		} else if (!dragging && !wasDown && free(env, mouseX, mouseY)) {
+			dragging = true;
+		} else if (dragging && (mouseX != lastX || mouseY != lastY)) {
+			int scale = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
+			net.veloclient.velo.client.lobby.Lobby.drag((mouseX - lastX) * scale, (mouseY - lastY) * scale);
+		}
+		wasDown = down;
+		lastX = mouseX;
+		lastY = mouseY;
+	}
+
+	/** Nothing to click under the mouse: no button, no panel, no open account list. */
+	private static boolean free(TitleMenu.Env env, int mouseX, int mouseY) {
+		if (net.veloclient.velo.devbuild.accounts.AccountSwitcher.isOpen()) {
+			return false;
+		}
+		for (int[] panel : PANELS) {
+			if (mouseX >= panel[0] && mouseX < panel[0] + panel[2] && mouseY >= panel[1] && mouseY < panel[1] + panel[3]) {
+				return false;
+			}
+		}
+		for (ClickableWidget widget : env.buttons()) {
+			if (widget.visible && TitleMenu.hovered(mouseX, mouseY, widget)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** You with every cosmetic you wear, and your pet (no 3D place to stand in). */
 	private static void figure(DrawContext context, int width, int height) {
 		int size = Math.max(20, Math.round(height * 0.305f));
 		int cx = Math.round(width * 0.6f);

@@ -43,6 +43,8 @@ final class SoftView {
 	private final SceneData d;
 	private final Palette palette;
 	private final long born = System.nanoTime();
+	/** The camera of the last picture: eye, target, shift. */
+	float[] lastCamera;
 
 	SoftView(SceneData data, Palette palette) {
 		this.d = data;
@@ -51,6 +53,10 @@ final class SoftView {
 
 	float age() {
 		return (System.nanoTime() - born) / 1e9f;
+	}
+
+	SceneData data() {
+		return d;
 	}
 
 	String name() {
@@ -67,6 +73,7 @@ final class SoftView {
 		final int[] out = new int[W * H];
 		final float[] eye = new float[3], to = new float[3];
 		LobbyPlayer.shot(d, this::fullAt, seconds, eye, to);
+		lastCamera = new float[] {eye[0], Math.min(eye[1], HT - 1.5f), eye[2], to[0], to[1], to[2], shift};
 		final double ox = eye[0], oy = Math.min(eye[1], HT - 1.5), oz = eye[2];
 		double ax = to[0] - eye[0], ay = to[1] - eye[1], az = to[2] - eye[2], al = Math.sqrt(ax * ax + ay * ay + az * az), flat = Math.sqrt(ax * ax + az * az);
 		final double[] f = {ax / al, ay / al, az / al}, r = {-az / flat, 0, ax / flat};
@@ -92,7 +99,7 @@ final class SoftView {
 		return out;
 	}
 
-	private boolean fullAt(int x, int y, int z) {
+	boolean fullAt(int x, int y, int z) {
 		if (!SceneData.inside(x, y, z)) {
 			return false;
 		}
@@ -176,7 +183,7 @@ final class SoftView {
 		return new float[] {(float) -Math.sin(turn) * flat, (float) Math.sin(elevation), (float) Math.cos(turn) * flat};
 	}
 
-	private boolean solidAt(int x, int y, int z) {
+	boolean solidAt(int x, int y, int z) {
 		if (!SceneData.inside(x, y, z)) {
 			return false;
 		}

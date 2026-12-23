@@ -195,6 +195,14 @@ final class SceneView {
 		return SceneData.index(x, y, Math.max(0, Math.min(SceneData.SIZE - 1, (int) data.z)));
 	}
 
+	boolean full(int x, int y, int z) {
+		if (!SceneData.inside(x, y, z)) {
+			return false;
+		}
+		float[] shape = shapes[data.blocks[SceneData.index(x, y, z)]];
+		return shape != null && shape.length == 0;
+	}
+
 	// Draws over the whole main picture. {@code seconds}: time since the screen opened; {@code shift}: lens shift, -1..1.
 	void draw(int style, float seconds, float shift) {
 		if (closed) {
@@ -209,8 +217,7 @@ final class SceneView {
 		Look look = look(style, data.dimension);
 
 		float[] eye = new float[3], to = new float[3];
-		LobbyPlayer.shot(data, (x, y, z) -> SceneData.inside(x, y, z) && shapes[data.blocks[SceneData.index(x, y, z)]] != null
-				&& shapes[data.blocks[SceneData.index(x, y, z)]].length == 0, seconds, eye, to);
+		LobbyPlayer.shot(data, this::full, seconds, eye, to);
 		float cx = eye[0], cy = eye[1], cz = eye[2];
 		float[] f = {to[0] - cx, to[1] - cy, to[2] - cz};
 		float far = (float) Math.sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]), flat = (float) Math.sqrt(f[0] * f[0] + f[2] * f[2]);
@@ -261,7 +268,7 @@ final class SceneView {
 			put(ubo, u[0] * tanY, u[1] * tanY, u[2] * tanY, 0);
 			put(ubo, f[0], f[1], f[2], look.stars());
 			put(ubo, data.dimension, 2, 1, -1);
-			float presence = Lobby.presence(this);
+			float presence = Lobby.figureOutside() ? 0 : Lobby.presence(this);
 			put(ubo, data.x, data.y, data.z, presence > 0.5f ? 1 : 0);
 			put(ubo, new float[12]);
 			ubo.flip();
@@ -574,6 +581,14 @@ final class SceneView {
 		return SceneData.index(x, y, Math.max(0, Math.min(SceneData.SIZE - 1, (int) data.z)));
 	}
 
+	boolean full(int x, int y, int z) {
+		if (!SceneData.inside(x, y, z)) {
+			return false;
+		}
+		float[] shape = shapes[data.blocks[SceneData.index(x, y, z)]];
+		return shape != null && shape.length == 0;
+	}
+
 	// Draws over the whole main picture. {@code seconds}: time since the screen opened; {@code shift}: lens shift, -1..1.
 	void draw(int style, float seconds, float shift) {
 		if (closed) {
@@ -588,8 +603,7 @@ final class SceneView {
 		Look look = look(style, data.dimension);
 
 		float[] eye = new float[3], to = new float[3];
-		LobbyPlayer.shot(data, (x, y, z) -> SceneData.inside(x, y, z) && shapes[data.blocks[SceneData.index(x, y, z)]] != null
-				&& shapes[data.blocks[SceneData.index(x, y, z)]].length == 0, seconds, eye, to);
+		LobbyPlayer.shot(data, this::full, seconds, eye, to);
 		float cx = eye[0], cy = eye[1], cz = eye[2];
 		float[] f = {to[0] - cx, to[1] - cy, to[2] - cz};
 		float far = (float) Math.sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]), flat = (float) Math.sqrt(f[0] * f[0] + f[2] * f[2]);
@@ -640,7 +654,7 @@ final class SceneView {
 			put(ubo, u[0] * tanY, u[1] * tanY, u[2] * tanY, 0);
 			put(ubo, f[0], f[1], f[2], look.stars());
 			put(ubo, data.dimension, 2, 1, -1);
-			float presence = Lobby.presence(this);
+			float presence = Lobby.figureOutside() ? 0 : Lobby.presence(this);
 			put(ubo, data.x, data.y, data.z, presence > 0.5f ? 1 : 0);
 			put(ubo, new float[12]);
 			ubo.flip();

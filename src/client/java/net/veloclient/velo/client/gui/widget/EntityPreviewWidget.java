@@ -182,6 +182,18 @@ public final class EntityPreviewWidget extends ClickableWidget {
 		drawMenuAvatar(context, x1, y1, x2, y2, size, yawDegrees, null, false);
 	}
 
+	/** {@link #drawStanding}, seen from a camera that looks down by {@code pitch} radians. */
+	public static void drawStanding(DrawContext context, int x1, int y1, int x2, int y2, int size, float yawDegrees, float pitch) {
+		menuPitch = pitch;
+		try {
+			drawMenuAvatar(context, x1, y1, x2, y2, size, yawDegrees, null, false);
+		} finally {
+			menuPitch = 0;
+		}
+	}
+
+	private static float menuPitch;
+
 	/** Your player in a module preview box, standing and sized like this widget's; {@code hurtPulse} as {@link #hurtPulse()}. */
 	public static void drawPreviewDoll(DrawContext context, int x, int y, int width, int height, boolean hurtPulse) {
 		hurtNow = hurtPulse && System.currentTimeMillis() % 1400 < 350;
@@ -373,7 +385,9 @@ public final class EntityPreviewWidget extends ClickableWidget {
 		}
 		showcasePose(state, tagged ? wingsTag : null);
 		state.bodyYaw = 180f + yawDegrees;
-		context.addEntity(state, (float) size, new Vector3f(0, MenuAvatar.HEIGHT / 2f, 0), worldRotation, new Quaternionf(), x1, y1, x2, y2);
+		Quaternionf tilt = new Quaternionf().rotateX(-menuPitch);
+		worldRotation.mul(tilt);
+		context.addEntity(state, (float) size, new Vector3f(0, MenuAvatar.HEIGHT / 2f, 0), worldRotation, tilt, x1, y1, x2, y2);
 	}
 
 	@SuppressWarnings({"unchecked", "rawtypes"})
@@ -463,7 +477,9 @@ public final class EntityPreviewWidget extends ClickableWidget {
 		}
 		showcasePose(state, tagged ? wingsTag : null);
 		state.bodyRot = 180f + yawDegrees;
-		context.entity(state, (float) size, new Vector3f(0, MenuAvatar.HEIGHT / 2f, 0), worldRotation, new Quaternionf(), x1, y1, x2, y2);
+		Quaternionf tilt = new Quaternionf().rotateX(-menuPitch);
+		worldRotation.mul(tilt);
+		context.entity(state, (float) size, new Vector3f(0, MenuAvatar.HEIGHT / 2f, 0), worldRotation, tilt, x1, y1, x2, y2);
 	}
 
 	@SuppressWarnings({"unchecked", "rawtypes"})

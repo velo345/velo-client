@@ -33,8 +33,8 @@ final class SceneStore {
 
 	private static final class Choice {
 		String selected;
-		/** 0 off, 1 clear, 2 dusk, 3 misty. */
-		int titlePlace = 0;
+		/** 0 off, 1 clear, 2 dusk, 3 misty; null = never chosen. */
+		Integer titlePlace;
 	}
 
 	private static List<Info> list;
@@ -178,8 +178,12 @@ final class SceneStore {
 
 	/** How the place looks: 0 off (the normal background), 1 clear, 2 dusk, 3 misty. */
 	static synchronized int style() {
-		int style = choice().titlePlace;
-		return style < 0 || style > 3 ? 0 : style;
+		Integer chosen = choice().titlePlace;
+		if (chosen == null) {
+			// the Glass title stands you in the place; Classic keeps its still picture until asked
+			return net.veloclient.velo.client.gui.widget.VeloStyle.glass() ? 1 : 0;
+		}
+		return chosen < 0 || chosen > 3 ? 0 : chosen;
 	}
 
 	static synchronized void style(int style) {

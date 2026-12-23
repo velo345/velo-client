@@ -84,6 +84,11 @@ public final class AccountSwitcher {
 		return true;
 	}
 
+	/** The list is over the title screen right now. */
+	public static boolean isOpen() {
+		return open && !broken;
+	}
+
 	private AccountSwitcher() {
 	}
 
@@ -537,6 +542,10 @@ public final class AccountSwitcher {
 //?} else if <1.21.11 {
 /*public final class AccountSwitcher {
 
+	public static boolean isOpen() {
+		return false;
+	}
+
 	private AccountSwitcher() {
 	}
 
@@ -641,6 +650,10 @@ public final class AccountSwitcher {
 		}
 		open = !open;
 		return true;
+	}
+
+	public static boolean isOpen() {
+		return open && !broken;
 	}
 
 	private AccountSwitcher() {

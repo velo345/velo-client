@@ -83,6 +83,8 @@ public final class TitleMenu {
 	private static int logoClicks;
 	static HotspotButton storeCard;
 	static HotspotButton friends;
+	/** Vanilla's clickable copyright line of this frame, or null. */
+	static ClickableWidget copyright;
 	/** "Discover": the partner servers. */
 	static HotspotButton discoverRow;
 	/**
@@ -269,6 +271,7 @@ public final class TitleMenu {
 		int columnRight = margin + 260;
 		// A mod that adds its button again on every frame or re-init would otherwise fill the screen with copies.
 		java.util.Set<String> seen = new java.util.HashSet<>();
+		copyright = null;
 		for (ClickableWidget widget : env.buttons()) {
 			if (widget instanceof HotspotButton) {
 				continue;
@@ -286,6 +289,9 @@ public final class TitleMenu {
 			}
 			String className = widget.getClass().getName();
 			String label = labelOf(widget);
+			if ("title.credits".equals(key) || label.startsWith("Copyright Mojang")) {
+				copyright = widget;   // the Glass title sets it small in the corner
+			}
 			// Essential lays out its own menu, character and badges around these - never touch them; same for any
 			// placeholder-style widget ("<essential_player>") that only exists to anchor another mod's drawing.
 			// Vanilla's copyright line (a clickable text) stays where vanilla puts it - on narrow windows its x fell
