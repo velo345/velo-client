@@ -172,7 +172,7 @@ public final class VeloSkin {
 		int height = w.getHeight();
 		float r = Math.min(height / 2f, 7f);
 		float t = MenuKit.hover(w, w.active && (w.isMouseOver(mouseX, mouseY) || w.isFocused()));
-		double value = ((net.veloclient.velo.client.mixin.SliderValueAccessor) w).velo$value();
+		double value = w instanceof net.veloclient.velo.client.mixin.SliderValueAccessor s ? s.velo$value() : 0;
 		net.veloclient.velo.client.gui.title.TitleKit.sheet(context, x, y, width, height, r, 0xC011131A);
 		int knob = x + 2 + (int) Math.round(value * (width - 8));
 		VeloDraw.fillRounded(context, x, y, knob + 4 - x, height, r, (net.veloclient.velo.client.gui.title.TitleKit.accent() & 0x00FFFFFF) | 0x66000000);

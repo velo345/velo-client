@@ -61,9 +61,11 @@ public final class PortSmoke {
 			if (t == 120) {
 				// a bundled cloak as a Store try-on, so the third-person shot shows the cloak layer on this version
 				try (var gif = PortSmoke.class.getResourceAsStream("/assets/velo-client/textures/store/cape/cape_red_lightning.gif")) {
+					if (gif != null) { // store art is fetched from the server now, not bundled
 					net.veloclient.velo.client.cosmetics.CapeManager.setPreviewOverride(net.veloclient.velo.client.cosmetics.CapeManager.previewDefinitionFor(
-							"cape_red_lightning", "Port smoke", gif, net.veloclient.velo.client.cosmetics.CapePhysicsPreset.defaults()));
-				} catch (Exception e) {
+								"cape_red_lightning", "Port smoke", gif, net.veloclient.velo.client.cosmetics.CapePhysicsPreset.defaults()));
+				}
+			} catch (Exception e) {
 					net.veloclient.velo.VeloClient.LOGGER.error("[PortSmoke] cloak try-on failed", e);
 				}
 			}
@@ -90,7 +92,21 @@ public final class PortSmoke {
 				client.scheduleStop();
 			}
 		});
-		//?}
+		//?} else {
+		/*// no in-world driver here yet: load every mixin target once, so a mixin that doesn't apply shows in the log
+		int[] ticks = {0};
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (++ticks[0] == 300) {
+				try {
+					org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit();
+					net.veloclient.velo.VeloClient.LOGGER.info("[PortSmoke] mixin audit finished");
+				} catch (Throwable e) {
+					net.veloclient.velo.VeloClient.LOGGER.error("[PortSmoke] mixin audit failed", e);
+				}
+				client.stop();
+			}
+		});
+		*///?}
 	}
 
 	//? if <26.1 {

@@ -445,7 +445,7 @@ public final class TitleScreenTheme {
 		//?} else {
 		/*boolean title = net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.minecraft.client.gui.screens.TitleScreen;
 		*///?}
-		return title && net.veloclient.velo.client.gui.widget.VeloStyle.glass();
+		return title;
 	}
 
 	private static boolean lobbyShown;

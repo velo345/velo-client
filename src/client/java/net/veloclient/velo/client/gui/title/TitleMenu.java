@@ -389,11 +389,12 @@ public final class TitleMenu {
 		// ---- Layout ----
 		// Velo+ Customize: alignment, free offsets per part, word size/font/colours and button style (ScreenLook).
 		ScreenLook.Title look = ScreenLook.title();
-		if (net.veloclient.velo.client.gui.widget.VeloStyle.glass()) {
+		// Classic and Glass are the same title screen; only colours and materials differ
+		if (deck(look)) {
 			GlassTitle.render(context, renderer, width, height, mouseX, mouseY, env, byKey, modsRow, modRows, icons, essential, open);
 			return;
 		}
-		if (deck(look)) {
+		if (false) {
 			renderDeck(context, renderer, width, height, mouseX, mouseY, env, byKey, modsRow, modRows, icons, essential, open);
 			return;
 		}

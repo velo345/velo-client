@@ -389,7 +389,7 @@ public final class SceneCapture {
 
 		private void section(int i) {
 			int sx = (x0 >> 4) + i % sectionsWide, sz = (z0 >> 4) + i / sectionsWide % sectionsWide, sy = (y0 >> 4) + i / (sectionsWide * sectionsWide);
-			if (!world.hasChunk(sx, sz)) {
+			if (!world.getChunkSource().hasChunk(sx, sz)) {
 				skyFill[i] = 15;
 				return;
 			}

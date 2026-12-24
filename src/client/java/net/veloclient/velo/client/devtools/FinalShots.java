@@ -12,7 +12,7 @@ final class FinalShots {
 
 	//? if >=1.21.10 && <26.1 {
 	static void plan(net.minecraft.client.MinecraftClient client) {
-		add(5, () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride("glass"));
+		add(5, () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(System.getProperty("velo.uiShots.look", "glass")));
 		screen(client, () -> new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full());
 		shot(client, "rest");
 		add(2, () -> mouse(client, 214, 299));
