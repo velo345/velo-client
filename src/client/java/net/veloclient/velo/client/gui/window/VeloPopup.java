@@ -186,7 +186,7 @@ public abstract class VeloPopup extends VeloWindow {
 			return true;
 		}
 		boolean outside = click.x() < windowX || click.x() >= windowX + windowWidth || click.y() < windowY || click.y() >= windowY + windowHeight;
-		if (click.button() == 0 && (overClose(click.x(), click.y()) || outside)) {
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && (overClose(click.x(), click.y()) || outside)) {
 			this.close();
 			return true;
 		}
@@ -197,7 +197,7 @@ public abstract class VeloPopup extends VeloWindow {
 			if (child.mouseClicked(click, doubled)) {
 			//?}
 				this.setFocused(child);
-				if (click.button() == 0) {
+				if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT) {
 					this.setDragging(true);
 				}
 				return true;

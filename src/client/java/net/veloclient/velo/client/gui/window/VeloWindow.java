@@ -1715,26 +1715,26 @@ public abstract class VeloWindow extends Screen {
 		if (net.veloclient.velo.client.gui.widget.VeloContextMenu.click(this, click.x(), click.y())) {
 			return true;
 		}
-		if (click.button() == 0 && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
 			return true;
 		}
 		if (shell() && MenuShell.click(this, shellState, ((MenuPage) this).railId(), click.x(), click.y())) {
 			return true;
 		}
 		boolean overWindow = mouseX >= windowX && mouseX < windowX + windowWidth && mouseY >= windowY && mouseY < windowY + windowHeight;
-		if (!overWindow && click.button() == 0 && framed() && VeloDock.click(this, click.x() / dense(), click.y() / dense())) {
+		if (!overWindow && click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && framed() && VeloDock.click(this, click.x() / dense(), click.y() / dense())) {
 			return true;
 		}
 		// column categories stand anywhere beside the stage; page-header pills sit below the title row
-		if (click.button() == 0 && (tabsInColumn() || mouseY >= windowY && mouseY < Math.max(contentY(), windowY + HEADER_HEIGHT))
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && (tabsInColumn() || mouseY >= windowY && mouseY < Math.max(contentY(), windowY + HEADER_HEIGHT))
 				&& clickHeaderTab(mouseX, mouseY)) {
 			return true;
 		}
-		if (click.button() == 0 && isOverClose(mouseX, mouseY)) {
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && isOverClose(mouseX, mouseY)) {
 			requestClose();
 			return true;
 		}
-		if (click.button() == 0 && headerButtonClick(mouseX, mouseY)) {
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && headerButtonClick(mouseX, mouseY)) {
 			return true;
 		}
 		if (mouseY >= windowY && mouseY <= windowY + Math.max(HEADER_HEIGHT, titleRow())) {
@@ -1771,7 +1771,7 @@ public abstract class VeloWindow extends Screen {
 			return false;
 		}
 		boolean handled = velo$superMouseClicked(click, doubled);
-		if (!handled && click.button() == 0 && (onStage(mouseX, mouseY) || !overWindow && (overScene() || liveStage()))) {
+		if (!handled && click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && (onStage(mouseX, mouseY) || !overWindow && (overScene() || liveStage()))) {
 			turningStage = true;
 			return true;
 		}

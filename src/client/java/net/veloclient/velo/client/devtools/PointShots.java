@@ -190,7 +190,7 @@ final class PointShots {
 
 	private static net.minecraft.client.gui.Click at(net.minecraft.client.MinecraftClient client, int px, int py) {
 		double f = client.currentScreen.width / (double) client.getWindow().getFramebufferWidth();
-		return new net.minecraft.client.gui.Click(px * f, py * f, new net.minecraft.client.input.MouseInput(0, 0));
+		return new net.minecraft.client.gui.Click(px * f, py * f, new net.minecraft.client.input.MouseInput(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0));
 	}
 
 	private static void click(net.minecraft.client.MinecraftClient client, int px, int py) {

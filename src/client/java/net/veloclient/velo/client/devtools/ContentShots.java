@@ -99,7 +99,7 @@ public final class ContentShots {
 
 	private static void click(double x, double y) {
 		var screen = current();
-		var click = new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(0, 0));
+		var click = new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0));
 		screen.mouseClicked(click, false);
 		current().mouseReleased(click);
 	}
@@ -331,7 +331,7 @@ public final class ContentShots {
 			check(tile != null, "a screenshot tile to click");
 			if (tile != null) {
 				var click = new net.minecraft.client.gui.Click(tile.x() + tile.width() / 2.0, tile.y() + tile.height() / 2.0,
-						new net.minecraft.client.input.MouseInput(0, 0));
+						new net.minecraft.client.input.MouseInput(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0));
 				current().mouseClicked(click, false);
 			}
 		});
@@ -436,7 +436,7 @@ public final class ContentShots {
 			check(tile != null, "a clip tile to click");
 			if (tile != null) {
 				current().mouseClicked(new net.minecraft.client.gui.Click(tile.x() + tile.width() / 2.0, tile.y() + tile.height() / 2.0,
-						new net.minecraft.client.input.MouseInput(0, 0)), false);
+						new net.minecraft.client.input.MouseInput(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)), false);
 			}
 		});
 		add(2, () -> { });

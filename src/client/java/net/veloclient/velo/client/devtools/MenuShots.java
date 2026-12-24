@@ -126,7 +126,7 @@ final class MenuShots {
 	}
 
 	private static net.minecraft.client.gui.Click at(double x, double y) {
-		return new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(0, 0));
+		return new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0));
 	}
 
 	private static void servers(net.minecraft.client.MinecraftClient client, net.minecraft.client.gui.screen.Screen parent) {

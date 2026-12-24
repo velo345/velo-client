@@ -1390,7 +1390,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
 		// the scrollbar first: rows reach right up to it
-		if (!overlay() && click.button() == 0 && VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+		if (!overlay() && click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
 			return true;
 		}
 		for (VeloUi.Hit hit : List.copyOf(hits)) {

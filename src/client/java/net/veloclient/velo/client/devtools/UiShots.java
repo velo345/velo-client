@@ -215,19 +215,19 @@ public final class UiShots {
 			int[] at = list[0].tourMouse;
 			list[0].tourMouse = new int[] {at[0] + list[0].getWidth() / 3, at[1] + 6};
 			list[0].mouseDragged(new net.minecraft.client.gui.Click(list[0].tourMouse[0], list[0].tourMouse[1],
-					new net.minecraft.client.input.MouseInput(0, 0)), 1, 1);
+					new net.minecraft.client.input.MouseInput(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)), 1, 1);
 		});
 		shot(client, "servers-drag");
 		add(20, () -> {
 			list[0].mouseReleased(new net.minecraft.client.gui.Click(list[0].tourMouse[0], list[0].tourMouse[1],
-					new net.minecraft.client.input.MouseInput(0, 0)));
+					new net.minecraft.client.input.MouseInput(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)));
 			list[0].tourMouse = null;
 		});
 		shot(client, "servers-dropped");
 	}
 
 	private static void click(net.veloclient.velo.client.gui.servers.VeloServerList list, int x, int y) {
-		list.mouseClicked(new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(0, 0)), false);
+		list.mouseClicked(new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)), false);
 	}
 
 	/** only=keybinds: the drawn keyboard and mouse, at two GUI scales and on a few chosen setups. */
@@ -360,7 +360,7 @@ public final class UiShots {
 	private static void click(net.minecraft.client.MinecraftClient client, int px, int py) {
 		var screen = client.currentScreen;
 		double f = screen.width / (double) client.getWindow().getFramebufferWidth();
-		var at = new net.minecraft.client.gui.Click(px * f, py * f, new net.minecraft.client.input.MouseInput(0, 0));
+		var at = new net.minecraft.client.gui.Click(px * f, py * f, new net.minecraft.client.input.MouseInput(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0));
 		screen.mouseClicked(at, false);
 		if (client.currentScreen == screen) {
 			screen.mouseReleased(at);

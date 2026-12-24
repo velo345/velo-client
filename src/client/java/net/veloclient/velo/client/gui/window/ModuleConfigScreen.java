@@ -763,7 +763,7 @@ public final class ModuleConfigScreen extends VeloWindow {
 			layoutContent();
 			return true;
 		}
-		if (dash != null && click.button() == 0) {
+		if (dash != null && click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT) {
 			for (int i = 0; i < navRects.length; i++) {
 				if (inside(navRects[i], click.x(), click.y())) {
 					selectSection(sections.get(i));

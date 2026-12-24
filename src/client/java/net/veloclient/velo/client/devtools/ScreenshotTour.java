@@ -449,9 +449,9 @@ public final class ScreenshotTour {
 		//? if <1.21.5 {
 		/*screen.mouseClicked(x, y, 0);
 		*///?} else if >=1.21.10 && <26.1 {
-		screen.mouseClicked(new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(0, 0)), false);
+		screen.mouseClicked(new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)), false);
 		//?} else if >=26.1 {
-		/*screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(0, 0)), false);
+		/*screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)), false);
 		*///?}
 	}
 
@@ -3331,14 +3331,14 @@ public final class ScreenshotTour {
 			at[0] = panel.position().resolveX(screen.width, w) + 20;
 			at[1] = panel.position().resolveY(screen.height, h) + 10;
 			vibeLog("rsl: screen " + screen.width + "x" + screen.height + " panel " + w + "x" + h + " at " + at[0] + "," + at[1]);
-			screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(at[0], at[1], new net.minecraft.client.input.MouseButtonInfo(0, 0)), false);
+			screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(at[0], at[1], new net.minecraft.client.input.MouseButtonInfo(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)), false);
 		}});
 		for (int i = 1; i <= 12; i++) {
 			int k = i;
 			steps.add(new Object[] {2, (Runnable) () -> {
 				var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
 				double x = at[0] + k * 15, y = at[1] + k * 6;
-				screen.mouseDragged(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(0, 0)), 15, 6);
+				screen.mouseDragged(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)), 15, 6);
 				if (k % 4 == 0) {
 					var panel = net.veloclient.velo.client.redstone.RmHud.allPanels().stream().filter(h -> h instanceof net.veloclient.velo.module.Module m && m.id().equals("rm-schematics")).findFirst().get();
 					vibeLog("rsl: drag " + k + " pos " + panel.position().resolveX(screen.width, Math.round(panel.width() * panel.position().scale()))
@@ -3348,7 +3348,7 @@ public final class ScreenshotTour {
 			}});
 		}
 		steps.add(new Object[] {2, (Runnable) () -> net.veloclient.velo.client.util.ClientCompat.currentScreen().mouseReleased(new net.minecraft.client.input.MouseButtonEvent(at[0] + 180, at[1] + 72,
-				new net.minecraft.client.input.MouseButtonInfo(0, 0)))});
+				new net.minecraft.client.input.MouseButtonInfo(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)))});
 		*///?}
 		steps.add(new Object[] {20, (Runnable) () -> shot(client, "rsl-3-released")});
 		steps.add(new Object[] {2, (Runnable) () -> client.setScreen(null)});
@@ -4690,7 +4690,7 @@ public final class ScreenshotTour {
 	}
 
 	private static void shot(MinecraftClient client, String name) {
-		//? if >=26.2 {
+		//? if >=26.1 {
 		/*try {
 			Files.createDirectories(folder);
 			Path file = folder.resolve(name + ".png");

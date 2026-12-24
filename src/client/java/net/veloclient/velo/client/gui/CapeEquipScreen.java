@@ -651,10 +651,10 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 				return true;
 			}
 			var look = looks.get(c[4]);
-			if (button == 1) {
+			if (button == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT) {
 				net.veloclient.velo.client.cosmetics.Loadouts.update(look.name());
 				loadoutMessage = "Updated \"" + look.name() + "\"";
-			} else if (button == 2) {
+			} else if (button == net.veloclient.velo.client.util.Keys.MOUSE_MIDDLE) {
 				net.veloclient.velo.client.cosmetics.Loadouts.delete(look.name());
 				loadoutMessage = "Deleted \"" + look.name() + "\"";
 			} else {
@@ -708,10 +708,10 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		if (net.veloclient.velo.client.gui.widget.VeloContextMenu.click(this, click.x(), click.y())) {
 			return true;
 		}
-		if (click.button() == 0 && getMoreClick(click.x(), click.y())) {
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && getMoreClick(click.x(), click.y())) {
 			return true;
 		}
-		if (click.button() == 1 && scrollRegion != null) {
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT && scrollRegion != null) {
 			for (var row : scrollRegion.rowsSnapshot()) {
 				var menu = menus.get(row);
 				if (menu != null && row.isMouseOver(click.x(), click.y())) {
@@ -720,7 +720,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 				}
 			}
 		}
-		if (click.button() == 0 && cloakControlsClick(click.x(), click.y())) {
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && cloakControlsClick(click.x(), click.y())) {
 			return true;
 		}
 		if (loadoutClick(click.x(), click.y(), click.button(), contentX(), contentY(), contentBottom())) {

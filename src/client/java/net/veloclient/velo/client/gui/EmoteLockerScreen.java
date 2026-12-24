@@ -270,7 +270,7 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
 		// the list's scrollbar first: it sits beside the tiles, never under one
-		if (click.button() == 0 && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
 			return true;
 		}
 		if (CapeEquipScreen.loadoutClick(click.x(), click.y(), click.button(), contentX(), contentY(), contentBottom())) {

@@ -450,7 +450,7 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 				}
 				return true;
 			}
-			if (click.button() == 1 && HudCards.isCard(hud) && isInside(mouseX, mouseY, x, y, w, h)) {
+			if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT && HudCards.isCard(hud) && isInside(mouseX, mouseY, x, y, w, h)) {
 				float scale = hud.position().scale();
 				HudModule member = HudCards.memberAt(hud, (mouseX - x) / scale, (mouseY - y) / scale);
 				if (member != null) {

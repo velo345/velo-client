@@ -4179,7 +4179,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 				touchStartScroll = scroll.getOrDefault(touchPage, 0f);
 				return true;
 			}
-			if (click.button() == 1 && h.alt != null) {
+			if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT && h.alt != null) {
 				runWithSound(h.alt);
 			} else if (h.click != null && h != glassHit) {
 				runWithSound(h.click);
