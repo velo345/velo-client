@@ -28,6 +28,8 @@
 		"HitboxMixin",
 		"ZoomScrollMixin",
 		"PauseMenuMixin",
+		"ButtonStyleMixin",
+		"OptionSliderAccessor",
 		"TitleScreenLobbyMixin",
 		"RenderTargetDirectMixin",
 		"ScreenshotDirectMixin",

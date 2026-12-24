@@ -101,6 +101,7 @@ public final class LobbyView {
 		GlStateManager.disableDepthTest();
 		GlStateManager.disableAlphaTest();
 		GlStateManager.disableBlend();
+		GlStateManager.disableCull();   // drawn clockwise, the GUI would cull it
 		GL11.glShadeModel(GL11.GL_SMOOTH);
 		int mid = (int) (height * 0.6f);
 		GL11.glBegin(GL11.GL_QUADS);

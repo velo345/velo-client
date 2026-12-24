@@ -90,6 +90,8 @@ public final class DrawerScreen extends Screen {
 	private final Map<Page, Float> scroll = new HashMap<>();
 	private final Map<Page, Float> scrollMax = new HashMap<>();
 	private final Map<Object, Float> anim = new HashMap<>();
+	/** Module buttons mid-switch: click position (0..1) and progress. */
+	private final Map<String, float[]> flips = new HashMap<>();
 	private final List<Hit> hits = new ArrayList<>();
 	private final StringBuilder search = new StringBuilder();
 
@@ -1307,19 +1309,76 @@ public final class DrawerScreen extends Screen {
 		return y - y0;
 	}
 
+	/** A module card: the upper part opens its settings, the name button at the bottom switches it. */
 	private void card(LegacyModule m, float x, float y, float w, float h, float top, float height, float a) {
 		boolean on = m.enabled();
-		boolean hover = inside(x, y, w, h) && mv >= top && mv < top + height;
-		float ht = animTo("card:" + m.id, hover ? 1f : 0f, 12f);
-		Gfx.round(x, y, w, h, 18f, Gfx.alpha(Gfx.lerp(on ? 0x1FFFFFFF : 0x12FFFFFF, on ? 0x2BFFFFFF : 0x1FFFFFFF, ht), a));
-		Gfx.stroke(x, y, w, h, 18f, 1f / Gfx.dev, Gfx.alpha(on ? 0x33FFFFFF : 0x17FFFFFF, a));
-		Gfx.round(x + 14f, y + 14f, 32f, 32f, 11f, Gfx.alpha(on ? ACC : 0x1FFFFFFF, a));
-		Icons.module(m.id, x + 22f, y + 22f, 16f, Gfx.alpha(on ? ON_ACC : WHITE, a));
-		toggle("card:t:" + m.id, x + w - 14f - 26f, y + 22f, on, a, false);
-		text(B(), B().fit(m.name, w - 28f), x + 14f, y + 60f, WHITE, a);
-		text(S(), S().fit(m.description, w - 28f), x + 14f, y + 75f, TEXT_3, a);
-		hit(top, height, x, y, w - 48f, h, () -> go(new Page(Kind.MODULE, catOf(m), m)));
-		hit(top, height, x + w - 48f, y, 48f, h, () -> m.setEnabled(!m.enabled()));
+		float bx = x + 5f;
+		float bw = w - 10f;
+		float bh = 28f;
+		float by = y + h - bh - 5f;
+		boolean inBody = mv >= top && mv < top + height;
+		boolean hoverButton = inBody && inside(bx, by, bw, bh);
+		boolean hoverTop = inBody && inside(x, y, w, h - bh - 8f);
+		float ht = animTo("card:" + m.id, hoverTop ? 1f : 0f, 12f);
+		float hb = animTo("cardb:" + m.id, hoverButton ? 1f : 0f, 14f);
+		Gfx.round(x, y, w, h, 18f, Gfx.alpha(Gfx.lerp(0x12FFFFFF, 0x1FFFFFFF, ht), a));
+		Gfx.stroke(x, y, w, h, 18f, 1f / Gfx.dev, Gfx.alpha(0x17FFFFFF, a));
+		Icons.module(m.id, x + w / 2f - 11f, y + 12f, 22f, Gfx.alpha(on ? WHITE : TEXT_2, a));
+		String about = S().fit(m.description, w - 20f);
+		text(S(), about, x + (w - S().width(about)) / 2f, y + 47f, TEXT_3, a);
+		toggleButton(m, on, bx, by, bw, bh, hb, a);
+		hit(top, height, x, y, w, h - bh - 8f, () -> go(new Page(Kind.MODULE, catOf(m), m)));
+		hit(top, height, bx, by, bw, bh, () -> {
+			flips.put(m.id, new float[] {(mu - bx) / bw, (mv - by) / bh, 0f});
+			m.setEnabled(!m.enabled());
+		});
+	}
+
+	/** Glass in the accent colour while on; switching floods it from (or drains it back to) where you clicked. */
+	private void toggleButton(LegacyModule m, boolean on, float x, float y, float w, float h, float hover, float a) {
+		float[] flip = flips.get(m.id);
+		if (flip != null && (flip[2] += dt / 0.55f) >= 1f) {
+			flips.remove(m.id);
+			flip = null;
+		}
+		float r = 13f;
+		Gfx.round(x, y, w, h, r, Gfx.alpha(Gfx.lerp(0x16FFFFFF, 0x2CFFFFFF, hover), a));
+		float fill = on ? 1f : 0f;
+		float cx = x + w / 2f;
+		float cy = y + h / 2f;
+		if (flip != null) {
+			float t = ease(Math.min(1f, flip[2] * 1.5f));
+			fill = on ? t : 1f - t;
+			cx = x + w * Math.max(0f, Math.min(1f, flip[0]));
+			cy = y + h * Math.max(0f, Math.min(1f, flip[1]));
+		}
+		if (fill > 0.01f) {
+			float l = lerp(cx, x, fill);
+			float t = lerp(cy, y, fill);
+			float fw = lerp(cx, x + w, fill) - l;
+			float fh = lerp(cy, y + h, fill) - t;
+			float fr = Math.min(Math.min(fw, fh) / 2f, lerp(h, r, fill));
+			Gfx.round(l, t, fw, fh, fr, Gfx.alpha(Gfx.lerp(0x9CD8333A, 0xC4E5424A, hover), a));
+			// the glass: a light upper half and a bright rim
+			Gfx.gradient(l + fr * 0.6f, t + 1f, Math.max(0f, fw - fr * 1.2f), fh * 0.45f, Gfx.alpha(0x42FFFFFF, a), Gfx.alpha(0x05FFFFFF, a));
+			Gfx.stroke(l, t, fw, fh, fr, 1f / Gfx.dev, Gfx.alpha(0x66FFFFFF, a * fill));
+		}
+		if (flip != null) {
+			float p = flip[2];
+			float fade = (1f - p) * (1f - p);
+			// a ring bursting out of the button (on) or falling into it (off), with sparks from the click
+			float grow = (on ? ease(p) : 1f - ease(p)) * 8f;
+			Gfx.stroke(x - grow, y - grow, w + grow * 2f, h + grow * 2f, r + grow, 1.6f, Gfx.alpha(on ? 0xFFFF6B72 : 0xFFFFFFFF, a * fade));
+			for (int i = 0; i < 10; i++) {
+				double angle = i * Math.PI / 5.0 + 0.3;
+				float d = (on ? ease(p) : 1f - ease(p)) * (22f + (i % 3) * 9f);
+				float size = (i % 2 == 0 ? 2.2f : 1.4f) * (1f - p);
+				Gfx.circle(cx + (float) Math.cos(angle) * d, cy + (float) Math.sin(angle) * d * 0.7f, size,
+						Gfx.alpha(i % 2 == 0 ? 0xFFFFFFFF : 0xFFFF6B72, a * (1f - p)));
+			}
+		}
+		String name = B().fit(m.name, w - 14f);
+		text(B(), name, x + (w - B().width(name)) / 2f, y + h / 2f, Gfx.lerp(TEXT_2, WHITE, Math.max(fill, hover)), a);
 	}
 
 	// ---------------------------------------------------------------- edge handle, drag ghost
@@ -1552,6 +1611,13 @@ public final class DrawerScreen extends Screen {
 				}
 			}
 			case "select" -> selected = Modules.find(arg);
+			case "flip" -> {
+				LegacyModule m = Modules.find(arg);
+				if (m != null) {
+					flips.put(m.id, new float[] {0.25f, 0.5f, 0f});
+					m.setEnabled(!m.enabled());
+				}
+			}
 			case "full" -> setExpanded(true);
 			case "home" -> home();
 			case "panel" -> setExpanded(false);

@@ -28,6 +28,8 @@ final class MenuTour {
 	private static RemoteClientPlayerEntity victim;
 	private static DrawerScreen drawer;
 
+	private static int titleTicks;
+
 	private MenuTour() {
 	}
 
@@ -37,7 +39,8 @@ final class MenuTour {
 
 	static void tick(Minecraft mc) {
 		if (!started) {
-			if (mc.screen instanceof TitleScreen) {
+			if (mc.screen instanceof TitleScreen && ++titleTicks > 60) {
+				LegacyTour.shot(mc, "menu-title");
 				started = true;
 				mc.startGame("velotour", "velotour", new WorldSettings(4242L, WorldSettings.GameMode.SURVIVAL, false, false, WorldGeneratorType.FLAT));
 			}
@@ -125,6 +128,12 @@ final class MenuTour {
 			drawer.tour("home", "");
 			drawer.tour("full", "");
 		}
+		if (ticks == 250) {
+			drawer.tour("flip", "ping-display");
+		}
+		if (ticks == 254) {
+			LegacyTour.shot(mc, "menu-flip");
+		}
 		if (ticks == 260) {
 			LegacyTour.shot(mc, "menu-full");
 			drawer.tour("search", "pot");
@@ -144,6 +153,10 @@ final class MenuTour {
 		}
 		if (ticks == 312) {
 			LegacyTour.shot(mc, "menu-pause");
+			mc.openScreen(new net.minecraft.client.gui.screen.menu.options.OptionsScreen(null, mc.options));
+		}
+		if (ticks == 322) {
+			LegacyTour.shot(mc, "menu-options");
 			mc.openScreen(null);
 		}
 		if (ticks == 330) {
