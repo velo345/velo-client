@@ -38,6 +38,11 @@ public final class LegacyWorn {
 	private static long ownReadAt;
 	private static final Map<String, LegacyWorn> REMOTE = new java.util.HashMap<>();
 
+	/** The Locker changed what you wear: read the files again on the next frame. */
+	public static void refresh() {
+		own = null;
+	}
+
 	public static LegacyWorn of(ClientPlayerEntity player) {
 		Minecraft mc = Minecraft.getInstance();
 		if (player == mc.player) {

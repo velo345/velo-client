@@ -1,5 +1,11 @@
 package net.veloclient.legacy.menu;
 
+import net.minecraft.client.entity.living.player.ClientPlayerEntity;
+import net.minecraft.client.gui.GuiElement;
+import net.minecraft.client.render.entity.EntityRenderDispatcher;
+import net.minecraft.client.render.platform.GLX;
+import net.minecraft.client.render.platform.Lighting;
+import net.veloclient.legacy.cape.Capes;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.render.Window;
 import net.minecraft.client.render.platform.GlStateManager;
@@ -69,6 +75,7 @@ public final class DrawerScreen extends Screen {
 		java.util.function.DoubleConsumer slide;
 		float trackX, trackW;
 		LegacyModule grip;
+		boolean spin;
 
 		Hit(float x, float y, float w, float h, Runnable click) {
 			this.x = x;
@@ -94,6 +101,14 @@ public final class DrawerScreen extends Screen {
 	private final Map<String, float[]> flips = new HashMap<>();
 	private final List<Hit> hits = new ArrayList<>();
 	private final StringBuilder search = new StringBuilder();
+
+	/** The Locker takes over the window's content; the window itself stays. */
+	private boolean locker;
+	private float lockerAnim = 1f;
+	private LockerData.Kind lockerKind = LockerData.Kind.CLOAKS;
+	private float spin = 160f;
+	private boolean spinning;
+	private float spinFrom;
 
 	private boolean open = true;
 	private float openAnim;
@@ -585,7 +600,21 @@ public final class DrawerScreen extends Screen {
 		if (full) {
 			open = true;
 			selected = null;
+		} else {
+			locker = false;
 		}
+	}
+
+	private void setLocker(boolean on) {
+		if (on) {
+			LockerData.loadOwned();
+		}
+		locker = on;
+		lockerAnim = 0f;
+		dropdown = null;
+		editing = null;
+		listening = null;
+		scroll.put(page(), 0f);
 	}
 
 	private void renderDrawer() {
@@ -820,7 +849,10 @@ public final class DrawerScreen extends Screen {
 		Icons.nav("d_shirt", x + 13f, y + 13f, 14f, Gfx.alpha(WHITE, a));
 		text(B(), "Locker", x + 42f, y + 14f, WHITE, a);
 		text(S(), "Cloaks, wings and kill effects", x + 42f, y + 27f, TEXT_3, a);
-		hit(top, height, x, y, w, 40f, () -> minecraft.openScreen(new LockerScreen(this)));
+		hit(top, height, x, y, w, 40f, () -> {
+			setExpanded(true);
+			setLocker(true);
+		});
 		y += 48f;
 		return y - y0;
 	}
@@ -1167,56 +1199,17 @@ public final class DrawerScreen extends Screen {
 		logo(x + 22f, rowTop, 26f, a);
 		float sb = x + w - 22f - 26f;
 		roundButton("d_shrink", sb, rowTop, 26f, a, () -> setExpanded(false));
-		// pills: All + categories
-		String[] labels = new String[CATS.length + 1];
-		labels[0] = "All";
-		for (int i = 0; i < CATS.length; i++) {
-			labels[i + 1] = CATS[i].name();
-		}
-		float px = x + 60f;
-		float pad = 22f;
-		float searchW = 180f;
-		float total;
-		while (true) {
-			total = 8f;
-			for (String l : labels) {
-				total += B().width(l) + pad;
-			}
-			if (px + total <= sb - 10f - searchW - 10f || pad <= 12f) {
-				break;
-			}
-			pad -= 2f;
-		}
-		searchW = Math.max(80f, Math.min(200f, sb - 10f - (px + total) - 10f));
-		renderSearch(sb - 10f - searchW, rowTop, searchW, 26f, a);
-		Gfx.round(px, rowTop, total, 26f, 13f, Gfx.alpha(0x47000000, a));
-		int active = search.length() > 0 ? 0 : tab;
-		float cx = px + 4f;
-		float[] xs = new float[labels.length];
-		float[] ws = new float[labels.length];
-		for (int i = 0; i < labels.length; i++) {
-			ws[i] = B().width(labels[i]) + pad;
-			xs[i] = cx;
-			cx += ws[i];
-		}
-		float ax = animTo("pillX", xs[active], 14f);
-		float aw = animTo("pillW", ws[active], 14f);
-		Gfx.round(ax, rowTop + 3f, aw, 20f, 10f, Gfx.alpha(ACC, a));
-		for (int i = 0; i < labels.length; i++) {
-			boolean on = i == active;
-			boolean hover = !on && inside(xs[i], rowTop, ws[i], 26f);
-			text(B(), labels[i], xs[i] + pad / 2f, rowTop + 13f, on ? ON_ACC : hover ? WHITE : TEXT_2, a);
-			int t = i;
-			hits.add(new Hit(xs[i], rowTop, ws[i], 26f, () -> showTab(t)));
-		}
-
+		lockerAnim = Math.min(1f, lockerAnim + dt / 0.32f);
+		float in = ease(lockerAnim);
 		float top = rowTop + 26f + 16f;
 		float bottom = y + h - 60f;
 		bodyTop = top;
 		bodyBottom = bottom;
-		clip(x + 1f, top - 6f, w - 2f, bottom - top + 6f);
-		pages(x, w, top, bottom - top, a, true);
-		Gfx.noScissor();
+		if (locker) {
+			renderLocker(x, w, rowTop, sb, top, bottom, a * in, (1f - in) * 40f);
+		} else {
+			renderModules(x, w, rowTop, sb, top, bottom, a * in, -(1f - in) * 40f);
+		}
 
 		// footer: Edit HUD (back to the panel, which slides away for room) and the Locker
 		float fy = y + h - 46f;
@@ -1230,15 +1223,233 @@ public final class DrawerScreen extends Screen {
 			setExpanded(false);
 			open = false;
 		}));
+		// bottom right: the Locker, or back to the modules
 		float lx = x + w - 22f - 32f;
 		boolean lHover = inside(lx, fy, 32f, 32f);
 		Gfx.round(lx, fy, 32f, 32f, 16f, Gfx.alpha(lHover ? 0x2EFFFFFF : 0x16FFFFFF, a));
-		Icons.nav("d_shirt", lx + 8.5f, fy + 8.5f, 15f, Gfx.alpha(WHITE, a));
-		hits.add(new Hit(lx, fy, 32f, 32f, () -> minecraft.openScreen(new LockerScreen(this))));
+		Icons.nav(locker ? "d_grid" : "d_shirt", lx + 8.5f, fy + 8.5f, 15f, Gfx.alpha(WHITE, a));
+		hits.add(new Hit(lx, fy, 32f, 32f, () -> setLocker(!locker)));
 		if (lHover) {
-			float tw = B().width("Locker") + 14f;
-			Gfx.round(lx + 16f - tw / 2f, fy - 22f, tw, 16f, 8f, Gfx.alpha(WHITE, a));
-			text(B(), "Locker", lx + 16f - tw / 2f + 7f, fy - 14f, 0xFF141416, a);
+			String tip = locker ? "Modules" : "Locker";
+			float tw = B().width(tip) + 14f;
+			Gfx.round(lx + 32f - tw, fy - 22f, tw, 16f, 8f, Gfx.alpha(WHITE, a));
+			text(B(), tip, lx + 32f - tw + 7f, fy - 14f, 0xFF141416, a);
+		}
+	}
+
+	/** The pill bar in the header; the red pill glides to the active one. */
+	private void pills(String[] labels, float px, float rowTop, float maxRight, int active, String key, java.util.function.IntConsumer pick, float a) {
+		float pad = 22f;
+		float total;
+		while (true) {
+			total = 8f;
+			for (String l : labels) {
+				total += B().width(l) + pad;
+			}
+			if (px + total <= maxRight || pad <= 12f) {
+				break;
+			}
+			pad -= 2f;
+		}
+		Gfx.round(px, rowTop, total, 26f, 13f, Gfx.alpha(0x47000000, a));
+		float cx = px + 4f;
+		float[] xs = new float[labels.length];
+		float[] ws = new float[labels.length];
+		for (int i = 0; i < labels.length; i++) {
+			ws[i] = B().width(labels[i]) + pad;
+			xs[i] = cx;
+			cx += ws[i];
+		}
+		float ax = animTo(key + "X", xs[active], 14f);
+		float aw = animTo(key + "W", ws[active], 14f);
+		Gfx.round(ax, rowTop + 3f, aw, 20f, 10f, Gfx.alpha(ACC, a));
+		for (int i = 0; i < labels.length; i++) {
+			boolean on = i == active;
+			boolean hover = !on && inside(xs[i], rowTop, ws[i], 26f);
+			text(B(), labels[i], xs[i] + pad / 2f, rowTop + 13f, on ? ON_ACC : hover ? WHITE : TEXT_2, a);
+			int t = i;
+			hits.add(new Hit(xs[i], rowTop, ws[i], 26f, () -> pick.accept(t)));
+		}
+	}
+
+	private void renderModules(float x, float w, float rowTop, float sb, float top, float bottom, float a, float slide) {
+		// pills: All + categories, then the search field
+		String[] labels = new String[CATS.length + 1];
+		labels[0] = "All";
+		for (int i = 0; i < CATS.length; i++) {
+			labels[i + 1] = CATS[i].name();
+		}
+		float px = x + 60f;
+		float total = 8f;
+		for (String l : labels) {
+			total += B().width(l) + 22f;
+		}
+		float searchW = Math.max(80f, Math.min(200f, sb - 10f - (px + total) - 10f));
+		renderSearch(sb - 10f - searchW, rowTop, searchW, 26f, a);
+		pills(labels, px, rowTop, sb - 10f - searchW - 10f, search.length() > 0 ? 0 : tab, "pill", this::showTab, a);
+		clip(x + 1f, top - 6f, w - 2f, bottom - top + 6f);
+		pages(x + slide, w, top, bottom - top, a, true);
+		Gfx.noScissor();
+	}
+
+	// ---------------------------------------------------------------- locker
+
+	/** Cloaks and wings are seen from behind, everything else from the front. */
+	private static float facing(LockerData.Kind kind) {
+		return kind == LockerData.Kind.CLOAKS || kind == LockerData.Kind.WINGS ? 160f : 20f;
+	}
+
+	private void renderLocker(float x, float w, float rowTop, float sb, float top, float bottom, float a, float slide) {
+		LockerData.Kind[] kinds = LockerData.Kind.values();
+		String[] labels = new String[kinds.length];
+		for (int i = 0; i < kinds.length; i++) {
+			labels[i] = kinds[i].title;
+		}
+		pills(labels, x + 60f, rowTop, sb - 10f, lockerKind.ordinal(), "lockerPill", i -> {
+			lockerKind = kinds[i];
+			spin = facing(lockerKind);
+			scroll.put(page(), 0f);
+		}, a);
+
+		String uuid = Capes.ownUuid();
+		if (uuid == null) {
+			text(R(), "Sign in with a Minecraft account to use the Locker.", x + 24f + slide, top + 12f, TEXT_2, a);
+			return;
+		}
+
+		// left: you, drag to turn
+		float viewW = Math.min(230f, w * 0.32f);
+		float vx = x + 22f + slide;
+		float vh = bottom - top;
+		Gfx.round(vx, top, viewW, vh, 18f, Gfx.alpha(0x12FFFFFF, a));
+		Gfx.stroke(vx, top, viewW, vh, 18f, 1f / Gfx.dev, Gfx.alpha(0x17FFFFFF, a));
+		String turn = "Drag to turn";
+		text(S(), turn, vx + (viewW - S().width(turn)) / 2f, bottom - 12f, TEXT_3, a);
+		if (a > 0.5f) {
+			drawPlayer(vx + viewW / 2f, bottom - 30f, Math.min((vh - 60f) / 2.1f, viewW / 1.8f));
+		}
+		Hit turnHit = new Hit(vx, top, viewW, vh, null);
+		turnHit.spin = true;
+		hits.add(turnHit);
+
+		// right: what you can put on
+		float gx = vx + viewW + 14f;
+		float gw = x + w - 22f + slide - gx;
+		List<LockerData.Entry> list = LockerData.list(lockerKind, uuid);
+		float gap = 10f;
+		int cols = Math.max(2, (int) ((gw + gap) / (104f + gap)));
+		float cw = (gw - gap * (cols - 1)) / cols;
+		float ch = 112f;
+		Page p = page();
+		float content = ((list.size() + cols - 1) / cols) * (ch + gap) + (list.size() <= 1 ? 24f : 0f);
+		float max = Math.max(0f, content - (bottom - top));
+		float s = Math.max(0f, Math.min(scroll.getOrDefault(p, 0f), max));
+		scroll.put(p, s);
+		scrollMax.put(p, max);
+		clip(x + 1f, top, w - 2f, bottom - top);
+		for (int i = 0; i < list.size(); i++) {
+			float cx = gx + (i % cols) * (cw + gap);
+			float cy = top + (i / cols) * (ch + gap) - s;
+			if (cy + ch < top || cy > bottom) {
+				continue;
+			}
+			lockerCard(list.get(i), uuid, cx, cy, cw, ch, top, bottom - top, a);
+		}
+		if (list.size() <= 1) {
+			String hint = LockerData.loading() ? "Loading your Store items..." : "Nothing here yet. The Store is in the launcher.";
+			text(R(), S().fit(hint, gw), gx + 2f, top + ((list.size() + cols - 1) / cols) * (ch + gap) + 6f - s, TEXT_3, a);
+		}
+		Gfx.noScissor();
+	}
+
+	private void lockerCard(LockerData.Entry e, String uuid, float x, float y, float w, float h, float top, float height, float a) {
+		LockerData.Kind kind = lockerKind;
+		boolean hover = inside(x, y, w, h) && mv >= top && mv < top + height;
+		float ht = animTo("locker:" + kind + e.id(), hover ? 1f : 0f, 12f);
+		float on = animTo("worn:" + kind + e.id(), e.worn() ? 1f : 0f, 10f);
+		Gfx.round(x, y, w, h, 18f, Gfx.alpha(Gfx.lerp(0x12FFFFFF, 0x1FFFFFFF, ht), a));
+		Gfx.stroke(x, y, w, h, 18f, 1f / Gfx.dev, Gfx.alpha(0x17FFFFFF, a));
+		if (on > 0.01f) {
+			Gfx.round(x, y, w, h, 18f, Gfx.alpha(0x30E5424A, a * on));
+			Gfx.stroke(x, y, w, h, 18f, 1.4f, Gfx.alpha(ACC, a * on));
+		}
+		float mid = x + w / 2f;
+		if (e.art() != null) {
+			// the front of the cloak, 10 x 16 cape pixels
+			minecraft.getTextureManager().bind(e.art());
+			GlStateManager.enableBlend();
+			GlStateManager.enableTexture();
+			GlStateManager.color4f(1f, 1f, 1f, a);
+			GlStateManager.pushMatrix();
+			GlStateManager.translatef(mid - 20f, y + 12f, 0f);
+			GlStateManager.scalef(4f, 4f, 1f);
+			GuiElement.drawTexture(0, 0, 1f, 1f, 10, 16, 10, 16, 64f, 32f);
+			GlStateManager.popMatrix();
+			GlStateManager.color4f(1f, 1f, 1f, 1f);
+		} else {
+			Icons.nav(e.id() == null ? "d_x" : kind.icon, mid - 17f, y + 27f, 34f, Gfx.alpha(e.worn() ? WHITE : TEXT_2, a));
+		}
+		String name = B().fit(e.name(), w - 14f);
+		text(B(), name, mid - B().width(name) / 2f, y + h - 24f, e.worn() ? WHITE : TEXT_2, a);
+		if (e.worn()) {
+			text(Mo(), "WORN", mid - Mo().width("WORN") / 2f, y + h - 11f, TEXT_3, a);
+		}
+		hit(top, height, x, y, w, h, () -> LockerData.pick(kind, uuid, e));
+	}
+
+	/** Your own player, turned by dragging, standing on (cx, feet). */
+	private void drawPlayer(float cx, float feet, float size) {
+		ClientPlayerEntity player = minecraft.player;
+		if (player == null) {
+			return;
+		}
+		float bodyYaw = player.bodyYaw;
+		float yaw = player.yaw;
+		float pitch = player.pitch;
+		float headYaw = player.headYaw;
+		float lastHeadYaw = player.lastHeadYaw;
+		float lastBodyYaw = player.lastBodyYaw;
+		float lastYaw = player.lastYaw;
+		float lastPitch = player.lastPitch;
+		GlStateManager.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT);
+		GlStateManager.enableDepthTest();
+		GlStateManager.enableColorMaterial();
+		GlStateManager.pushMatrix();
+		GlStateManager.translatef(cx, feet, 100f);
+		GlStateManager.scalef(-size, size, size);
+		GlStateManager.rotatef(180f, 0f, 0f, 1f);
+		GlStateManager.rotatef(135f, 0f, 1f, 0f);
+		Lighting.turnOn();
+		GlStateManager.rotatef(-135f, 0f, 1f, 0f);
+		player.bodyYaw = player.lastBodyYaw = spin;
+		player.yaw = player.lastYaw = spin;
+		player.headYaw = player.lastHeadYaw = spin;
+		player.pitch = player.lastPitch = 0f;
+		EntityRenderDispatcher dispatcher = minecraft.getEntityRenderDispatcher();
+		dispatcher.setCameraYaw(180f);
+		dispatcher.setRenderShadow(false);
+		try {
+			dispatcher.render(player, 0.0, 0.0, 0.0, 0f, 1f);
+		} finally {
+			dispatcher.setRenderShadow(true);
+			player.bodyYaw = bodyYaw;
+			player.yaw = yaw;
+			player.pitch = pitch;
+			player.headYaw = headYaw;
+			player.lastHeadYaw = lastHeadYaw;
+			player.lastBodyYaw = lastBodyYaw;
+			player.lastYaw = lastYaw;
+			player.lastPitch = lastPitch;
+			GlStateManager.popMatrix();
+			Lighting.turnOff();
+			GlStateManager.disableRescaleNormal();
+			GlStateManager.activeTexture(GLX.GL_TEXTURE1);
+			GlStateManager.disableTexture();
+			GlStateManager.activeTexture(GLX.GL_TEXTURE0);
+			GlStateManager.disableColorMaterial();
+			GlStateManager.disableDepthTest();
+			GlStateManager.enableBlend();
+			GlStateManager.color4f(1f, 1f, 1f, 1f);
 		}
 	}
 
@@ -1439,6 +1650,11 @@ public final class DrawerScreen extends Screen {
 				dragOut = target.grip;
 				return;
 			}
+			if (target.spin) {
+				spinning = true;
+				spinFrom = mu;
+				return;
+			}
 			if (target.slide != null) {
 				sliding = target;
 				target.slide.accept((mu - target.trackX) / target.trackW);
@@ -1459,6 +1675,12 @@ public final class DrawerScreen extends Screen {
 
 	@Override
 	protected void mouseDragged(int mouseX, int mouseY, int button, long duration) {
+		if (spinning) {
+			float now = mouseX * new Window(minecraft).getScale() / unitPx;
+			spin = (spin + (now - spinFrom) * 1.2f) % 360f;
+			spinFrom = now;
+			return;
+		}
 		if (sliding != null) {
 			sliding.slide.accept((mouseX * new Window(minecraft).getScale() / unitPx - sliding.trackX) / sliding.trackW);
 			return;
@@ -1468,6 +1690,7 @@ public final class DrawerScreen extends Screen {
 
 	@Override
 	protected void mouseReleased(int mouseX, int mouseY, int button) {
+		spinning = false;
 		if (sliding != null) {
 			sliding = null;
 			Modules.saveSoon();
@@ -1619,6 +1842,17 @@ public final class DrawerScreen extends Screen {
 				}
 			}
 			case "full" -> setExpanded(true);
+			case "locker" -> {
+				setExpanded(true);
+				setLocker(true);
+				for (LockerData.Kind k : LockerData.Kind.values()) {
+					if (k.name().equals(arg)) {
+						lockerKind = k;
+						spin = facing(k);
+					}
+				}
+				lockerAnim = 1f;
+			}
 			case "home" -> home();
 			case "panel" -> setExpanded(false);
 			case "search" -> {

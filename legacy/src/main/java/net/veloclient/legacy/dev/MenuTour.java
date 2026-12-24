@@ -141,11 +141,14 @@ final class MenuTour {
 		if (ticks == 280) {
 			LegacyTour.shot(mc, "menu-search");
 			drawer.tour("search", "");
-			drawer.tour("panel", "");
-			mc.openScreen(new net.veloclient.legacy.menu.LockerScreen(drawer));
+			drawer.tour("locker", "CLOAKS");
 		}
 		if (ticks == 292) {
 			LegacyTour.shot(mc, "menu-locker");
+			drawer.tour("locker", "WEAR");
+		}
+		if (ticks == 299) {
+			LegacyTour.shot(mc, "menu-locker-wear");
 			mc.openScreen(null);
 		}
 		if (ticks == 300) {

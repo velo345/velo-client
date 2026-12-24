@@ -56,6 +56,11 @@ public final class LegacyKillFx extends LegacyModule {
 				false, true, 0, 0);
 	}
 
+	/** The Locker changed the kill effect: read it again. */
+	public static void refresh() {
+		readAt = 0;
+	}
+
 	/** You attacked this entity (from the interaction manager). */
 	public static void onAttack(Entity target) {
 		if (target instanceof PlayerEntity) {
