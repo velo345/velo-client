@@ -46,6 +46,7 @@ public final class Modules {
 		ALL.add(new LegacyFeatures.Clock());
 		ALL.add(new MoreModules.ServerDisplay());
 		ALL.add(new MoreModules.ModuleList());
+		ALL.add(new net.veloclient.legacy.map.MinimapModule());
 		ALL.add(new MoreModules.CustomText());
 		ALL.add(new MoreModules.Scoreboard());
 		// PvP
@@ -78,6 +79,8 @@ public final class Modules {
 		ALL.add(new MoreModules.Chat());
 		ALL.add(new MoreModules.Speed());
 		ALL.add(new MoreModules.CopyCoordinates());
+		ALL.add(new net.veloclient.legacy.waypoint.WaypointsModule());
+		ALL.add(new net.veloclient.legacy.map.WorldMapModule());
 		// Performance
 		ALL.add(new LegacyFeatures.DynamicFps());
 		ALL.add(new LegacyFeatures.FpsBoost());

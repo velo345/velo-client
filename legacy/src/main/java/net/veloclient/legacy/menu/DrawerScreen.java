@@ -981,6 +981,9 @@ public final class DrawerScreen extends Screen {
 			}
 			y += ch + 8f;
 		}
+		float[] at = {y};
+		m.actions((label, run) -> at[0] = wideButton("d_layout", label, x, at[0], w, top, height, a, run));
+		y = at[0];
 		if (m.hud) {
 			LegacyModule style = Modules.find("hud-style");
 			if (style != null && style != m) {

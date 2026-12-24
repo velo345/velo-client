@@ -95,6 +95,10 @@ public abstract class LegacyModule {
 	public void frame(Minecraft mc) {
 	}
 
+	/** Buttons on the module's page in the menu (label, what it opens). */
+	public void actions(java.util.function.BiConsumer<String, Runnable> out) {
+	}
+
 	/** HUD modules: draws at (x, y) and returns {width, height}; {@code preview} = HUD editor (show sample data). */
 	public int[] render(Minecraft mc, int x, int y, boolean preview) {
 		return new int[] {0, 0};

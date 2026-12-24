@@ -39,6 +39,10 @@ public final class LegacyTour {
 	}
 
 	private static void tick(Minecraft mc) {
+		if (Boolean.getBoolean("velo.legacyTourMap")) {
+			MapTour.tick(mc);
+			return;
+		}
 		if (Boolean.getBoolean("velo.legacyTourMenu")) {
 			MenuTour.tick(mc);
 			return;

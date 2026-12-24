@@ -27,6 +27,8 @@
 		"ChatGuiMixin",
 		"HitboxMixin",
 		"ZoomScrollMixin",
+		"WaypointWorldMixin",
+		"WaypointOverlayMixin",
 		"PauseMenuMixin",
 		"ButtonStyleMixin",
 		"OptionSliderAccessor",
