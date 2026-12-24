@@ -108,20 +108,27 @@ public final class Gfx {
 
 	/** The outline of a rounded rect at inset {@code d} (positive = inwards), {@code n} points per corner. */
 	private static float[] outline(float x, float y, float w, float h, float r, float d, int n) {
+		return outline(x, y, w, h, r, r, d, n);
+	}
+
+	/** Like above with separate radii for the two top and the two bottom corners. */
+	private static float[] outline(float x, float y, float w, float h, float rt, float rb, float d, int n) {
 		float[] unit = table(n);
 		float[] pts = new float[unit.length];
-		float rr = Math.max(0f, r - d);
-		float[] cxs = {x + w - r, x + w - r, x + r, x + r};
-		float[] cys = {y + r, y + h - r, y + h - r, y + r};
+		float[] radii = {rt, rb, rb, rt};
+		float[] cxs = {x + w - rt, x + w - rb, x + rb, x + rt};
+		float[] cys = {y + rt, y + h - rb, y + h - rb, y + rt};
 		int k = 0;
 		for (int c = 0; c < 4; c++) {
 			float cx = cxs[c], cy = cys[c];
+			float r = radii[c];
+			float rr = Math.max(0f, r - d);
 			for (int i = 0; i < n; i++) {
 				float ox = unit[k], oy = unit[k + 1];
 				if (r <= 0f) {
-					// a corner without radius still moves its point inwards by d on both axes
-					pts[k] = cx - Math.signum(Math.round(ox * 1000)) * d;
-					pts[k + 1] = cy - Math.signum(Math.round(oy * 1000)) * d;
+					// a square corner moves all its points inwards by d on both axes, or the soft edge crosses the fill
+					pts[k] = cx - (c < 2 ? d : -d);
+					pts[k + 1] = cy - (c == 1 || c == 2 ? d : -d);
 				} else {
 					pts[k] = cx + ox * rr;
 					pts[k + 1] = cy + oy * rr;
@@ -138,14 +145,20 @@ public final class Gfx {
 
 	/** A filled rounded rect with a one-pixel soft edge. */
 	public static void round(float x, float y, float w, float h, float r, int color) {
+		round(x, y, w, h, r, r, color);
+	}
+
+	/** The same with separate radii for the top and the bottom corners. */
+	public static void round(float x, float y, float w, float h, float rt, float rb, int color) {
 		if (w <= 0 || h <= 0 || (color >>> 24) == 0) {
 			return;
 		}
-		r = Math.max(0f, Math.min(r, Math.min(w, h) / 2f));
+		rt = Math.max(0f, Math.min(rt, Math.min(w, h) / 2f));
+		rb = Math.max(0f, Math.min(rb, Math.min(w, h) / 2f));
 		float px = 1f / dev;
-		int n = segments(r);
-		float[] inner = outline(x, y, w, h, r, px * 0.5f, n);
-		float[] outer = outline(x, y, w, h, r, -px * 0.5f, n);
+		int n = segments(Math.max(rt, rb));
+		float[] inner = outline(x, y, w, h, rt, rb, px * 0.5f, n);
+		float[] outer = outline(x, y, w, h, rt, rb, -px * 0.5f, n);
 		begin();
 		Tesselator t = Tesselator.getInstance();
 		BufferBuilder b = t.getBuffer();

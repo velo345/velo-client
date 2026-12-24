@@ -1463,7 +1463,7 @@ public final class DrawerScreen extends Screen {
 		int cols = gw >= 700f ? 4 : 3;
 		float gap = 12f;
 		float cw = (gw - gap * (cols - 1)) / cols;
-		float ch = 92f;
+		float ch = 82f;
 		List<String> titles = new ArrayList<>();
 		List<List<LegacyModule>> groups = new ArrayList<>();
 		if (search.length() > 0) {
@@ -1508,37 +1508,38 @@ public final class DrawerScreen extends Screen {
 	/** A module card: the upper part opens its settings, the name button at the bottom switches it. */
 	private void card(LegacyModule m, float x, float y, float w, float h, float top, float height, float a) {
 		boolean on = m.enabled();
-		float bx = x + 5f;
-		float bw = w - 10f;
-		float bh = 28f;
-		float by = y + h - bh - 5f;
+		// the button is the card's whole foot
+		float bx = x;
+		float bw = w;
+		float bh = 30f;
+		float by = y + h - bh;
 		boolean inBody = mv >= top && mv < top + height;
 		boolean hoverButton = inBody && inside(bx, by, bw, bh);
-		boolean hoverTop = inBody && inside(x, y, w, h - bh - 8f);
+		boolean hoverTop = inBody && inside(x, y, w, h - bh);
 		float ht = animTo("card:" + m.id, hoverTop ? 1f : 0f, 12f);
 		float hb = animTo("cardb:" + m.id, hoverButton ? 1f : 0f, 14f);
-		Gfx.round(x, y, w, h, 18f, Gfx.alpha(Gfx.lerp(0x12FFFFFF, 0x1FFFFFFF, ht), a));
-		Gfx.stroke(x, y, w, h, 18f, 1f / Gfx.dev, Gfx.alpha(0x17FFFFFF, a));
-		Icons.module(m.id, x + w / 2f - 11f, y + 12f, 22f, Gfx.alpha(on ? WHITE : TEXT_2, a));
-		String about = S().fit(m.description, w - 20f);
-		text(S(), about, x + (w - S().width(about)) / 2f, y + 47f, TEXT_3, a);
+		Gfx.round(x, y, w, h, CARD_R, Gfx.alpha(Gfx.lerp(0x12FFFFFF, 0x1FFFFFFF, ht), a));
+		Gfx.stroke(x, y, w, h, CARD_R, 1f / Gfx.dev, Gfx.alpha(0x17FFFFFF, a));
+		Icons.module(m.id, x + w / 2f - 12f, y + (h - bh - 24f) / 2f, 24f, Gfx.alpha(on ? WHITE : TEXT_2, a));
 		toggleButton(m, on, bx, by, bw, bh, hb, a);
-		hit(top, height, x, y, w, h - bh - 8f, () -> go(new Page(Kind.MODULE, catOf(m), m)));
+		hit(top, height, x, y, w, h - bh, () -> go(new Page(Kind.MODULE, catOf(m), m)));
 		hit(top, height, bx, by, bw, bh, () -> {
 			flips.put(m.id, new float[] {(mu - bx) / bw, (mv - by) / bh, 0f});
 			m.setEnabled(!m.enabled());
 		});
 	}
 
-	/** Glass in the accent colour while on; switching floods it from (or drains it back to) where you clicked. */
+	private static final float CARD_R = 12f;
+
+	/** Flat: grey while off, the accent colour while on; switching floods it from (or drains it back to) where you clicked. */
 	private void toggleButton(LegacyModule m, boolean on, float x, float y, float w, float h, float hover, float a) {
 		float[] flip = flips.get(m.id);
 		if (flip != null && (flip[2] += dt / 0.55f) >= 1f) {
 			flips.remove(m.id);
 			flip = null;
 		}
-		float r = 13f;
-		Gfx.round(x, y, w, h, r, Gfx.alpha(Gfx.lerp(0x16FFFFFF, 0x2CFFFFFF, hover), a));
+		float r = CARD_R;
+		Gfx.round(x, y, w, h, 0f, r, Gfx.alpha(Gfx.lerp(0x16FFFFFF, 0x2CFFFFFF, hover), a));
 		float fill = on ? 1f : 0f;
 		float cx = x + w / 2f;
 		float cy = y + h / 2f;
@@ -1553,11 +1554,8 @@ public final class DrawerScreen extends Screen {
 			float t = lerp(cy, y, fill);
 			float fw = lerp(cx, x + w, fill) - l;
 			float fh = lerp(cy, y + h, fill) - t;
-			float fr = Math.min(Math.min(fw, fh) / 2f, lerp(h, r, fill));
-			Gfx.round(l, t, fw, fh, fr, Gfx.alpha(Gfx.lerp(0x9CD8333A, 0xC4E5424A, hover), a));
-			// the glass: a light upper half and a bright rim
-			Gfx.gradient(l + fr * 0.6f, t + 1f, Math.max(0f, fw - fr * 1.2f), fh * 0.45f, Gfx.alpha(0x42FFFFFF, a), Gfx.alpha(0x05FFFFFF, a));
-			Gfx.stroke(l, t, fw, fh, fr, 1f / Gfx.dev, Gfx.alpha(0x66FFFFFF, a * fill));
+			float blob = Math.min(fw, fh) / 2f;
+			Gfx.round(l, t, fw, fh, lerp(blob, 0f, fill), lerp(blob, r, fill), Gfx.alpha(Gfx.lerp(0xFFC9363D, 0xFFD6454C, hover), a));
 		}
 		if (flip != null) {
 			float p = flip[2];

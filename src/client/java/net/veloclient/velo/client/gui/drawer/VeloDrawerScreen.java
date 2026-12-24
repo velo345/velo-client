@@ -2660,13 +2660,8 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		unclip(c);
 	}
 
-	private static boolean lightAccent() {
-		int accent = acc();
-		return ((accent >> 16 & 0xFF) * 3 + (accent >> 8 & 0xFF) * 6 + (accent & 0xFF)) / 10 > 170;
-	}
-
 	/**
-	 * The switched-on foot of a tile: glass tinted in the theme colour with a bright hairline on top, as far as the circle
+	 * The switched-on foot of a tile: flat theme colour, as far as the circle
 	 * round ({@code cx}, {@code cy}) has reached. Painted in real pixels with its coverage, so the circle's edge and the
 	 * card's round corners are smooth.
 	 */
@@ -2679,10 +2674,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float py = cy * scale;
 		float r = radius * scale;
 		int accent = acc();
-		// see-through enough to stay glass; a light accent is nearly solid, like the picked tab, so its dark name reads over any sky
-		boolean light = lightAccent();
-		int fill = alpha(VeloUi.withAlpha(accent, light ? 0xE6 : 0xA0), a);
-		int top = alpha(VeloUi.withAlpha(VeloAnim.lerpArgb(accent, 0xFFFFFFFF, 0.6f), 0xB8), a);
+		int fill = alpha(VeloUi.withAlpha(accent, 0xF2), a);
 		ModuleScenes.push(c);
 		c.getMatrices().translate(x, y);
 		ModuleScenes.scale(c, 1f / scale, 1f / scale);
@@ -2714,13 +2706,12 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			if (max <= min) {
 				continue;
 			}
-			int color = row == 0 ? top : fill;
 			int from = (int) Math.floor(min);
 			int to = (int) Math.ceil(max);
 			int solidFrom = inMax > inMin ? (int) Math.ceil(inMin) : to;
 			int solidTo = inMax > inMin ? Math.max(solidFrom, (int) Math.floor(inMax)) : to;
 			if (solidTo > solidFrom) {
-				c.fill(solidFrom, row, solidTo, row + 1, color);
+				c.fill(solidFrom, row, solidTo, row + 1, fill);
 			}
 			for (int at = from; at < to; at++) {
 				if (at >= solidFrom && at < solidTo) {
@@ -2731,7 +2722,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 				for (int i = 0; i < 4; i++) {
 					cover += Math.max(0f, Math.min(at + 1f, hi[i]) - Math.max(at, lo[i]));
 				}
-				int ink = alpha(color, cover / 4f);
+				int ink = alpha(fill, cover / 4f);
 				if (ink >>> 24 != 0) {
 					c.fill(at, row, at + 1, row + 1, ink);
 				}
