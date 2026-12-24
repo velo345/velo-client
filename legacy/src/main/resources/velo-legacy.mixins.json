@@ -25,6 +25,8 @@
 		"WorldTimeMixin",
 		"FovModifierMixin",
 		"ChatGuiMixin",
+		"ClipsHudMixin",
+		"ClipsMinecraftMixin",
     "ControlsScreenMixin",
 		"HitboxMixin",
 		"ZoomScrollMixin",

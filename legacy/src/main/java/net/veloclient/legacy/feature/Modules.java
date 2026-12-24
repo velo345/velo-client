@@ -81,6 +81,7 @@ public final class Modules {
 		ALL.add(new MoreModules.CopyCoordinates());
 		ALL.add(new net.veloclient.legacy.waypoint.WaypointsModule());
 		ALL.add(new net.veloclient.legacy.map.WorldMapModule());
+		ALL.add(new net.veloclient.legacy.clips.ClipsModule());
 		// Performance
 		ALL.add(new LegacyFeatures.DynamicFps());
 		ALL.add(new LegacyFeatures.FpsBoost());

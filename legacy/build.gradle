@@ -20,7 +20,7 @@ dependencies {
 	ploceus.dependOsl(project.osl_version)
 }
 
-// Cosmetics: the modern mod's version-free code (mesh reader, wing rig and animation, auras, tint, LOD) is compiled
+// Cosmetics and clips: the modern mod's version-free code (mesh reader, wing rig, auras, FFmpeg, player) is compiled
 // straight from its sources, so 1.8.9 draws exactly what the other versions draw.
 def sharedCode = [
 	'net/veloclient/velo/client/cosmetics/wings/WingAnimator.java',
@@ -32,11 +32,23 @@ def sharedCode = [
 	'net/veloclient/velo/client/cosmetics/wear/NeckSwing.java',
 	'net/veloclient/velo/client/cosmetics/wear/WearTint.java',
 	'net/veloclient/velo/client/cosmetics/wear/HelmetFit.java',
-	'net/veloclient/velo/client/cosmetics/render/MeshLod.java']
+	'net/veloclient/velo/client/cosmetics/render/MeshLod.java',
+	// Clips: FFmpeg, sound, the AVI file format and the player, as in the modern mod
+	'net/veloclient/velo/client/clips/AudioCapture.java',
+	'net/veloclient/velo/client/clips/DesktopAudio.java',
+	'net/veloclient/velo/client/clips/WasapiLoopback.java',
+	'net/veloclient/velo/client/clips/FfmpegTool.java',
+	'net/veloclient/velo/client/clips/MjpegAvi.java',
+	'net/veloclient/velo/client/clips/core/ClipTools.java',
+	'net/veloclient/velo/client/clips/core/VideoPlayer.java']
 def sharedDir = layout.buildDirectory.dir('shared-sources')
 def copyShared = tasks.register('copySharedSources', Copy) {
 	from('../src/client/java') { include sharedCode }
 	into sharedDir
+	filteringCharset = 'UTF-8'
+	// Java 17 has no Thread.ofPlatform / ofVirtual
+	filter { String line -> line.replace('Thread.ofPlatform()', 'net.veloclient.legacy.clips.ClipThreads.builder()')
+			.replace('Thread.ofVirtual()', 'net.veloclient.legacy.clips.ClipThreads.builder().daemon()') }
 }
 sourceSets.main.java.srcDir sharedDir
 tasks.named('compileJava') { dependsOn copyShared }

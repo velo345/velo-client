@@ -151,6 +151,12 @@ public final class DrawerScreen extends Screen {
 		stack.add(new Page(Kind.HOME, null, null));
 	}
 
+	/** Opens straight on one module's settings (the Clips screen's Settings button). */
+	DrawerScreen(LegacyModule open) {
+		this();
+		stack.add(new Page(Kind.MODULE, catOf(open), open));
+	}
+
 	@Override
 	public boolean shouldPauseGame() {
 		return false;
@@ -855,6 +861,7 @@ public final class DrawerScreen extends Screen {
 		y = featureRow("d_users", "Friends", waiting > 0 ? waiting + " new" : "Chat, parties and who's online",
 				() -> minecraft.openScreen(new FriendsScreen(this)), x, y, w, top, height, a);
 		y = featureRow("d_bag", "Store", "Cloaks, wings and more", () -> minecraft.openScreen(new StoreScreen(this)), x, y, w, top, height, a);
+		y = featureRow("d_video", "Clips", "Instant replay and your saved clips", () -> minecraft.openScreen(new ClipsScreen(this)), x, y, w, top, height, a);
 		return y - y0;
 	}
 
@@ -1245,18 +1252,19 @@ public final class DrawerScreen extends Screen {
 		Icons.nav(locker ? "d_grid" : "d_shirt", lx + 8.5f, fy + 8.5f, 15f, Gfx.alpha(WHITE, a));
 		hits.add(new Hit(lx, fy, 32f, 32f, () -> setLocker(!locker)));
 		float fx = lx - 40f;
-		for (int i = 0; i < 2; i++) {
+		for (int i = 0; i < 3; i++) {
 			boolean store = i == 0;
+			boolean friends = i == 1;
 			float bx = fx - i * 40f;
 			boolean over = inside(bx, fy, 32f, 32f);
 			Gfx.round(bx, fy, 32f, 32f, 16f, Gfx.alpha(over ? 0x2EFFFFFF : 0x16FFFFFF, a));
-			Icons.nav(store ? "d_bag" : "d_users", bx + 8.5f, fy + 8.5f, 15f, Gfx.alpha(WHITE, a));
-			if (!store && Social.waiting() > 0) {
+			Icons.nav(store ? "d_bag" : friends ? "d_users" : "d_video", bx + 8.5f, fy + 8.5f, 15f, Gfx.alpha(WHITE, a));
+			if (friends && Social.waiting() > 0) {
 				Gfx.circle(bx + 27f, fy + 5f, 4f, Gfx.alpha(RED, a));
 			}
-			hits.add(new Hit(bx, fy, 32f, 32f, () -> minecraft.openScreen(store ? new StoreScreen(this) : new FriendsScreen(this))));
+			hits.add(new Hit(bx, fy, 32f, 32f, () -> minecraft.openScreen(store ? new StoreScreen(this) : friends ? new FriendsScreen(this) : new ClipsScreen(this))));
 			if (over) {
-				String tip = store ? "Store" : "Friends";
+				String tip = store ? "Store" : friends ? "Friends" : "Clips";
 				float tw = B().width(tip) + 14f;
 				Gfx.round(bx + 16f - tw / 2f, fy - 22f, tw, 16f, 8f, Gfx.alpha(WHITE, a));
 				text(B(), tip, bx + 16f - tw / 2f + 7f, fy - 14f, 0xFF141416, a);
