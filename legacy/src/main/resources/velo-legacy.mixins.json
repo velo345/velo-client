@@ -25,6 +25,7 @@
 		"WorldTimeMixin",
 		"FovModifierMixin",
 		"ChatGuiMixin",
+    "ControlsScreenMixin",
 		"HitboxMixin",
 		"ZoomScrollMixin",
 		"WaypointWorldMixin",

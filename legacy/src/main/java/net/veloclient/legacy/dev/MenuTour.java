@@ -165,6 +165,12 @@ final class MenuTour {
 		if (ticks == 330) {
 			LegacyTour.shot(mc, "menu-hud-after");
 		}
+		if (ticks == 331) {
+			mc.openScreen(new net.minecraft.client.gui.screen.menu.options.ControlsOptionsScreen(null, mc.options));
+		}
+		if (ticks == 335) {
+			LegacyTour.shot(mc, "menu-controls");
+		}
 		if (ticks == 336) {
 			VeloLegacy.LOGGER.info("Velo tour done");
 			mc.stop();
