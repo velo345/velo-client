@@ -236,7 +236,7 @@ public final class ShieldLockerScreen extends VeloWindow implements net.veloclie
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
-		if (click.button() == 0 && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
 			return true;
 		}
 		if (CapeEquipScreen.loadoutClick(click.x(), click.y(), click.button(), contentX(), contentY(), contentBottom())) {

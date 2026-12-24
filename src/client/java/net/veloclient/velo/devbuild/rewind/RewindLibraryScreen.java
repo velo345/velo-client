@@ -315,7 +315,7 @@ public final class RewindLibraryScreen extends Screen {
 			menu = null;
 			return true;
 		}
-		if (event.button() == 1) {
+		if (event.button() == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT) {
 			Entry e = cardAt(mx, my);
 			if (e != null) {
 				menu = e;
@@ -696,7 +696,7 @@ public final class RewindLibraryScreen extends Screen {
 			menu = null;
 			return true;
 		}
-		if (event.button() == 1) {
+		if (event.button() == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT) {
 			Entry e = cardAt(mx, my);
 			if (e != null) {
 				menu = e;

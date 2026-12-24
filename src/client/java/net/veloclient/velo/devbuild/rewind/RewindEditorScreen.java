@@ -1902,7 +1902,7 @@ public final class RewindEditorScreen extends Screen {
 		}
 		for (Hit h : List.copyOf(hits)) {
 			if (h.in(mx, my)) {
-				if (event.button() == 1 && p != null && keyAt(p, mx, my) != null) {
+				if (event.button() == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT && p != null && keyAt(p, mx, my) != null) {
 					break; // right-click on a keyframe: its menu (below)
 				}
 				h.action().run();
@@ -1933,7 +1933,7 @@ public final class RewindEditorScreen extends Screen {
 		// the timeline
 		String[] key = keyAt(p, mx, my);
 		if (key != null) {
-			if (event.button() == 1) {
+			if (event.button() == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT) {
 				openKeyMenu(p, key[0], Integer.parseInt(key[1]), mx, my);
 			} else {
 				dragTrack = key[0];
@@ -1944,7 +1944,7 @@ public final class RewindEditorScreen extends Screen {
 			return true;
 		}
 		if (mx >= lastLeft && mx <= lastLeft + lastSpan && my >= lastTracksTop && my <= lastTracksBottom) {
-			if (event.button() == 1) {
+			if (event.button() == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT) {
 				String track = trackAt(my);
 				int at = tickAt(mx);
 				List<Item> items = new ArrayList<>();
@@ -4165,7 +4165,7 @@ public final class RewindEditorScreen extends Screen {
 		}
 		for (Hit h : List.copyOf(hits)) {
 			if (h.in(mx, my)) {
-				if (event.button() == 1 && p != null && keyAt(p, mx, my) != null) {
+				if (event.button() == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT && p != null && keyAt(p, mx, my) != null) {
 					break; // right-click on a keyframe: its menu (below)
 				}
 				h.action().run();
@@ -4196,7 +4196,7 @@ public final class RewindEditorScreen extends Screen {
 		// the timeline
 		String[] key = keyAt(p, mx, my);
 		if (key != null) {
-			if (event.button() == 1) {
+			if (event.button() == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT) {
 				openKeyMenu(p, key[0], Integer.parseInt(key[1]), mx, my);
 			} else {
 				dragTrack = key[0];
@@ -4207,7 +4207,7 @@ public final class RewindEditorScreen extends Screen {
 			return true;
 		}
 		if (mx >= lastLeft && mx <= lastLeft + lastSpan && my >= lastTracksTop && my <= lastTracksBottom) {
-			if (event.button() == 1) {
+			if (event.button() == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT) {
 				String track = trackAt(my);
 				int at = tickAt(mx);
 				List<Item> items = new ArrayList<>();
