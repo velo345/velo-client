@@ -176,10 +176,16 @@ public final class VeloSkin {
 		net.veloclient.velo.client.gui.title.TitleKit.sheet(context, x, y, width, height, r, 0xC011131A);
 		int knob = x + 2 + (int) Math.round(value * (width - 8));
 		VeloDraw.fillRounded(context, x, y, knob + 4 - x, height, r, (net.veloclient.velo.client.gui.title.TitleKit.accent() & 0x00FFFFFF) | 0x66000000);
-		VeloDraw.fillRounded(context, knob, y + 3, 4, height - 6, 2f, net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(0xFFD6D8DE, 0xFFFFFFFF, t));
 		var textRenderer = MinecraftClient.getInstance().textRenderer;
 		Text label = MenuKit.ui(MenuKit.plainLabel(w.getMessage().getString(), ""));
-		MenuKit.text(context, textRenderer, label, x + (width - MenuKit.width(textRenderer, label)) / 2, y + (height - 8) / 2, 0xFFFFFFFF);
+		int textW = MenuKit.width(textRenderer, label);
+		int textX = x + (width - textW) / 2;
+		int knobColor = net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(0xFFD6D8DE, 0xFFFFFFFF, t);
+		if (knob + 6 > textX && knob - 2 < textX + textW) {
+			knobColor = knobColor & 0x00FFFFFF | 0x48000000;   // under the words: never white on white
+		}
+		VeloDraw.fillRounded(context, knob, y + 3, 4, height - 6, 2f, knobColor);
+		MenuKit.text(context, textRenderer, label, textX, y + (height - 8) / 2, 0xFFFFFFFF);
 	}
 
 	private static boolean isSlider(Object widget) {

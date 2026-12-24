@@ -112,7 +112,48 @@ public final class ScreenshotTour {
 				}});
 				steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.world.SelectWorldScreen(title))});
 				steps.add(new Object[] {40, (Runnable) () -> shot(client, "boot-worlds")});
-				//?}
+				//?} else {
+				/*// 26.x: the screens over the title, leaving a list by Esc (once and twice), then a fresh world with R-Shift and Esc
+				java.util.function.BiConsumer<Integer, Runnable> add = (ticks, run) -> steps.add(new Object[] {ticks, run});
+				java.util.function.Consumer<net.minecraft.client.gui.screens.Screen> open = screen -> client.setScreen(screen);
+				Runnable esc = () -> net.veloclient.velo.client.util.ClientCompat.currentScreen().onClose();
+				Runnable where = () -> VeloClient.LOGGER.info("[boot check] on {}", net.veloclient.velo.client.util.ClientCompat.currentScreen());
+				add.accept(1, () -> open.accept(title));
+				add.accept(200, () -> shot(client, "title"));
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(title)));
+				add.accept(80, () -> shot(client, "servers"));
+				add.accept(2, esc);
+				add.accept(30, where);
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(title)));
+				add.accept(2, esc);
+				add.accept(1, esc);
+				add.accept(30, where);
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.worldselection.SelectWorldScreen(title)));
+				add.accept(60, () -> shot(client, "worlds"));
+				add.accept(2, esc);
+				add.accept(30, where);
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.options.OptionsScreen(title, client.options, false)));
+				add.accept(40, () -> shot(client, "options"));
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.options.VideoSettingsScreen(title, client, client.options)));
+				add.accept(40, () -> shot(client, "video"));
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.options.SoundOptionsScreen(title, client.options)));
+				add.accept(40, () -> shot(client, "sound"));
+				add.accept(2, () -> open.accept(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen()));
+				add.accept(40, () -> shot(client, "title-rshift"));
+				add.accept(2, () -> net.minecraft.client.gui.screens.worldselection.CreateWorldScreen.openFresh(client, () -> client.setScreen(title)));
+				add.accept(60, () -> shot(client, "createworld"));
+				add.accept(2, () -> clickButton(client, "Create New World"));
+				add.accept(500, () -> {
+					where.run();
+					shot(client, "hud");
+				});
+				add.accept(2, () -> open.accept(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen()));
+				add.accept(40, () -> shot(client, "rshift"));
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.PauseScreen(true)));
+				add.accept(40, () -> shot(client, "pause"));
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player)));
+				add.accept(30, () -> shot(client, "inventory"));
+				*///?}
 				steps.add(new Object[] {10, (Runnable) () -> stop(client)});
 				int[] wait = {0};
 				ClientTickEvents.END_CLIENT_TICK.register(c -> {
@@ -128,6 +169,9 @@ public final class ScreenshotTour {
 	}
 
 	private static void tick(MinecraftClient client) {
+		if (bootDone && System.getProperty("velo.screenshotTour.bootMenus") != null) {
+			return;
+		}
 		if (BOOT && !bootDone && client.player == null) {
 			bootTick(client);
 			return;
