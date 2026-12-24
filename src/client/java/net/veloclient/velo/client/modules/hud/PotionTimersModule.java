@@ -32,6 +32,7 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 	private static final int ICON_SIZE = 18;
 	private static final int ROW_HEIGHT = 20;
 	private static final List<String> STYLES = List.of("List", "Compact");
+	private static final java.util.Map<Integer, String> DURATIONS = new java.util.HashMap<>();
 	private final HudPosition position = new HudPosition(0.02f, 0.24f);
 	private String style = "List";
 
@@ -105,7 +106,11 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 
 	private static String formatDuration(int ticks) {
 		int totalSeconds = ticks / 20;
-		return String.format("%d:%02d", totalSeconds / 60, totalSeconds % 60);
+		// asked for by width() and render() on every redraw, the text changes once a second
+		if (DURATIONS.size() > 512) {
+			DURATIONS.clear();
+		}
+		return DURATIONS.computeIfAbsent(totalSeconds, s -> String.format("%d:%02d", s / 60, s % 60));
 	}
 
 	@Override

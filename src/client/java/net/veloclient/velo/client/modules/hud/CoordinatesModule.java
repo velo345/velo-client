@@ -53,8 +53,14 @@ public final class CoordinatesModule extends AbstractModule implements HudModule
 			}
 			return;
 		}
-		String text = String.format("XYZ: %.1f / %.1f / %.1f",
-				client.player.getX(), client.player.getY(), client.player.getZ());
+		double px = client.player.getX(), py = client.player.getY(), pz = client.player.getZ();
+		if (plain == null || px != plainX || py != plainY || pz != plainZ) {
+			plainX = px;
+			plainY = py;
+			plainZ = pz;
+			plain = String.format("XYZ: %.1f / %.1f / %.1f", px, py, pz);
+		}
+		String text = plain;
 		net.veloclient.velo.client.hud.HudLook.draw(context, text, x, y, 0xFFFFFFFF);
 	}
 
@@ -62,6 +68,9 @@ public final class CoordinatesModule extends AbstractModule implements HudModule
 	// The text only changes when the number does, so it's kept per axis (slots 3-5: the editor's sample numbers).
 	private final long[] lastTenths = {Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE};
 	private final String[] lastText = new String[6];
+	// the plain (HUD Style off) line: kept while you stand still
+	private String plain;
+	private double plainX, plainY, plainZ;
 
 	private String tenths(int slot, double value) {
 		long t = Math.round(value * 10);

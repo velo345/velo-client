@@ -219,6 +219,7 @@ public final class HudManager {
 		}
 		boolean completed = false;
 		HudLook.beginRects();
+		HudCards.beginPass();
 		try {
 			for (Module module : ModuleRegistry.all()) {
 				if (!(module instanceof HudModule hud) || !hud.isEnabled()) {
@@ -234,6 +235,7 @@ public final class HudManager {
 			}
 			completed = true;
 		} finally {
+			HudCards.endPass();
 			HudLook.endRects();
 			if (!whole) {
 				HudFrameCache.endRecord(context, completed);

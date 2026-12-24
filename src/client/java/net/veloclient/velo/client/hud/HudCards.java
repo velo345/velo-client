@@ -6,6 +6,7 @@ import net.veloclient.velo.module.Module;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,11 +25,36 @@ public final class HudCards {
 	private HudCards() {
 	}
 
+	/**
+	 * Card members found during the running HUD pass, by card id (null outside a pass). Every member asked for them again
+	 * and again - each time a walk over all modules plus every member's width() and height(), so a card of four cost
+	 * dozens of text layouts per element.
+	 */
+	private static Map<String, List<HudModule>> pass;
+	private static final Map<String, List<HudModule>> PASS = new HashMap<>();
+
+	/** Around one drawing of all HUD elements: the cards' members are looked up once. */
+	static void beginPass() {
+		PASS.clear();
+		pass = PASS;
+	}
+
+	static void endPass() {
+		pass = null;
+		PASS.clear();
+	}
+
 	/** The members of {@code hud}'s card that show something right now, in order; just {@code hud} without a card. */
 	public static List<HudModule> members(HudModule hud) {
 		String card = hud.position().card();
 		if (card == null) {
 			return List.of(hud);
+		}
+		if (pass != null) {
+			List<HudModule> known = pass.get(card);
+			if (known != null) {
+				return known;
+			}
 		}
 		List<HudModule> members = new ArrayList<>(4);
 		for (Module module : ModuleRegistry.all()) {
@@ -38,6 +64,9 @@ public final class HudCards {
 			}
 		}
 		members.sort(Comparator.comparingInt(m -> m.position().cardOrder()));
+		if (pass != null) {
+			pass.put(card, members);
+		}
 		return members;
 	}
 

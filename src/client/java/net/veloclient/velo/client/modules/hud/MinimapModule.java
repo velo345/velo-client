@@ -113,10 +113,19 @@ public final class MinimapModule extends AbstractModule implements HudModule, Co
 		drawInfo(context, client, player, theme, x, y);
 	}
 
+	private String coords;
+	private int coordsX, coordsY, coordsZ;
+
 	private void drawInfo(DrawContext context, MinecraftClient client, PlayerEntity player, Theme theme, int x, int y) {
 		int infoY = y + mapSize + 2;
 		if (showCoordinates) {
-			String coords = String.format("%d, %d, %d", player.getBlockX(), player.getBlockY(), player.getBlockZ());
+			int bx = player.getBlockX(), by = player.getBlockY(), bz = player.getBlockZ();
+			if (coords == null || bx != coordsX || by != coordsY || bz != coordsZ) {
+				coordsX = bx;
+				coordsY = by;
+				coordsZ = bz;
+				coords = String.format("%d, %d, %d", bx, by, bz);
+			}
 			net.veloclient.velo.client.hud.HudLook.draw(context, coords, x, infoY, theme.text());
 			infoY += client.textRenderer.fontHeight + 1;
 		}

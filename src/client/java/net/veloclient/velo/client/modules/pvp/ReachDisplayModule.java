@@ -150,6 +150,9 @@ public final class ReachDisplayModule extends AbstractModule implements HudModul
 		return position;
 	}
 
+	private String label;
+	private double labelReach;
+
 	@Override
 	public void render(DrawContext context, int x, int y, float tickDelta) {
 		if (!showText && !net.veloclient.velo.client.hud.HudSample.active()) {
@@ -161,7 +164,11 @@ public final class ReachDisplayModule extends AbstractModule implements HudModul
 		if ((reach < 0 || CombatTracker.ticksSinceHit() > 100) && !editing) {
 			return;
 		}
-		String label = String.format(Locale.ROOT, "Reach %.2f", reach < 0 ? 2.87 : reach);
+		double value = reach < 0 ? 2.87 : reach;
+		if (label == null || value != labelReach) {
+			labelReach = value;
+			label = String.format(Locale.ROOT, "Reach %.2f", value);
+		}
 		net.veloclient.velo.client.hud.HudLook.box(context, x, y, width(), height(), 6);
 		int textWidth = net.veloclient.velo.client.hud.HudLook.measure(label);
 		net.veloclient.velo.client.hud.HudLook.draw(context, label, x + (width() - textWidth) / 2, y + 6, 0xFFFFFFFF);

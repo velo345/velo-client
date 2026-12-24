@@ -86,8 +86,19 @@ public final class ArmorDurabilityModule extends AbstractModule implements HudMo
 		if (client.player == null) {
 			return SLOTS.length;
 		}
-		int count = (int) java.util.Arrays.stream(SLOTS).filter(slot -> !client.player.getEquippedStack(slot).isEmpty()).count();
+		int count = equippedPieces(client);
 		return count == 0 ? SLOTS.length : count;
+	}
+
+	/** Pieces worn right now (a plain loop: width(), height() and render() all ask, on every redraw). */
+	private static int equippedPieces(MinecraftClient client) {
+		int count = 0;
+		for (EquipmentSlot slot : SLOTS) {
+			if (!client.player.getEquippedStack(slot).isEmpty()) {
+				count++;
+			}
+		}
+		return count;
 	}
 
 	private int effectiveBarWidth() {
@@ -145,7 +156,7 @@ public final class ArmorDurabilityModule extends AbstractModule implements HudMo
 		int rowX = x;
 		int cellW = classicCellWidth();
 		if (net.veloclient.velo.client.hud.HudLook.hasBackground()
-				&& java.util.Arrays.stream(SLOTS).anyMatch(slot -> !client.player.getEquippedStack(slot).isEmpty())) {
+				&& equippedPieces(client) > 0) {
 			net.veloclient.velo.client.hud.HudLook.panel(context, x, y, widthInner(), heightInner());
 			x += CLASSIC_PAD_X;
 			rowY += CLASSIC_PAD_Y;

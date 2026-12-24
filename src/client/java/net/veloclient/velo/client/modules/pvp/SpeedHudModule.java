@@ -54,6 +54,9 @@ public final class SpeedHudModule extends AbstractModule implements HudModule, C
 		return position;
 	}
 
+	private String label;
+	private double labelSpeed;
+
 	@Override
 	public void render(DrawContext context, int x, int y, float tickDelta) {
 		MinecraftClient client = MinecraftClient.getInstance();
@@ -61,7 +64,11 @@ public final class SpeedHudModule extends AbstractModule implements HudModule, C
 		for (double s : samples) {
 			sum += s;
 		}
-		String label = String.format(Locale.ROOT, "%.2f b/s", sum / samples.length);
+		double speed = sum / samples.length;
+		if (label == null || speed != labelSpeed) {
+			labelSpeed = speed;
+			label = String.format(Locale.ROOT, "%.2f b/s", speed);
+		}
 		if (showBackground || net.veloclient.velo.client.hud.HudLook.hasBackground()) {
 			net.veloclient.velo.client.hud.HudLook.box(context, x, y, width(), height(), 6);
 		}

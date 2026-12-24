@@ -31,10 +31,23 @@ public final class ClockModule extends AbstractModule implements HudModule {
 		return position;
 	}
 
+	private long second = Long.MIN_VALUE;
+	private String time;
+
+	/** Formatted once a second, not on every redraw. */
+	private String time() {
+		long now = System.currentTimeMillis() / 1000;
+		if (now != second) {
+			second = now;
+			time = LocalTime.now().format(FORMAT);
+		}
+		return time;
+	}
+
 	@Override
 	public void render(DrawContext context, int x, int y, float tickDelta) {
 		MinecraftClient client = MinecraftClient.getInstance();
-		String text = LocalTime.now().format(FORMAT);
+		String text = time();
 		if (HudLook.on()) {
 			HudLook.line(context, x, y, text, 0xFFFFFFFF);
 			return;
