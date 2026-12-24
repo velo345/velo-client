@@ -39,8 +39,10 @@ import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 final class VeloShapeElement {
 
 	static void submit(DrawContext context, float[] xy, int[] colors, int quadCount, int minX, int minY, int maxX, int maxY) {
+		// text still waiting in the buffer belongs under this shape: send it first, or it lands on top of panels
+		context.draw();
 		org.joml.Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
-		VertexConsumer vertices = context.getVertexConsumers().getBuffer(net.minecraft.client.render.RenderLayer.getGui());
+		VertexConsumer vertices = context.getVertexConsumers().getBuffer(net.minecraft.client.render.RenderLayer.getGuiOverlay()); // no depth test: text drawn before (it sits a hair higher) must not show through
 		for (int v = 0; v < quadCount * 4; v++) {
 			vertices.vertex(matrix, xy[v * 2], xy[v * 2 + 1], 0).color(colors[v]);
 		}
@@ -52,9 +54,10 @@ final class VeloShapeElement {
 final class VeloShapeElement {
 
 	static void submit(DrawContext context, float[] xy, int[] colors, int quadCount, int minX, int minY, int maxX, int maxY) {
+		context.draw(); // text still waiting in the buffer belongs under this shape, not on top of it
 		org.joml.Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
 		context.draw(consumers -> {
-			VertexConsumer vertices = consumers.getBuffer(net.minecraft.client.render.RenderLayer.getGui());
+			VertexConsumer vertices = consumers.getBuffer(net.minecraft.client.render.RenderLayer.getGuiOverlay()); // no depth test: text drawn before (it sits a hair higher) must not show through
 			for (int v = 0; v < quadCount * 4; v++) {
 				vertices.vertex(matrix, xy[v * 2], xy[v * 2 + 1], 0).color(colors[v]);
 			}
