@@ -206,7 +206,7 @@ public final class ServerOverlaysModule extends AbstractModule implements HudMod
 		MinecraftClient client = MinecraftClient.getInstance();
 		int height = rows.size() * ROW_H + 6;
 		if (background) {
-			VeloDraw.fillRounded(context, x, y, WIDTH, height, 5, 0x90101016);
+			net.veloclient.velo.client.hud.HudLook.box(context, x, y, WIDTH, height, 5);
 		}
 		int ry = y + 4;
 		for (int i = 0; i < rows.size(); i++) {

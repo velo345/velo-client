@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
  * are only recomputed about 20 times a second instead of on every one of
  * (potentially) hundreds of frames.
  */
-public final class EntityCountOverlayModule extends AbstractModule implements HudModule, Configurable {
+public final class EntityCountOverlayModule extends AbstractModule implements HudModule, Configurable, net.veloclient.velo.client.hud.Plated {
 
 	private int maxRows = 5;
 	private final HudPosition position = new HudPosition(0.02f, 0.44f);

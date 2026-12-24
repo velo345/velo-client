@@ -164,7 +164,7 @@ public final class CustomImageModule extends AbstractModule implements HudModule
 			return;
 		}
 		if (showBackground) {
-			VeloDraw.fillRounded(context, x - 3, y - 3, w + 6, h + 6, 6, 0x90101014);
+			net.veloclient.velo.client.hud.HudLook.box(context, x - 3, y - 3, w + 6, h + 6, 6);
 		}
 		int alpha = Math.max(0, Math.min(255, (int) Math.round(opacity * 255)));
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, t.id(), x, y, 0f, 0f, w, h, t.width(), t.height(), t.width(), t.height(),

@@ -57,8 +57,8 @@ public final class ArrowCounterModule extends AbstractModule implements HudModul
 		if (icon == null) {
 			icon = PvpCompat.itemStack("minecraft:arrow");
 		}
-		if (showBackground) {
-			VeloDraw.fillRounded(context, x, y, width(), 22, 6, 0x90101014);
+		if (showBackground || net.veloclient.velo.client.hud.HudLook.hasBackground()) {
+			net.veloclient.velo.client.hud.HudLook.box(context, x, y, width(), 22, 6);
 		}
 		context.drawItemWithoutEntity(icon, x + 4, y + 3);
 		String label = String.valueOf(count);

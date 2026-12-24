@@ -16,7 +16,7 @@ import net.veloclient.velo.client.util.ModuleProfiler;
  * watching for the vanilla death screen opening - never reported anywhere,
  * purely a personal log (design spec section 6.2).
  */
-public final class SessionStatsModule extends AbstractModule implements HudModule {
+public final class SessionStatsModule extends AbstractModule implements HudModule, net.veloclient.velo.client.hud.Plated {
 
 	private final HudPosition position = new HudPosition(0.02f, 0.31f);
 	private int deaths;

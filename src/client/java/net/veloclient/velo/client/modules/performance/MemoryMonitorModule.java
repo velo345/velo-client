@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
  * memory line shows ({@code MemoryDebugHudEntry}) - useful when running local
  * dev server instances alongside the client (design spec section 6.3).
  */
-public final class MemoryMonitorModule extends AbstractModule implements HudModule {
+public final class MemoryMonitorModule extends AbstractModule implements HudModule, net.veloclient.velo.client.hud.Plated {
 
 	private static final List<GarbageCollectorMXBean> GC_BEANS = ManagementFactory.getGarbageCollectorMXBeans();
 	private static final long SAMPLE_INTERVAL_MILLIS = 500;

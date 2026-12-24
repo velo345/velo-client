@@ -43,8 +43,8 @@ public final class DirectionHudModule extends AbstractModule implements HudModul
 		}
 		// Minecraft yaw: 0 = south, 90 = west. Spread 180 degrees across the strip.
 		float yaw = net.veloclient.velo.client.util.WorldInfo.rotation()[0];
-		if (showBackground) {
-			VeloDraw.fillRounded(context, x, y, WIDTH, height(), 6, 0x90101014);
+		if (showBackground || net.veloclient.velo.client.hud.HudLook.hasBackground()) {
+			net.veloclient.velo.client.hud.HudLook.box(context, x, y, WIDTH, height(), 6);
 		}
 		float pixelsPerDegree = WIDTH / 180f;
 		int center = x + WIDTH / 2;

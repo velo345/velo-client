@@ -6,7 +6,9 @@ import net.veloclient.velo.module.Module;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -52,16 +54,56 @@ public final class HudCards {
 		return hud.position().card() != null && members(hud).size() > 1;
 	}
 
+	/** Text extent each {@link Plated} element drew last frame: its plate is that big. */
+	private static final Map<HudModule, int[]> DRAWN = new IdentityHashMap<>();
+
+	private static int[] drawn(HudModule hud) {
+		if (!(hud instanceof Plated) || !HudLook.hasBackground()) {
+			return null;
+		}
+		int[] size = DRAWN.get(hud);
+		return size == null || size[0] == 0 ? null : size;
+	}
+
+	private static int wide(HudModule hud) {
+		int[] size = drawn(hud);
+		return size == null ? hud.width() : size[0] + HudLook.padX() * 2;
+	}
+
+	private static int tall(HudModule hud) {
+		int[] size = drawn(hud);
+		return size == null ? hud.height() : size[1] + HudLook.padY() * 2;
+	}
+
+	/** One element at x/y, with its plate when it brings none itself. */
+	private static void one(DrawContext context, HudModule hud, int x, int y, float tickDelta) {
+		if (!(hud instanceof Plated) || !HudLook.hasBackground()) {
+			hud.render(context, x, y, tickDelta);
+			return;
+		}
+		if (drawn(hud) != null) {
+			HudLook.panel(context, x, y, wide(hud), tall(hud));
+		}
+		int innerX = x + HudLook.padX();
+		int innerY = y + HudLook.padY();
+		HudLook.startTracking();
+		try {
+			hud.render(context, innerX, innerY, tickDelta);
+		} finally {
+			DRAWN.put(hud, HudLook.stopTracking(innerX, innerY));
+		}
+	}
+
 	/** Unscaled width of the element, or of its whole card. */
 	public static int width(HudModule hud) {
 		List<HudModule> members = members(hud);
 		if (members.size() < 2) {
-			return hud.width();
+			return wide(hud);
 		}
 		boolean column = hud.position().cardColumn();
 		int total = 0;
 		for (HudModule m : members) {
-			total = column ? Math.max(total, m.width()) : total + m.width() + (total > 0 ? GAP : 0);
+			total = column ? Math.max(total, wide(m)) : total + wide(m) + (total > 0 ? GAP : 0);
 		}
 		return total;
 	}
@@ -69,12 +111,12 @@ public final class HudCards {
 	public static int height(HudModule hud) {
 		List<HudModule> members = members(hud);
 		if (members.size() < 2) {
-			return hud.height();
+			return tall(hud);
 		}
 		boolean column = hud.position().cardColumn();
 		int total = 0;
 		for (HudModule m : members) {
-			total = column ? total + m.height() + (total > 0 ? GAP : 0) : Math.max(total, m.height());
+			total = column ? total + tall(m) + (total > 0 ? GAP : 0) : Math.max(total, tall(m));
 		}
 		return total;
 	}
@@ -83,7 +125,7 @@ public final class HudCards {
 	public static void render(DrawContext context, HudModule leader, int x, int y, float tickDelta) {
 		List<HudModule> members = members(leader);
 		if (members.size() < 2) {
-			leader.render(context, x, y, tickDelta);
+			one(context, leader, x, y, tickDelta);
 			return;
 		}
 		boolean column = leader.position().cardColumn();
@@ -94,16 +136,16 @@ public final class HudCards {
 		try {
 			int at = 0;
 			for (HudModule m : members) {
-				int mw = m.width();
-				int mh = m.height();
+				int mw = wide(m);
+				int mh = tall(m);
 				if (at > 0) {
 					HudLook.divider(context, column ? x : x + at - GAP, column ? y + at - GAP : y, column ? w : h, column);
 				}
 				if (column) {
-					m.render(context, x, y + at, tickDelta);
+					one(context, m, x, y + at, tickDelta);
 					at += mh + GAP;
 				} else {
-					m.render(context, x + at, y + (h - mh) / 2, tickDelta);
+					one(context, m, x + at, y + (h - mh) / 2, tickDelta);
 					at += mw + GAP;
 				}
 			}
@@ -163,8 +205,8 @@ public final class HudCards {
 		int y = leader.position().resolveY(screenHeight, Math.round(height(leader) * scale));
 		for (HudModule m : members) {
 			m.position().setCard(null, 0, false);
-			int w = Math.round(m.width() * scale);
-			int h = Math.round(m.height() * scale);
+			int w = Math.round(wide(m) * scale);
+			int h = Math.round(tall(m) * scale);
 			m.position().set(screenWidth > w ? x / (float) (screenWidth - w) : 0f, screenHeight > h ? y / (float) (screenHeight - h) : 0f);
 			m.position().setPlaced(true);
 			y += h + 3;
@@ -177,7 +219,7 @@ public final class HudCards {
 		boolean column = leader.position().cardColumn();
 		int at = 0;
 		for (HudModule m : members(leader)) {
-			at += (column ? m.height() : m.width()) + GAP;
+			at += (column ? tall(m) : wide(m)) + GAP;
 			if ((column ? localY : localX) < at) {
 				return m;
 			}

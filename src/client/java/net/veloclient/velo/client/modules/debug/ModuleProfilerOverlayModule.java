@@ -23,7 +23,7 @@ import java.util.Locale;
  * drawn through Sodium/OpenGL or a Vulkan backend: this only measures how much CPU time this
  * mod's own modules cost, not GPU frame time.
  */
-public final class ModuleProfilerOverlayModule extends AbstractModule implements HudModule, Configurable {
+public final class ModuleProfilerOverlayModule extends AbstractModule implements HudModule, Configurable, net.veloclient.velo.client.hud.Plated {
 
 	private final HudPosition position = new HudPosition(0.5f, 0.02f);
 	private int maxRows = 12;

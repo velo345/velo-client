@@ -60,7 +60,7 @@ public final class InventoryHudModule extends AbstractModule implements HudModul
 			return;
 		}
 		if (showBackground) {
-			VeloDraw.fillRounded(context, x, y, width(), height(), 5, 0x90101014);
+			net.veloclient.velo.client.hud.HudLook.box(context, x, y, width(), height(), 5);
 		}
 		int rows = includeHotbar ? 4 : 3;
 		for (int row = 0; row < rows; row++) {

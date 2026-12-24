@@ -103,7 +103,7 @@ public final class PlayerLevelsModule extends AbstractModule implements HudModul
 		String label = s.pack().levelLabel();
 		int height = (shown.size() + 1) * ROW_H + 6;
 		lastRows = shown.size() + 1;
-		VeloDraw.fillRounded(context, x, y, WIDTH, height, 5, 0x90101016);
+		net.veloclient.velo.client.hud.HudLook.box(context, x, y, WIDTH, height, 5);
 		net.veloclient.velo.client.hud.HudLook.draw(context, "Players by " + label, x + 5, y + 4, 0xFFFFFFFF);
 		int ry = y + 4 + ROW_H;
 		for (int index : shown) {

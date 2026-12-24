@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Flags keybinds (vanilla + any mod's) bound to the same key, so conflicts are obvious (design spec section 6.4). */
-public final class KeybindConflictCheckerModule extends AbstractModule implements HudModule {
+public final class KeybindConflictCheckerModule extends AbstractModule implements HudModule, net.veloclient.velo.client.hud.Plated {
 
 	private final HudPosition position = new HudPosition(0.3f, 0.02f);
 

@@ -213,6 +213,9 @@ public final class HudLook {
 	 * font together. Off / Minecraft font: exactly the vanilla call.
 	 */
 	public static void draw(DrawContext context, String s, int x, int y, int color) {
+		if (tracking) {
+			track(x + measure(s), y);
+		}
 		if (!fontActive()) {
 			context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, s, x, y, color);
 			return;
@@ -221,11 +224,48 @@ public final class HudLook {
 	}
 
 	public static void draw(DrawContext context, Text t, int x, int y, int color) {
+		if (tracking) {
+			track(x + measure(t), y);
+		}
 		if (!fontActive()) {
 			context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, t, x, y, color);
 			return;
 		}
 		text(context, inHudFont(t), x, y + 1, color);
+	}
+
+	/** While on, {@link #draw} notes how far right and down the text reaches (see {@link Plated}). */
+	private static boolean tracking;
+	private static int trackRight;
+	private static int trackBottom;
+
+	private static void track(int right, int y) {
+		trackRight = Math.max(trackRight, right);
+		trackBottom = Math.max(trackBottom, y + 9);
+	}
+
+	static void startTracking() {
+		tracking = true;
+		trackRight = Integer.MIN_VALUE;
+		trackBottom = Integer.MIN_VALUE;
+	}
+
+	/** Width and height of the text drawn since {@link #startTracking}, from x/y; zeroes when none was. */
+	static int[] stopTracking(int x, int y) {
+		tracking = false;
+		return trackRight == Integer.MIN_VALUE ? new int[2] : new int[] { Math.max(0, trackRight - x), Math.max(0, trackBottom - y) };
+	}
+
+	/** The own background of an element that has that option: the Velo plate, or the plain dark box in the other looks. */
+	public static void box(DrawContext context, int x, int y, int w, int h, int radius) {
+		if (inCard) {
+			return;
+		}
+		if (velo()) {
+			plate(context, x, y, w, h, Math.min(radius, 4), true);
+			return;
+		}
+		VeloDraw.fillRounded(context, x, y, w, h, radius, 0x90101014);
 	}
 
 	/** The width {@link #draw} will draw {@code s} at. */

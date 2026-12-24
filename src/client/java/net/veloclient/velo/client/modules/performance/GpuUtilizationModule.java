@@ -9,7 +9,7 @@ import net.veloclient.velo.module.ModuleCategory;
 import net.veloclient.velo.module.SafetyTag;
 
 /** Shows GPU utilization percentage, same figure as vanilla's F3 GPU line. */
-public final class GpuUtilizationModule extends AbstractModule implements HudModule {
+public final class GpuUtilizationModule extends AbstractModule implements HudModule, net.veloclient.velo.client.hud.Plated {
 
 	private final HudPosition position = new HudPosition(0.98f, 0.12f);
 	/** Read by GpuUtilizationTimingMixin: vanilla only measures the GPU while something shows it. */

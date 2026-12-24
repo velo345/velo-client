@@ -401,6 +401,16 @@ public final class UiShots {
 			net.veloclient.velo.client.hud.HudCards.split(hud("clock"), client.getWindow().getScaledWidth(), client.getWindow().getScaledHeight());
 			client.setScreen(null);
 		});
+		add(5, () -> {
+			for (String id : new String[] {"keystrokes", "armor-durability", "potion-timers", "server-overlays"}) {
+				net.veloclient.velo.module.ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(false));
+			}
+			for (String id : new String[] {"memory-monitor", "session-stats", "speed-hud", "direction-hud", "arrow-counter", "reach-display"}) {
+				net.veloclient.velo.module.ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(true));
+			}
+		});
+		add(30, () -> { });
+		shot(client, "hud-text");
 	}
 
 	private static net.veloclient.velo.client.hud.HudModule hud(String id) {
