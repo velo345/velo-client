@@ -19,7 +19,7 @@ import java.util.Locale;
  */
 public final class ClipPlayerPanel {
 
-	private static final int BAR_H = 30;
+	static final int BAR_H = 30;
 	private static final int HANDLE_W = 6;
 
 	private final VideoView view;
@@ -171,7 +171,7 @@ public final class ClipPlayerPanel {
 				float hx = dragging == 1 ? from : to;
 				int tx = Math.max(x, Math.min(x + w - tw, Math.round(hx) - tw / 2));
 				VeloDraw.fillRounded(context, tx, barY - 16, tw, 13, 4, MenuKit.accent());
-				context.drawTextWithShadow(textRenderer, tip, tx + 4, barY - 13, 0xFFFFFFFF);
+				context.drawText(textRenderer, tip, tx + 4, barY - 13, MenuKit.onAccent() | 0xFF000000, false);
 			}
 		}
 

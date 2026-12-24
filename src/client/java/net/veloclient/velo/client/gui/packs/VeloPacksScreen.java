@@ -86,7 +86,7 @@ public final class VeloPacksScreen extends VeloWindow {
 		returnTo(parent);
 		this.model = PackBridge.newModel(() -> rebuild = true);
 		// Like vanilla's screen: look for packs added since the game started.
-		PackBridge.rescan(model);
+		rescanIfChanged();
 		try {
 			watcher = FileSystems.getDefault().newWatchService();
 			PackBridge.packDir().register(watcher, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_DELETE,
@@ -95,6 +95,37 @@ public final class VeloPacksScreen extends VeloWindow {
 			watcher = null;
 		}
 		PreviewModels.warmUp();
+	}
+
+	/** The pack folder as it was at the last look. */
+	private static long scanned;
+
+	/**
+	 * Looks for packs added since the last look. Looking opens every pack on the render thread (seconds with big ones),
+	 * so only when the folder changed: the game has already looked once at start.
+	 */
+	private void rescanIfChanged() {
+		long from = System.nanoTime();
+		long stamp = 0;
+		long newest = 0;
+		try (var files = java.nio.file.Files.list(PackBridge.packDir())) {
+			for (java.nio.file.Path file : files.toList()) {
+				java.io.File f = file.toFile();
+				stamp += f.getName().hashCode() * 31L + f.length() + f.lastModified();
+				newest = Math.max(newest, f.lastModified());
+			}
+			newest = Math.max(newest, PackBridge.packDir().toFile().lastModified());
+		} catch (Exception e) {
+			stamp = -1;
+		}
+		boolean changed = stamp == -1 || (scanned == 0 ? newest > java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime()
+				: stamp != scanned);
+		scanned = stamp;
+		if (changed) {
+			PackBridge.rescan(model);
+		}
+		net.veloclient.velo.VeloClient.LOGGER.info("[Velo] Resource packs opened in {} ms (rescan: {})",
+				(System.nanoTime() - from) / 1_000_000, changed);
 	}
 
 	/** Swaps vanilla's resource pack screen for this one (Settings > Velo screens can turn that off). */

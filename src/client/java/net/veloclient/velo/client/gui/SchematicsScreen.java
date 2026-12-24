@@ -51,11 +51,6 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 		return "schematics";
 	}
 
-	@Override
-	public int shellMaxContentWidth() {
-		return 760;
-	}
-
 
 	/** The narrowest a schematic card gets before there is one column less. */
 	private static final int CARD_MIN_WIDTH = 60;
@@ -521,8 +516,7 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderOverlayLayer(DrawContext context, int mouseX, int mouseY, float delta) {
 		if (empty) {
 			String none = "No schematics yet";
 			context.drawTextWithShadow(this.textRenderer, none, gridArea[0] + (gridArea[2] - this.textRenderer.getWidth(none)) / 2,

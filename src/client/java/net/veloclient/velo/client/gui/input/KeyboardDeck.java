@@ -235,7 +235,8 @@ public final class KeyboardDeck {
 			face = 0xFF1B1B20;
 		}
 		if (down) {
-			face = VeloAnim.lerpArgb(face, MenuKit.accent(), 0.55f);
+			// a pale accent only tints the pressed cap, so its light legend stays readable
+			face = VeloAnim.lerpArgb(face, MenuKit.accent(), VeloAnim.inkOn(MenuKit.accent()) == 0xFFFFFFFF ? 0.55f : 0.28f);
 		}
 		if (state.selected()) {
 			face = MenuKit.accent();   // the whole cap, not just a hairline ring: the pick has to be seen at a glance
@@ -263,13 +264,13 @@ public final class KeyboardDeck {
 		if (shifted != null && !shifted.equals(main) && room >= MenuKit.H_UI * 2 + 3) {
 			float step = Math.min(10f, room / 2f);
 			float top = y + (room - step - MenuKit.H_UI) / 2f;
-			label(context, renderer, MenuKit.ui(shifted), x, top, w, state.dim() ? 0xFF3E3E47 : 0xFF9A9AA6);
+			label(context, renderer, MenuKit.ui(shifted), x, top, w, state.selected() ? colour : state.dim() ? 0xFF3E3E47 : 0xFF9A9AA6);
 			label(context, renderer, MenuKit.uiBold(main), x, top + step, w, colour);
 		} else {
 			word(context, renderer, main, x, y, w, room, colour);
 		}
 		if (tagged) {
-			label(context, renderer, MenuKit.small(state.tag()), x, y + h - 8, w, state.conflict() ? 0xFFFFB0B2 : 0xFFC4C4CE);
+			label(context, renderer, MenuKit.small(state.tag()), x, y + h - 8, w, state.selected() ? colour : state.conflict() ? 0xFFFFB0B2 : 0xFFC4C4CE);
 		}
 	}
 

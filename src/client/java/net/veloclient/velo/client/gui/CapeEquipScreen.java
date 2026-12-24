@@ -52,7 +52,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 
 	@Override
 	public int stageFloor() {
-		return stageBottom() - 76;
+		return stageBottom() - 30; // no name bar under the player, only the Armor switch
 	}
 
 	/** The drawn preview on the stage - not needed in a world, where you stand there yourself. */
@@ -240,12 +240,12 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	private int getMoreX;
 	private int getMoreW;
 
-	@Override
-	protected void renderHeaderExtras(DrawContext context, int mouseX, int mouseY) {
+	/** "Get more" (to the Store) at the right end of the catalog's heading row. */
+	private void renderGetMore(DrawContext context, int mouseX, int mouseY) {
 		Text label = MenuKit.ui("Get more");
 		getMoreW = 8 + 10 + 4 + this.textRenderer.getWidth(label) + 8;
-		getMoreX = headerRight() - getMoreW;
-		int y = windowY + (titleRow() - 18) / 2;
+		getMoreX = rightX() + rightW() - getMoreW;
+		int y = rightTop() - 4;
 		boolean hovered = MenuKit.inside(mouseX, mouseY, getMoreX, y, getMoreW, 18);
 		VeloDraw.fillRounded(context, getMoreX, y, getMoreW, 18, 6, net.veloclient.velo.client.gui.title.TitleKit.floating ? hovered ? 0xD0353844 : net.veloclient.velo.client.gui.title.TitleKit.SHEET : hovered ? 0x1AFFFFFF : 0x0DFFFFFF);
 		VeloDraw.strokeRounded(context, getMoreX, y, getMoreW, 18, 6, hovered ? 0x38FFFFFF : 0x17FFFFFF);
@@ -253,10 +253,8 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		MenuKit.text(context, this.textRenderer, label, getMoreX + 22, y + 5, hovered ? MenuKit.TEXT : MenuKit.TEXT_2);
 	}
 
-	@Override
-	protected boolean headerClick(int mouseX, int mouseY) {
-		int y = windowY + (titleRow() - 18) / 2;
-		if (MenuKit.inside(mouseX, mouseY, getMoreX, y, getMoreW, 18)) {
+	private boolean getMoreClick(double mouseX, double mouseY) {
+		if (MenuKit.inside((int) mouseX, (int) mouseY, getMoreX, rightTop() - 4, getMoreW, 18)) {
 			this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
 			return true;
 		}
@@ -580,7 +578,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	private static int[] armorBox(net.minecraft.client.font.TextRenderer font) {
 		int w = MenuKit.width(font, MenuKit.uiBold("Armor")) + 30;
 		// right of the item's name at the bottom of the stage (top-left sat under the name tag, bottom-left on the buttons)
-		return new int[] {stageX() + showcaseW() - 8 - w, stageBottom() - 67, w, 18};
+		return new int[] {stageX() + showcaseW() - 8 - w, stageBottom() - armorDrop, w, 18};
 	}
 
 	private static boolean armorShown;
@@ -588,9 +586,18 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	/** Drawn by the Locker tabs that show your player (after their stage), so it sits on top. */
 	public static void drawArmorToggle(DrawContext context, net.minecraft.client.font.TextRenderer font, int mouseX, int mouseY) {
 		armorShown = true;
+		armorDrop = 67;
+		drawArmorBox(context, font, mouseX, mouseY);
+	}
+
+	/** How far above the stage's bottom edge the Armor switch sits (higher on pages with buttons down there). */
+	private static int armorDrop = 67;
+
+	private static void drawArmorBox(DrawContext context, net.minecraft.client.font.TextRenderer font, int mouseX, int mouseY) {
 		int[] r = armorBox(font);
 		boolean on = !net.veloclient.velo.client.gui.widget.EntityPreviewWidget.hideArmor;
 		boolean hovered = MenuKit.inside(mouseX, mouseY, r[0], r[1], r[2], r[3]);
+		VeloDraw.fillRounded(context, r[0], r[1], r[2], r[3], 9, 0xC014161C);   // it stands over the world: the sky is bright
 		VeloDraw.fillRounded(context, r[0], r[1], r[2], r[3], 9, hovered ? net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF2B2C30, 0x24FFFFFF) : net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF212225, 0x14FFFFFF));
 		MenuKit.text(context, font, MenuKit.uiBold("Armor"), r[0] + 8, r[1] + 5, on ? MenuKit.TEXT : 0xFF8E8384);
 		net.veloclient.velo.client.gui.widget.VeloToggle.drawSwitch(context, r[0] + r[2] - 20, r[1] + 5, 14, 8, on ? 1f : 0f, hovered ? 1f : 0f);
@@ -613,8 +620,10 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		var looks = net.veloclient.velo.client.cosmetics.Loadouts.all();
 		int px = stageX();
 		int py = stageBottom() + STAGE_GAP;
-		// ends on the same line as the columns beside it
-		VeloDraw.fillRounded(context, px, py, showcaseW(), frameBottom + PADDING - py, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x8C14161C));
+		// In game the shell draws the bottom panel (it splits out of the window); over the title's place we do.
+		if (net.veloclient.velo.client.gui.title.TitleKit.floating || net.veloclient.velo.client.gui.window.MenuScene.available()) {
+			VeloDraw.fillRounded(context, px, py, showcaseW(), frameBottom + PADDING - py, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x8C14161C));
+		}
 		MenuKit.text(context, font, MenuKit.uiBold("Loadouts"), px + 10, py + 9, MenuKit.TEXT);
 		for (int[] c : loadoutChips(font)) {
 			boolean hovered = MenuKit.inside(mouseX, mouseY, c[0], c[1], c[2], c[3]);
@@ -687,21 +696,21 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		boolean live = liveStage();
 		if (!live) {
 			renderStage(context);
-		} else {
-			// over the world: a soft plate behind the name keeps it readable
-			if (!aurasTab && !wingsTab && !wearTab && selectedId != null) {
-				VeloDraw.fillRounded(context, showcaseX(), stageBottom() - 76, showcaseW(), 44, 8, 0x99121315);
-			}
 		}
 		renderSlots(context, mouseX, mouseY);
 		if (!live) {
-			drawArmorToggle(context, this.textRenderer, mouseX, mouseY);
+			armorShown = true;
+			armorDrop = 24;
+			drawArmorBox(context, this.textRenderer, mouseX, mouseY);
 		}
 	}
 
 	@Override
 	public boolean mouseClicked(net.minecraft.client.gui.Click click, boolean doubled) {
 		if (net.veloclient.velo.client.gui.widget.VeloContextMenu.click(this, click.x(), click.y())) {
+			return true;
+		}
+		if (click.button() == 0 && getMoreClick(click.x(), click.y())) {
 			return true;
 		}
 		if (click.button() == 1 && scrollRegion != null) {
@@ -1174,7 +1183,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		int showcaseX = showcaseX();
 		addStagePreview(showcaseX);
 
-		// Right: the collection - Velo Cloaks | My Uploads | Community, underline tabs on top.
+		// Right: the collection - Velo Cloaks | My Uploads | Community, pill tabs on top.
 		int gridX = rightX();
 		int listWidth = rightW();
 		int gridTop = rightTop() + (cloakTab == 2 ? CLOAK_GRID_TOP_COMMUNITY : CLOAK_GRID_TOP);
@@ -1248,8 +1257,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 
 	/** 0 Velo Cloaks (bought, event), 1 My Uploads, 2 Community - kept while the game runs. */
 	private static int cloakTab;
-	private static float cloakLineX = -1;
-	private static float cloakLineW;
+	private static float cloakPillX = -1;
 	private static String communitySort = "new";
 	private static String communityQuery = "";
 	private static final int CLOAK_GRID_TOP = 42;
@@ -1409,7 +1417,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		for (String tab : CLOAK_TABS) {
 			widest = Math.max(widest, this.textRenderer.getWidth(MenuKit.uiBold(tab)));
 		}
-		return widest + 4 > rightW() / CLOAK_TABS.length ? CLOAK_TABS_SHORT[i] : CLOAK_TABS[i];
+		return widest + 12 > rightW() / CLOAK_TABS.length ? CLOAK_TABS_SHORT[i] : CLOAK_TABS[i];
 	}
 
 	private int[] sortBox(int i) {
@@ -1421,22 +1429,21 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	}
 
 	private void renderCloakControls(DrawContext context, int mouseX, int mouseY) {
-		// underline tabs: the line glides to the chosen one
+		// pill tabs, as in the header: a quiet capsule, the accent pill glides to the chosen one
 		int[] first = cloakTabBox(0);
-		VeloDraw.fillRounded(context, first[0], first[1] + first[3], first[2] * CLOAK_TABS.length, 1f, 0f, 0x18FFFFFF);
+		int rowW = first[2] * CLOAK_TABS.length;
+		VeloDraw.fillRounded(context, first[0], first[1], rowW, first[3], first[3] / 2f, 0x3A000000);
+		float target = first[0] + cloakTab * first[2];
+		cloakPillX = cloakPillX < 0 || Math.abs(cloakPillX - target) > rowW ? target : cloakPillX + (target - cloakPillX) * 0.25f;
+		VeloDraw.fillRounded(context, cloakPillX + 2, first[1] + 2, first[2] - 4, first[3] - 4, (first[3] - 4) / 2f, MenuKit.accent());
 		for (int i = 0; i < CLOAK_TABS.length; i++) {
 			int[] b = cloakTabBox(i);
 			boolean active = cloakTab == i;
 			boolean hovered = MenuKit.inside(mouseX, mouseY, b[0], b[1], b[2], b[3]);
 			Text label = MenuKit.uiBold(cloakTabLabel(i));
 			int tw = this.textRenderer.getWidth(label);
-			MenuKit.text(context, this.textRenderer, label, b[0] + (b[2] - tw) / 2, b[1] + 3, active || hovered ? MenuKit.TEXT : MenuKit.TEXT_3);
-			if (active) {
-				float target = b[0] + (b[2] - tw) / 2f;
-				cloakLineX = cloakLineX < 0 || Math.abs(cloakLineX - target) > rightW() ? target : cloakLineX + (target - cloakLineX) * 0.25f;
-				cloakLineW = cloakLineW <= 0 ? tw : cloakLineW + (tw - cloakLineW) * 0.25f;
-				net.veloclient.velo.client.gui.widget.VeloUi.underline(context, cloakLineX, b[1] + b[3] - 1, cloakLineW);
-			}
+			MenuKit.text(context, this.textRenderer, label, b[0] + (b[2] - tw) / 2, b[1] + 4,
+					active ? MenuKit.onAccent() : hovered ? MenuKit.TEXT : MenuKit.TEXT_3);
 		}
 		if (cloakTab == 2) {
 			for (int i = 0; i < 2; i++) {
@@ -1566,21 +1573,20 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		}
 		Text heading = MenuKit.display(name);
 		MenuKit.text(context, this.textRenderer, heading, gridX, rightTop() + 1, MenuKit.TEXT);
+		renderGetMore(context, mouseX, mouseY);
 		if (wingsTab && selectedWings != null && !selectedWings.isEmpty()) {
 			MenuKit.text(context, this.textRenderer, MenuKit.small("HOW YOU WEAR THIS PAIR"), gridX, contentBottom() - settingsHeight() + 1, MenuKit.TEXT_3);
 		}
 		if (!aurasTab && !wingsTab && !wearTab) {
 			CapeDefinition selected = selectedId == null ? null : CapeManager.library().get(selectedId);
 			if (selected != null) {
-				MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.displaySm(selected.name()), showcaseW() - 16),
-						showcaseX() + 8, stageBottom() - 70, MenuKit.TEXT);
 				CloakLibraryClient.Upload upload = CloakLibraryClient.isOwnUpload(selected) ? CloakLibraryClient.statusFor(selected) : null;
 				if (upload != null) {
 					String line = upload.rejected() ? "Rejected: " + (upload.reason() == null ? "not for Community" : upload.reason())
 							: upload.approved() ? (upload.shared() ? "Approved - in Community" + (upload.worn() > 0 ? ", worn by " + upload.worn() : "") : "Approved - not shared with others")
 							: "In review - Community shows it once it's approved";
 					MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(line), showcaseW() - 16),
-							showcaseX() + 8, stageBottom() - 56, upload.rejected() ? 0xFFFF8A8A : MenuKit.TEXT_3);
+							showcaseX() + 8, stageBottom() - 19, upload.rejected() ? 0xFFFF8A8A : MenuKit.TEXT_3);
 				}
 			}
 		}

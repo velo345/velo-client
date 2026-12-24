@@ -64,6 +64,7 @@ public final class ShieldCosmetics {
 			remote = next;
 		});
 		ShieldScreens.register();
+		ShieldTryOn.register();
 	}
 
 	// ---- Catalog ----
@@ -161,6 +162,9 @@ public final class ShieldCosmetics {
 	/** The shield skin a player shows: your equipped one, or what the online list says for someone else. */
 	public static String forPlayer(java.util.UUID uuid, boolean local) {
 		if (local) {
+			if (ShieldTryOn.id() != null) {
+				return ShieldTryOn.id();
+			}
 			String id = equippedId();
 			return id != null && owns(id) ? id : null;
 		}
@@ -171,13 +175,22 @@ public final class ShieldCosmetics {
 				+ java.util.HexFormat.of().toHexDigits(uuid.getLeastSignificantBits()));
 	}
 
+	/** A hand-held item's model is being set up, so a shield there may take a skin. Render thread. */
+	public static boolean drawingHeld() {
+		return holder != null || ShieldTryOn.menuFigure;
+	}
+
 	/** The handle (> 0) of the skin the current {@link #holder} shows, or 0. Render thread. */
 	public static int holderHandle() {
 		Object entity = holder;
-		if (!(entity instanceof net.minecraft.entity.player.PlayerEntity player)) {
+		String id;
+		if (ShieldTryOn.menuFigure) {
+			id = ShieldTryOn.id();
+		} else if (entity instanceof net.minecraft.entity.player.PlayerEntity player) {
+			id = forPlayer(player.getUuid(), player == net.minecraft.client.MinecraftClient.getInstance().player);
+		} else {
 			return 0;
 		}
-		String id = forPlayer(player.getUuid(), player == net.minecraft.client.MinecraftClient.getInstance().player);
 		if (id == null) {
 			return 0;
 		}

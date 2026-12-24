@@ -34,7 +34,7 @@ import java.util.Map;
 final class GlassTitle {
 
 	private static final int RED = 0xFFE8283C;
-	private static final int ICON_SRC = 256;
+	private static final int ICON_SRC = 64;
 
 	private static HotspotButton modules, locker, guide, songPrev, songPlay, songNext;
 
@@ -98,7 +98,7 @@ final class GlassTitle {
 	private static void icon(DrawContext context, String name, float cx, float cy, float size, int color) {
 		Identifier texture = name.startsWith("nav:") ? VeloNavIcons.of(name.substring(4))
 				: Identifier.of("velo-client", "textures/icon/title/" + name + ".png");
-		TitleMenu.d1Icon(context, texture, ICON_SRC, cx, cy, size, color);
+		TitleMenu.d1Icon(context, texture, name.startsWith("nav:") ? 1024 : ICON_SRC, cx, cy, size, color);
 	}
 
 	/** A sheet of glass: blurred behind, tinted, with the light catching its top edge. */
@@ -155,7 +155,7 @@ final class GlassTitle {
 		String name = MenuInfo.username();
 		if (EntityPreviewWidget.STANDING) {
 			if (TitleScreenTheme.lobbyShown()) {
-				inPlace(context, width, height, mouseX, mouseY);
+				TitleFigure.draw(context, width, height, Math.round(height * 0.6f), mouseX, mouseY);
 			} else {
 				figure(context, width, height);
 			}
@@ -233,24 +233,18 @@ final class GlassTitle {
 			}
 			float grow = grows[i];
 			int x = xs[i], w = ws[i], y = top + i * step;
-			int color = widget.active ? white : 0xFF8A8C94;
+			// on the accent pill the words take the ink that reads on it
+			boolean underPill = y + rowH / 2 >= pillY && y + rowH / 2 <= pillY + pillH;
+			int color = !widget.active ? 0xFF8A8C94 : underPill && TitleKit.ink(accent) != 0xFFFFFFFF ? TitleKit.ink(accent) : white;
 			Text label = font(i < 2 ? words(widget, words[i]) : words[i], "menu");
 			String picture = pictures[i];
 			PAINT.add(() -> {
-				// a glint runs along the row once as the highlight reaches it
-				float glint = (float) Math.sin(Math.PI * grow);
-				if (glint > 0.02f) {
-					int gw = Math.round(m(90)), gx = x + rowR + Math.round((w - 2 * rowR - gw) * grow);
-					int light = Math.round(glint * 0x48) << 24 | 0xFFFFFF;
-					MenuKit.hGradient(context, gx, y, gw / 2, rowH, 0x00FFFFFF, light);
-					MenuKit.hGradient(context, gx + gw / 2, y, gw / 2, rowH, light, 0x00FFFFFF);
-				}
 				float push = m(16) * grow;
 				icon(context, picture, x + m(34) + push, y + rowH / 2f, m(20) + m(6) * grow, color);
 				text(context, renderer, label, x + m(62) + push * 1.4f, y + rowH / 2f, 24, color);
 				if (grow > 0.05f) {
 					icon(context, "arrow", x + w - m(34) - m(40) * (1 - grow), y + rowH / 2f, m(20),
-							VeloAnim.lerpArgb(0x00FFFFFF, 0xFFFFFFFF, grow));
+							VeloAnim.lerpArgb(color & 0x00FFFFFF, color, grow));
 				}
 			});
 		}
@@ -321,7 +315,7 @@ final class GlassTitle {
 		square(context, guide, tx, ty, square, "star", mouseX, mouseY);
 		tx -= square + r(10);
 		square(context, TitleMenu.friends, tx, ty, square, "users", mouseX, mouseY);
-		if (TitleMenu.onlineFriends() > 0) {
+		if (TitleMenu.friendsWaiting()) {   // a message, a request, a party invite - not just someone online
 			int fx = tx;
 			PAINT.add(() -> VeloDraw.fillCircle(context, fx + square - m(9), ty + m(9), m(4), MenuKit.GREEN));
 		}
@@ -334,7 +328,7 @@ final class GlassTitle {
 			square(context, language, tx, ty, square, "nav:language", mouseX, mouseY);
 		}
 		Text who = MenuKit.fit(renderer, font(name == null || name.isEmpty() ? "Player" : name, "label"), r(220));
-		int chipW = Math.round(m(8 + 32 + 12 + 14) + MenuKit.width(renderer, who));
+		int chipW = Math.round(m(8 + 32 + 12 + 10 + 16 + 12) + MenuKit.width(renderer, who));
 		int cx = tx - r(10) - chipW;
 		int radius = r(9);
 		TitleMenu.accountPill.place(cx, ty, chipW, square, true);
@@ -347,10 +341,13 @@ final class GlassTitle {
 				PlayerHeads.draw(context, MenuInfo.uuid(), name, cx + r(6), ty + r(6), r(32));
 			}
 			text(context, renderer, who, cx + m(8 + 32 + 12), ty + square / 2f, 17, white);
+			// it opens a list: the switcher's arrow, turned while it is open
+			boolean openList = net.veloclient.velo.devbuild.accounts.AccountSwitcher.isOpen();
+			icon(context, openList ? "nav:d_chev_u" : "nav:d_chev_d", cx + chipW - m(12 + 8), ty + square / 2f, m(16), 0xB8FFFFFF);
 		});
 
 		// ---- bottom right: the song, the last server above it ----
-		int cardW = r(470);
+		int cardW = r(520);
 		int cardX = width - r(32) - cardW + Math.round(travel * (1 - slide(open, 3)));
 		int bottom = height - Math.max(r(34), 14);   // the copyright line runs below
 		MediaState song = null;
@@ -365,7 +362,7 @@ final class GlassTitle {
 		}
 		LastServer.Entry last = LastServer.get();
 		if (last != null && LastServer.reachable(last)) {
-			server(context, renderer, last, cardX, bottom - r(84), cardW, r(84), accent, white, mouseX, mouseY);
+			server(context, renderer, last, cardX, bottom - r(108), cardW, r(108), accent, white, mouseX, mouseY);
 		} else {
 			TitleMenu.jumpCard.place(0, 0, 0, 0, false);
 		}
@@ -412,75 +409,6 @@ final class GlassTitle {
 			MenuKit.text(context, renderer, line, 0, 0, color);
 			context.getMatrices().popMatrix();
 		});
-	}
-
-	/**
-	 * You on the ground of the 3D place, with everything you wear and your pet: drawn where the place's camera sees your
-	 * spot, turned and tilted as it looks at you. The only player in the frame: the place leaves its own out.
-	 */
-	private static float lastArrived;
-
-	private static float lookYaw, lookPitch;
-	private static float climbed; // how far the ground under your walking feet is from the spot's, in GUI pixels
-	private static long stepped;
-
-	private static void inPlace(DrawContext context, int width, int height, int mouseX, int mouseY) {
-		float half = net.veloclient.velo.client.gui.widget.MenuAvatar.HEIGHT / 2f;
-		net.veloclient.velo.client.lobby.Lobby.Stand stand = net.veloclient.velo.client.lobby.Lobby.stand(width, height, half);
-		if (stand == null || stand.presence() <= 0.001f) {
-			lastArrived = 0;
-			return;
-		}
-		int size = Math.max(8, Math.min(Math.round(height * 0.6f), Math.round(stand.pixelsPerBlock())));
-		// you walk in from the right edge and turn to face whoever is looking; leaving, you walk back out
-		float p = Math.min(1f, stand.presence());
-		boolean leaving = p < lastArrived - 0.0005f;
-		lastArrived = p;
-		float way = width + size - stand.x();
-		float left = (1 - p) * (1 - p) * (0.6f + 0.4f * (1 - p));
-		float x = stand.x() + way * (leaving ? 1 - p : left);
-		float walked = way * (leaving ? 1 - p : 1 - left) / size;   // blocks
-		float moving = leaving ? Math.min(1f, (1 - p) * 5f) : Math.min(1f, (1 - p) * 3.5f);
-		float profile = leaving ? -80f : 80f;
-		float turned = leaving ? moving : Math.min(1f, (1 - p) * 4f);
-		float yaw = stand.yaw() + (profile - stand.yaw()) * turned * turned * (3 - 2 * turned);
-		// feet on the ground the camera sees, whatever size you are drawn at
-		net.veloclient.velo.client.lobby.Lobby.Stand ground = net.veloclient.velo.client.lobby.Lobby.stand(width, height, 0f);
-		float feet = ground != null ? ground.y() : stand.y() + half * size;
-		// on the way in you go up and down whatever lies there: stairs, slabs, blocks
-		float rise = 0;
-		if (ground != null) {
-			net.veloclient.velo.client.lobby.Lobby.Stand step = net.veloclient.velo.client.lobby.Lobby.feet(width, height,
-					(x - stand.x()) / stand.pixelsPerBlock());
-			rise = step != null ? step.y() - ground.y() : 0;
-		}
-		long now = System.nanoTime();
-		float dt = Math.min(0.1f, (now - stepped) / 1e9f);
-		// a quick hop onto each edge instead of a jump cut; standing on the spot it is exact
-		climbed += (rise - climbed) * (dt >= 0.1f ? 1f : 1f - (float) Math.exp(-dt * 18f));
-		stepped = now;
-		feet += climbed;
-		int cx = Math.round(x), cy = Math.round(feet - half * size * (float) Math.cos(stand.pitch()));
-		net.veloclient.velo.client.gui.window.MenuScene.shadow(context, cx, feet, size, stand.pitch());
-		// alive while standing: a slow shift of weight, and your eyes follow the pointer
-		float seconds = (System.nanoTime() / 1_000_000L % 3_600_000L) / 1000f;
-		float standing = 1 - moving;
-		yaw += 4f * (float) Math.sin(seconds * 0.55) * standing;
-		float wantYaw = Math.max(-38f, Math.min(38f, (stand.x() - mouseX) / width * 90f)) * standing;
-		float wantPitch = Math.max(-18f, Math.min(20f, (mouseY - (feet - 1.6f * size)) / height * 40f)) * standing;
-		lookYaw += (wantYaw - lookYaw) * 0.1f;
-		lookPitch += (wantPitch - lookPitch) * 0.1f;
-		net.veloclient.velo.dev.pets.PetsModule.besideMenuAvatar(net.veloclient.velo.client.util.ClientCompat.currentScreen());
-		EntityPreviewWidget.titlePose(walked * 4.4f, moving * 0.55f, lookYaw + 3f * (float) Math.sin(seconds * 0.9) * standing,
-				lookPitch + 1.5f * (float) Math.sin(seconds * 1.3) * standing);
-		EntityPreviewWidget.tint(net.veloclient.velo.client.lobby.Lobby.figureTint());
-		try {
-			EntityPreviewWidget.drawStanding(context, cx - size * 2, cy - size * 8 / 5, cx + size * 2, cy + size * 8 / 5, size, yaw,
-					stand.pitch());
-		} finally {
-			EntityPreviewWidget.tint(-1);
-			EntityPreviewWidget.titlePoseDone();
-		}
 	}
 
 	/** Holding the mouse on the free part of the screen turns the camera around you (the launcher's feel). */
@@ -578,33 +506,33 @@ final class GlassTitle {
 
 	private static void server(DrawContext context, TextRenderer renderer, LastServer.Entry last, int x, int y, int w, int h, int accent,
 			int white, int mouseX, int mouseY) {
-		int radius = r(14);
-		int joinW = r(104), joinH = r(44);
+		int radius = r(16);
+		int joinW = r(128), joinH = r(56);
 		int jx = x + w - r(14) - joinW, jy = y + (h - joinH) / 2;
 		TitleMenu.jumpCard.place(jx, jy, joinW, joinH, true);
 		float hover = MenuKit.hover(TitleMenu.jumpCard, TitleMenu.hovered(mouseX, mouseY, TitleMenu.jumpCard));
 		panel(x, y, w, h, radius);
 		Identifier favicon = LastServer.icon();
-		int iconSize = r(56);
+		int iconSize = r(72);
 		int tx = x + r(14) + (favicon == null ? 0 : iconSize + r(14));
 		String address = last.address().endsWith(":25565") ? last.address().substring(0, last.address().length() - 6) : last.address();
-		Text title = MenuKit.fit(renderer, font(address, "label"), jx - tx - r(12));
+		Text title = MenuKit.fit(renderer, font(address, "menu"), jx - tx - r(14));
 		int online = LastServer.online();
-		Text join = font("Join", "label");
+		Text join = font("Join", "menu");
 		PAINT.add(() -> {
 			sheet(context, x, y, w, h, radius, 0x8011131A);
 			if (favicon != null) {
 				TitleMenu.d1Icon(context, favicon, 64, x + r(14) + iconSize / 2f, y + h / 2f, iconSize, 0xFFFFFFFF);
 			}
-			text(context, renderer, title, tx, y + (online < 0 ? h / 2f : m(31)), 17, white);
+			text(context, renderer, title, tx, y + (online < 0 ? h / 2f : m(38)), 24, white);
 			if (online >= 0) {
-				VeloDraw.fillCircle(context, tx + m(4), y + m(53), m(4), 0xFF4BE08A);
-				text(context, renderer, font(online + " online", "small"), tx + m(15), y + m(53), 14, 0xB0FFFFFF);
+				VeloDraw.fillCircle(context, tx + m(5), y + m(72), m(5), 0xFF4BE08A);
+				text(context, renderer, font(online + " online", "label"), tx + m(18), y + m(72), 17, 0xB0FFFFFF);
 			}
 			VeloDraw.fillRounded(context, jx, jy, joinW, joinH, r(9), VeloAnim.lerpArgb(0xAD000000 | accent & 0xFFFFFF, 0xF0000000 | accent & 0xFFFFFF, hover));
-			float start = jx + (joinW - m(14 + 10) - MenuKit.width(renderer, join)) / 2f;
-			icon(context, "play", start + m(7), jy + joinH / 2f, m(18), 0xFFFFFFFF);
-			text(context, renderer, join, start + m(24), jy + joinH / 2f, 17, 0xFFFFFFFF);
+			float start = jx + (joinW - m(20 + 12) - MenuKit.width(renderer, join)) / 2f;
+			icon(context, "play", start + m(10), jy + joinH / 2f, m(24), TitleKit.ink(accent));
+			text(context, renderer, join, start + m(32), jy + joinH / 2f, 24, TitleKit.ink(accent));
 		});
 	}
 

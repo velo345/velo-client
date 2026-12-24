@@ -43,6 +43,12 @@ public final class TitleKit {
 		return look.accent >= 0 ? MenuKit.accent() : GlassPrefs.accent() != GlassPrefs.DEFAULT_ACCENT ? 0xFF000000 | GlassPrefs.accent() : RED;
 	}
 
+	/** What is written on a solid fill of this colour: dark on a pale one (never white on white). */
+	public static int ink(int fill) {
+		double lum = (0.2126 * ((fill >> 16) & 0xFF) + 0.7152 * ((fill >> 8) & 0xFF) + 0.0722 * (fill & 0xFF)) / 255.0;
+		return lum > 0.55 ? 0xFF14151A : 0xFFFFFFFF;
+	}
+
 	/** The left edge the title screen's column stands on. */
 	public static int margin() {
 		size();
@@ -91,7 +97,7 @@ public final class TitleKit {
 		if (grow > 0.01f) {
 			VeloDraw.fillRounded(context, r[0], r[1], r[2], r[3], round, Math.round(0x90 * grow * fade) << 24 | accent);
 		}
-		int ink = alpha << 24 | (on || hovered ? 0xFFFFFF : 0xE6E7EC);
+		int ink = alpha << 24 | (on || hovered ? ink(accent) & 0xFFFFFF : 0xE6E7EC);
 		MenuKit.icon(context, icon, r[0] + 9, r[1] + (r[3] - 12) / 2, 12, ink);
 		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(words), r[2] - 32), r[0] + 27, r[1] + (r[3] - 8) / 2, ink);
 	}
@@ -123,7 +129,7 @@ public final class TitleKit {
 				VeloDraw.strokeRounded(context, x, y, w, h, radius, 1f, Math.round(grow * 0x48) << 24 | 0xFFFFFF);
 			}
 		}
-		int color = !widget.active ? 0xFF6C6E76 : main ? 0xFFFFFFFF : VeloAnim.lerpArgb(0xFFD6D8DE, 0xFFFFFFFF, grow);
+		int color = !widget.active ? 0xFF6C6E76 : main ? ink(accent) : VeloAnim.lerpArgb(0xFFD6D8DE, 0xFFFFFFFF, grow);
 		int iconColor = danger && over ? 0xFFFF6B75 : color;
 		if (icon != null && iconOnly) {
 			MenuKit.icon(context, icon, x + (w - 10) / 2, y + (h - 10) / 2, 10, iconColor);

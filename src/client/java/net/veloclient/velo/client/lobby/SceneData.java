@@ -59,6 +59,64 @@ final class SceneData {
 	final short[] farBlock = new short[FAR * FAR];
 	final int[] farTint = new int[FAR * FAR];
 
+	/** Far cells whose chunk wasn't loaded while copying; not stored. */
+	final java.util.BitSet unseen = new java.util.BitSet();
+
+	/**
+	 * Only a few chunks around you are loaded, so the far ring would end in void right behind them: the known land is
+	 * carried on into the unseen cells, mirrored at its edge (continuous there, no stretched streaks). A world that is
+	 * mostly void where it was loaded (skyblock, the End) stays as it is. Returns how many cells were filled.
+	 */
+	int continueFar() {
+		int seen = FAR * FAR - unseen.cardinality(), voids = 0;
+		for (int i = unseen.nextClearBit(0); i < FAR * FAR; i = unseen.nextClearBit(i + 1)) {
+			voids += farY[i] == NO_HEIGHT ? 1 : 0;
+		}
+		if (seen == 0 || voids > seen / 4) {
+			return 0;
+		}
+		int mx = Math.floorDiv((int) x - FAR_START, CELL), mz = Math.floorDiv((int) z - FAR_START, CELL);
+		int filled = 0;
+		for (int i = unseen.nextSetBit(0); i >= 0; i = unseen.nextSetBit(i + 1)) {
+			double dx = i % FAR - mx, dz = i / FAR - mz, dist = Math.hypot(dx, dz);
+			if (dist < 1) {
+				continue;
+			}
+			dx /= dist;
+			dz /= dist;
+			// the edge of what was loaded, on the line from you to this cell
+			double edge = dist;
+			while (edge >= 0 && !known(mx + dx * edge, mz + dz * edge)) {
+				edge--;
+			}
+			if (edge < 0) {
+				continue;
+			}
+			double back = edge < 1 ? edge : Math.abs(Math.IEEEremainder(2 * edge - dist, 2 * edge));
+			int from = cell(mx + dx * back, mz + dz * back);
+			if (from < 0 || unseen.get(from) || farY[from] == NO_HEIGHT) {
+				from = cell(mx + dx * edge, mz + dz * edge);
+			}
+			if (from >= 0 && farY[from] != NO_HEIGHT) {
+				farY[i] = farY[from];
+				farBlock[i] = farBlock[from];
+				farTint[i] = farTint[from];
+				filled++;
+			}
+		}
+		return filled;
+	}
+
+	private static int cell(double cx, double cz) {
+		int x = (int) Math.round(cx), z = (int) Math.round(cz);
+		return x < 0 || z < 0 || x >= FAR || z >= FAR ? -1 : z * FAR + x;
+	}
+
+	private boolean known(double cx, double cz) {
+		int i = cell(cx, cz);
+		return i >= 0 && !unseen.get(i);
+	}
+
 	static boolean inside(int x, int y, int z) {
 		return (x | y | z) >= 0 && x < SIZE && z < SIZE && y < HEIGHT;
 	}

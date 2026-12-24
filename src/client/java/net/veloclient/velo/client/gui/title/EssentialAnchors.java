@@ -62,9 +62,14 @@ public final class EssentialAnchors {
 		return null;
 	}
 
-	/** {@code plan} with Essential's character off-screen (we draw you ourselves), the side menu still beside our menu. */
-	static Plan withoutCharacter(Plan plan, int freeLeft) {
-		return new Plan(OFF_LEFT, Math.max(0, freeLeft + GAP - 28 - ANCHOR_W), false);
+	/**
+	 * Essential's character off-screen (on the title screen we draw you ourselves; in the pause menu it stood in the
+	 * middle of the game) and its side menu at the right edge, clear of where you stand: the labelled menu where there
+	 * is room, else its icon column.
+	 */
+	public static Plan atRight(int width) {
+		int topRight = width >= 480 ? width - 138 : width - 61;
+		return new Plan(OFF_LEFT, Math.max(0, topRight - ANCHOR_W), false);
 	}
 
 	/** Right edge of the character for a plan made with this {@code freeLeft}. */

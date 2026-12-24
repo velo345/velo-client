@@ -55,6 +55,7 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 	private static final int TILE_W = 168;
 	private static final int TILE_H = 94;
 	private static final int GAP = 10;
+	private static final int RECAP_W = 170;
 
 	private final List<VeloUi.Hit> hits = new ArrayList<>();
 	private List<Item> clips = List.of();
@@ -74,6 +75,13 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 
 	public MediaScreen(Screen parent) {
 		this(parent, null);
+	}
+
+	/** The same page opened on its Screenshots tab. */
+	public static MediaScreen screenshots(Screen parent) {
+		MediaScreen screen = new MediaScreen(parent);
+		screen.clipsTab = false;
+		return screen;
 	}
 
 	/** Opens straight into the viewer for {@code open} (e.g. a clip from a fight recap). */
@@ -139,6 +147,42 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 		}
 		all.sort(Comparator.comparingLong(Item::modified).reversed());
 		return all;
+	}
+
+	/** How long a thumbnail takes to grow into the viewer (and back). */
+	private static final long GROW_NANOS = 260_000_000L;
+
+	/** When the grow (or, {@link #closing}, the shrink) began; 0 = not animating. */
+	private long growStart;
+	private boolean closing;
+
+	private void openFromTile(Item item) {
+		view(item);
+		closing = false;
+		growStart = System.nanoTime();
+	}
+
+	/** 0 = still the tile in the grid, 1 = the full viewer. */
+	private float grown() {
+		if (growStart == 0) {
+			return 1f;
+		}
+		float t = Math.min(1f, (System.nanoTime() - growStart) / (float) GROW_NANOS);
+		float eased = t < 0.5f ? 4 * t * t * t : 1 - (float) Math.pow(-2 * t + 2, 3) / 2;
+		return closing ? 1f - eased : eased;
+	}
+
+	/** Back: the picture shrinks into its tile again, then the grid is back. */
+	private void leaveViewer() {
+		if (viewing == null || closing) {
+			return;
+		}
+		float at = grown();
+		sharePanel = false;
+		closePlayer();
+		closing = true;
+		// Start the shrink from wherever the grow had got to.
+		growStart = System.nanoTime() - (long) ((1f - at) * GROW_NANOS);
 	}
 
 	private void view(Item item) {
@@ -291,11 +335,91 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 	@Override
 	protected void renderContentLayer(DrawContext context, int mouseX, int mouseY, float delta) {
 		hits.clear();
-		if (viewing != null) {
+		if (viewing != null && growStart != 0 && System.nanoTime() - growStart >= GROW_NANOS) {
+			growStart = 0;
+			if (closing) {
+				closing = false;
+				backToGallery();
+			}
+		}
+		if (viewing == null) {
+			renderGallery(context, mouseX, mouseY);
+		} else if (growStart == 0) {
 			renderViewer(context, mouseX, mouseY);
 		} else {
-			renderGallery(context, mouseX, mouseY);
+			renderGrowing(context, grown());
 		}
+	}
+
+	/** The clicked picture on its way between its tile and the viewer, over the grid that stays where it is. */
+	private void renderGrowing(DrawContext context, float t) {
+		int[] tile = tileRect(viewing);
+		// The grid is only scenery while this runs.
+		renderGallery(context, -1, -1);
+		hits.clear();
+		int[] area = mediaRect();
+		int window = VeloStyle.window();
+		context.fill(contentX(), contentY(), contentX() + contentWidth(), contentBottom(),
+				(window & 0x00FFFFFF) | Math.round((window >>> 24) * t) << 24);
+		if (tile == null) {
+			return;
+		}
+		int bx = lerp(tile[0], area[0], t);
+		int by = lerp(tile[1], area[1], t);
+		int bw = lerp(tile[2], area[2], t);
+		int bh = lerp(tile[3], area[3], t);
+		VeloDraw.fillRounded(context, bx, by, bw, bh, 6, 0xFF0B0B0F);
+		MediaTextures.Tex tex = viewing.clip() ? null : MediaTextures.get(viewing.file(), 1920);
+		if (tex == null && Files.exists(viewing.thumbnail())) {
+			tex = MediaTextures.get(viewing.thumbnail(), 320);
+		}
+		if (tex == null) {
+			return;
+		}
+		// From the tile's cropped thumbnail to the letterboxed picture inside the viewer.
+		double scale = Math.min((area[2] - 4) / (double) tex.width(), (area[3] - 4) / (double) tex.height());
+		int fw = Math.max(1, (int) (tex.width() * scale));
+		int fh = Math.max(1, (int) (tex.height() * scale));
+		int ix = lerp(tile[0], area[0] + 2 + (area[2] - 4 - fw) / 2, t);
+		int iy = lerp(tile[1], area[1] + 2 + (area[3] - 4 - fh) / 2, t);
+		MediaTextures.drawCover(context, tex, ix, iy, lerp(tile[2], fw, t), lerp(tile[3], fh, t));
+	}
+
+	private static int lerp(int from, int to, float t) {
+		return Math.round(from + (to - from) * t);
+	}
+
+	/** Where the viewer shows the picture: x, y, width, height. */
+	private int[] mediaRect() {
+		boolean recap = viewing.clip() && viewing.meta() != null && viewing.meta().has("recap");
+		int areaY = contentY() + 28;
+		int below = !viewing.clip() ? 26 : pro(viewing) ? 14 + ClipPlayerPanel.BAR_H + 6 : 30;
+		return new int[] {contentX(), areaY, contentWidth() - (recap ? RECAP_W + 10 : 0), contentBottom() - areaY - below};
+	}
+
+	/** The picture part of {@code item}'s tile in the grid (scrolled into view first), or null if it's gone. */
+	private int[] tileRect(Item item) {
+		List<Item> items = item.clip() ? clips : screenshots;
+		int index = -1;
+		for (int i = 0; i < items.size(); i++) {
+			if (items.get(i).file().equals(item.file())) {
+				index = i;
+				break;
+			}
+		}
+		if (index < 0) {
+			return null;
+		}
+		int width = contentWidth();
+		int columns = Math.max(1, (width + GAP) / (TILE_W + GAP));
+		int tileW = (width - GAP * (columns - 1)) / columns;
+		int tileH = Math.round(tileW * 9 / 16f);
+		int rowH = tileH + 26;
+		int top = contentY() + 30;
+		int rowTop = index / columns * (rowH + GAP);
+		scroll = Math.max(rowTop + rowH - (contentBottom() - top), Math.min(scroll, rowTop));
+		scroll = Math.max(0, scroll);
+		return new int[] {contentX() + (index % columns) * (tileW + GAP) + 3, top + rowTop - (int) scroll + 3, tileW - 6, tileH - 6};
 	}
 
 	private void renderGallery(DrawContext context, int mouseX, int mouseY) {
@@ -303,17 +427,6 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 		int x = contentX();
 		int y = contentY();
 		int width = contentWidth();
-		int tabX = x;
-		for (boolean clipsChip : new boolean[] {true, false}) {
-			String name = clipsChip ? "Clips" : "Screenshots";
-			int tabW = VeloUi.chipWidth(name);
-			VeloUi.chip(context, tabX, y + 1, tabW, 18, name, clipsTab == clipsChip, VeloUi.inside(mouseX, mouseY, tabX, y + 1, tabW, 18));
-			hits.add(new VeloUi.Hit(tabX, y + 1, tabW, 18, () -> {
-				clipsTab = clipsChip;
-				scroll = 0;
-			}));
-			tabX += tabW + VeloUi.CHIP_GAP;
-		}
 		hits.add(VeloUi.pill(context, x + width - 100, y, 100, 20, "Open folder", 0, mouseX, mouseY,
 				() -> openFolder(clipsTab ? ClipRecorder.clipsDir() : net.veloclient.velo.client.util.ScreenshotFolder.dir())));
 		if (!clipsTab) {
@@ -329,7 +442,7 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 				? net.veloclient.velo.client.clips.ProClipRecorder.status()
 				: ClipRecorder.active() ? String.format(Locale.ROOT, "%s - %.0fs buffered",
 						net.veloclient.velo.client.clips.ProClipRecorder.active() ? "Clips Pro recording" : "Recording", ClipRecorder.bufferedSeconds()) : "";
-		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(hint, x + width - 110 - tabX - 12), tabX + 12, y + 6, VeloUi.muted());
+		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(hint, width - 110), x, y + 6, VeloUi.muted());
 
 		List<Item> items = clipsTab ? clips : screenshots;
 		int top = y + 30;
@@ -377,7 +490,7 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 				int clipTop = Math.max(ty, top);
 				int clipBottom = Math.min(ty + rowH, bottom);
 				if (clipBottom > clipTop) {
-					hits.add(new VeloUi.Hit(tx, clipTop, tileW, clipBottom - clipTop, () -> view(item)));
+					hits.add(new VeloUi.Hit(tx, clipTop, tileW, clipBottom - clipTop, () -> openFromTile(item)));
 				}
 			}
 		}
@@ -402,7 +515,7 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 		int x = contentX();
 		int y = contentY();
 		int width = contentWidth();
-		hits.add(iconPill(context, x, y, 70, "d_chev_l", "Back", 0, mouseX, mouseY, this::backToGallery));
+		hits.add(iconPill(context, x, y, 70, "d_chev_l", "Back", 0, mouseX, mouseY, this::leaveViewer));
 		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(label(viewing), width - (proPlayer != null && proPlayer.trimmed() ? 540 : 420)), x + 80, y + 6, theme.text());
 		hits.add(iconPill(context, x + width - 214, y, 100, "mods_folder", "Folder", 0, mouseX, mouseY,
 				() -> openFolder(viewing.file().getParent())));
@@ -424,7 +537,7 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 		hits.add(iconPill(context, x + width - 108, y, 108, "trash", confirmDelete ? "Really delete?" : "Delete", 3, mouseX, mouseY, this::delete));
 
 		boolean recap = viewing.clip() && viewing.meta() != null && viewing.meta().has("recap");
-		int sideW = recap ? 170 : 0;
+		int sideW = recap ? RECAP_W : 0;
 		int areaX = x;
 		int areaY = y + 28;
 		int areaW = width - (recap ? sideW + 10 : 0);
@@ -601,6 +714,8 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 	private void backToGallery() {
 		sharePanel = false;
 		closePlayer();
+		growStart = 0;
+		closing = false;
 		viewing = null;
 		confirmDelete = false;
 		status = null;
@@ -691,7 +806,7 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 		int key = input.key();
 		if (viewing != null) {
 			if (key == net.veloclient.velo.client.util.Keys.ESCAPE) {
-				backToGallery();
+				leaveViewer();
 				return true;
 			}
 			if (proPlayer != null && proPlayer.keyPressed(key)) {
@@ -728,13 +843,21 @@ public final class MediaScreen extends VeloWindow implements net.veloclient.velo
 
 	@Override
 	protected int headerTab() {
-		return 0;
+		return clipsTab ? 0 : 1;
 	}
 
 	@Override
 	protected void selectHeaderTab(int index) {
-		if (index != 0) {
+		if (index > 1) {
 			net.veloclient.velo.client.gui.window.PageTabs.CLIPS.open(this, index);
+			return;
+		}
+		// Clips and Screenshots are the same page: only the grid changes, the window stays.
+		backToGallery();
+		if (clipsTab != (index == 0)) {
+			clipsTab = index == 0;
+			scroll = 0;
+			restartPageIn();
 		}
 	}
 

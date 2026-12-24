@@ -130,8 +130,6 @@ public final class StoreScreen extends VeloWindow {
 	// Header extras (coins pill, My Locker), measured when drawn.
 	private int coinsX;
 	private int coinsW;
-	private int lockerX;
-	private int lockerW;
 	private int ownerX;
 	private int ownerW;
 
@@ -188,6 +186,12 @@ public final class StoreScreen extends VeloWindow {
 		return true;
 	}
 
+	/** No loadouts here: you stand down to the bottom, the picked item's name and Buy under you. */
+	@Override
+	protected int bottomPanelHeight() {
+		return 0;
+	}
+
 	@Override
 	protected String headerTabIcon(int index) {
 		String[] icons = {"star", "wings", "capes", "bolt", "emotes", "skull", "hat", "d_shirt", "gift", "trophy"};
@@ -217,11 +221,8 @@ public final class StoreScreen extends VeloWindow {
 
 	/** Where the page starts: right of the stage. */
 	private int bodyX() {
-		if (titleLayout()) {
-			int[] stage = stageRect();
-			return stage[0] + stage[2] + STAGE_GAP;
-		}
-		return contentX();
+		int[] stage = stageRect();
+		return stage[0] + stage[2] + STAGE_GAP;
 	}
 
 	@Override
@@ -235,16 +236,8 @@ public final class StoreScreen extends VeloWindow {
 		return Math.max(180, Math.min(room, Math.max(230, Math.min(480, contentWidth * 46 / 100))));
 	}
 
-	@Override
-	protected boolean stageRight() {
-		return !titleLayout();   // over the title's place you stand in the middle
-	}
-
 	private int bodyW() {
-		if (titleLayout()) {
-			return contentX() + contentWidth() - bodyX();
-		}
-		return stageRect()[0] - STAGE_GAP - bodyX();
+		return contentX() + contentWidth() - bodyX();
 	}
 
 	@Override
@@ -293,13 +286,27 @@ public final class StoreScreen extends VeloWindow {
 		int ready = readyRewards();
 		Text free = MenuKit.uiBold(ready > 0 ? "\u2605 " + ready + " ready" : "\u2605 Free coins");
 		freeW = 8 + this.textRenderer.getWidth(free) + 8;
-		int[] stage = stageRect();
-		// the right end of the catalogue panel's header; over the title's scene the catalogue is on the right, by the coins
-		int right = stage == null || !columnOnRight() ? coinsX - 8 : stage[0] - STAGE_GAP - 8;
+		// Laid out from the right, one after the other, so nothing can sit on anything: coins, owner panel, Discord, free coins.
+		int right = coinsX - 8;
+		ownerW = 0;
+		Text owner = Text.empty();
+		if (StoreClient.isOwner()) {
+			owner = MenuKit.ui("Owner panel");
+			ownerW = 8 + 10 + 4 + this.textRenderer.getWidth(owner) + 8;
+			// just its icon when the row needs the room
+			if (right - ownerW - 6 - 24 - 6 - freeW < headerTabsEnd() + 10) {
+				owner = Text.empty();
+				ownerW = 26;
+			}
+			ownerX = right - ownerW;
+			right = ownerX - 6;
+		}
 		discordW = 24;
 		discordX = right - discordW;
 		freeX = discordX - 6 - freeW;
 		boolean freeHover = MenuKit.inside(mouseX, mouseY, freeX, y, freeW, h);
+		// they stand over the stage (the world): a dark back under the tints keeps them readable
+		VeloDraw.fillRounded(context, freeX, y, freeW, h, 6, CHIP_BACK);
 		if (ready > 0) {
 			float pulse = (float) (0.5 + 0.5 * Math.sin(System.nanoTime() / 2.5e8));
 			VeloDraw.fillRounded(context, freeX, y, freeW, h, 6, freeHover ? 0xFFFFD56A : lerpArgb(0xFFF7C04A, 0xFFFFD56A, pulse));
@@ -308,25 +315,14 @@ public final class StoreScreen extends VeloWindow {
 			VeloDraw.fillRounded(context, freeX, y, freeW, h, 6, freeHover ? 0x33F7C04A : 0x1AF7C04A);
 			MenuKit.text(context, this.textRenderer, free, freeX + 8, y + (h - 8) / 2, 0xFFFFD56A);
 		}
-		// no "My Locker" button: the Locker stands next to the Store in the navigation
-		lockerW = 0;
-		lockerX = freeX;
 		// The Discord on every tab (free Velo Neon cloak, giveaways): its logo, one click explains
 		boolean discordHover = MenuKit.inside(mouseX, mouseY, discordX, y, discordW, h);
 		VeloDraw.fillRounded(context, discordX, y, discordW, h, 6, discordHover ? 0xFF6B77F5 : 0xFF5865F2);
 		DiscordBanner.logo(context, discordX + 6, y + 3, 12);
-		// Owner panel, for owners (the server checks every call anyway) - just its icon when the tabs need the room.
-		ownerW = 0;
-		if (StoreClient.isOwner()) {
-			Text owner = MenuKit.ui("Owner panel");
-			ownerW = 8 + 10 + 4 + this.textRenderer.getWidth(owner) + 8;
-			ownerX = coinsX - 8 - ownerW;
-			if (ownerX < headerTabsEnd() + 10) {
-				owner = Text.empty();
-				ownerW = 26;
-				ownerX = coinsX - 8 - ownerW;
-			}
+		// Owner panel, for owners (the server checks every call anyway).
+		if (ownerW > 0) {
 			boolean ownerHover = MenuKit.inside(mouseX, mouseY, ownerX, y, ownerW, h);
+			VeloDraw.fillRounded(context, ownerX, y, ownerW, h, 6, CHIP_BACK);
 			VeloDraw.fillRounded(context, ownerX, y, ownerW, h, 6, ownerHover ? 0x1AFFFFFF : 0x0DFFFFFF);
 			MenuKit.icon(context, "settings", ownerX + 8, y + 4, 10, ownerHover ? MenuKit.TEXT : MenuKit.TEXT_2);
 			MenuKit.text(context, this.textRenderer, owner, ownerX + 22, y + (h - 8) / 2, ownerHover ? MenuKit.TEXT : MenuKit.TEXT_2);
@@ -335,7 +331,7 @@ public final class StoreScreen extends VeloWindow {
 
 	@Override
 	protected int headerExtrasLeft() {
-		return lockerX > 0 && !columnOnRight() ? lockerX : headerRight() - 320;
+		return freeX > 0 ? freeX : headerRight() - 320;
 	}
 
 	@Override
@@ -344,10 +340,6 @@ public final class StoreScreen extends VeloWindow {
 		int y = windowY + (titleRow() - h) / 2;
 		if (MenuKit.inside(mouseX, mouseY, coinsX, y, coinsW, h) || MenuKit.inside(mouseX, mouseY, freeX, y, freeW, h)) {
 			this.client.setScreen(new BuyCoinsScreen(this));
-			return true;
-		}
-		if (MenuKit.inside(mouseX, mouseY, lockerX, y, lockerW, h)) {
-			this.client.setScreen(new net.veloclient.velo.client.gui.CapeEquipScreen(this));
 			return true;
 		}
 		if (discordW > 0 && MenuKit.inside(mouseX, mouseY, discordX, y, discordW, h)) {
@@ -366,19 +358,24 @@ public final class StoreScreen extends VeloWindow {
 	// ---- The picked item: tried on in the world, name and Buy under you ----
 
 	private static StorePick picked;
-	private static Page pickedOn;
+	private static Object pickedOn;
 	private net.minecraft.client.gui.widget.ClickableWidget pickedCard;
 	private boolean tryOnPending;
 	private String pickStatus = "";
 
-	/** A card was clicked: the first click picks it, a second one opens its own page. */
-	private void pick(StorePick next) {
-		if (picked != null && picked.id().equals(next.id()) && pickedOn == page) {
+	/** The tab on show: what a pick belongs to. */
+	private static Object pageKey() {
+		return extraPage >= 0 ? (Object) extraPage : page;
+	}
+
+	/** A card was clicked: the first click picks it, a second one opens its own page. Added pages use this too. */
+	public void pick(StorePick next) {
+		if (picked != null && picked.id().equals(next.id()) && pageKey().equals(pickedOn)) {
 			this.client.setScreen(next.details().apply(this));
 			return;
 		}
 		picked = next;
-		pickedOn = page;
+		pickedOn = pageKey();
 		pickStatus = "";
 		double offset = region == null ? 0 : region.scrollOffset();
 		layoutContent();
@@ -389,10 +386,10 @@ public final class StoreScreen extends VeloWindow {
 	}
 
 	/** Like the launcher, a page always has something picked: the first card until you click another. */
-	private void mark(StorePick item, net.minecraft.client.gui.widget.ClickableWidget card) {
-		if (picked == null || pickedOn != page) {
+	public void mark(StorePick item, net.minecraft.client.gui.widget.ClickableWidget card) {
+		if (picked == null || !pageKey().equals(pickedOn)) {
 			picked = item;
-			pickedOn = page;
+			pickedOn = pageKey();
 			pickStatus = "";
 		}
 		if (picked.id().equals(item.id())) {
@@ -448,7 +445,7 @@ public final class StoreScreen extends VeloWindow {
 			int fill = !main ? lerpArgb(0xE0202124, 0xF0303136, hover)
 					: classic ? lerpArgb(MenuKit.accent(), 0xFFFF6B77, hover) : lerpArgb(0xFFF5F6F9, 0xFFFFFFFF, hover);
 			VeloDraw.fillRounded(context, bx, by, w, h, 6, fill);
-			int ink = main && !classic ? 0xFF16171A : 0xFFFFFFFF;
+			int ink = main ? classic ? MenuKit.onAccent() : 0xFF16171A : 0xFFFFFFFF;
 			Text text = MenuKit.uiBold(label);
 			if (coinAt < 0) {
 				MenuKit.text(context, this.textRenderer, text, bx + (w - this.textRenderer.getWidth(text)) / 2, by + (h - 8) / 2, ink);
@@ -487,7 +484,7 @@ public final class StoreScreen extends VeloWindow {
 	}
 
 	private void renderPick(DrawContext context) {
-		if (picked == null || pickedOn != page || extraPage >= 0) {
+		if (picked == null || !pageKey().equals(pickedOn)) {
 			return;
 		}
 		if (tryOnPending && picked.tryOn().getAsBoolean()) {
@@ -498,13 +495,18 @@ public final class StoreScreen extends VeloWindow {
 		int bottom = stage[1] + stage[3] - PICK_BUTTON_H - 4;
 		Text name = MenuKit.display(picked.name());
 		float scale = Math.min(1.7f, (stage[2] - 20) / (float) Math.max(1, this.textRenderer.getWidth(name)));
+		// a dark plate behind both lines: they stand over the world, and white on a bright sky is unreadable
+		Text line = MenuKit.ui(pickStatus.isEmpty() ? picked.tagline() : pickStatus);
+		int plateW = Math.max(Math.round(this.textRenderer.getWidth(name) * scale), this.textRenderer.getWidth(line));
+		int plateTop = bottom - 6 - Math.round(9 * scale) - 21;
+		VeloDraw.fillRounded(context, x - 6, plateTop, plateW + 12, bottom - 2 - plateTop, 8, 0xB014161C);
 		context.getMatrices().pushMatrix();
 		context.getMatrices().translate(x, bottom - 6 - 9 * scale);
 		context.getMatrices().scale(scale, scale);
 		context.drawTextWithShadow(this.textRenderer, name, 0, 0, 0xFFFFFFFF);
 		context.getMatrices().popMatrix();
 		int nameTop = bottom - 6 - Math.round(9 * scale);
-		context.drawTextWithShadow(this.textRenderer, MenuKit.ui(pickStatus.isEmpty() ? picked.tagline() : pickStatus), x, nameTop - 16,
+		context.drawTextWithShadow(this.textRenderer, line, x, nameTop - 16,
 				0xFFE6E7EA);
 	}
 
@@ -513,7 +515,7 @@ public final class StoreScreen extends VeloWindow {
 	@Override
 	protected void layoutContent() {
 		layoutPage();
-		tryOnPending = picked != null && pickedOn == page && extraPage < 0;
+		tryOnPending = picked != null && pageKey().equals(pickedOn);
 		if (tryOnPending) {
 			addPickButtons();
 		}

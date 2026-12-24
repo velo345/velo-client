@@ -16,6 +16,9 @@ public final class MenuAvatar {
 	private MenuAvatar() {
 	}
 
+	/** Added cosmetics put theirs on the freshly built avatar (a shield in its hand). */
+	public static java.util.function.Consumer<Object> dressUp = state -> { };
+
 	/** The avatar's height in blocks (a standing player). */
 	public static final float HEIGHT = 1.8f;
 
@@ -60,6 +63,7 @@ public final class MenuAvatar {
 		state.standingEyeHeight = 1.62f;
 		state.age = ageTicks();
 		state.light = 0xF000F0;
+		dressUp.accept(state);
 		return state;
 	}
 
@@ -92,6 +96,7 @@ public final class MenuAvatar {
 		state.eyeHeight = 1.62f;
 		state.ageInTicks = ageTicks();
 		state.lightCoords = 0xF000F0;
+		dressUp.accept(state);
 		return state;
 	}
 

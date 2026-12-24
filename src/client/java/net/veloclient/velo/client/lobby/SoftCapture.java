@@ -109,6 +109,7 @@ final class SoftCapture {
 				|| net.veloclient.velo.client.util.ClientCompat.currentServerAddress() == null && !net.veloclient.velo.client.util.ClientCompat.isSingleplayer()) {
 			return;
 		}
+		long begun = System.nanoTime();
 		try {
 			level = world;
 			SpotFinder.Spot found = SpotFinder.find(grid(world), (x, y, z, yaw) -> score(new net.minecraft.util.math.Vec3d(x, y, z), yaw),
@@ -121,6 +122,8 @@ final class SoftCapture {
 				}
 				// on the writer thread so an older copy can't land afterwards, and waited for so quitting can't lose it
 				WRITER.submit(last::finish).get(10, java.util.concurrent.TimeUnit.SECONDS);
+				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] Lobby scene saved on leaving in {} ms ({} far cells not loaded)",
+						(System.nanoTime() - begun) / 1_000_000, last.data.unseen.cardinality());
 			}
 		} catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | RuntimeException | LinkageError e) {
 			net.veloclient.velo.VeloClient.LOGGER.warn("[Velo] Lobby scene not saved on leaving", e);
@@ -367,7 +370,11 @@ final class SoftCapture {
 			int x = x0 + SceneData.FAR_START + i % SceneData.FAR * SceneData.CELL, z = z0 + SceneData.FAR_START + i / SceneData.FAR * SceneData.CELL;
 			data.farY[i] = SceneData.NO_HEIGHT;
 			data.farTint[i] = -1;
-			if (data.dimension == SceneData.NETHER || !world.isChunkLoaded(x >> 4, z >> 4)) {
+			if (data.dimension == SceneData.NETHER) {
+				return;
+			}
+			if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+				data.unseen.set(i);
 				return;
 			}
 			int y = world.getTopY(Heightmap.Type.WORLD_SURFACE, x, z);
@@ -401,6 +408,7 @@ final class SoftCapture {
 				for (int i = 0; i < farStates.length; i++) {
 					data.farBlock[i] = farStates[i] == null ? 0 : id(farStates[i]);
 				}
+				data.continueFar();
 				data.palette = names.toArray(new String[0]);
 				SceneStore.save(sceneId, data);
 			} catch (java.io.IOException | RuntimeException e) {

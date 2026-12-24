@@ -12,8 +12,9 @@ public enum PageTabs {
 			net.veloclient.velo.client.gui.shaders.ShaderPacksScreen::new, net.veloclient.velo.client.gui.SchematicsScreen::new),
 	MAP(new String[] {"Waypoints", "Map"},
 			net.veloclient.velo.client.gui.WaypointsScreen::new, net.veloclient.velo.client.worldmap.WorldMapScreen::new),
-	CLIPS(new String[] {"Clips", "Fight Recaps"},
-			net.veloclient.velo.client.gui.media.MediaScreen::new, net.veloclient.velo.client.gui.media.FightRecapScreen::new);
+	CLIPS(new String[] {"Clips", "Screenshots", "Fight Recaps"},
+			net.veloclient.velo.client.gui.media.MediaScreen::new, net.veloclient.velo.client.gui.media.MediaScreen::screenshots,
+			net.veloclient.velo.client.gui.media.FightRecapScreen::new);
 
 	private final String[] labels;
 	private final Function<Screen, VeloWindow>[] pages;
@@ -41,6 +42,7 @@ public enum PageTabs {
 
 	/** Swaps {@code from} for tab {@code index}; closing the new page goes where closing {@code from} would have. */
 	public void open(VeloWindow from, int index) {
+		VeloWindow.switchingTabs = true;   // the window stays standing however long the new page takes to build
 		MinecraftClient.getInstance().setScreen(page(index, from.returnScreen()));
 	}
 }

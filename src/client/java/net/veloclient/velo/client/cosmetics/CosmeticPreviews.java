@@ -15,6 +15,9 @@ public final class CosmeticPreviews {
 	private static final boolean POSED = System.getProperty("velo.screenshotTour") != null || System.getProperty("velo.benchCosmetics") != null
 			|| Boolean.getBoolean("velo.portSmoke");
 
+	/** Try-ons of added cosmetics (shields): dropped with the built-in ones. */
+	public static final java.util.List<Runnable> CLEARERS = new java.util.ArrayList<>();
+
 	private CosmeticPreviews() {
 	}
 
@@ -38,5 +41,6 @@ public final class CosmeticPreviews {
 		net.veloclient.velo.client.cosmetics.wings.WingsManager.clearPreview();
 		net.veloclient.velo.client.cosmetics.aura.AuraManager.clearPreview();
 		net.veloclient.velo.client.cosmetics.wear.WearManager.clearPreview();
+		CLEARERS.forEach(Runnable::run);
 	}
 }

@@ -52,6 +52,8 @@ public final class ShieldArt {
 	/** The glow layer's texture (the current frame), or null. */
 	Identifier glow;
 	private NativeImageBackedTexture glowTexture;
+	/** The full texture's hash while this is built from the stand-in, else null. */
+	private String fullSha;
 	private NativeImage strip;
 	private int frames;
 	private int frameMs;
@@ -79,6 +81,11 @@ public final class ShieldArt {
 			sweep(now);
 		}
 		ShieldArt art = READY.get(id);
+		// bought meanwhile: the real texture replaces the stand-in
+		if (art != null && art.fullSha != null && CosmeticsCatalog.file(art.fullSha) != null) {
+			READY.remove(id);
+			art = null;
+		}
 		if (art != null) {
 			art.usedAt = now;
 			art.advance(now);
@@ -95,9 +102,11 @@ public final class ShieldArt {
 			CosmeticsCatalog.requestItem(itemId); // someone else holds it: looked up, here on a later frame
 			return null;
 		}
-		Path baseFile = CosmeticsCatalog.file(item.files().get("texture"));
+		// not yours yet: the server hands out a stand-in of the texture, good enough to try the shield on
+		Path baseFile = CosmeticsCatalog.file(item.files().get("texture"), true);
+		boolean standIn = CosmeticsCatalog.isPreview(baseFile);
 		String glowSha = item.files().get("glow");
-		int frameCount = glowSha != null && model.has("frames") ? model.get("frames").getAsInt() : 0;
+		int frameCount = !standIn && glowSha != null && model.has("frames") ? model.get("frames").getAsInt() : 0;
 		Path glowFile = frameCount > 0 ? CosmeticsCatalog.file(glowSha) : null;
 		if (baseFile == null || frameCount > 0 && glowFile == null) {
 			return null; // downloading
@@ -136,6 +145,7 @@ public final class ShieldArt {
 				MinecraftClient.getInstance().getTextureManager().registerTexture(made.glow, texture);
 				made.glowTexture = texture;
 			}
+			made.fullSha = standIn ? item.files().get("texture") : null;
 			made.usedAt = now;
 			made.advance(now);
 			READY.put(id, made);

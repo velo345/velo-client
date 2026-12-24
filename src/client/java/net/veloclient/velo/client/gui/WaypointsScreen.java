@@ -34,11 +34,6 @@ public final class WaypointsScreen extends VeloWindow implements net.veloclient.
 		return "waypoints";
 	}
 
-	@Override
-	public int shellMaxContentWidth() {
-		return 680;
-	}
-
 
 	private static final int ROW_HEIGHT = 30;
 	private static final List<String> BASE_DIMENSIONS = List.of("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end");

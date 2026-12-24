@@ -141,14 +141,11 @@ public final class ServerCompat {
 		if (list == null) {
 			return;
 		}
-		for (int i = 0; i < order.size() && i < list.size(); i++) {
-			for (int j = i; j < list.size(); j++) {
-				if (list.get(j) == order.get(i).info) {
-					if (j != i) {
-						list.swapEntries(i, j);
-					}
-					break;
-				}
+		// written slot by slot without saving: vanilla's swap writes servers.dat on every single call (minutes of freeze
+		// when a card is dragged far down a long list)
+		if (order.size() == list.size()) {
+			for (int i = 0; i < order.size(); i++) {
+				list.set(i, order.get(i).info);
 			}
 		}
 		SAVES.execute(list::saveFile);   // the disk must not stall the frame the card lands in
@@ -413,14 +410,11 @@ public final class ServerCompat {
 		if (list == null) {
 			return;
 		}
-		for (int i = 0; i < order.size() && i < list.size(); i++) {
-			for (int j = i; j < list.size(); j++) {
-				if (list.get(j) == order.get(i).info) {
-					if (j != i) {
-						list.swap(i, j);
-					}
-					break;
-				}
+		// written slot by slot without saving: vanilla's swap writes servers.dat on every single call (minutes of freeze
+		// when a card is dragged far down a long list)
+		if (order.size() == list.size()) {
+			for (int i = 0; i < order.size(); i++) {
+				list.replace(i, order.get(i).info);
 			}
 		}
 		SAVES.execute(list::save);   // the disk must not stall the frame the card lands in

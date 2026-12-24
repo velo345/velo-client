@@ -39,11 +39,6 @@ public final class FightRecapScreen extends VeloWindow implements net.veloclient
 		return "fight_recap";
 	}
 
-	@Override
-	public int shellMaxContentWidth() {
-		return 680;
-	}
-
 
 	private static final Gson GSON = new Gson();
 	private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH).withZone(ZoneId.systemDefault());
@@ -196,12 +191,12 @@ public final class FightRecapScreen extends VeloWindow implements net.veloclient
 
 	@Override
 	protected int headerTab() {
-		return 1;
+		return 2;
 	}
 
 	@Override
 	protected void selectHeaderTab(int index) {
-		if (index != 1) {
+		if (index != 2) {
 			net.veloclient.velo.client.gui.window.PageTabs.CLIPS.open(this, index);
 		}
 	}

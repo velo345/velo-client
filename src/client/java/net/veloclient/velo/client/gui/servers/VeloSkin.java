@@ -68,7 +68,7 @@ public final class VeloSkin {
 	}
 
 	/** A screen's heading ("Play Multiplayer", "Select World"). */
-	private static boolean isTitle(Object widget) {
+	static boolean isTitle(Object widget) {
 		//? if <26.1 {
 		return widget instanceof net.minecraft.client.gui.widget.TextWidget;
 		//?} else {

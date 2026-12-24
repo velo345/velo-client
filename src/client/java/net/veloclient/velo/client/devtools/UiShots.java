@@ -25,7 +25,7 @@ public final class UiShots {
 		}
 		//? if >=1.21.10 && <26.1 {
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (client.player == null) {
+			if (client.player == null && !planned) {
 				createWorld(client);
 				return;
 			}
@@ -162,11 +162,11 @@ public final class UiShots {
 		});
 	}
 
-	private static void add(int wait, Runnable run) {
+	static void add(int wait, Runnable run) {
 		STEPS.add(new Step(wait, run));
 	}
 
-	private static void shot(net.minecraft.client.MinecraftClient client, String name) {
+	static void shot(net.minecraft.client.MinecraftClient client, String name) {
 		add(6, () -> net.minecraft.client.util.ScreenshotRecorder.saveScreenshot(client.runDirectory, "ui-" + name + ".png",
 				client.getFramebuffer(), 1, msg -> { }));
 	}
@@ -272,6 +272,110 @@ public final class UiShots {
 		add(10, () -> net.veloclient.velo.VeloClient.LOGGER.info("[UiShots] devices {}", net.veloclient.velo.client.input.InputDevices.detected()));
 	}
 
+	/** only=shell: the R-Shift shell - every page inside the same window, and the Locker morph frame by frame. */
+	private static void shellShots(net.minecraft.client.MinecraftClient client) {
+		for (String look : new String[] {"classic", "glass"}) {
+			var drawer = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen[1];
+			add(10, () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(look));
+			add(30, () -> {
+				drawer[0] = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full();
+				client.setScreen(drawer[0]);
+			});
+			shot(client, look + "-a-modules");
+			add(2, net.veloclient.velo.client.gui.drawer.VeloDrawerScreen::toggleSidebar);
+			add(20, () -> { });
+			shot(client, look + "-b-collapsed");
+			add(2, net.veloclient.velo.client.gui.drawer.VeloDrawerScreen::toggleSidebar);
+			add(20, () -> client.setScreen(new net.veloclient.velo.client.gui.VeloKeybindsScreen(drawer[0])));
+			add(20, () -> { });
+			shot(client, look + "-c-keys");
+			add(2, () -> client.setScreen(new net.veloclient.velo.client.gui.SettingsTabScreen(null)));
+			add(20, () -> { });
+			shot(client, look + "-d-settings");
+			add(2, () -> client.setScreen(new net.veloclient.velo.client.gui.FriendsScreen()));
+			add(20, () -> { });
+			shot(client, look + "-e-friends");
+			add(2, () -> client.setScreen(net.veloclient.velo.client.gui.CapeEquipScreen.open(null, 1)));
+			for (int i = 0; i < 4; i++) {
+				shot(client, look + "-f-morph-in" + i);
+			}
+			add(20, () -> { });
+			shot(client, look + "-g-locker");
+			add(2, () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full()));
+			for (int i = 0; i < 4; i++) {
+				shot(client, look + "-h-morph-out" + i);
+			}
+			add(20, () -> client.setScreen(new net.veloclient.velo.client.gui.VeloColorPickerScreen(client.currentScreen, "Accent", 0xFFE0243A, false, c -> { })));
+			add(20, () -> { });
+			shot(client, look + "-i-popup");
+			add(8, () -> client.setScreen(null));
+		}
+		shellClicks(client);
+	}
+
+	/** Real clicks at screenshot pixels (1600x864 runs): the shell's buttons, the cards' two halves, search and typing. */
+	private static void shellClicks(net.minecraft.client.MinecraftClient client) {
+		add(10, () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride("classic"));
+		add(30, () -> client.setScreen(new net.veloclient.velo.client.gui.SettingsTabScreen(null)));
+		add(30, () -> click(client, 229, 300));
+		expect(client, "sidebar Keybinds from Settings", () -> client.currentScreen instanceof net.veloclient.velo.client.gui.VeloKeybindsScreen);
+		shot(client, "j-keys-clicked");
+		add(30, () -> click(client, 209, 254));
+		expect(client, "sidebar Modules from Keybinds", () -> client.currentScreen instanceof net.veloclient.velo.client.gui.drawer.VeloDrawerScreen);
+		// the tile's glass: slowed down, photographed on the way in and out, both themes
+		add(5, () -> net.veloclient.velo.module.ModuleRegistry.get("server-overlays").ifPresent(m -> m.setEnabled(false)));
+		for (String look : new String[] {"classic", "glass"}) {
+			add(10, () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(look));
+			add(30, () -> { });
+			for (String way : new String[] {"on", "off"}) {
+				add(10, () -> {
+					net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.testSlow = 8f;
+					click(client, 440, 605);
+				});
+				for (int i = 0; i < 7; i++) {
+					shot(client, "p23-" + look + "-" + way + i);
+				}
+				add(90, () -> net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.testSlow = 1f);
+				shot(client, "p23-" + look + "-" + way + "-rest");
+			}
+		}
+		add(10, () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride("classic"));
+		add(30, () -> { });
+		add(5, () -> click(client, 1391, 143));
+		expect(client, "minimize collapses the sidebar", net.veloclient.velo.client.gui.drawer.DrawerPrefs::collapsed);
+		add(30, () -> click(client, 1391, 143));
+		expect(client, "minimize expands it again", () -> !net.veloclient.velo.client.gui.drawer.DrawerPrefs.collapsed());
+		add(30, () -> click(client, 1200, 142));
+		add(2, () -> "auto gg".chars().forEach(c -> type(client, c)));
+		add(30, () -> { });
+		shot(client, "l-search");
+		add(5, () -> click(client, 466, 300));
+		add(40, () -> { });
+		shot(client, "m-module");
+		add(5, () -> click(client, 1439, 143));
+		add(20, () -> { });
+		expect(client, "close button closes", () -> client.currentScreen == null);
+	}
+
+	private static void click(net.minecraft.client.MinecraftClient client, int px, int py) {
+		var screen = client.currentScreen;
+		double f = screen.width / (double) client.getWindow().getFramebufferWidth();
+		var at = new net.minecraft.client.gui.Click(px * f, py * f, new net.minecraft.client.input.MouseInput(0, 0));
+		screen.mouseClicked(at, false);
+		if (client.currentScreen == screen) {
+			screen.mouseReleased(at);
+		}
+	}
+
+	private static void type(net.minecraft.client.MinecraftClient client, int c) {
+		client.currentScreen.charTyped(new net.minecraft.client.input.CharInput(c, 0));
+	}
+
+	private static void expect(net.minecraft.client.MinecraftClient client, String what, java.util.function.BooleanSupplier holds) {
+		add(3, () -> net.veloclient.velo.VeloClient.LOGGER.info("[UiShots] {} {} ({})", holds.getAsBoolean() ? "PASS" : "FAIL", what,
+				client.currentScreen == null ? "no screen" : client.currentScreen.getClass().getSimpleName()));
+	}
+
 	private static void plan(net.minecraft.client.MinecraftClient client) {
 		String only = System.getProperty("velo.uiShots.only", "");
 		// A safe spot in the open: creative, on a platform in the sky, at noon.
@@ -289,12 +393,20 @@ public final class UiShots {
 			animShots(client);
 			return;
 		}
+		if (only.equals("menus")) {
+			MenuShots.plan(client);
+			return;
+		}
 		if (only.equals("servers")) {
 			serverShots(client);
 			return;
 		}
 		if (only.equals("keybinds")) {
 			keybindShots(client);
+			return;
+		}
+		if (only.startsWith("shell")) {
+			shellShots(client);
 			return;
 		}
 		for (String look : new String[] {"classic", "glass"}) {

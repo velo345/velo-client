@@ -888,7 +888,11 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 			// yours in the accent (like a phone), theirs in glass
 			int bubbleColor = item.mine() ? (glass ? net.veloclient.velo.client.gui.title.MenuKit.accent() : VeloAnim.lerpArgb(theme.accentStart(), 0xFF000000, 0.25f))
 					: VeloUi.withAlpha(0xFFFFFFFF, 0x24);
-			int textColor = item.mine() && glass ? net.veloclient.velo.client.gui.title.MenuKit.onAccent() : 0xFFFFFFFF;
+			// text in the accent's own ink (a light accent took white text); a waypoint card has white lines, so it stays quiet
+			int textColor = item.mine() ? glass ? net.veloclient.velo.client.gui.title.MenuKit.onAccent() : theme.onAccent() : 0xFFFFFFFF;
+			if (item.message().isWaypoint()) {
+				bubbleColor = VeloUi.withAlpha(0xFFFFFFFF, 0x24);
+			}
 			VeloDraw.fillRounded(context, bubbleX, cursor, item.bubbleWidth(), bubbleHeight, Math.min(11, bubbleHeight / 2f), bubbleColor);
 			if (item.message().isWaypoint()) {
 				drawWaypointCard(context, item.message(), item.mine(), friend, bubbleX, cursor, item.bubbleWidth(), mouseX, mouseY, top, top + height);

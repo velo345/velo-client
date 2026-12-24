@@ -102,22 +102,32 @@ public final class VeloUi {
 		return new Hit(x, y, width, height, action);
 	}
 
-	/** One segment of a tab bar, drawn like a category chip on the Modules page. */
+	/** One segment of a tab bar: a pill in the theme colour fades in behind the chosen one, a faint one on hover. */
 	public static void chip(DrawContext context, int x, int y, int width, int height, String label, boolean on, boolean hovered) {
 		var textRenderer = MinecraftClient.getInstance().textRenderer;
 		Text shown = MenuKit.fit(textRenderer, MenuKit.uiBold(label), width - 6);
 		int tw = MenuKit.width(textRenderer, shown);
-		MenuKit.text(context, textRenderer, shown, x + (width - tw) / 2, y + (height - 8) / 2,
-				on || hovered ? 0xFFFFFFFF : muted());
-		if (on) {
-			underline(context, x + (width - tw) / 2f, y + height - 2, tw);
+		long now = System.nanoTime();
+		String key = label + '@' + x + ',' + y;
+		float[] state = CHIPS.computeIfAbsent(key, k -> new float[] {on ? 1f : 0f, hovered ? 1f : 0f});
+		float dt = VeloStyle.frameDelta(CHIP_TIMES.getOrDefault(key, now), now);
+		CHIP_TIMES.put(key, now);
+		state[0] = VeloAnim.step(state[0], on ? 1f : 0f, dt);
+		state[1] = VeloAnim.step(state[1], hovered && !on ? 1f : 0f, dt);
+		float radius = height / 2f;
+		if (state[1] > 0.01f) {
+			VeloDraw.fillRounded(context, x, y, width, height, radius, withAlpha(0xFFFFFFFF, Math.round(0x1A * state[1])));
 		}
+		if (state[0] > 0.01f) {
+			VeloDraw.fillRounded(context, x, y, width, height, radius, withAlpha(MenuKit.accent(), Math.round(255f * state[0])));
+		}
+		int rest = VeloAnim.lerpArgb(muted(), 0xFFFFFFFF, state[1]);
+		MenuKit.text(context, textRenderer, shown, x + (width - tw) / 2, y + (height - 8) / 2,
+				VeloAnim.lerpArgb(rest, MenuKit.onAccent(), state[0]));
 	}
 
-	/** The one mark of a chosen tab, everywhere: a short line in the theme colour under its label. */
-	public static void underline(DrawContext context, float x, float y, float width) {
-		VeloDraw.fillRounded(context, x, y, width, 2f, 1f, MenuKit.accent());
-	}
+	private static final java.util.Map<String, float[]> CHIPS = new java.util.HashMap<>();
+	private static final java.util.Map<String, Long> CHIP_TIMES = new java.util.HashMap<>();
 
 	/** The width a {@link #chip} needs, and the gap between two of them. */
 	public static int chipWidth(String label) {

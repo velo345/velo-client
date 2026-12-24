@@ -8,7 +8,6 @@ import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.gui.widget.VeloUi;
-import net.veloclient.velo.client.gui.window.VeloWindow;
 import net.veloclient.velo.client.theme.Theme;
 import net.veloclient.velo.client.theme.ThemeManager;
 import net.veloclient.velo.client.util.ClientCompat;
@@ -24,7 +23,7 @@ import java.util.List;
  * a custom color) and icon. Opened by the New Waypoint key with the name already selected, so
  * "N, type a name, Enter" is all it takes to drop a named waypoint where you stand.
  */
-public final class WaypointEditScreen extends VeloWindow {
+public final class WaypointEditScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private static final String[] DIMENSIONS = {"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"};
 
@@ -47,8 +46,7 @@ public final class WaypointEditScreen extends VeloWindow {
 	private final List<VeloUi.Hit> hits = new ArrayList<>();
 
 	private WaypointEditScreen(Screen parent, Waypoint editing, boolean creating) {
-		super(Text.literal(creating ? "New Waypoint" : "Edit Waypoint"), 380, 318);
-		returnTo(parent);
+		super(parent, Text.literal(creating ? "New Waypoint" : "Edit Waypoint"), 380, 318);
 		this.editing = editing;
 		this.creating = creating;
 		// A new waypoint starts with an empty name showing the suggestion as a placeholder - Enter
@@ -90,9 +88,8 @@ public final class WaypointEditScreen extends VeloWindow {
 	}
 
 	@Override
-	protected void layoutContent() {
+	protected void layoutPopup() {
 		captureFields();
-		this.clearChildren();
 		int x = contentX();
 		int y = contentY();
 		nameField = field(x + 6, y + 14, contentWidth() - 12, name, 40, "Name");
@@ -128,7 +125,7 @@ public final class WaypointEditScreen extends VeloWindow {
 	}
 
 	@Override
-	protected void renderContentLayer(DrawContext context, int mouseX, int mouseY, float delta) {
+	protected void renderPopup(DrawContext context, int mouseX, int mouseY, float delta) {
 		hits.clear();
 		Theme theme = ThemeManager.active();
 		int x = contentX();

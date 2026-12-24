@@ -678,7 +678,8 @@ public final class TitleMenu {
 	/** Text with its capitals ({@code cap} mockup px tall) centred on {@code cy}; {@code shadow}: the mockup's drop shadow. */
 	static void d1Text(DrawContext context, TextRenderer renderer, Text text, float x, float cy, float cap, int color, float shadow) {
 		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(x, cy + px(cap) / 2f - 7f);
+		float gs = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());   // glyphs sit on screen pixels
+		context.getMatrices().translate(Math.round(x * gs) / gs, Math.round((cy + px(cap) / 2f - 7f) * gs) / gs);
 		if (shadow > 0) {
 			context.getMatrices().pushMatrix();
 			context.getMatrices().translate(0, px(shadow));
@@ -694,8 +695,13 @@ public final class TitleMenu {
 	}
 
 	static void d1Icon(DrawContext context, Identifier texture, int source, float cx, float cy, float size, int color) {
-		int s = Math.round(size);
-		context.drawTexture(RenderPipelines.GUI_TEXTURED, texture, Math.round(cx - s / 2f), Math.round(cy - s / 2f), 0f, 0f, s, s, source, source, source, source, color);
+		// sized and placed in screen pixels: in GUI pixels a growing icon jumped in two or three steps
+		int gs = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
+		int s = Math.round(size * gs);
+		context.getMatrices().pushMatrix();
+		context.getMatrices().scale(1f / gs, 1f / gs);
+		context.drawTexture(RenderPipelines.GUI_TEXTURED, texture, Math.round(cx * gs - s / 2f), Math.round(cy * gs - s / 2f), 0f, 0f, s, s, source, source, source, source, color);
+		context.getMatrices().popMatrix();
 	}
 
 	/** The glass behind the top bar's pills. */
@@ -812,13 +818,14 @@ public final class TitleMenu {
 		deckSquare(context, deckButton(byKey, "menu.options", essential), net.veloclient.velo.client.gui.widget.VeloNavIcons.of("settings"), rx, pillY, px(50), pillH, mouseX, mouseY);
 		int online = onlineFriends();
 		Text friendsText = d1(online < 0 ? "Offline" : online + " online", "label");
-		float fw = px(62) + MenuKit.width(renderer, friendsText) + (online > 0 ? px(18) : 0);
+		boolean waiting = friendsWaiting();
+		float fw = px(62) + MenuKit.width(renderer, friendsText) + (waiting ? px(18) : 0);
 		rx -= fw + px(10);
 		friends.place(Math.round(rx), Math.round(pillY), Math.round(fw), Math.round(pillH), true);
 		d1Pill(context, rx, pillY, fw, pillH, MenuKit.hover(friends, hovered(mouseX, mouseY, friends)));
 		d1Icon(context, net.veloclient.velo.client.gui.widget.VeloNavIcons.of("d_users"), 1024, rx + px(25), pillY + pillH / 2, px(21), 0xFFE4E5EA);
 		float fx = rx + px(46);
-		if (online > 0) {
+		if (waiting) {
 			VeloDraw.fillCircle(context, fx + px(4), pillY + pillH / 2, px(4), MenuKit.GREEN);
 			fx += px(18);
 		}
@@ -993,10 +1000,8 @@ public final class TitleMenu {
 	static void anchorForEssential(Map<String, ClickableWidget> byKey, int width, int contentRight, boolean ownFigure) {
 		ClickableWidget top = byKey.get("menu.singleplayer");
 		ClickableWidget second = byKey.get("menu.multiplayer");
-		EssentialAnchors.Plan plan = EssentialAnchors.plan(width, contentRight, top != null && second != null);
-		if (ownFigure && plan != null) {
-			plan = EssentialAnchors.withoutCharacter(plan, contentRight);   // you stand there already
-		}
+		EssentialAnchors.Plan plan = ownFigure ? EssentialAnchors.atRight(width)   // you stand there already
+				: EssentialAnchors.plan(width, contentRight, top != null && second != null);
 		for (Map.Entry<String, ClickableWidget> entry : byKey.entrySet()) {
 			ClickableWidget widget = entry.getValue();
 			RESTYLED.remove(widget);
@@ -1047,6 +1052,13 @@ public final class TitleMenu {
 			}
 		}
 		return n;
+	}
+
+	/** What the friends button flags: something is waiting for you. */
+	static boolean friendsWaiting() {
+		SocialClient.State state = SocialClient.snapshot();
+		return SocialClient.totalUnread() > 0 || state != null && state.incoming != null && !state.incoming.isEmpty()
+				|| !SocialClient.partyInvites().isEmpty();
 	}
 
 	static int clamp(int v, int min, int max) {

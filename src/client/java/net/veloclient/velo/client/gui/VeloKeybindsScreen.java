@@ -146,9 +146,7 @@ public final class VeloKeybindsScreen extends VeloWindow {
 			scrollTarget = 0;
 		});
 		addDrawableChild(search);
-		// focused right away: type to find an action or a key
-		setFocused(search);
-		search.setFocused(true);
+		// not focused yet, so the box says what it searches; typing anywhere starts in it (see charTyped)
 	}
 
 	private static Identifier icon(String categoryId) {
@@ -179,8 +177,13 @@ public final class VeloKeybindsScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected boolean headerSearch() {
+		return false;
+	}
+
+	// drawn inside the window's content transform, so it moves and holds with the page
+	@Override
+	protected void renderOverlayLayer(DrawContext context, int mouseX, int mouseY, float delta) {
 		hits.clear();
 		stepScroll();
 		int x = contentX();
@@ -474,14 +477,23 @@ public final class VeloKeybindsScreen extends VeloWindow {
 		return listening != null || System.nanoTime() < swallowCharsUntil;
 	}
 
+	private void typeToSearch() {
+		if (search != null && !search.isFocused() && !swallowChar()) {
+			setFocused(search);
+			search.setFocused(true);
+		}
+	}
+
 	//? if <26.1 {
 	@Override
 	public boolean charTyped(net.minecraft.client.input.CharInput input) {
+		typeToSearch();
 		return swallowChar() || super.charTyped(input);
 	}
 	//?} else {
 	/*@Override
 	public boolean charTyped(net.minecraft.client.input.CharacterEvent input) {
+		typeToSearch();
 		return swallowChar() || super.charTyped(input);
 	}
 	*///?}

@@ -20,6 +20,7 @@
 		"PetRideCameraMixin",
 		"ShieldSkinDrawMixin",
 		"ShieldSkinHolderMixin",
+		"ShieldTryOnMixin",
 		"BridgeGlowMixin",
 		"BridgeGlowColorMixin",
 		"BridgeShakeMixin"

@@ -25,6 +25,8 @@ public final class VeloServers {
 			if (ServerCompat.isServerScreen(screen) && VeloScreens.servers()) {
 				if (!essentialsTab()) {
 					installList(screen);
+				} else {
+					installBackdrop(screen);
 				}
 				VeloSkin.skin(screen);
 				return;
@@ -54,6 +56,9 @@ public final class VeloServers {
 	 * discover tab are entries it puts into vanilla's list, which stays for those. A tab switch builds a new screen.
 	 */
 	private static boolean essentialsTab() {
+		if (Boolean.getBoolean("velo.test.essentialTab")) {
+			return true;   // the screenshot checks, without Essential
+		}
 		if (!ESSENTIAL) {
 			return false;
 		}
@@ -63,6 +68,20 @@ public final class VeloServers {
 		} catch (ReflectiveOperationException | LinkageError e) {
 			return true;   // an Essential that works differently: its list stays
 		}
+	}
+
+	/** Dev checks: skin what was added to a screen after it opened. */
+	public static void reskin(Screen screen) {
+		VeloSkin.skin(screen);
+	}
+
+	/** Essential's other tabs: vanilla's list stays, inside the same column. */
+	private static void installBackdrop(Screen screen) {
+		ClickableWidget vanilla = ServerCompat.vanillaList(screen);
+		if (vanilla == null || !SceneColumn.available() || screen.children().stream().anyMatch(c -> c instanceof SceneColumn.Backdrop)) {
+			return;
+		}
+		widgets(screen).add(0, new SceneColumn.Backdrop(screen, vanilla));
 	}
 
 	private static void installList(Screen screen) {

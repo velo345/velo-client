@@ -58,7 +58,13 @@ public final class Lobby {
 	/** True while the screen over the place is on the way into a world: your figure leaves it. */
 	public static void leave(boolean going) {
 		if (!going) {
-			left = 0;
+			if (left != 0) {
+				// called back on the way out: you turn round where you are and walk back in
+				long now = System.nanoTime();
+				float p = Math.max(0, Math.min((now - born) / 1e9f / LobbyPlayer.ARRIVE, 1 - (now - left) / 1e9f / LobbyPlayer.LEAVE));
+				born = now - (long) (Math.min(1, p) * LobbyPlayer.ARRIVE * 1e9f);
+				left = 0;
+			}
 		} else if (left == 0) {
 			left = System.nanoTime();
 		}

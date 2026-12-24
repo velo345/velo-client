@@ -27,7 +27,7 @@ public abstract class ShieldSkinDrawMixin {
 	private void velo$skinDraw(net.minecraft.item.ItemStack stack, net.minecraft.client.render.model.json.ModelTransformationMode mode,
 			net.minecraft.client.util.math.MatrixStack matrices, net.minecraft.client.render.VertexConsumerProvider consumers, int light, int overlay,
 			CallbackInfo ci) {
-		if (ShieldCosmetics.holder == null || !stack.isOf(net.minecraft.item.Items.SHIELD)
+		if (!ShieldCosmetics.drawingHeld() || !stack.isOf(net.minecraft.item.Items.SHIELD)
 				|| stack.get(net.minecraft.component.DataComponentTypes.BASE_COLOR) != null) {
 			return;
 		}
@@ -43,7 +43,7 @@ public abstract class ShieldSkinDrawMixin {
 
 	@Inject(method = "getData(Lnet/minecraft/item/ItemStack;)Lnet/minecraft/component/ComponentMap;", at = @At("RETURN"), cancellable = true)
 	private void velo$skinData(net.minecraft.item.ItemStack stack, CallbackInfoReturnable<net.minecraft.component.ComponentMap> cir) {
-		int handle = ShieldCosmetics.holder == null || stack.get(net.minecraft.component.DataComponentTypes.BASE_COLOR) != null ? 0 : ShieldCosmetics.holderHandle();
+		int handle = !ShieldCosmetics.drawingHeld() || stack.get(net.minecraft.component.DataComponentTypes.BASE_COLOR) != null ? 0 : ShieldCosmetics.holderHandle();
 		if (handle == 0) {
 			return;
 		}
@@ -71,7 +71,7 @@ public abstract class ShieldSkinDrawMixin {
 
 	@Inject(method = "getData(Lnet/minecraft/item/ItemStack;)Lnet/minecraft/component/ComponentMap;", at = @At("RETURN"), cancellable = true)
 	private void velo$skinData(net.minecraft.item.ItemStack stack, CallbackInfoReturnable<net.minecraft.component.ComponentMap> cir) {
-		int handle = ShieldCosmetics.holder == null || stack.get(net.minecraft.component.DataComponentTypes.BASE_COLOR) != null ? 0 : ShieldCosmetics.holderHandle();
+		int handle = !ShieldCosmetics.drawingHeld() || stack.get(net.minecraft.component.DataComponentTypes.BASE_COLOR) != null ? 0 : ShieldCosmetics.holderHandle();
 		if (handle == 0) {
 			return;
 		}
@@ -101,7 +101,7 @@ public abstract class ShieldSkinDrawMixin {
 
 	@Inject(method = "extractArgument(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/core/component/DataComponentMap;", at = @At("RETURN"), cancellable = true)
 	private void velo$skinData(net.minecraft.world.item.ItemStack stack, CallbackInfoReturnable<net.minecraft.core.component.DataComponentMap> cir) {
-		int handle = ShieldCosmetics.holder == null || stack.get(net.minecraft.core.component.DataComponents.BASE_COLOR) != null ? 0 : ShieldCosmetics.holderHandle();
+		int handle = !ShieldCosmetics.drawingHeld() || stack.get(net.minecraft.core.component.DataComponents.BASE_COLOR) != null ? 0 : ShieldCosmetics.holderHandle();
 		if (handle == 0) {
 			return;
 		}

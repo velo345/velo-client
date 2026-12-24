@@ -182,10 +182,12 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		Text heading = MenuKit.display("Pets");
 		MenuKit.text(context, this.textRenderer, heading, px, y + 1, MenuKit.TEXT);
 		MenuKit.text(context, this.textRenderer, MenuKit.small(owned + " OWNED"), px + this.textRenderer.getWidth(heading) + 8, y + 4, MenuKit.TEXT_3);
-		String hint = status.isEmpty() ? "Tricks: the Pets module" : status;
-		Text hintText = MenuKit.ui(hint);
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, hintText, pw / 2), px + pw - Math.min(pw / 2, this.textRenderer.getWidth(hintText)),
-				y + 2, MenuKit.TEXT_3);
+		Text note = MenuKit.ui(status);
+		int noteX = px + pw - this.textRenderer.getWidth(note);
+		int taken = px + this.textRenderer.getWidth(heading) + 16 + this.textRenderer.getWidth(MenuKit.small(owned + " OWNED"));
+		if (!status.isEmpty() && noteX >= taken) {   // whole or not at all
+			MenuKit.text(context, this.textRenderer, note, noteX, y + 2, MenuKit.TEXT_3);
+		}
 		renderGrid(context, px, pw, y + 20, mouseX, mouseY);
 		MenuKit.text(context, this.textRenderer, MenuKit.small("HOW BIG YOUR PET IS"), px, settingsTop() + 1, MenuKit.TEXT_3);
 	}
@@ -211,16 +213,11 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		int y = contentY();
 		int w = CapeEquipScreen.showcaseW();
 		int h = CapeEquipScreen.stageBottom() - y;
+		if (selected.isEmpty()) {
+			return;   // no pet: you, in the world, with nothing painted over you
+		}
 		VeloDraw.fillRounded(context, x, y, w, h, 8, 0xFF100D0D);
 		VeloDraw.strokeRounded(context, x, y, w, h, 8, 0x10FFFFFF);
-		if (selected.isEmpty()) {
-			String line = "No pet";
-			String hint = "Pick one on the right";
-			MenuKit.icon(context, "paw", x + w / 2 - 12, y + h / 2 - 30, 24, MenuKit.TEXT_3);
-			MenuKit.text(context, this.textRenderer, MenuKit.uiBold(line), x + (w - this.textRenderer.getWidth(MenuKit.uiBold(line))) / 2, y + h / 2 + 2, MenuKit.TEXT_2);
-			MenuKit.text(context, this.textRenderer, MenuKit.ui(hint), x + (w - this.textRenderer.getWidth(MenuKit.ui(hint))) / 2, y + h / 2 + 14, MenuKit.TEXT_3);
-			return;
-		}
 		// Drawn at the pet's size (the slider on the right): the largest size fills the stage, so you see it grow and shrink.
 		int full = Math.min(w - 20, h - 40);
 		shownSize += (float) (PetsModule.size() - shownSize) * 0.25f;

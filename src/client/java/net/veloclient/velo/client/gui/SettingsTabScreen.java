@@ -186,6 +186,8 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 			int barY = contentY() + (areaH - barH) * settingsScroll / maxScroll;
 			VeloDraw.fillRounded(context, windowX + windowWidth - 7, barY, 3, barH, 1.5f, 0x40FFFFFF);
 		}
+		context.drawTextWithShadow(this.textRenderer, listeningForMenuKey ? Text.literal("Press the new key - Esc cancels") : status,
+				contentX() + 2, contentBottom() - 10, VeloStyle.textMuted());
 	}
 
 	/** True / false when every screen is Velo / vanilla, null when mixed. */
@@ -248,15 +250,5 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 			return true;
 		}
 		return super.keyPressed(input);
-	}
-
-	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
-		if (listeningForMenuKey) {
-			context.drawTextWithShadow(this.textRenderer, "Press the new key - Esc cancels", contentX() + 2, contentBottom() - 10, VeloStyle.textMuted());
-		} else {
-			context.drawTextWithShadow(this.textRenderer, status, contentX() + 2, contentBottom() - 10, VeloStyle.textMuted());
-		}
 	}
 }

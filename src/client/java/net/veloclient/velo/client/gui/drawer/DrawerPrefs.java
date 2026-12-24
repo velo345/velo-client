@@ -18,6 +18,8 @@ public final class DrawerPrefs {
 	public static final String PANEL = "Panel";
 	public static final String FULL = "Full menu";
 
+	/** The sidebar folded to its icons (the header's minimize button). */
+	private static boolean collapsed;
 	private static String mode;
 	private static boolean lastFull;
 	private static boolean toured;
@@ -51,6 +53,7 @@ public final class DrawerPrefs {
 				}
 				lastFull = o != null && o.has("lastFull") && o.get("lastFull").getAsBoolean();
 				toured = o != null && o.has("toured") && o.get("toured").getAsBoolean();
+				collapsed = o != null && o.has("collapsed") && o.get("collapsed").getAsBoolean();
 				size = o != null && o.has("size") ? Math.max(1f, Math.min(1.4f, o.get("size").getAsFloat())) : 1f;
 				tiles = o != null && o.has("tiles") ? Math.max(0, Math.min(2, o.get("tiles").getAsInt())) : 1;
 			}
@@ -65,6 +68,7 @@ public final class DrawerPrefs {
 			o.addProperty("mode", mode);
 			o.addProperty("lastFull", lastFull);
 			o.addProperty("toured", toured);
+			o.addProperty("collapsed", collapsed);
 			o.addProperty("size", size);
 			o.addProperty("tiles", tiles);
 			Files.createDirectories(file().getParent());
@@ -135,6 +139,17 @@ public final class DrawerPrefs {
 	public static void cycleTiles() {
 		load();
 		tiles = (tiles + 1) % TILE_NAMES.length;
+		save();
+	}
+
+	public static boolean collapsed() {
+		load();
+		return collapsed;
+	}
+
+	public static void toggleCollapsed() {
+		load();
+		collapsed = !collapsed;
 		save();
 	}
 

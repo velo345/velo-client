@@ -109,7 +109,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 
 	@Override
 	public int stageFloor() {
-		return CapeEquipScreen.stageBottom() - 72; // the name plate and its button
+		return CapeEquipScreen.stageBottom() - 40; // the button
 	}
 
 	@Override
@@ -129,7 +129,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		int x = showcaseX() + 6;
 		int y = contentY() + 6;
 		int w = CapeEquipScreen.showcaseW() - 12;
-		int h = CapeEquipScreen.stageBottom() - contentY() - 76;
+		int h = CapeEquipScreen.stageBottom() - contentY() - 44;
 		// Your player wearing the skin, with your cape, wings and aura (on the title screen too).
 		preview = new net.veloclient.velo.client.gui.widget.EntityPreviewWidget(x, y, w, h).noStage().zoom(1.35f).spin(0f, 20f);
 		addDrawableChild(preview);
@@ -350,7 +350,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 				Text tag = MenuKit.small("EQUIPPED");
 				int tw = this.textRenderer.getWidth(tag) + 10;
 				VeloDraw.fillRounded(context, cx + cardW - tw - 10, cy + 12, tw, 12, 4, VeloUi.withAlpha(MenuKit.accent(), 0xD0));
-				MenuKit.text(context, this.textRenderer, tag, cx + cardW - tw - 5, cy + 14, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFFFFFFFF, 0xFF141416));
+				MenuKit.text(context, this.textRenderer, tag, cx + cardW - tw - 5, cy + 14, MenuKit.onAccent());
 			}
 			int ay = Math.max(cy, top);
 			int ah = Math.min(cy + CARD_H, bottom) - ay;
@@ -388,11 +388,12 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	private VeloUi.Hit cornerBadge(DrawContext context, int x, int y, String kind, boolean danger, int mouseX, int mouseY, Runnable action) {
 		boolean hover = VeloUi.inside(mouseX, mouseY, x, y, 16, 16);
 		VeloDraw.fillCircle(context, x + 8f, y + 8f, 8f, hover ? (danger ? 0xFFFF4D5A : MenuKit.accent()) : 0xE0202027);
+		int ink = hover && !danger ? MenuKit.onAccent() : 0xFFFFFFFF;   // never a white sign on a white accent
 		if (kind.equals("x")) {
-			VeloDraw.cross(context, x + 8f, y + 8f, 4f, 1.2f, 0xFFFFFFFF);
+			VeloDraw.cross(context, x + 8f, y + 8f, 4f, 1.2f, ink);
 		} else {
-			context.fill(x + 4, y + 7, x + 12, y + 9, 0xFFFFFFFF);
-			context.fill(x + 7, y + 4, x + 9, y + 12, 0xFFFFFFFF);
+			context.fill(x + 4, y + 7, x + 12, y + 9, ink);
+			context.fill(x + 7, y + 4, x + 9, y + 12, ink);
 		}
 		return new VeloUi.Hit(x, y, 16, 16, action);
 	}
@@ -410,7 +411,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		return new VeloUi.Hit(x, y, w, 24, action);
 	}
 
-	/** The stage with the live preview, the skin's name and the Equip button. */
+	/** The stage with the live preview and the Equip button. */
 	private void renderShowcase(DrawContext context, int mouseX, int mouseY) {
 		int x = showcaseX();
 		int y = contentY();
@@ -425,13 +426,9 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 			VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);
 		}
 		SkinLibrary.Skin skin = previewSkin();
-		String name = skin == null ? "Your account's skin" : skin.name();
 		int by = CapeEquipScreen.stageBottom() - 32; // 8 below it, like the sides
-		if (world) {
-			VeloDraw.fillRounded(context, x, CapeEquipScreen.stageBottom() - 72, w, 72, 8, 0x99121315);
-		}
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.displaySm(name), w - 80), x + 8, by - 30, MenuKit.TEXT);
 		if (skin == null) {
+			VeloDraw.fillRounded(context, x + 8, by, w - 16, 24, 7, 0xC014161C);   // it stands over the world: the sky is bright
 			hits.add(button(context, x + 8, by, w - 16, busy ? "Saving..." : "Save a copy", false, mouseX, mouseY, () -> {
 				if (!busy) {
 					saveCurrent();

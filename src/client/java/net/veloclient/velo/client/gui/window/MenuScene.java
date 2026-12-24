@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.veloclient.velo.client.gui.VeloScreens;
 import net.veloclient.velo.client.gui.title.ScreenLook;
+import net.veloclient.velo.client.gui.title.TitleFigure;
 import net.veloclient.velo.client.gui.title.TitleScreenTheme;
 import net.veloclient.velo.client.gui.widget.EntityPreviewWidget;
 import net.veloclient.velo.client.gui.widget.MenuAvatar;
@@ -35,6 +36,21 @@ public final class MenuScene {
 	 * @param focus where you stand, 0 = left edge of the screen .. 1 = right edge
 	 */
 	public static void draw(DrawContext context, int width, int height, float focus) {
+		place(context, width, height, focus, false);
+	}
+
+	/**
+	 * The place behind a menu that covers it (the module menu from the title screen): the same picture as before, and you
+	 * walk out of it to the right. You walk back in on the next screen that shows you.
+	 */
+	public static void behindMenu(DrawContext context, int width, int height) {
+		place(context, width, height, Float.NaN, true);
+		if (EntityPreviewWidget.STANDING && !"image".equals(ScreenLook.title().background)) {
+			TitleFigure.draw(context, width, height, Math.round(height * 0.6f), -1, -1, 1f);
+		}
+	}
+
+	private static void place(DrawContext context, int width, int height, float focus, boolean leaving) {
 		if ("image".equals(ScreenLook.title().background)) {
 			TitleScreenTheme.tryDrawPanorama(context, width, height);
 			return;
@@ -42,9 +58,11 @@ public final class MenuScene {
 		Lobby.open();
 		// you are drawn by the screen itself (with everything you wear) - or not at all behind a window
 		Lobby.figureOutside(EntityPreviewWidget.STANDING);
-		Lobby.leave(false);
+		Lobby.leave(leaving);
 		if (Lobby.ready()) {
-			Lobby.focus(focus);
+			if (!Float.isNaN(focus)) {
+				Lobby.focus(focus);
+			}
 			if (Lobby.draw(context, width, height)) {
 				return;
 			}
@@ -79,7 +97,9 @@ public final class MenuScene {
 		float yaw = 20f;
 		float pitch = 0f;
 		if (stand != null) {
-			if (stand.presence() < 0.35f) {
+			// coming or going you walk, in from the right edge and back out: the same way as on the title screen
+			if (TitleFigure.walking(stand)) {
+				TitleFigure.draw(context, width, height, max, -1, -1, shade);
 				return;
 			}
 			size = Math.max(8, Math.min(max, Math.round(stand.pixelsPerBlock())));
@@ -91,8 +111,6 @@ public final class MenuScene {
 			float feet = ground != null ? ground.y() : stand.y() + half * size;
 			cy = Math.round(feet - half * size * (float) Math.cos(pitch));
 			shadow(context, cx, feet, size, pitch);
-			float air = Math.max(0f, 1f - (stand.presence() - 0.35f) / 0.65f);
-			cy -= Math.round(air * air * air * size * 1.6f);
 		} else {
 			if (!picture && Lobby.loading()) {
 				return;

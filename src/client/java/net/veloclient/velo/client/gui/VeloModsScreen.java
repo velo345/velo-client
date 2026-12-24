@@ -57,11 +57,6 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 	}
 
 	@Override
-	public int shellMaxContentWidth() {
-		return 720;
-	}
-
-	@Override
 	protected void layoutContent() {
 		if (searchField != null) {
 			search = searchField.getText();

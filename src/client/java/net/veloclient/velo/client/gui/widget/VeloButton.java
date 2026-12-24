@@ -113,7 +113,7 @@ public class VeloButton extends ClickableWidget {
 
 		int textColor = primary ? net.veloclient.velo.client.gui.title.MenuKit.onAccent() : tinted ? (glass ? net.veloclient.velo.client.gui.glass.GlassPrefs.onAccent() : VeloStyle.onAccent()) : selected ? 0xFFFFFFFF : VeloStyle.text();
 		if (floating) {
-			textColor = 0xFFFFFFFF;
+			textColor = (primary || selected) && this.active ? VeloAnim.inkOn(net.veloclient.velo.client.gui.title.TitleKit.accent()) : 0xFFFFFFFF;
 		}
 		if (!this.active) {
 			textColor = VeloStyle.textFaint();

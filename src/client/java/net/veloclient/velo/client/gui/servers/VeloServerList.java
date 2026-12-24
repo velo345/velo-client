@@ -412,7 +412,7 @@ public final class VeloServerList extends ClickableWidget {
 			if (y + row.h < top || y > top + getHeight()) {
 				continue;
 			}
-			float p = ListLook.enter(openedAt, shownIndex++);
+			float p = ListLook.enter(column.continued() ? 0L : openedAt, shownIndex++);
 			if (p <= 0f) {
 				continue;   // not in yet: the cards arrive one after another
 			}
@@ -423,7 +423,7 @@ public final class VeloServerList extends ClickableWidget {
 			} else if (row.server == null && row.h == HEADER_H) {
 				drawHeader(context, textRenderer, row, x, y, w, hovered);
 			} else if (row.server == null) {
-				MenuKit.text(context, textRenderer, MenuKit.ui(row.note), x + 10, y + 6, MenuKit.TEXT_3);
+				MenuKit.text(context, textRenderer, MenuKit.ui(row.note), x + 10, y + 6, SceneColumn.available() ? 0xFFE2E4EA : MenuKit.TEXT_3);
 			} else {
 				ServerCompat.pingIfNeeded(screen, row.server, () -> {
 				});
@@ -496,13 +496,14 @@ public final class VeloServerList extends ClickableWidget {
 			case LAN -> "LAN WORLDS";
 			default -> "ALL SERVERS";
 		};
-		int color = hovered ? MenuKit.TEXT : MenuKit.TEXT_2;
+		// over the live scene (bright sky) the muted menu greys vanish
+		int color = SceneColumn.available() ? (hovered ? 0xFFFFFFFF : 0xFFF0F1F5) : hovered ? MenuKit.TEXT : MenuKit.TEXT_2;
 		MenuKit.icon(context, folded ? "d_chev_r" : "d_chev_d", x + 1, y + 8, 8, color);
 		Text label = MenuKit.uiBold(title);
 		MenuKit.text(context, textRenderer, label, x + 14, y + 8, color);
 		int lw = MenuKit.width(textRenderer, label);
 		Text count = MenuKit.ui(row.note);
-		MenuKit.text(context, textRenderer, count, x + 20 + lw, y + 8, MenuKit.TEXT_3);
+		MenuKit.text(context, textRenderer, count, x + 20 + lw, y + 8, SceneColumn.available() ? 0xFFD0D3DB : MenuKit.TEXT_3);
 		context.fill(x + 28 + lw + MenuKit.width(textRenderer, count), y + 12, x + w, y + 13, 0x1AFFFFFF);
 	}
 
@@ -566,7 +567,7 @@ public final class VeloServerList extends ClickableWidget {
 					? (over ? 0xFF000000 : 0xD0000000) | net.veloclient.velo.client.gui.title.TitleKit.accent() & 0xFFFFFF
 					: over ? 0xFFFFFFFF : 0xE6ECECEF);
 			Text join = MenuKit.uiBold("Join");
-			MenuKit.text(context, textRenderer, join, x + w - 32 - MenuKit.width(textRenderer, join) / 2, y + row.h - 20, themed ? 0xFFFFFFFF : 0xFF0F0F14);
+			MenuKit.text(context, textRenderer, join, x + w - 32 - MenuKit.width(textRenderer, join) / 2, y + row.h - 20, themed ? net.veloclient.velo.client.gui.title.TitleKit.ink(net.veloclient.velo.client.gui.title.TitleKit.accent()) : 0xFF0F0F14);
 		}
 	}
 

@@ -33,8 +33,8 @@ final class LobbyPlayer {
 
 	/** A drag in screen pixels: left and right circles you, up and down raises and lowers the camera. Render thread. */
 	static void drag(float dx, float dy) {
-		goalTurn += dx * 0.009f;
-		goalUp = Math.max(-0.7f, Math.min(3.5f, goalUp + dy * 0.012f));
+		goalTurn += dx * 0.0024f;   // a drag across half the screen turns you about a quarter round
+		goalUp = Math.max(-0.7f, Math.min(3.5f, goalUp + dy * 0.004f));
 	}
 
 	/** Back to the first view. Render thread. */

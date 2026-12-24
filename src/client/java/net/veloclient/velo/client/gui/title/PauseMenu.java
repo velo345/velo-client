@@ -25,15 +25,15 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * The pause menu over the game, only words (2026-12-23, the owner's pick of three mock-ups): no boxes and no blur, a dark
- * fade on one side with where you are, a huge "Resume", the menu as a list of big words (Velo menu, Options, Friends,
- * then whatever the server adds - custom options, server links, quick actions, LAN - and buttons other mods put into the
- * menu) and Disconnect. Everything secondary is a row of plain icons in the other bottom corner (Advancements,
- * Statistics, Store, Report a bug, save a clip, mod icons; the hovered one is named above).
+ * The pause menu over the game, in the title screen's style: one flat dim over the game, where you are, a filled "Resume",
+ * the menu as a column of flat glass rows with icons (Velo menu, Options, Friends, then whatever the server adds - custom
+ * options, server links, quick actions, LAN - and buttons other mods put into the menu) and Disconnect in red. Everything
+ * secondary is a row of icon tiles in the other bottom corner (Advancements, Statistics, Store, Report a bug, save a clip,
+ * mod icons; the hovered one is named above). No blur: the game stays sharp.
  *
  * <p>Other mods: as on the title screen, real buttons stay real widgets, only moved and painted. Buttons a mod puts into
- * vanilla's centre column become words in the list; icon-like ones join the icon row; anything a mod places elsewhere is
- * left exactly where it is. With Essential installed its own panel and character take the right side.
+ * vanilla's centre column become rows of the list; icon-like ones join the icon row; anything a mod places elsewhere is
+ * left exactly where it is. With Essential installed its own buttons stand at the right edge.
  */
 public final class PauseMenu {
 
@@ -132,8 +132,8 @@ public final class PauseMenu {
 	private static boolean menuWasShown;
 
 	/**
-	 * PauseBlurPaceMixin, before the background: true = skip vanilla's blur and dark backdrop. The menu is only words over
-	 * the game, which stays sharp.
+	 * PauseBlurPaceMixin, before the background: true = skip vanilla's blur and dark backdrop. The game stays sharp
+	 * behind the menu.
 	 */
 	public static boolean skipBlur() {
 		return menuWasShown && net.veloclient.velo.client.gui.VeloScreens.pause();
@@ -156,18 +156,9 @@ public final class PauseMenu {
 		// Customize: how dark (100 = Velo's default, up to twice as dark), the tint, and the side the menu is on
 		ScreenLook.Pause look = ScreenLook.pause();
 		float k = look.dim / 100f;
-		int dimA = Math.min(255, Math.round(0xDC * eased * k));
-		int dimB = Math.min(255, Math.round(0x1C * eased * k * (k > 1f ? k : 1f)));
-		int tint = look.tint & 0xFFFFFF;
-		int split = Math.round(width * 0.55f);
-		boolean rightSide = look.align.equals("right") && !FabricLoader.getInstance().isModLoaded("essential");
-		if (rightSide) {
-			MenuKit.hGradient(context, width - split, 0, split, height, (dimB << 24) | tint, (dimA << 24) | tint);
-			context.fill(0, 0, width - split, height, (dimB << 24) | tint);
-		} else {
-			MenuKit.hGradient(context, 0, 0, split, height, (dimA << 24) | tint, (dimB << 24) | tint);
-			context.fill(split, 0, width, height, (dimB << 24) | tint);
-		}
+		// one flat dim over the whole game (no gradient): the glass rows carry their own contrast
+		int dim = Math.min(255, Math.round(0x72 * eased * k));
+		context.fill(0, 0, width, height, (dim << 24) | (look.tint & 0xFFFFFF));
 	}
 
 	/** Word colour of the menu rows (Customize), set per frame. */
@@ -382,12 +373,13 @@ public final class PauseMenu {
 		}
 
 		int lineH = 14;
-		int backH = compact ? 28 : 34;
-		int gap = compact ? 8 : 14;
-		int rowMax = compact ? 18 : 21;
-		int rowH = clamp((height - 2 * top - lineH - backH - 2 * gap) / (rows.size() + 1), 12, rowMax);
+		int backH = compact ? 24 : 30;
+		int gap = compact ? 5 : 10;
+		int space = compact ? 2 : 3;
+		int rowMax = compact ? 17 : 22;
+		int rowH = clamp((height - 2 * top - lineH - backH - 2 * gap) / (rows.size() + 1) - space, 12, rowMax);
 		// the list sits in the middle of the screen's height
-		int y = Math.max(4, (height - lineH - backH - 2 * gap - (rows.size() + 1) * rowH) / 2);
+		int y = Math.max(4, (height - lineH - backH - 2 * gap - (rows.size() + 1) * (rowH + space)) / 2);
 
 		// Where you are: the world, or the server and its ping
 		boolean single = MenuInfo.singleplayer();
@@ -399,20 +391,21 @@ public final class PauseMenu {
 		y += lineH;
 
 		if (back != null) {
-			Text word = MenuKit.hero("Resume");
-			int wordW = MenuKit.width(renderer, word);
-			int wx = rightSide ? colX + colW - wordW : colX;
+			// the main action, filled like the title's first button
 			place(back, colX, y, colW, backH);
 			float hover = MenuKit.hover(back, hovered(mouseX, mouseY, back));
-			MenuKit.text(context, renderer, word, wx, y + 2, VeloAnim.lerpArgb(0xFFF4F2ED, 0xFFFFFFFF, hover));
-			int bar = 20 + Math.round((wordW - 20) * hover);
-			VeloDraw.fillRounded(context, rightSide ? colX + colW - bar : colX, y + MenuKit.H_HERO + 6, bar, 2, 1f, MenuKit.accent());
+			float round = Math.min(backH / 2f, 8f);
+			TitleKit.sheet(context, colX, y, colW, backH, round, 0xE6000000 | TitleKit.accent() & 0xFFFFFF);
+			VeloDraw.fillRounded(context, colX, y, colW, backH, round, Math.round(hover * 0x30) << 24 | 0xFFFFFF);
+			int ink = TitleKit.ink(TitleKit.accent());
+			MenuKit.icon(context, "play", colX + 8, y + (backH - 10) / 2, 10, ink);
+			MenuKit.text(context, renderer, MenuKit.uiBold("Resume"), colX + 25, y + (backH - 7) / 2, ink);
 			y += backH + gap;
 		}
 
 		for (Row row : rows) {
 			drawRow(context, renderer, row, colX, y, colW, rowH, rightSide, mouseX, mouseY);
-			y += rowH;
+			y += rowH + space;
 		}
 		y += gap;
 
@@ -426,7 +419,8 @@ public final class PauseMenu {
 		int iconSize = compact ? 16 : 20;
 		int rowW = small.size() * (iconSize + 3) - 3;
 		int ix = essentialMode || rightSide ? margin : width - margin - rowW;
-		int iy = height - iconSize - clamp(Math.round(height * 0.05f), 6, 24);
+		// above vanilla's "Saving world" mark in the corner
+		int iy = height - iconSize - clamp(Math.round(height * 0.07f), 20, 30);
 		if (essentialMode && rightSide) {
 			ix = width - margin - rowW;
 		}
@@ -440,7 +434,7 @@ public final class PauseMenu {
 			place(widget, ix, iy, iconSize, iconSize);
 			boolean over = hovered(mouseX, mouseY, widget);
 			float hover = MenuKit.hover(widget, widget.active && over);
-			VeloDraw.fillRounded(context, ix, iy, iconSize, iconSize, 6, VeloAnim.lerpArgb(0x00000000, 0x99000000, hover));
+			TitleKit.sheet(context, ix, iy, iconSize, iconSize, 6, VeloAnim.lerpArgb(0x9C11131A, 0xE62A2D38, hover));
 			boolean stop = row.icon().equals("record_stop") || row.icon().equals("record_cancel");
 			int color = !widget.active ? 0xFF66666E : stop ? 0xFFFF7A7E : VeloAnim.lerpArgb(0xFFD6D4CF, 0xFFFFFFFF, hover);
 			MenuKit.icon(context, row.icon(), ix + (iconSize - 10) / 2, iy + (iconSize - 10) / 2, 10, color);
@@ -473,8 +467,8 @@ public final class PauseMenu {
 		context.getMatrices().popMatrix();
 
 		if (essentialMode) {
-			// Essential's character goes right next to the menu (see EssentialAnchors), its side menu at the right edge.
-			anchorForEssential(anchors, EssentialAnchors.plan(width, margin + colW, true));
+			// everything of Essential's in one place: its side menu at the right edge, no character over the game
+			anchorForEssential(anchors, EssentialAnchors.atRight(width));
 		}
 	}
 
@@ -525,25 +519,30 @@ public final class PauseMenu {
 		drawRow(context, renderer, row, x, y, w, h, rightSide, mouseX, mouseY, false);
 	}
 
-	/** One big word of the list: it brightens and steps in when pointed at, with a note (key, friends online) beside it. */
+	/** One row of the list, the title screen's glass: its icon, the words, and a note (key, friends online) at the far end. */
 	private static void drawRow(DrawContext context, TextRenderer renderer, Row row, int x, int y, int w, int h, boolean rightSide,
 			int mouseX, int mouseY, boolean leave) {
 		ClickableWidget widget = row.widget();
 		place(widget, x, y, w, h);
 		float hover = MenuKit.hover(widget, widget.active && hovered(mouseX, mouseY, widget));
-		int color = leave ? VeloAnim.lerpArgb(MenuKit.RED_TEXT, 0xFFFFA0A3, hover)
-				: widget.active ? VeloAnim.lerpArgb(navColor, 0xFFFFFFFF, hover) : 0xFF6E6E78;
-		Text hint = row.key() == null ? null : MenuKit.small(row.key());
-		int hintW = hint == null ? 0 : MenuKit.width(renderer, hint) + 7;
-		Text word = MenuKit.fit(renderer, MenuKit.display(row.label().replace("...", "")), w - hintW - 4);
-		int wordW = MenuKit.width(renderer, word);
-		int step = Math.round(4 * hover) * (rightSide ? -1 : 1);
-		int tx = (rightSide ? x + w - wordW - hintW : x) + step;
-		MenuKit.text(context, renderer, word, tx, y + (h - MenuKit.H_DISPLAY) / 2, color);
-		if (hint != null) {
-			MenuKit.text(context, renderer, hint, tx + wordW + 7, y + (h - MenuKit.H_DISPLAY) / 2 - 2, MenuKit.TEXT_3);
+		float round = Math.min(h / 2f, 7f);
+		TitleKit.sheet(context, x, y, w, h, round, 0x9C11131A);
+		if (hover > 0.01f) {
+			int tint = leave ? MenuKit.RED_TEXT & 0xFFFFFF : TitleKit.accent() & 0xFFFFFF;
+			VeloDraw.fillRounded(context, x, y, w, h, round, Math.round(hover * (leave ? 0x48 : 0x90)) << 24 | tint);
 		}
-
+		int color = leave ? VeloAnim.lerpArgb(MenuKit.RED_TEXT, 0xFFFFC0C2, hover)
+				: widget.active ? VeloAnim.lerpArgb(navColor, TitleKit.ink(TitleKit.accent()), hover) : 0xFF6E6E78;
+		String icon = leave ? "logout" : row.icon();
+		MenuKit.icon(context, icon == null || icon.isEmpty() ? "menu" : icon, x + 8, y + (h - 10) / 2, 10, color);
+		Text hint = row.key() == null ? null : MenuKit.small(row.key());
+		int hintW = hint == null ? 0 : MenuKit.width(renderer, hint) + 8;
+		Text word = MenuKit.fit(renderer, MenuKit.uiBold(row.label().replace("...", "")), w - 32 - hintW);
+		int ty = y + (h - 7) / 2;
+		MenuKit.text(context, renderer, word, x + 25, ty, color);
+		if (hint != null) {
+			MenuKit.text(context, renderer, hint, x + w - hintW, ty + 1, hover > 0.5f ? color : MenuKit.TEXT_2);
+		}
 	}
 
 	private static void saveClip() {

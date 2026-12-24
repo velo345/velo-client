@@ -34,6 +34,9 @@ final class VeloDock {
 		if (window instanceof net.veloclient.velo.client.gui.WaypointsScreen || window instanceof net.veloclient.velo.client.worldmap.WorldMapScreen) {
 			return "map";
 		}
+		if (window instanceof net.veloclient.velo.client.gui.VeloKeybindsScreen) {
+			return "keys";
+		}
 		if (window instanceof net.veloclient.velo.client.gui.SettingsTabScreen) {
 			return "settings";
 		}
@@ -68,6 +71,8 @@ final class VeloDock {
 		Screen next = null;
 		if (id.equals("store")) {
 			next = new net.veloclient.velo.client.gui.store.StoreScreen(back);
+		} else if (id.equals("keys")) {
+			next = new net.veloclient.velo.client.gui.VeloKeybindsScreen(back);
 		} else {
 			for (MenuShell.Entry entry : MenuShell.entries()) {
 				if (entry.id().equals(id)) {

@@ -24,7 +24,7 @@ import java.util.function.Function;
  * @param unequip takes it off again (null together with {@code equip})
  * @param tryOn   shows it on you; returns false while its art is still downloading
  */
-record StorePick(String id, String name, String tagline, String itemId, int price, BooleanSupplier owned,
+public record StorePick(String id, String name, String tagline, String itemId, int price, BooleanSupplier owned,
 		BooleanSupplier equipped, Runnable equip, Runnable unequip, BooleanSupplier tryOn, Function<Screen, Screen> details) {
 
 	static StorePick wings(WingsManager.WingType type) {

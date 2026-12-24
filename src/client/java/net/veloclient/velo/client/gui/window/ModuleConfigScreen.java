@@ -719,7 +719,7 @@ public final class ModuleConfigScreen extends VeloWindow {
 	private void renderDropdown(DrawContext context, int mouseX, int mouseY) {
 		int[] box = dropdownBox();
 		Theme theme = ThemeManager.active();
-		VeloDraw.shadow(context, box[0], box[1], box[2], box[3], 7, 10, 3, 0x66000000);
+		VeloDraw.shadow(context, box[0], box[1], box[2], box[3], 7, 3, 3, 0x66000000);
 		VeloDraw.fillRounded(context, box[0], box[1], box[2], box[3], 7, 0xF4141418);
 		VeloDraw.strokeRounded(context, box[0], box[1], box[2], box[3], 7, VeloStyle.border());
 		String current = dropdown.get().get();
@@ -898,8 +898,7 @@ public final class ModuleConfigScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderOverlayLayer(DrawContext context, int mouseX, int mouseY, float delta) {
 		if (previewKind == ModulePreview.Kind.SCENE && dropdown == null) {
 			int[] box = previewBox();
 			ModuleScenes.drawOver(context, module, box[0], box[1], box[2], box[3]);

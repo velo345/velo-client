@@ -10,6 +10,7 @@ import net.minecraft.text.Text;
 import net.veloclient.velo.client.cosmetics.CosmeticsCatalog;
 import net.veloclient.velo.client.gui.CapeEquipScreen;
 import net.veloclient.velo.client.gui.widget.StoreCard;
+import net.veloclient.velo.client.gui.widget.EntityPreviewWidget;
 import net.veloclient.velo.client.gui.widget.VeloAnim;
 import net.veloclient.velo.client.gui.widget.VeloButton;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
@@ -30,13 +31,28 @@ final class ShieldScreens {
 	static void register() {
 		net.veloclient.velo.client.gui.store.StoreScreen.registerPage("Shields", "NEW", (store, w, h) -> {
 			List<ClickableWidget> cards = new ArrayList<>();
+			var shop = (net.veloclient.velo.client.gui.store.StoreScreen) store;
 			for (var item : ShieldCosmetics.shown()) {
-				cards.add(new Card(w, h, item, () -> MinecraftClient.getInstance().setScreen(new Detail(store, item))));
+				var pick = pickOf(item);
+				Card card = new Card(w, h, item, () -> shop.pick(pick));
+				shop.mark(pick, card);
+				cards.add(card);
 			}
 			return cards;
 		});
 		ShieldLockerScreen.tabIndex = CapeEquipScreen.registerTab(new CapeEquipScreen.ExtraTab("Shields", "SHIELD", "shield",
 				() -> ShieldCosmetics.name(ShieldCosmetics.equippedId()), ShieldLockerScreen::new));
+	}
+
+	/** Picked in the Store: you hold it, with its name and Buy under you. */
+	private static net.veloclient.velo.client.gui.store.StorePick pickOf(CosmeticsCatalog.Item item) {
+		String id = ShieldCosmetics.idOf(item);
+		return new net.veloclient.velo.client.gui.store.StorePick("shield:" + id, item.name(), "Shield, in your off hand", item.id(),
+				ShieldCosmetics.price(item), () -> StoreClient.owns(item.id()), () -> id.equals(ShieldCosmetics.equippedId()),
+				() -> ShieldCosmetics.equip(id), () -> ShieldCosmetics.equip(null), () -> {
+					ShieldTryOn.set(id);
+					return true;
+				}, parent -> new Detail(parent, item));
 	}
 
 	/** A shield in the Store: its turntable, the name and the price - or "Owned" / "Equipped". Click opens its page. */
@@ -100,9 +116,25 @@ final class ShieldScreens {
 			returnTo(parent);
 		}
 
+		/** The shield turns on you; only where the game can't draw you without a world does the turntable stand in. */
+		private static boolean standing() {
+			return MinecraftClient.getInstance().player != null || EntityPreviewWidget.STANDING;
+		}
+
+		@Override
+		public void removed() {
+			ShieldTryOn.set(null);
+			super.removed();
+		}
+
 		@Override
 		protected void layoutContent() {
 			this.clearChildren();
+			if (standing()) {
+				ShieldTryOn.set(shieldId);
+				addDrawableChild(new EntityPreviewWidget(contentX(), contentY(), PREVIEW_WIDTH, contentBottom() - contentY())
+						.spin(0f, 25f).noStage().zoom(1.15f));
+			}
 			int ix = contentX() + PREVIEW_WIDTH + 16;
 			int iw = contentX() + contentWidth() - ix;
 			boolean owned = StoreClient.owns(item.id());
@@ -154,19 +186,15 @@ final class ShieldScreens {
 		}
 
 		@Override
-		public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-			super.render(context, mouseX, mouseY, delta);
+		protected void renderContentLayer(DrawContext context, int mouseX, int mouseY, float delta) {
 			int px = contentX();
 			int py = contentY();
 			int ph = contentBottom() - contentY();
 			VeloDraw.fillRounded(context, px, py, PREVIEW_WIDTH, ph, 8, 0xFF0E0E14);
-			int size = Math.min(PREVIEW_WIDTH - 8, ph - 8);
-			context.enableScissor(px + 1, py + 1, px + PREVIEW_WIDTH - 1, py + ph - 1);
-			if (!ShieldPreviews.draw(context, shieldId, px + (PREVIEW_WIDTH - size) / 2, py + (ph - size) / 2, size, false)) {
-				String loading = "Loading the preview...";
-				context.drawTextWithShadow(this.textRenderer, loading, px + (PREVIEW_WIDTH - this.textRenderer.getWidth(loading)) / 2, py + ph / 2 - 4, VeloStyle.textMuted());
+			if (!standing()) {
+				int size = Math.min(PREVIEW_WIDTH - 8, ph - 8);
+				ShieldPreviews.draw(context, shieldId, px + (PREVIEW_WIDTH - size) / 2, py + (ph - size) / 2, size, false);
 			}
-			context.disableScissor();
 
 			int ix = contentX() + PREVIEW_WIDTH + 16;
 			int iw = contentX() + contentWidth() - ix;

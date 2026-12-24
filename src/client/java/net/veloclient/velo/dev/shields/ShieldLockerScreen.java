@@ -85,8 +85,29 @@ public final class ShieldLockerScreen extends VeloWindow implements net.veloclie
 	}
 
 	@Override
+	public int stageFloor() {
+		return CapeEquipScreen.stageBottom() - 30;
+	}
+
+	/** True where the game can't draw you without a world: the shield's turntable stands on the stage instead. */
+	private boolean spriteOnly() {
+		return MinecraftClient.getInstance().player == null && !net.veloclient.velo.client.gui.widget.EntityPreviewWidget.STANDING;
+	}
+
+	@Override
+	public void removed() {
+		ShieldTryOn.set(null);
+		super.removed();
+	}
+
+	@Override
 	protected void layoutContent() {
 		this.clearChildren();
+		if (!liveStage() && !spriteOnly()) {
+			int x = stageX();
+			addDrawableChild(new net.veloclient.velo.client.gui.widget.EntityPreviewWidget(x + 6, contentY() + 6, CapeEquipScreen.showcaseW() - 12,
+					stageFloor() - contentY() - 10).spin(0f, 25f).noStage().zoom(1.35f));
+		}
 	}
 
 	private static String worn() {
@@ -114,10 +135,12 @@ public final class ShieldLockerScreen extends VeloWindow implements net.veloclie
 		Text heading = MenuKit.display("Shields");
 		MenuKit.text(context, this.textRenderer, heading, px, y + 1, MenuKit.TEXT);
 		MenuKit.text(context, this.textRenderer, MenuKit.small(owned + " OWNED"), px + this.textRenderer.getWidth(heading) + 8, y + 4, MenuKit.TEXT_3);
-		String hint = status.isEmpty() ? "The skin of the shield you hold" : status;
-		Text hintText = MenuKit.ui(hint);
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, hintText, pw / 2), px + pw - Math.min(pw / 2, this.textRenderer.getWidth(hintText)),
-				y + 2, MenuKit.TEXT_3);
+		Text note = MenuKit.ui(status);
+		int noteX = px + pw - this.textRenderer.getWidth(note);
+		int taken = px + this.textRenderer.getWidth(heading) + 16 + this.textRenderer.getWidth(MenuKit.small(owned + " OWNED"));
+		if (!status.isEmpty() && noteX >= taken) {   // whole or not at all
+			MenuKit.text(context, this.textRenderer, note, noteX, y + 2, MenuKit.TEXT_3);
+		}
 		renderGrid(context, ids, px, pw, y + 20, mouseX, mouseY);
 	}
 
@@ -137,34 +160,19 @@ public final class ShieldLockerScreen extends VeloWindow implements net.veloclie
 		}
 	}
 
+	/** You stand on the stage holding the shield (the shell draws the panels); just its name is written here. */
 	private void renderStage(DrawContext context, String shown) {
+		ShieldTryOn.set(shown);
 		int x = stageX();
-		int y = contentY();
 		int w = CapeEquipScreen.showcaseW();
-		int h = CapeEquipScreen.stageBottom() - y;
-		VeloDraw.fillRounded(context, x, y, w, h, 8, 0xFF100D0D);
-		VeloDraw.strokeRounded(context, x, y, w, h, 8, 0x10FFFFFF);
-		if (shown.isEmpty()) {
-			String line = "Vanilla shield";
-			String hint = "Pick a skin on the right";
-			MenuKit.icon(context, "shield", x + w / 2 - 12, y + h / 2 - 30, 24, MenuKit.TEXT_3);
-			MenuKit.text(context, this.textRenderer, MenuKit.uiBold(line), x + (w - this.textRenderer.getWidth(MenuKit.uiBold(line))) / 2, y + h / 2 + 2, MenuKit.TEXT_2);
-			MenuKit.text(context, this.textRenderer, MenuKit.ui(hint), x + (w - this.textRenderer.getWidth(MenuKit.ui(hint))) / 2, y + h / 2 + 14, MenuKit.TEXT_3);
-			return;
+		if (spriteOnly() && !shown.isEmpty()) {
+			int size = Math.min(w - 20, CapeEquipScreen.stageBottom() - contentY() - 40);
+			ShieldPreviews.draw(context, shown, x + (w - size) / 2, contentY() + 6, size, false);
 		}
-		int size = Math.min(w - 20, h - 40);
-		int fx = x + (w - size) / 2;
-		int fy = y + (h - size) / 2 - 6;
-		if (ShieldPreviews.draw(context, shown, fx, fy, size, false)) {
-			// the sheet's frames have their own lit background: its square edges fade into the stage
-			int ring = Math.max(4, size / 6);
-			for (int i = 0; i < ring; i++) {
-				float k = 1f - i / (float) ring;
-				VeloDraw.strokeRect(context, fx + i, fy + i, size - 2 * i, size - 2 * i, VeloUi.withAlpha(0xFF100D0D, Math.round(255 * k * k)));
-			}
-		}
-		String label = ShieldCosmetics.name(shown);
-		MenuKit.text(context, this.textRenderer, MenuKit.uiBold(label), x + (w - this.textRenderer.getWidth(MenuKit.uiBold(label))) / 2, y + h - 22, MenuKit.TEXT);
+		Text label = MenuKit.uiBold(shown.isEmpty() ? "Vanilla shield" : ShieldCosmetics.name(shown));
+		int lw = this.textRenderer.getWidth(label);
+		VeloDraw.fillRounded(context, x + (w - lw) / 2 - 7, CapeEquipScreen.stageBottom() - 24, lw + 14, 18, 6, 0xC014161C);
+		MenuKit.text(context, this.textRenderer, label, x + (w - lw) / 2, CapeEquipScreen.stageBottom() - 19, MenuKit.TEXT);
 	}
 
 	private void renderGrid(DrawContext context, List<String> ids, int px, int pw, int gy, int mouseX, int mouseY) {

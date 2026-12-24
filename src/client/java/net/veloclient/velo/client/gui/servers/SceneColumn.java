@@ -47,6 +47,8 @@ public final class SceneColumn {
 	private long slideFrom;
 	private float slide = 1f;
 
+	/** This column took over from one that was on screen: nothing comes in again. */
+	private boolean continued;
 	/** The column drawn last, and its screen: the one that may play its way out. */
 	private static SceneColumn live;
 	private Screen screen;
@@ -112,10 +114,65 @@ public final class SceneColumn {
 		return slide < 1f || leaveFrom != 0;
 	}
 
+	boolean continued() {
+		return continued;
+	}
+
+	/** Essential's Favorites / Friends / Discover buttons on the multiplayer screen. */
+	private static boolean isTab(Screen screen, ClickableWidget widget) {
+		if (!multiplayer(screen) || !VeloSkin.isButton(widget) || widget.getY() > screen.height / 2) {
+			return false;
+		}
+		String words = widget.getMessage().getString();
+		return words.startsWith("Favorites") || words.startsWith("Friends") || words.startsWith("Discover");
+	}
+
+	private static boolean multiplayer(Screen screen) {
+		//? if <26.1 {
+		return screen instanceof net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
+		//?} else {
+		/*return screen instanceof net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+		*///?}
+	}
+
+	/**
+	 * The tabs stand on the heading's own row, right of it, at one size on every tab: under it they collided with the
+	 * big heading, and spread over the column they moved with its width.
+	 */
+	private List<ClickableWidget> tabs(Screen screen, ClickableWidget list, int left) {
+		List<ClickableWidget> tabs = new ArrayList<>();
+		int cy = 15;
+		for (var child : screen.children()) {
+			if (child != list && child instanceof ClickableWidget widget) {
+				if (isTab(screen, widget)) {
+					tabs.add(widget);
+				} else if (VeloSkin.isTitle(widget)) {
+					cy = widget.getY() + widget.getHeight() / 2;
+				}
+			}
+		}
+		if (tabs.isEmpty()) {
+			return tabs;
+		}
+		tabs.sort(Comparator.comparingInt(ClickableWidget::getX));
+		int x = left + TitleKit.headingWidth("Multiplayer") + 18;
+		int w = Math.max(56, Math.min(80, (screen.width - x - 8 - GAP * (tabs.size() - 1)) / tabs.size()));
+		for (ClickableWidget tab : tabs) {
+			tab.setX(x + slideX(screen.width));
+			tab.setY(cy - tab.getHeight() / 2);
+			tab.setWidth(w);
+			x += w + GAP;
+		}
+		return tabs;
+	}
+
 	/** The place, you, and vanilla's widgets laid out in the column; {@code list} is drawn first, so they follow. */
 	void draw(DrawContext context, Screen screen, ClickableWidget list) {
 		if (slideFrom == 0) {
-			slideFrom = System.nanoTime();
+			// the same screen built again (Essential's tabs, a refresh): the column is already standing there
+			continued = live != null && live != this && live.screen != null && live.screen.getClass() == screen.getClass()
+					&& System.nanoTime() - live.drawnAt < 400_000_000L;
+			slideFrom = System.nanoTime() - (continued ? 1_000_000_000L : 0L);
 		}
 		this.screen = screen;
 		drawnAt = System.nanoTime();
@@ -142,12 +199,15 @@ public final class SceneColumn {
 
 	private void layout(Screen screen, ClickableWidget list) {
 		int left = TitleKit.margin();
-		int width = colW(screen.width, 440);
+		// the multiplayer screen keeps one width, whichever list is on it
+		int width = multiplayer(screen) ? wideW(screen.width, 900) : colW(screen.width, 440);
 		int late = -Math.round((1f - ease(BUTTON_DELAY)) * TRAVEL);
 		Map<Integer, List<ClickableWidget>> rows = new TreeMap<>();
 		List<ClickableWidget> bar = bar(screen, list);
+		List<ClickableWidget> tabs = tabs(screen, list, left);
 		for (var child : screen.children()) {
-			if (child != list && child instanceof ClickableWidget widget && !bar.contains(widget)) {
+			if (child != list && child instanceof ClickableWidget widget && !bar.contains(widget) && !tabs.contains(widget)
+					&& !(widget instanceof Backdrop)) {
 				rows.computeIfAbsent(widget.getY(), y -> new ArrayList<>()).add(widget);
 			}
 		}
@@ -191,7 +251,7 @@ public final class SceneColumn {
 	 */
 	private List<ClickableWidget> bar(Screen screen, ClickableWidget list) {
 		freed = 0;
-		int width = list instanceof VeloServerList ? wideW(screen.width, 900) : colW(screen.width, 440);
+		int width = multiplayer(screen) ? wideW(screen.width, 900) : colW(screen.width, 440);
 		if (width < BAR_W) {
 			return List.of();
 		}
@@ -259,6 +319,35 @@ public final class SceneColumn {
 			moved.put(widget, at);
 		}
 		return at;
+	}
+
+	/**
+	 * Under a list that isn't Velo's (Essential's Friends and Discover tabs keep vanilla's): the same place, heading,
+	 * tabs and buttons as the server list, with that list where the cards were.
+	 */
+	static final class Backdrop extends ClickableWidget {
+		private final Screen screen;
+		private final ClickableWidget list;
+		private final SceneColumn column = new SceneColumn();
+
+		Backdrop(Screen screen, ClickableWidget list) {
+			super(0, 0, 0, 0, net.minecraft.text.Text.empty());   // no size: it never takes a click
+			this.screen = screen;
+			this.list = list;
+			this.active = false;
+		}
+
+		@Override
+		protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
+			int width = column.wideW(screen.width, 900);
+			list.setX(column.colX(screen.width, width));
+			list.setWidth(width);
+			column.draw(context, screen, list);
+		}
+
+		@Override
+		protected void appendClickableNarrations(net.minecraft.client.gui.screen.narration.NarrationMessageBuilder builder) {
+		}
 	}
 
 	/** 0..1, eased: how far something that starts {@code delay} nanoseconds in has arrived. */
