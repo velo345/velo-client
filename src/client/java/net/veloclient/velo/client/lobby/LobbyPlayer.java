@@ -27,14 +27,17 @@ final class LobbyPlayer {
 	/** Height of the figure in blocks. */
 	static final float TALL = 32 * PIXEL;
 
+	private static final float MOST = 80f;
 	private static float goalTurn, goalUp;
 	private static volatile float turn, up, lift, pull = 1;
 	private static volatile SceneData eased;
 
 	/** A drag in screen pixels: left and right circles you, up and down raises and lowers the camera. Render thread. */
 	static void drag(float dx, float dy) {
-		goalTurn += dx * 0.0024f;   // a drag across half the screen turns you about a quarter round
-		goalUp = Math.max(-0.7f, Math.min(3.5f, goalUp + dy * 0.004f));
+		// a drag across half a wide screen turns you about an eighth round; one event never counts for more than a
+		// short flick (a jumping pointer must not whirl the camera)
+		goalTurn += Math.max(-MOST, Math.min(MOST, dx)) * 0.0012f;
+		goalUp = Math.max(-0.7f, Math.min(3.5f, goalUp + Math.max(-MOST, Math.min(MOST, dy)) * 0.0025f));
 	}
 
 	/** Back to the first view. Render thread. */

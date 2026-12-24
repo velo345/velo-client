@@ -6,14 +6,14 @@ import net.veloclient.velo.client.util.Keys;
  * Caret and selection for a text input Velo draws itself: arrows, Home/End, shift to select, ctrl+A/C/X/V,
  * ctrl+Backspace/Delete/arrows for whole words. The text stays in the owner's {@link StringBuilder}.
  */
-public final class TextEdit {
+public final class LineEdit {
 
 	private final StringBuilder text;
 	private int caret;
 	private int anchor;
 	private long touched;
 
-	public TextEdit(StringBuilder text) {
+	public LineEdit(StringBuilder text) {
 		this.text = text;
 		end();
 	}

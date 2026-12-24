@@ -188,7 +188,7 @@ public final class VeloServerList extends ClickableWidget {
 	}
 
 	private int gridW() {
-		return column.wideW(getWidth(), MAX_GRID_W);
+		return column.gridW(getWidth(), MAX_GRID_W);
 	}
 
 	private int gridX() {

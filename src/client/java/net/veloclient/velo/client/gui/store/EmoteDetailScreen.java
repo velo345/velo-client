@@ -20,7 +20,7 @@ import java.util.List;
  * One emote: you doing it in 3D on a loop (with its sounds and particles), the price and Buy (Velo Coins) - and once
  * it's yours, which wheel slot it sits in (1-8) and "Play now".
  */
-public final class EmoteDetailScreen extends VeloWindow {
+public final class EmoteDetailScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private static final int PREVIEW_WIDTH = 230;
 
@@ -29,16 +29,15 @@ public final class EmoteDetailScreen extends VeloWindow {
 	private boolean busy;
 
 	public EmoteDetailScreen(Screen parent, EmoteCatalog.EmoteType type) {
-		super(Text.literal(type.name()), 600, 400);
+		super(parent, Text.literal(type.name()), 600, 400);
 		this.type = type;
-		returnTo(parent);
-		Emotes.setPreview(type.id());
 		onClosed(() -> Emotes.setPreview(null));
 	}
 
 	@Override
-	protected void layoutContent() {
+	protected void layoutPopup() {
 		this.clearChildren();
+		Emotes.setPreview(type.id()); // after the page underneath dropped its try-ons
 		int x = contentX();
 		addDrawableChild(new EntityPreviewWidget(x, contentY(), PREVIEW_WIDTH, contentBottom() - contentY()).spin(0f, 20f));
 
@@ -109,8 +108,7 @@ public final class EmoteDetailScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderPopupOver(DrawContext context, int mouseX, int mouseY, float delta) {
 		// (the preview draws the emote's effects and props itself, in 3D)
 		int ix = contentX() + PREVIEW_WIDTH + 16;
 		int iw = contentX() + contentWidth() - ix;

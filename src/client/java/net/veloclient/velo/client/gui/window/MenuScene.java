@@ -40,6 +40,20 @@ public final class MenuScene {
 	}
 
 	/**
+	 * The place behind a dialog in the middle of the screen (create world, confirm...), with you to the right of it where
+	 * there's room. {@code half} is how far the dialog reaches from the middle.
+	 */
+	public static void besideDialog(DrawContext context, int width, int height, int half) {
+		int from = width / 2 + half;
+		if (!EntityPreviewWidget.STANDING || width - from < 80) {
+			draw(context, width, height, 0.5f);
+			return;
+		}
+		draw(context, width, height, (from + width) / 2f / width);
+		player(context, width, height, new int[] {from, 0, width - from, height});
+	}
+
+	/**
 	 * The place behind a menu that covers it (the module menu from the title screen): the same picture as before, and you
 	 * walk out of it to the right. You walk back in on the next screen that shows you.
 	 */

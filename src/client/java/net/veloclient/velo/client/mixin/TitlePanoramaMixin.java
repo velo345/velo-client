@@ -45,11 +45,24 @@ public abstract class TitlePanoramaMixin {
 		if (!net.veloclient.velo.client.gui.VeloScreens.title()) {
 			return; // the player picked vanilla's screen (Settings > Screens)
 		}
-		// add / edit server and direct connect over the multiplayer screen: the same place behind them
+		// every screen under the title screen (server and world dialogs, create world, options...): the same place behind it.
+		// The server and world lists draw it themselves (SceneColumn), and so do Velo's own pages.
 		if (net.veloclient.velo.client.gui.window.MenuScene.available()
-				&& (((Object) this) instanceof net.minecraft.client.gui.screen.multiplayer.AddServerScreen || ((Object) this) instanceof net.minecraft.client.gui.screen.multiplayer.DirectConnectScreen)) {
+				&& !(((Object) this) instanceof TitleScreen || ((Object) this) instanceof ConnectScreen
+						|| ((Object) this) instanceof net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen
+						|| ((Object) this) instanceof net.minecraft.client.gui.screen.world.SelectWorldScreen)
+				// add server / direct connect draw the place with their own card
+				&& !net.veloclient.velo.client.gui.servers.DirectPreview.hidesLabels(this)
+				&& ((Object) this).getClass().getName().startsWith("net.minecraft.")) {
 			Screen dialog = (Screen) (Object) this;
-			net.veloclient.velo.client.gui.window.MenuScene.draw(context, dialog.width, dialog.height, 0.5f);
+			// the screens under singleplayer (and confirmations) are narrow: you stand beside them
+			if (dialog instanceof net.minecraft.client.gui.screen.world.CreateWorldScreen
+					|| dialog instanceof net.minecraft.client.gui.screen.world.EditWorldScreen
+					|| dialog instanceof net.minecraft.client.gui.screen.ConfirmScreen) {
+				net.veloclient.velo.client.gui.window.MenuScene.besideDialog(context, dialog.width, dialog.height, 165);
+			} else {
+				net.veloclient.velo.client.gui.window.MenuScene.draw(context, dialog.width, dialog.height, 0.5f);
+			}
 			ci.cancel();
 			return;
 		}
@@ -72,11 +85,24 @@ public abstract class TitlePanoramaMixin {
 		if (!net.veloclient.velo.client.gui.VeloScreens.title()) {
 			return; // the player picked vanilla's screen (Settings > Screens)
 		}
-		// add / edit server and direct connect over the multiplayer screen: the same place behind them
+		// every screen under the title screen (server and world dialogs, create world, options...): the same place behind it.
+		// The server and world lists draw it themselves (SceneColumn), and so do Velo's own pages.
 		if (net.veloclient.velo.client.gui.window.MenuScene.available()
-				&& (((Object) this) instanceof net.minecraft.client.gui.screens.ManageServerScreen || ((Object) this) instanceof net.minecraft.client.gui.screens.DirectJoinServerScreen)) {
+				&& !(((Object) this) instanceof TitleScreen || ((Object) this) instanceof ConnectScreen
+						|| ((Object) this) instanceof net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
+						|| ((Object) this) instanceof net.minecraft.client.gui.screens.worldselection.SelectWorldScreen)
+				// add server / direct connect draw the place with their own card
+				&& !net.veloclient.velo.client.gui.servers.DirectPreview.hidesLabels(this)
+				&& ((Object) this).getClass().getName().startsWith("net.minecraft.")) {
 			Screen dialog = (Screen) (Object) this;
-			net.veloclient.velo.client.gui.window.MenuScene.draw(context, dialog.width, dialog.height, 0.5f);
+			// the screens under singleplayer (and confirmations) are narrow: you stand beside them
+			if (dialog instanceof net.minecraft.client.gui.screens.worldselection.CreateWorldScreen
+					|| dialog instanceof net.minecraft.client.gui.screens.worldselection.EditWorldScreen
+					|| dialog instanceof net.minecraft.client.gui.screens.ConfirmScreen) {
+				net.veloclient.velo.client.gui.window.MenuScene.besideDialog(context, dialog.width, dialog.height, 165);
+			} else {
+				net.veloclient.velo.client.gui.window.MenuScene.draw(context, dialog.width, dialog.height, 0.5f);
+			}
 			ci.cancel();
 			return;
 		}

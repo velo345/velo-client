@@ -203,7 +203,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	private float k = 1f;   // gui px per drawer unit
 
 	private final StringBuilder search = new StringBuilder();
-	private final net.veloclient.velo.client.gui.widget.TextEdit searchEdit = new net.veloclient.velo.client.gui.widget.TextEdit(search);
+	private final net.veloclient.velo.client.gui.widget.LineEdit searchEdit = new net.veloclient.velo.client.gui.widget.LineEdit(search);
 	private boolean profileMenu;
 	/** The Pinned list in the panel is folded away (kept for the session). */
 	private static boolean pinsFolded;
@@ -216,7 +216,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	private final java.util.LinkedHashSet<Integer> chordMax = new java.util.LinkedHashSet<>();
 	private ConfigField.TextField editing;
 	private final StringBuilder editBuffer = new StringBuilder();
-	private final net.veloclient.velo.client.gui.widget.TextEdit edit = new net.veloclient.velo.client.gui.widget.TextEdit(editBuffer);
+	private final net.veloclient.velo.client.gui.widget.LineEdit edit = new net.veloclient.velo.client.gui.widget.LineEdit(editBuffer);
 	private String editOriginal = "";
 	/** Set while the mouse selects in a text input: moves that input's caret to the pointer. */
 	private Runnable textDrag;
@@ -417,7 +417,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	/** A dialog ({@code VeloPopup}) draws this menu behind itself: the background (blur) first, as vanilla would. */
 	public void drawBackgroundBehind(DrawContext context, float delta) {
 		//? if >=26.1 {
-		/*extractBackground(context, -10_000, -10_000, delta);
+		/*this.extractBackground(context, -10_000, -10_000, delta);
 		*///?} else if >=1.21.5 {
 		renderBackground(context, -10_000, -10_000, delta);
 		//?}
@@ -2575,7 +2575,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		}
 		rect(c, x, y, w, h, 9f, VeloAnim.lerpArgb(0x14FFFFFF, 0x24FFFFFF, ht), a);
 		// the strip: a darker foot with the card's rounded bottom
-		int foot = VeloAnim.lerpArgb(0x24000000, 0x14FFFFFF, st);
+		int foot = VeloAnim.lerpArgb(0x24000000, 0x0AFFFFFF, st);
 		rect(c, x, stripY, w, CARD_STRIP, 9f, foot, a);
 		rect(c, x, stripY, w, 9f, 0f, foot, a);
 		spot(c, x, y, w, h, 9f, top, height, a, live);
@@ -2595,7 +2595,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		int ink = on ? WHITE : hover ? 0xFFB9BAC0 : 0xFF85868E;
 		moduleIcon(c, m, x + (w - is) / 2f, y + (h - CARD_STRIP - is) / 2f, is, ink, a);
 		int rest = blocked ? BLOCKED : stripHover ? WHITE : 0xFFB9BAC0;
-		int lit = blocked ? BLOCKED : onAcc();
+		int lit = blocked ? BLOCKED : lightAccent() ? WHITE : onAcc();
 		if (p <= 0f || p >= 1f) {
 			whole(c, m.displayName(), true, x + 6f, stripY + 10f, w - 12f, true, p >= 1f ? lit : rest, a);
 		} else {
@@ -2640,6 +2640,11 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		unclip(c);
 	}
 
+	private static boolean lightAccent() {
+		int accent = acc();
+		return ((accent >> 16 & 0xFF) * 3 + (accent >> 8 & 0xFF) * 6 + (accent & 0xFF)) / 10 > 170;
+	}
+
 	/**
 	 * The switched-on foot of a tile: glass tinted in the theme colour with a bright hairline on top, as far as the circle
 	 * round ({@code cx}, {@code cy}) has reached. Painted in real pixels with its coverage, so the circle's edge and the
@@ -2654,9 +2659,10 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float py = cy * scale;
 		float r = radius * scale;
 		int accent = acc();
-		boolean light = ((accent >> 16 & 0xFF) * 3 + (accent >> 8 & 0xFF) * 6 + (accent & 0xFF)) / 10 > 170;
-		int fill = alpha(VeloUi.withAlpha(accent, light ? 0xDC : 0xB4), a);
-		int top = alpha(VeloUi.withAlpha(VeloAnim.lerpArgb(accent, 0xFFFFFFFF, 0.5f), 0xF0), a);
+		// see-through enough to stay glass; a light accent stays faint so the white name on it still reads
+		boolean light = lightAccent();
+		int fill = alpha(VeloUi.withAlpha(accent, light ? 0x4C : 0xA0), a);
+		int top = alpha(VeloUi.withAlpha(VeloAnim.lerpArgb(accent, 0xFFFFFFFF, 0.6f), 0xB8), a);
 		ModuleScenes.push(c);
 		c.getMatrices().translate(x, y);
 		ModuleScenes.scale(c, 1f / scale, 1f / scale);
@@ -2749,7 +2755,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float t = animTo("profMenu", 1f, 12f);
 		float ma = a * t;
 		VeloDraw.shadow(c, Math.round(x), Math.round(y), Math.round(w), Math.round(h), 12, 3, 3, alpha(0x70000000, ma));
-		rect(c, x, y, w, h, 12f, 0xF0202024, ma);
+		rect(c, x, y, w, h, 12f, 0xFF202024, ma);
 		stroke(c, x, y, w, h, 12f, 1f, alpha(0x26FFFFFF, ma));
 		overlayHits.add(new Hit(x, y, w, h, () -> {
 		}));
@@ -3276,11 +3282,11 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 				float bx = right + 2f - bw;
 				text(c, fit(f.label(), true, bx - x - 18f), x + 10f, y + 11f, WHITE, a);
 				boolean hover = live && inside(bx, y + 5f, bw, 20f);
-				rect(c, bx, y + 5f, bw, 20f, 7f, dropdown == choice || hover ? 0x60000000 : 0x40000000, a);
+				rect(c, bx, y + 5f, bw, 20f, 7f, same(dropdown, choice) || hover ? 0x60000000 : 0x40000000, a);
 				text(c, vt, bx + 9f, y + 11f, WHITE, a);
 				icon(c, "d_chev_d", bx + bw - 15f, y + 10f, 10f, TEXT_2, a);
 				hit(live, top, height, bx, y + 5f, bw, 20f, () -> {
-					dropdown = dropdown == choice ? null : choice;
+					dropdown = same(dropdown, choice) ? null : choice;
 					dropdownAt = new float[] {bx + bw, y + 27f};
 					profileMenu = false;
 				});
@@ -3321,7 +3327,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			float fw = w * 0.52f;
 			float bx = right + 2f - fw;
 			text(c, fit(f.label(), true, bx - x - 18f), x + 10f, y + 11f, WHITE, a);
-			boolean on = editing == tf;
+			boolean on = same(editing, tf);
 			if (live && inside(bx, y + 5f, fw, 20f)) {
 				net.veloclient.velo.client.util.IBeamCursor.ibeam(c);
 			}
@@ -3450,11 +3456,11 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 				float bw = tw(vt) + 26f;
 				float bx = x + w - bw;
 				boolean hover = live && inside(bx, y, bw, 20f);
-				rect(c, bx, y, bw, 20f, 10f, dropdown == choice ? 0x30FFFFFF : hover ? 0x24FFFFFF : 0x14FFFFFF, a);
+				rect(c, bx, y, bw, 20f, 10f, same(dropdown, choice) ? 0x30FFFFFF : hover ? 0x24FFFFFF : 0x14FFFFFF, a);
 				text(c, vt, bx + 9f, y + 6f, WHITE, a);
 				icon(c, "d_chev_d", bx + bw - 15f, y + 5f, 10f, TEXT_2, a);
 				hit(live, top, height, bx, y, bw, 20f, () -> {
-					dropdown = dropdown == choice ? null : choice;
+					dropdown = same(dropdown, choice) ? null : choice;
 					dropdownAt = new float[] {bx + bw, y + 22f};
 					profileMenu = false;
 				});
@@ -3499,13 +3505,13 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 						VeloProfileStore.saveActive();
 					})));
 		} else if (f instanceof ConfigField.KeybindField kb) {
-			boolean on = listening == kb;
+			boolean on = same(listening, kb);
 			keycap(c, label, on ? "Press a key…" : kb.displayText().get(), on, x, y, w, top, height, a, live, () -> {
 				listening = on ? null : kb;
 				listeningChord = null;
 			});
 		} else if (f instanceof ConfigField.ChordKeybindField chord) {
-			boolean on = listeningChord == chord;
+			boolean on = same(listeningChord, chord);
 			String shown = !on ? net.veloclient.velo.client.keybind.ChordKeybinds.displayText(chord.get().get())
 					: chordMax.isEmpty() ? "Hold keys…" : net.veloclient.velo.client.keybind.ChordKeybinds.displayText(List.copyOf(chordMax)) + "…";
 			keycap(c, label, shown, on, x, y, w, top, height, a, live, () -> {
@@ -3516,7 +3522,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			});
 		} else if (f instanceof ConfigField.TextField tf) {
 			text(c, label, x, y + 2f, TEXT_1, a);
-			boolean on = editing == tf;
+			boolean on = same(editing, tf);
 			if (live && inside(x, y + 13f, w, 22f)) {
 				net.veloclient.velo.client.util.IBeamCursor.ibeam(c);
 			}
@@ -3572,7 +3578,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		}
 		int first = from;
 		hit(live, top, height, x, y, w, h, () -> {
-			if (editing != tf) {
+			if (!same(editing, tf)) {
 				commitEdit();
 				editing = tf;
 				editOriginal = tf.get().get();
@@ -3584,6 +3590,11 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			edit.place(indexAt(editBuffer, on ? first : 0, tx), shift);
 			textDrag = () -> edit.place(indexAt(editBuffer, on ? first : 0, tx), true);
 		});
+	}
+
+	/** Modules hand out new field objects on every call, so the edited, open or listening one is known by its label. */
+	private static boolean same(ConfigField a, ConfigField b) {
+		return a != null && a.label().equals(b.label());
 	}
 
 	/** The character boundary nearest the pointer, in a text drawn from {@code from} on at {@code textX}. */
@@ -3691,7 +3702,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		}
 		y -= (1f - ease(shown)) * 8f;   // slides down into place (and back up while it fades out)
 		VeloDraw.shadow(c, Math.round(x), Math.round(y), Math.round(w), Math.round(h), 10, 3, 3, alpha(0x70000000, a));
-		rect(c, x, y, w, h, 12f, 0xF2202024, a);
+		rect(c, x, y, w, h, 12f, 0xFF202024, a);
 		stroke(c, x, y, w, h, 12f, 1f, alpha(0x26FFFFFF, a));
 		if (live) {
 			overlayHits.add(new Hit(x, y, w, h, () -> {

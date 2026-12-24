@@ -405,6 +405,10 @@ public final class UiShots {
 			keybindShots(client);
 			return;
 		}
+		if (only.equals("points")) {
+			PointShots.plan(client);
+			return;
+		}
 		if (only.startsWith("shell")) {
 			shellShots(client);
 			return;

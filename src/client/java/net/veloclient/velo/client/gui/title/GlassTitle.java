@@ -101,6 +101,17 @@ final class GlassTitle {
 		TitleMenu.d1Icon(context, texture, name.startsWith("nav:") ? 1024 : ICON_SRC, cx, cy, size, color);
 	}
 
+	/** An icon of a row that may be growing. */
+	private static void icon(DrawContext context, String name, float cx, float cy, float size, int color, float grow) {
+		if (grow <= 0f || grow >= 1f) {
+			icon(context, name, cx, cy, size, color);
+			return;
+		}
+		boolean nav = name.startsWith("nav:");
+		Identifier texture = nav ? VeloNavIcons.of(name.substring(4)) : Identifier.of("velo-client", "textures/icon/title/" + name + ".png");
+		TitleMenu.d1IconMoving(context, texture, nav ? 1024 : ICON_SRC, cx, cy, size, color);
+	}
+
 	/** A sheet of glass: blurred behind, tinted, with the light catching its top edge. */
 	private static void sheet(DrawContext context, int x, int y, int w, int h, int radius, int fill) {
 		VeloDraw.fillRounded(context, x, y, w, h, radius, fill);
@@ -240,7 +251,7 @@ final class GlassTitle {
 			String picture = pictures[i];
 			PAINT.add(() -> {
 				float push = m(16) * grow;
-				icon(context, picture, x + m(34) + push, y + rowH / 2f, m(20) + m(6) * grow, color);
+				icon(context, picture, x + m(34) + push, y + rowH / 2f, m(20) + m(6) * grow, color, grow);
 				text(context, renderer, label, x + m(62) + push * 1.4f, y + rowH / 2f, 24, color);
 				if (grow > 0.05f) {
 					icon(context, "arrow", x + w - m(34) - m(40) * (1 - grow), y + rowH / 2f, m(20),

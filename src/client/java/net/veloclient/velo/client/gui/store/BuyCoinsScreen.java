@@ -21,7 +21,7 @@ import java.util.Locale;
  * earn free coins on the right (daily reward with streak, today's quests, rewarded ads). The
  * server owns every number shown here; this screen only displays and asks.
  */
-public final class BuyCoinsScreen extends VeloWindow {
+public final class BuyCoinsScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private final List<VeloUi.Hit> hits = new ArrayList<>();
 	private Text status = Text.literal("");
@@ -30,12 +30,11 @@ public final class BuyCoinsScreen extends VeloWindow {
 	private long nextOrderPoll;
 
 	public BuyCoinsScreen(Screen parent) {
-		super(Text.literal("Velo Coins"), 620, 420);
-		returnTo(parent);
+		super(parent, Text.literal("Velo Coins"), 620, 420);
 	}
 
 	@Override
-	protected void layoutContent() {
+	protected void layoutPopup() {
 		this.clearChildren();
 		StoreClient.refresh(true, null);
 	}
@@ -71,8 +70,7 @@ public final class BuyCoinsScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderPopupOver(DrawContext context, int mouseX, int mouseY, float delta) {
 		hits.clear();
 		int x = contentX();
 		int y = contentY();

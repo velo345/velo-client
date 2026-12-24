@@ -202,6 +202,38 @@ public final class ContentShots {
 		});
 	}
 
+	/** Clicks the picked card's "Details", shoots the popup and closes it. */
+	private static void detail(String name) {
+		add(20, () -> {
+			for (var child : current().children()) {
+				if (child instanceof net.minecraft.client.gui.widget.ClickableWidget button && button.getMessage().getString().equals("Details")) {
+					click(button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0);
+					return;
+				}
+			}
+			check(false, "no Details button for the " + name);
+		});
+		add(60, () -> check(current() instanceof net.veloclient.velo.client.gui.window.VeloPopup,
+				name + " details is a popup: " + current().getClass().getSimpleName()));
+		if (name.equals("cloak")) {
+			add(10, () -> check(net.veloclient.velo.client.cosmetics.CapeManager.renderCape().map(c -> "cape_wildfire".equals(c.id())).orElse(false),
+					"the cloak is still tried on in its popup: " + net.veloclient.velo.client.cosmetics.CapeManager.renderCape().map(c -> c.id()).orElse("none")));
+		}
+		shot("popup-" + name);
+		add(30, () -> current().close());
+	}
+
+	private static void clickCard(String type, int index) {
+		int n = 0;
+		for (var child : current().children()) {
+			if (child.getClass().getSimpleName().equals(type) && child instanceof net.minecraft.client.gui.widget.ClickableWidget card && n++ == index) {
+				click(card.getX() + card.getWidth() / 2.0, card.getY() + card.getHeight() / 2.0);
+				return;
+			}
+		}
+		check(false, "no " + type + " " + index);
+	}
+
 	private static void store(String prefix) {
 		open(() -> new net.veloclient.velo.client.gui.store.StoreScreen(null));
 		add(40, () -> { });
@@ -314,16 +346,107 @@ public final class ContentShots {
 		headerTab(2, "FightRecapScreen", "media-recaps");
 		headerTab(0, "MediaScreen", "media-clips-back");
 
-		// Mods & Packs
+		// Mods & Packs: the profile bar, its menu, and another profile's mods
 		open(() -> new net.veloclient.velo.client.gui.VeloSwitchboardScreen(null));
 		add(40, () -> { });
 		shot("mods");
 		add(10, () -> click((int) call(current(), "contentX") + 20, (int) call(current(), "contentY") + 15));
 		shot("mods-profiles");
+		add(10, () -> {
+			var list = (java.util.List<?>) field(current(), "launcherProfiles");
+			check(list.size() > 1, "launcher profiles listed: " + list.size());
+			if (list.size() > 1) {
+				call(current(), "pick", list.get(1));
+			}
+		});
+		add(100, () -> { });
+		shot("mods-other-profile");
 		add(10, () -> current().close());
+		// timing: a touched pack forces the full rescan that every open used to do
+		add(10, () -> {
+			try {
+				java.nio.file.Files.setLastModifiedTime(client.runDirectory.toPath().resolve("resourcepacks/fx-pack-1.zip"),
+						java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()));
+			} catch (java.io.IOException ignored) {
+				// no fixture packs: nothing to time
+			}
+		});
 		open(() -> new net.veloclient.velo.client.gui.VeloSwitchboardScreen(null));
 		headerTab(1, "VeloPacksScreen", "packs");
 		headerTab(0, "VeloModsScreen", "mods-back");
+		headerTab(1, "VeloPacksScreen", null);
+		add(5, () -> current().close());
+
+		// the store's and the locker's pages open as popups over the window they came from
+		open(() -> new net.veloclient.velo.client.gui.store.StoreScreen(null));
+		add(30, () -> { });
+		columnTab(1, null);
+		detail("wing");
+		columnTab(2, null);
+		detail("cloak");
+		// these three lost their try-on when the page underneath closed it after the popup had set it
+		add(20, () -> client.setScreen(new net.veloclient.velo.client.gui.store.WingDetailScreen(current(),
+				net.veloclient.velo.client.cosmetics.wings.WingsManager.catalog().stream().filter(w -> w.id().equals("phoenix")).findFirst().orElseThrow())));
+		add(60, () -> { });
+		shot("popup-phoenix");
+		add(30, () -> current().close());
+		add(20, () -> client.setScreen(new net.veloclient.velo.client.gui.store.AuraDetailScreen(current(),
+				net.veloclient.velo.client.cosmetics.aura.AuraManager.catalog().get(0))));
+		add(60, () -> { });
+		shot("popup-aura");
+		add(30, () -> current().close());
+		add(20, () -> client.setScreen(new net.veloclient.velo.client.gui.store.EmoteDetailScreen(current(),
+				net.veloclient.velo.client.emotes.EmoteCatalog.catalog().get(0))));
+		add(60, () -> { });
+		shot("popup-emote");
+		add(30, () -> current().close());
+		columnTab(10, null);
+		add(10, () -> clickCard("VeloPetCard", 1));
+		// a pet card opens its page by itself
+		add(60, () -> check(current() instanceof net.veloclient.velo.client.gui.window.VeloPopup, "pet details is a popup: " + current().getClass().getSimpleName()));
+		shot("popup-pet");
+		add(30, () -> current().close());
+		add(10, () -> client.setScreen(new net.veloclient.velo.client.gui.store.BuyCoinsScreen(current())));
+		add(30, () -> { });
+		shot("popup-coins");
+		add(30, () -> current().close());
+		add(10, () -> {
+			try {
+				var method = Class.forName("net.veloclient.velo.client.gui.store.StoreItems").getDeclaredMethod("bundles");
+				method.setAccessible(true);
+				var bundle = (net.veloclient.velo.client.network.StoreClient.Bundle) ((java.util.List<?>) method.invoke(null)).get(0);
+				client.setScreen(new net.veloclient.velo.client.gui.store.BundleScreen(current(), bundle));
+			} catch (ReflectiveOperationException e) {
+				throw new IllegalStateException(e);
+			}
+		});
+		add(30, () -> { });
+		shot("popup-bundle");
+		add(30, () -> current().close());
+		add(10, () -> check(current() instanceof net.veloclient.velo.client.gui.store.StoreScreen, "popups closed back into the store"));
+		add(5, () -> client.setScreen(null));
+
+		// a video clip: its thumbnail grows into the player
+		open(() -> new net.veloclient.velo.client.gui.media.MediaScreen(null));
+		headerTab(0, "MediaScreen", "clip-grid");
+		add(1, () -> {
+			@SuppressWarnings("unchecked")
+			var hits = (java.util.List<net.veloclient.velo.client.gui.widget.VeloUi.Hit>) field(current(), "hits");
+			var tile = hits.isEmpty() ? null : hits.get(hits.size() - 1);
+			check(tile != null, "a clip tile to click");
+			if (tile != null) {
+				current().mouseClicked(new net.minecraft.client.gui.Click(tile.x() + tile.width() / 2.0, tile.y() + tile.height() / 2.0,
+						new net.minecraft.client.input.MouseInput(0, 0)), false);
+			}
+		});
+		add(2, () -> { });
+		shot("clip-growing");
+		add(60, () -> check(field(current(), "viewing") != null, "clip player open"));
+		shot("clip-player");
+		add(5, () -> client.setScreen(null));
+		open(() -> new net.veloclient.velo.client.gui.FriendsScreen(null));
+		shot("friends");
+		add(5, () -> client.setScreen(null));
 	}
 	//?}
 }

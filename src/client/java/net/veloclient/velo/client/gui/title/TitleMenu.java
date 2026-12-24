@@ -679,7 +679,9 @@ public final class TitleMenu {
 	static void d1Text(DrawContext context, TextRenderer renderer, Text text, float x, float cy, float cap, int color, float shadow) {
 		context.getMatrices().pushMatrix();
 		float gs = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());   // glyphs sit on screen pixels
-		context.getMatrices().translate(Math.round(x * gs) / gs, Math.round((cy + px(cap) / 2f - 7f) * gs) / gs);
+		float top = cy + px(cap) / 2f - 7f;   // (no nested calls in translate: the 1.21.1 rewrite can't read them)
+		float sx = Math.round(x * gs) / gs, sy = Math.round(top * gs) / gs;
+		context.getMatrices().translate(sx, sy);
 		if (shadow > 0) {
 			context.getMatrices().pushMatrix();
 			context.getMatrices().translate(0, px(shadow));
@@ -701,6 +703,15 @@ public final class TitleMenu {
 		context.getMatrices().pushMatrix();
 		context.getMatrices().scale(1f / gs, 1f / gs);
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, texture, Math.round(cx * gs - s / 2f), Math.round(cy * gs - s / 2f), 0f, 0f, s, s, source, source, source, source, color);
+		context.getMatrices().popMatrix();
+	}
+
+	/** {@link #d1Icon} while its size is moving: not snapped to pixels, so it grows from a still centre without trembling. */
+	static void d1IconMoving(DrawContext context, Identifier texture, int source, float cx, float cy, float size, int color) {
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(cx, cy);
+		context.getMatrices().scale(size / source, size / source);
+		context.drawTexture(RenderPipelines.GUI_TEXTURED, texture, -source / 2, -source / 2, 0f, 0f, source, source, source, source, source, source, color);
 		context.getMatrices().popMatrix();
 	}
 

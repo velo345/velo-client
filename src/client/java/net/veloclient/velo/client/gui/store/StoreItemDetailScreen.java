@@ -31,17 +31,15 @@ import java.util.List;
  * Done, or navigating away all go through {@link #onClosed}) alongside its
  * title, description, price, and a Buy/Equip button.
  */
-public final class StoreItemDetailScreen extends VeloWindow {
+public final class StoreItemDetailScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private final StoreItem item;
 	private Text status = Text.literal("");
 	private VeloButton actionButton;
 
 	public StoreItemDetailScreen(Screen parent, StoreItem item) {
-		super(Text.literal(item.name()), 480, 360);
+		super(parent, Text.literal(item.name()), 480, 360);
 		this.item = item;
-		returnTo(parent);
-		trySetPreview();
 		onClosed(CapeManager::clearPreviewOverride);
 	}
 
@@ -63,8 +61,10 @@ public final class StoreItemDetailScreen extends VeloWindow {
 	}
 
 	@Override
-	protected void layoutContent() {
+	protected void layoutPopup() {
 		this.clearChildren();
+		previewSet = false; // here, not in the constructor: the page underneath drops every try-on when it goes
+		trySetPreview();
 
 		int previewWidth = contentWidth() * 2 / 5;
 		int previewX = contentX();
@@ -141,9 +141,8 @@ public final class StoreItemDetailScreen extends VeloWindow {
 	private int previewBottom;
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+	protected void renderPopupOver(DrawContext context, int mouseX, int mouseY, float delta) {
 		trySetPreview();
-		super.render(context, mouseX, mouseY, delta);
 		int previewWidth = contentWidth() * 2 / 5;
 		int infoX = contentX() + previewWidth + 16;
 		int infoWidth = contentX() + contentWidth() - infoX;
@@ -174,7 +173,9 @@ public final class StoreItemDetailScreen extends VeloWindow {
 			VeloDraw.fillCircle(context, infoX + 9f, y + 8f, 5f, 0xFFC9861A);
 			VeloDraw.fillCircle(context, infoX + 9f, y + 8f, 3.8f, 0xFFFFD56A);
 			context.drawTextWithShadow(this.textRenderer, price, infoX + 18, y + 4, 0xFFFFD56A);
-			context.drawTextWithShadow(this.textRenderer, "You have " + CurrencyManager.balance(), infoX + chipW + 8, y + 4, VeloStyle.textFaint());
+			if (CurrencyManager.balance() >= 0) { // -1 until the Store answered
+				context.drawTextWithShadow(this.textRenderer, "You have " + CurrencyManager.balance(), infoX + chipW + 8, y + 4, VeloStyle.textFaint());
+			}
 		}
 
 		if (actionButton != null && !status.getString().isEmpty()) {

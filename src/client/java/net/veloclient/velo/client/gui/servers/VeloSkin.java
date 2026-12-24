@@ -152,7 +152,9 @@ public final class VeloSkin {
 			VeloStyle.drawInputField(context, fx, fy, fw, fh, w.isFocused(), over);
 			return false;
 		}
-		if (isTitle(w) && scene) {
+		var shown = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+		// only the screen's own heading is a big one: a label over a box ("World Name") is a label
+		if (isTitle(w) && scene && shown != null && w.getMessage().getString().equals(shown.getTitle().getString())) {
 			String words = MenuKit.plainLabel(w.getMessage().getString(), "");
 			float cy = w.getY() + w.getHeight() / 2f;
 			float x = SceneColumn.HEADINGS.contains(w) ? w.getX() : w.getX() + w.getWidth() / 2f - words.length() * 4f;
@@ -170,11 +172,21 @@ public final class VeloSkin {
 		}
 		if (scene) {
 			Kind kind = kind(w);
+			// "Create New World" on the create screen itself: its own words, filled, not the list's "+ New World"
+			//? if <26.1 {
+			boolean creating = shown instanceof net.minecraft.client.gui.screen.world.CreateWorldScreen;
+			//?} else {
+			/*boolean creating = shown instanceof net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
+			*///?}
+			boolean create = creating && kind != null && kind.words().equals("New World");
+			if (create) {
+				kind = null;
+			}
 			if (kind != null) {
 				net.veloclient.velo.client.gui.title.TitleKit.button(context, w, kind.words(), kind.icon(), kind.iconOnly() && w.getWidth() <= 34,
 						kind.danger(), mouseX, mouseY, kind.main());
 			} else {
-				net.veloclient.velo.client.gui.title.TitleKit.button(context, w, MenuKit.plainLabel(w.getMessage().getString(), ""), mouseX, mouseY, PRIMARY.contains(w));
+				net.veloclient.velo.client.gui.title.TitleKit.button(context, w, MenuKit.plainLabel(w.getMessage().getString(), ""), mouseX, mouseY, create || PRIMARY.contains(w));
 			}
 			return true;
 		}

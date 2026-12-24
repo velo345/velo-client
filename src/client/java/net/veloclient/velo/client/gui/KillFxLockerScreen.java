@@ -29,6 +29,11 @@ import java.util.Map;
 public final class KillFxLockerScreen extends VeloWindow implements net.veloclient.velo.client.gui.window.MenuPage {
 
 	@Override
+	protected boolean sceneLayout() {
+		return true; // on the title screen the whole Locker is the windowless title layout, never one tab in a window
+	}
+
+	@Override
 	public String railId() {
 		return "skins";
 	}
@@ -316,8 +321,15 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 			VeloDraw.fillRounded(context, x, y, TILE, TILE, 8, 0x55000000);
 			context.drawTextWithShadow(this.textRenderer, "Store", x + TILE - 4 - this.textRenderer.getWidth("Store"), y + 4, 0xFFFFD24A);
 		}
-		String name = MenuKit.fit(this.textRenderer, MenuKit.ui(KillFxManager.name(id.isEmpty() ? null : id)), TILE).getString();
-		context.drawTextWithShadow(this.textRenderer, name, x + (TILE - this.textRenderer.getWidth(name)) / 2, y + TILE + 3, owned ? 0xFFE8E8F0 : 0xFF8A8A95);
+		// a long name is set a little smaller, never cut
+		net.minecraft.text.Text name = MenuKit.ui(KillFxManager.name(id.isEmpty() ? null : id));
+		int nameW = this.textRenderer.getWidth(name);
+		float fit = Math.min(1f, (TILE + TILE_GAP - 2) / (float) Math.max(1, nameW));
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(x + (TILE - nameW * fit) / 2f, y + TILE + 3);
+		context.getMatrices().scale(fit, fit);
+		context.drawTextWithShadow(this.textRenderer, name, 0, 0, owned ? 0xFFE8E8F0 : 0xFF8A8A95);
+		context.getMatrices().popMatrix();
 		int top = Math.max(y, clipTop);
 		hits.add(new Hit(x, top, TILE, Math.max(0, y + TILE + 14 - top), () -> select(id)));
 	}

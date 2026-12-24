@@ -19,7 +19,7 @@ import java.util.Locale;
  * items one by one, and what you save) and Buy; every item in it as a Store card on the right (click for its page).
  * Owning part of a bundle lowers its price - the server works out "the rest".
  */
-public final class BundleScreen extends VeloWindow {
+public final class BundleScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private static final int GAP = 10;
 
@@ -29,9 +29,8 @@ public final class BundleScreen extends VeloWindow {
 	private boolean busy;
 
 	public BundleScreen(Screen parent, StoreClient.Bundle bundle) {
-		super(Text.literal(bundle.name()), 760, 440);
+		super(parent, Text.literal(bundle.name()), 760, 440);
 		this.bundle = bundle;
-		returnTo(parent);
 	}
 
 	private int infoWidth() {
@@ -39,7 +38,7 @@ public final class BundleScreen extends VeloWindow {
 	}
 
 	@Override
-	protected void layoutContent() {
+	protected void layoutPopup() {
 		this.clearChildren();
 		int cx = contentX();
 		int y = contentY();
@@ -97,7 +96,7 @@ public final class BundleScreen extends VeloWindow {
 	}
 
 	@Override
-	protected void renderContentLayer(DrawContext context, int mouseX, int mouseY, float delta) {
+	protected void renderPopup(DrawContext context, int mouseX, int mouseY, float delta) {
 		int x = contentX();
 		int y = contentY();
 		int w = infoWidth();

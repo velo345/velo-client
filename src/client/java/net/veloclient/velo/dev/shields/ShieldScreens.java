@@ -100,7 +100,7 @@ final class ShieldScreens {
 	}
 
 	/** One shield in the Store: its turntable on a dark stage, the price and Buy (Velo Coins) - or equip / take off. */
-	static final class Detail extends VeloWindow {
+	static final class Detail extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 		private static final int PREVIEW_WIDTH = 250;
 
@@ -110,10 +110,9 @@ final class ShieldScreens {
 		private boolean busy;
 
 		Detail(Screen parent, CosmeticsCatalog.Item item) {
-			super(Text.literal(item.name()), 620, 380);
+			super(parent, Text.literal(item.name()), 620, 380);
 			this.item = item;
 			this.shieldId = ShieldCosmetics.idOf(item);
-			returnTo(parent);
 		}
 
 		/** The shield turns on you; only where the game can't draw you without a world does the turntable stand in. */
@@ -128,7 +127,7 @@ final class ShieldScreens {
 		}
 
 		@Override
-		protected void layoutContent() {
+		protected void layoutPopup() {
 			this.clearChildren();
 			if (standing()) {
 				ShieldTryOn.set(shieldId);
@@ -186,7 +185,7 @@ final class ShieldScreens {
 		}
 
 		@Override
-		protected void renderContentLayer(DrawContext context, int mouseX, int mouseY, float delta) {
+		protected void renderPopup(DrawContext context, int mouseX, int mouseY, float delta) {
 			int px = contentX();
 			int py = contentY();
 			int ph = contentBottom() - contentY();

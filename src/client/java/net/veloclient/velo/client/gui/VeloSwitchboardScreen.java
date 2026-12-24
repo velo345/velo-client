@@ -41,6 +41,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	private static final int LOCKED = 0xFF8B8B96;
 	private static final int ROW = 36;
 	private static final int SWITCHER = 156;
+	private int switcherW = SWITCHER;
 	private static final long REFRESH_MILLIS = 3000;
 
 
@@ -130,7 +131,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		this.clearChildren();
 		searchField = new TextFieldWidget(this.textRenderer, contentX() + 20, contentY() + 5, 180, 14, Text.literal("Search"));
 		searchField.setDrawsBackground(false);
-		searchField.setPlaceholder(VeloUi.placeholder(browsing ? "Search Modrinth..." : "Search by name, id or what it does..."));
+		searchField.setPlaceholder(VeloUi.placeholder(browsing ? "Search Modrinth" : "Search mods"));
 		searchField.setText(search);
 		searchField.setChangedListener(value -> toTop = true);
 		addDrawableChild(searchField);
@@ -205,7 +206,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 					READING.remove(folder);
 				}
 				MinecraftClient.getInstance().execute(() -> {
-					if (MinecraftClient.getInstance().currentScreen == this) {
+					if (net.veloclient.velo.client.util.ClientCompat.currentScreen() == this) {
 						refresh();
 					}
 				});
@@ -272,7 +273,8 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		if (System.currentTimeMillis() - readAt > REFRESH_MILLIS && !overlay()) {
 			refresh();
 		}
-		if (!LiveSwitchBridge.usable()) {
+		// (the screenshot run has no LiveSwitch jar; it draws this page to check its layout and timings)
+		if (!LiveSwitchBridge.usable() && System.getProperty("velo.contentShots") == null) {
 			this.client.setScreen(new VeloModsScreen(null));
 			return;
 		}
@@ -294,8 +296,10 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 			return;
 		}
 		Theme theme = ThemeManager.active();
-		int searchX = x + SWITCHER + 6;
-		int searchW = browsing ? width - SWITCHER - 6 - 90 : width - SWITCHER - 6 - 190;
+		// as wide as the profile's name needs, while the search field keeps room for its hint
+		switcherW = Math.max(SWITCHER, Math.min(MenuKit.width(this.textRenderer, MenuKit.uiBold(shownName())) + 56, width - 6 - 190 - 100));
+		int searchX = x + switcherW + 6;
+		int searchW = browsing ? width - switcherW - 6 - 90 : width - switcherW - 6 - 190;
 		searchField.setX(searchX + 20);
 		searchField.setY(y + 11);
 		VeloStyle.drawInputField(context, searchX, y, searchW, 30, searchField.isFocused(), VeloUi.inside(mx, my, searchX, y, searchW, 30));
@@ -896,20 +900,26 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 
 	// ---- Profiles: the launcher's own, then saved sets ----
 
+	private String shownName() {
+		LauncherProfiles.Profile shown = viewing != null ? viewing
+				: launcherProfiles.stream().filter(LauncherProfiles.Profile::current).findFirst().orElse(null);
+		return shown != null ? shown.name() : activeProfile != null ? activeProfile : "This game";
+	}
+
 	/** The button that says whose mods these are and opens the menu. */
 	private void drawSwitcher(DrawContext context, int x, int y, int mouseX, int mouseY) {
 		Theme theme = ThemeManager.active();
 		LauncherProfiles.Profile shownProfile = viewing != null ? viewing
 				: launcherProfiles.stream().filter(LauncherProfiles.Profile::current).findFirst().orElse(null);
-		String name = shownProfile != null ? shownProfile.name() : activeProfile != null ? activeProfile : "This game";
+		String name = shownName();
 		String version = shownProfile != null ? shownProfile.version() : ModrinthMods.gameVersion();
-		boolean hover = VeloUi.inside(mouseX, mouseY, x, y, SWITCHER, 30);
-		VeloDraw.fillRounded(context, x, y, SWITCHER, 30, 8, hover || menu ? 0x22FFFFFF : VeloStyle.glassOr(0xFF1C1A1C, 0x14FFFFFF));
+		boolean hover = VeloUi.inside(mouseX, mouseY, x, y, switcherW, 30);
+		VeloDraw.fillRounded(context, x, y, switcherW, 30, 8, hover || menu ? 0x22FFFFFF : VeloStyle.glassOr(0xFF1C1A1C, 0x14FFFFFF));
 		letterTile(context, name, x + 7, y + 6, 18, theme.accentStart(), theme.onAccent());
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(name), SWITCHER - 56), x + 33, y + 6, theme.text());
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(name), switcherW - 56), x + 33, y + 6, theme.text());
 		MenuKit.text(context, this.textRenderer, MenuKit.small(version), x + 33, y + 18, VeloUi.muted());
-		MenuKit.icon(context, "d_chev_d", x + SWITCHER - 18, y + 11, 8, VeloUi.muted());
-		hits.add(new VeloUi.Hit(x, y, SWITCHER, 30, this::openMenu));
+		MenuKit.icon(context, "d_chev_d", x + switcherW - 18, y + 11, 8, VeloUi.muted());
+		hits.add(new VeloUi.Hit(x, y, switcherW, 30, this::openMenu));
 	}
 
 	private void letterTile(DrawContext context, String name, int x, int y, int size, int ground, int ink) {
@@ -950,7 +960,8 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 	private void drawMenu(DrawContext context, int x, int y, int mouseX, int mouseY) {
 		Theme theme = ThemeManager.active();
 		hits.clear();
-		int width = 230;
+		int longest = launcherProfiles.stream().mapToInt(p -> MenuKit.width(this.textRenderer, MenuKit.uiBold(p.name()))).max().orElse(0);
+		int width = Math.max(230, Math.min(longest + 80, contentWidth()));
 		int content = 16 + launcherProfiles.size() * 32 + (profiles.isEmpty() ? 0 : 20 + profiles.size() * 24);
 		int footer = 30;
 		int height = Math.min(content + footer + 10, contentBottom() - y);

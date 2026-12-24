@@ -25,6 +25,11 @@ import java.util.List;
 public final class NameStyleScreen extends VeloWindow implements net.veloclient.velo.client.gui.window.MenuPage {
 
 	@Override
+	protected boolean sceneLayout() {
+		return true; // on the title screen the whole Locker is the windowless title layout, never one tab in a window
+	}
+
+	@Override
 	public String railId() {
 		return "skins";
 	}
@@ -294,7 +299,7 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 	}
 
 	private int presets(DrawContext context, int x, int y, int w, int mouseX, int mouseY) {
-		int columns = 3;
+		int columns = 2; // wide enough for a whole 16-letter name with its icon
 		int tileW = (w - GAP * (columns - 1)) / columns;
 		int tileH = 30;
 		String name = playerName();

@@ -14,7 +14,7 @@ import net.veloclient.velo.client.network.StoreClient;
 import java.util.List;
 
 /** One pet in the Store: its turntable on a dark stage, the price and Buy (Velo Coins) - or take it out / put it away. */
-final class PetDetailScreen extends VeloWindow {
+final class PetDetailScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private static final int PREVIEW_WIDTH = 250;
 
@@ -24,14 +24,13 @@ final class PetDetailScreen extends VeloWindow {
 	private boolean busy;
 
 	PetDetailScreen(Screen parent, CosmeticsCatalog.Item item) {
-		super(Text.literal(item.name()), 620, 380);
+		super(parent, Text.literal(item.name()), 620, 380);
 		this.item = item;
 		this.petId = PetStore.petId(item);
-		returnTo(parent);
 	}
 
 	@Override
-	protected void layoutContent() {
+	protected void layoutPopup() {
 		this.clearChildren();
 		int ix = contentX() + PREVIEW_WIDTH + 16;
 		int iw = contentX() + contentWidth() - ix;
@@ -85,8 +84,7 @@ final class PetDetailScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderPopupOver(DrawContext context, int mouseX, int mouseY, float delta) {
 		int px = contentX();
 		int py = contentY();
 		int ph = contentBottom() - contentY();

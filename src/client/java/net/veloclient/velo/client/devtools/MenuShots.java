@@ -63,6 +63,55 @@ final class MenuShots {
 		UiShots.shot(client, "c-title-walking-back");
 		screen(client, "title-multiplayer", () -> multiplayer(parent));
 		screen(client, "title-worlds", () -> new net.minecraft.client.gui.screen.world.SelectWorldScreen(parent));
+		screen(client, "title-options", () -> new net.minecraft.client.gui.screen.option.OptionsScreen(parent, client.options));
+		UiShots.add(8, () -> net.minecraft.client.gui.screen.world.CreateWorldScreen.show(client, () -> client.setScreen(parent)));
+		UiShots.add(60, () -> { });
+		UiShots.shot(client, "c-title-create-world");
+		// the pages over the title's place, each from the title: the first frames too
+		for (String page : new String[] {"packs", "locker", "store"}) {
+			UiShots.add(8, () -> client.setScreen(parent));
+			UiShots.add(30, () -> client.setScreen(switch (page) {
+				case "packs" -> net.veloclient.velo.client.gui.window.PageTabs.modsPage(parent);
+				case "locker" -> net.veloclient.velo.client.gui.CapeEquipScreen.open(parent, 1);
+				default -> new net.veloclient.velo.client.gui.store.StoreScreen(parent);
+			}));
+			UiShots.shot(client, "c-title-" + page + "-first");
+			UiShots.add(50, () -> { });
+			UiShots.shot(client, "c-title-" + page);
+			if (page.equals("packs")) {
+				// another tab of the same window: it stands, nothing comes in again
+				UiShots.add(1, () -> client.setScreen(net.veloclient.velo.client.gui.window.PageTabs.modsPage(parent)));
+				UiShots.shot(client, "c-title-packs-switched");
+			}
+		}
+		// a pet beside you on the title screen
+		UiShots.add(8, () -> {
+			net.veloclient.velo.dev.pets.PetsModule.tourShoulder("panda", 1.0, false);
+			client.setScreen(parent);
+		});
+		UiShots.add(200, () -> { });
+		UiShots.add(1, () -> net.veloclient.velo.VeloClient.LOGGER.info(LOG + "pet: model loaded = {}",
+				net.veloclient.velo.dev.pets.PetModel.load("panda") != null));
+		UiShots.shot(client, "c-title-pet");
+		UiShots.add(5, () -> net.veloclient.velo.dev.pets.PetsModule.tourShoulder(null, 1.0, false));
+		// a party invite waiting: the friends button gets its dot (and only then)
+		UiShots.add(2, () -> invites(true));
+		UiShots.add(20, () -> { });
+		UiShots.shot(client, "c-title-invite");
+		UiShots.add(2, () -> invites(false));
+	}
+
+	private static void invites(boolean waiting) {
+		try {
+			var invites = net.veloclient.velo.client.network.SocialClient.class.getDeclaredField("partyInvites");
+			invites.setAccessible(true);
+			var invite = new com.google.gson.JsonObject();
+			invite.addProperty("party", "tour");
+			invite.addProperty("from", "Tour");
+			invites.set(null, waiting ? java.util.List.of(invite) : java.util.List.of());
+		} catch (ReflectiveOperationException e) {
+			net.veloclient.velo.VeloClient.LOGGER.error(LOG + "no invites", e);
+		}
 	}
 
 	private static net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen multiplayer(net.minecraft.client.gui.screen.Screen parent) {
@@ -142,7 +191,7 @@ final class MenuShots {
 				}
 				state[2] = now;
 				int x = from[0] + (screen.width / 2) * step / 30;
-				int y = from[1] + 150 * step / 30;
+				int y = from[1] + screen.height * 3 / 5 * step / 30;
 				list[0].tourMouse = new int[] {x, y};
 				screen.mouseDragged(at(x, y), screen.width / 60.0, 5);
 			});
@@ -177,8 +226,11 @@ final class MenuShots {
 					}
 				}
 			}
+			long ms = (System.nanoTime() - start) / 1_000_000;
 			net.veloclient.velo.VeloClient.LOGGER.info(LOG + "drag: released in {} ms, one move {} -> {} (-1 nothing moved, -99 not a single move)",
-					(System.nanoTime() - start) / 1_000_000, was, now);
+					ms, was, now);
+			net.veloclient.velo.VeloClient.LOGGER.info(LOG + "drag: ASSERT {} (release under 100 ms, moved 4 slots or more in one move)",
+					ms < 100 && was >= 0 && now >= 0 && Math.abs(now - was) >= 4 ? "PASS" : "FAIL");
 		});
 		UiShots.shot(client, "c-servers-dropped");
 		UiShots.add(5, () -> {

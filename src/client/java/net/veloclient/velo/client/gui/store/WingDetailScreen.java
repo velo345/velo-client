@@ -23,7 +23,7 @@ import java.util.List;
  * wear this pair: size, height, distance from your back, spread, flap speed and strength. Each pair
  * keeps its own settings; they're saved right away, so you can tune a pair before buying it.
  */
-public final class WingDetailScreen extends VeloWindow {
+public final class WingDetailScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private static final int PREVIEW_WIDTH = 230;
 
@@ -35,14 +35,13 @@ public final class WingDetailScreen extends VeloWindow {
 	private boolean busy;
 
 	public WingDetailScreen(Screen parent, WingsManager.WingType type) {
-		super(Text.literal(type.name()), 600, 420);
+		super(parent, Text.literal(type.name()), 600, 420);
 		this.type = type;
 		this.accent = VeloWingCard.accentFor(type.id());
-		returnTo(parent);
 	}
 
 	@Override
-	protected void layoutContent() {
+	protected void layoutPopup() {
 		this.clearChildren();
 		int x = contentX();
 		addDrawableChild(new EntityPreviewWidget(x, contentY(), PREVIEW_WIDTH, contentBottom() - contentY() - 24)
@@ -151,8 +150,7 @@ public final class WingDetailScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderPopupOver(DrawContext context, int mouseX, int mouseY, float delta) {
 		int ix = contentX() + PREVIEW_WIDTH + 16;
 		int iw = contentX() + contentWidth() - ix;
 		int y = contentY();

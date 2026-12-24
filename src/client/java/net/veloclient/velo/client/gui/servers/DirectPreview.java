@@ -152,7 +152,8 @@ public final class DirectPreview extends ClickableWidget {
 		int nameBlock = nameField != null ? 8 + 5 + 20 + 8 : 0;
 		int extraBlock = rows.size() * (20 + 8);
 		panelH = pad + titleBlock + 8 + nameBlock + 8 + 5 + 20 + 10 + ENTRY_H + (rows.isEmpty() ? 12 : 10) + extraBlock + 20 + pad;
-		panelX = (screen.width - panelW) / 2;
+		// on the title's place the card stands left like the lists, you on the right
+		panelX = beside() ? net.veloclient.velo.client.gui.title.TitleKit.margin() : (screen.width - panelW) / 2;
 		panelY = Math.max(4, (screen.height - panelH) / 2);
 		int inner = panelX + pad;
 		int innerW = panelW - pad * 2;
@@ -184,6 +185,11 @@ public final class DirectPreview extends ClickableWidget {
 		cancel.setX(inner + innerW - half);
 		cancel.setY(buttonY);
 		cancel.setWidth(half);
+	}
+
+	private boolean beside() {
+		return net.veloclient.velo.client.gui.window.MenuScene.available()
+				&& net.veloclient.velo.client.gui.widget.EntityPreviewWidget.STANDING && screen.width >= 460;
 	}
 
 	private static String key(String address) {
@@ -252,8 +258,15 @@ public final class DirectPreview extends ClickableWidget {
 		boolean scene = net.veloclient.velo.client.gui.window.MenuScene.available();
 		if (scene) {
 			// the same place as behind the lists, a little further back
-			net.veloclient.velo.client.gui.window.MenuScene.draw(context, screen.width, screen.height, 0.5f);
+			int from = panelX + panelW;
+			boolean beside = beside() && screen.width - from >= 80;
+			net.veloclient.velo.client.gui.window.MenuScene.draw(context, screen.width, screen.height,
+					beside ? (from + screen.width) / 2f / screen.width : 0.5f);
 			context.fill(0, 0, screen.width, screen.height, 0x5A06080E);
+			if (beside) {
+				net.veloclient.velo.client.gui.window.MenuScene.player(context, screen.width, screen.height,
+						new int[] {from, 0, screen.width - from, screen.height}, 0.86f);
+			}
 			net.veloclient.velo.client.gui.title.TitleKit.sheet(context, panelX, panelY, panelW, panelH, net.veloclient.velo.client.gui.title.TitleKit.radius(), 0xC411131A);
 			for (TextFieldWidget w : new TextFieldWidget[] {nameField, field}) {
 				if (w != null) {

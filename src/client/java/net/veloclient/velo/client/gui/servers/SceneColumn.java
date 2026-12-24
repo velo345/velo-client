@@ -1,5 +1,6 @@
 package net.veloclient.velo.client.gui.servers;
 
+import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -94,6 +95,12 @@ public final class SceneColumn {
 	/** A column across the whole screen, in front of you, at most {@code max}. */
 	int wideW(int width, int max) {
 		return available() ? Math.min(width - 2 * TitleKit.margin(), max) : Math.min(width - 24, max);
+	}
+
+	/** The server cards' width, at most {@code max}: they end left of you, never across you. */
+	int gridW(int width, int max) {
+		int area = areaW(width);
+		return area < width ? Math.min(area - TitleKit.margin() - 8, max) : wideW(width, max);
 	}
 
 	/** Its left edge (with the slide). */
@@ -339,14 +346,14 @@ public final class SceneColumn {
 
 		@Override
 		protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
-			int width = column.wideW(screen.width, 900);
+			int width = column.gridW(screen.width, 900);
 			list.setX(column.colX(screen.width, width));
 			list.setWidth(width);
 			column.draw(context, screen, list);
 		}
 
 		@Override
-		protected void appendClickableNarrations(net.minecraft.client.gui.screen.narration.NarrationMessageBuilder builder) {
+		protected void appendClickableNarrations(NarrationMessageBuilder builder) {
 		}
 	}
 

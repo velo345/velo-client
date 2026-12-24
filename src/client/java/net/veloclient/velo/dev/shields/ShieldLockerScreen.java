@@ -22,6 +22,11 @@ import java.util.List;
 public final class ShieldLockerScreen extends VeloWindow implements net.veloclient.velo.client.gui.window.MenuPage {
 
 	@Override
+	protected boolean sceneLayout() {
+		return true; // on the title screen the whole Locker is the windowless title layout, never one tab in a window
+	}
+
+	@Override
 	public String railId() {
 		return "skins";
 	}

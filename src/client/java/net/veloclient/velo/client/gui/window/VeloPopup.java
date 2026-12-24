@@ -87,6 +87,7 @@ public abstract class VeloPopup extends VeloWindow {
 				: 1f - Math.min(1f, (now - closedNanos) / OUT_NANOS);
 		if (closedNanos != 0 && t <= 0f && !done) {
 			done = true;
+			drawParent(context, delta);   // this frame shows the window too, not the bare world
 			markHandoff();
 			this.client.setScreen(parent);
 			return;
@@ -95,7 +96,7 @@ public abstract class VeloPopup extends VeloWindow {
 		float eased = 1f - (1f - t) * (1f - t) * (1f - t);
 		markHandoff();
 
-		context.createNewRootLayer();
+		net.veloclient.velo.client.gui.glass.SharpFrame.newLayer(context);
 		context.fill(0, 0, this.width, this.height, Math.round(0x66 * eased) << 24);
 		float scale = 0.94f + 0.06f * eased;
 		context.getMatrices().pushMatrix();
@@ -120,9 +121,15 @@ public abstract class VeloPopup extends VeloWindow {
 			VeloDraw.cross(context, closeX() + CLOSE / 2f, closeY() + CLOSE / 2f, 7f, 1.5f, VeloUi.withAlpha(0xFFFFFFFF, Math.round(255 * eased)));
 			renderPopup(context, mouseX, mouseY, delta);
 			for (var child : this.children()) {
+				//? if >=26.1 {
+				/*if (child instanceof net.minecraft.client.gui.components.Renderable drawable) {
+					drawable.extractRenderState(context, mouseX, mouseY, delta);
+				}
+				*///?} else {
 				if (child instanceof net.minecraft.client.gui.Drawable drawable) {
 					drawable.render(context, mouseX, mouseY, delta);
 				}
+				//?}
 			}
 			renderPopupOver(context, mouseX, mouseY, delta);
 		}
@@ -148,7 +155,11 @@ public abstract class VeloPopup extends VeloWindow {
 		} else if (parent instanceof net.veloclient.velo.client.gui.drawer.VeloDrawerScreen drawer) {
 			drawer.drawBackgroundBehind(context, delta);
 		}
+		//? if >=26.1 {
+		/*parent.extractRenderState(context, -10_000, -10_000, delta);
+		*///?} else {
 		parent.render(context, -10_000, -10_000, delta);
+		//?}
 		if (rescale) {
 			context.getMatrices().popMatrix();
 		}
@@ -176,7 +187,7 @@ public abstract class VeloPopup extends VeloWindow {
 		}
 		boolean outside = click.x() < windowX || click.x() >= windowX + windowWidth || click.y() < windowY || click.y() >= windowY + windowHeight;
 		if (click.button() == 0 && (overClose(click.x(), click.y()) || outside)) {
-			close();
+			this.close();
 			return true;
 		}
 		for (var child : this.children()) {

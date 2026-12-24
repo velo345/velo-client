@@ -148,7 +148,11 @@ public abstract class VeloWindow extends Screen {
 		float focus = stage == null ? 0.5f : (stage[0] + stage[2] / 2f) / Math.max(1, width);
 		context.getMatrices().pushMatrix();
 		context.getMatrices().scale(f, f);
-		MenuScene.draw(context, width, height, focus);
+		if (stage == null) {
+			MenuScene.behindMenu(context, width, height);   // a page over all of the place: you walk out of it, as for Modules
+		} else {
+			MenuScene.draw(context, width, height, focus);
+		}
 		if (titleLayout()) {
 			// quiet sides for the words and cards to stand on, the figure's part stays clear
 			// only the close fades: this draws before render() has set openProgress, so a new page's first frame lost the shading
@@ -496,7 +500,7 @@ public abstract class VeloWindow extends Screen {
 	/** A {@link VeloPopup} draws this window behind itself: its background (blur) first, as vanilla would. */
 	void drawBackgroundBehind(DrawContext context, float delta) {
 		//? if >=26.1 {
-		/*extractBackground(context, -10_000, -10_000, delta);
+		/*this.extractBackground(context, -10_000, -10_000, delta);
 		*///?} else if >=1.21.5 {
 		renderBackground(context, -10_000, -10_000, delta);
 		//?}
@@ -670,8 +674,8 @@ public abstract class VeloWindow extends Screen {
 
 	private float[] navFrame() {
 		// Locker and Store stand in the same frame and beside the same side bar as every other page
-		var window = MinecraftClient.getInstance().getWindow();
-		return net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.frame(window.getScaledWidth(), window.getScaledHeight());
+		return net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.frame(
+				MinecraftClient.getInstance().getWindow().getScaledWidth(), MinecraftClient.getInstance().getWindow().getScaledHeight());
 	}
 
 	private int navWidth() {

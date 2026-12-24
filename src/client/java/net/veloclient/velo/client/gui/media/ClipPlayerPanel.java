@@ -171,7 +171,7 @@ public final class ClipPlayerPanel {
 				float hx = dragging == 1 ? from : to;
 				int tx = Math.max(x, Math.min(x + w - tw, Math.round(hx) - tw / 2));
 				VeloDraw.fillRounded(context, tx, barY - 16, tw, 13, 4, MenuKit.accent());
-				context.drawText(textRenderer, tip, tx + 4, barY - 13, MenuKit.onAccent() | 0xFF000000, false);
+				MenuKit.text(context, textRenderer, net.minecraft.text.Text.literal(tip), tx + 4, barY - 13, MenuKit.onAccent() | 0xFF000000); // no shadow on the accent
 			}
 		}
 

@@ -18,7 +18,7 @@ import java.util.List;
  * One bodywear item: you wearing it in 3D (tried on while this is open), the price and Buy (Velo Coins) or Wear, and
  * its colour for recolourable items - saved right away, so you can pick it before buying.
  */
-public final class WearDetailScreen extends VeloWindow {
+public final class WearDetailScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private static final int PREVIEW_WIDTH = 230;
 	private static final String[] SLOT_NAMES = {"HAT", "EARS", "GLASSES", "MASK", "HEADBAND", "NECK", "HANDS", "SHOES", "FOOT FX", "BACK"};
@@ -28,13 +28,12 @@ public final class WearDetailScreen extends VeloWindow {
 	private boolean busy;
 
 	public WearDetailScreen(Screen parent, WearManager.WearType type) {
-		super(Text.literal(type.name()), 600, 380);
+		super(parent, Text.literal(type.name()), 600, 380);
 		this.type = type;
-		returnTo(parent);
 	}
 
 	@Override
-	protected void layoutContent() {
+	protected void layoutPopup() {
 		this.clearChildren();
 		WearManager.setPreview(type.slot(), type.id());
 		int x = contentX();
@@ -106,8 +105,7 @@ public final class WearDetailScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderPopupOver(DrawContext context, int mouseX, int mouseY, float delta) {
 		int ix = contentX() + PREVIEW_WIDTH + 16;
 		int iw = contentX() + contentWidth() - ix;
 		int y = contentY();
