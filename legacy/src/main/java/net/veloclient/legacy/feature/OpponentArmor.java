@@ -142,7 +142,7 @@ public final class OpponentArmor extends LegacyModule {
 		}
 		int w = 4 + Math.max(1, n) * 20;
 		int h = 32;
-		GuiElement.fill(x, y, x + w, y + h, 0xA0101014);
+		HudKit.panel(x, y, w, h);
 		if (n == 0) {
 			String t = "Opponent Armor";
 			mc.textRenderer.drawWithShadow(t, x + 4, y + 12, 0xFFB8B8C0);

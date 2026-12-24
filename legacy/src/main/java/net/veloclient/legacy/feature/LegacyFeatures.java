@@ -34,9 +34,10 @@ final class LegacyFeatures {
 	static int line(Minecraft mc, String text, int x, int y, int color, boolean background) {
 		int w = HudKit.width(mc, text);
 		if (background && HudKit.hasBackground()) {
-			HudKit.panel(x, y, w + 8, 15);
-			HudKit.text(mc, text, x + 4, y + 4, color);
-			return w + 8;
+			int pad = 4 + HudKit.tickPad();
+			HudKit.panel(x, y, w + pad + 4, 15);
+			HudKit.text(mc, text, x + pad, y + 4, color);
+			return w + pad + 4;
 		}
 		HudKit.text(mc, text, x, y, color);
 		return w;
@@ -359,6 +360,7 @@ final class LegacyFeatures {
 		ArmorStatus() {
 			super("armor-durability", "Armor & Durability", "HUD", "Shows each equipped armor piece's durability, and your held item.", true, true, 0.925f, 0.02f);
 			was("armor-status");
+			plated = true;
 		}
 
 		@Override
@@ -406,6 +408,7 @@ final class LegacyFeatures {
 		PotionStatus() {
 			super("potion-timers", "Potion Effect Timers", "HUD", "Shows active potion effects with icon and remaining duration.", true, true, 0.005f, 0.625f);
 			was("potion-status");
+			plated = true;
 		}
 
 		private final Setting.Toggle icons = add(new Setting.Toggle("Show Icons", true));
@@ -450,7 +453,7 @@ final class LegacyFeatures {
 				}
 				w = Math.max(w, tx + line(mc, lines.get(i), x + tx, ry + (icons.value ? 5 : 0), TEXT, false));
 			}
-			return new int[] {Math.max(w, 10), Math.max(9, lines.size() * rowH)};
+			return lines.isEmpty() ? new int[] {0, 0} : new int[] {Math.max(w, 10), Math.max(9, lines.size() * rowH)};
 		}
 	}
 

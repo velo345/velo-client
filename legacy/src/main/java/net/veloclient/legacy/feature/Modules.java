@@ -115,6 +115,11 @@ public final class Modules {
 				if (o.has("scale")) {
 					m.scale = Math.max(0.5f, Math.min(3f, o.get("scale").getAsFloat()));
 				}
+				if (o.has("card")) {
+					m.card = o.get("card").getAsString();
+					m.cardOrder = o.has("cardOrder") ? o.get("cardOrder").getAsInt() : 0;
+					m.cardColumn = o.has("cardColumn") && o.get("cardColumn").getAsBoolean();
+				}
 				for (Setting s : m.settings) {
 					JsonElement v = o.get(s.name);
 					if (v == null || v.isJsonNull()) {
@@ -165,6 +170,11 @@ public final class Modules {
 			o.addProperty("hx", m.hx);
 			o.addProperty("hy", m.hy);
 			o.addProperty("scale", m.scale);
+			if (m.card != null) {
+				o.addProperty("card", m.card);
+				o.addProperty("cardOrder", m.cardOrder);
+				o.addProperty("cardColumn", m.cardColumn);
+			}
 			for (Setting s : m.settings) {
 				if (s instanceof Setting.Toggle t) {
 					o.addProperty(s.name, t.value);
@@ -271,6 +281,11 @@ public final class Modules {
 
 	/** Draws {@code m} at its saved place (kept on screen) and returns {x, y, w, h}. */
 	public static int[] drawAt(Minecraft mc, LegacyModule m, int sw, int sh, boolean preview) {
+		if (HudCards.isFollower(m)) {
+			m.lastW = 0;
+			m.lastH = 0;
+			return new int[] {0, 0, 0, 0};
+		}
 		// kept on screen: a saved spot from a bigger window, or a default near the edge, never pushes it off
 		int x = Math.max(0, Math.min(Math.round(m.hx * sw), sw - m.lastW));
 		int y = Math.max(0, Math.min(Math.round(m.hy * sh), sh - m.lastH));
@@ -284,7 +299,7 @@ public final class Modules {
 		GlStateManager.scalef(s, s, 1f);
 		int[] size;
 		try {
-			size = m.render(mc, 0, 0, preview);
+			size = HudCards.render(mc, m, preview);
 		} finally {
 			GlStateManager.popMatrix();
 			net.veloclient.legacy.ui.Gfx.dev = devBefore;

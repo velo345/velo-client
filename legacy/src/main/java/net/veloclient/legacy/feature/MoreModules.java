@@ -118,7 +118,7 @@ public final class MoreModules {
 				// right aligned to the element's right edge
 				int rx = x + w - tw - (background.value ? 4 : 0) - (accentBar.value ? 3 : 0);
 				if (background.value) {
-					net.veloclient.legacy.ui.Gfx.rect(rx - 4, ry, tw + 8, rowH, 0x90101014);
+					net.veloclient.legacy.ui.Gfx.rect(rx - 4, ry, tw + 8, rowH, HudKit.velo() ? 0xD80E0F14 : 0x90101014);
 				}
 				if (accentBar.value) {
 					net.veloclient.legacy.ui.Gfx.rect(x + w - 2, ry, 2, rowH, HudKit.accent());

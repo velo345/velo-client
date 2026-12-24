@@ -3,6 +3,8 @@ package net.veloclient.legacy.menu;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.render.Window;
 import net.minecraft.client.render.platform.GlStateManager;
+import net.veloclient.legacy.feature.HudCards;
+import net.veloclient.legacy.feature.HudKit;
 import net.veloclient.legacy.feature.LegacyModule;
 import net.veloclient.legacy.feature.Modules;
 import net.veloclient.legacy.feature.Setting;
@@ -113,6 +115,10 @@ public final class DrawerScreen extends Screen {
 	private Setting.Choice dropdown;
 	private float[] dropdownAt;
 	private LegacyModule dragOut;
+	/** The element the dragged one would join on release, and how (stacked or side by side, before or after). */
+	private LegacyModule dropOn;
+	private boolean dropColumn;
+	private boolean dropBefore;
 	private int ddStart = -1;
 
 	// HUD editing (GUI units)
@@ -391,6 +397,16 @@ public final class DrawerScreen extends Screen {
 			if (sel) {
 				selectionLabel(m, r, a);
 			}
+			if (m == dropOn && moving != null) {
+				int accent = Gfx.alpha(HudKit.accent(), a);
+				Gfx.stroke(r[0] - 3, r[1] - 3, r[2] + 6, r[3] + 6, 4f, 1.5f, accent);
+				// where the dragged element goes in
+				if (dropColumn) {
+					Gfx.rect(r[0], dropBefore ? r[1] - 5 : r[1] + r[3] + 3, r[2], 2, accent);
+				} else {
+					Gfx.rect(dropBefore ? r[0] - 5 : r[0] + r[2] + 3, r[1], 2, r[3], accent);
+				}
+			}
 		}
 	}
 
@@ -411,13 +427,25 @@ public final class DrawerScreen extends Screen {
 
 	private void selectionLabel(LegacyModule m, int[] r, float a) {
 		VFont f = VFont.of(VFont.GEIST_BOLD, 7f);
-		String name = m.name + "  " + Math.round(m.scale * 100) + "%";
+		String name = (HudCards.isCard(m) ? "Card - right-click takes one out" : m.name) + "  " + Math.round(m.scale * 100) + "%";
 		float tw = f.width(name) + 8f;
 		float ly = r[1] - 15 < 0 ? r[1] + r[3] + 4 : r[1] - 15;
 		Gfx.round(r[0] - 2, ly, tw, 11, 5.5f, Gfx.alpha(0xF0FFFFFF, a));
 		f.draw(name, r[0] + 2, ly + (11 - f.capHeight()) / 2f, Gfx.alpha(0xFF141416, a));
 	}
 
+
+	/** Right click on a card: the element under the mouse leaves it and lands just below. */
+	private void takeOut(int mouseX, int mouseY) {
+		for (Map.Entry<LegacyModule, int[]> e : rects.entrySet()) {
+			int[] r = e.getValue();
+			if (HudCards.isCard(e.getKey()) && mouseX >= r[0] && mouseX < r[0] + r[2] && mouseY >= r[1] && mouseY < r[1] + r[3]) {
+				LegacyModule m = HudCards.memberAt(e.getKey(), mouseX - r[0], mouseY - r[1]);
+				HudCards.leave(m, r[0] / (float) width, Math.min(0.95f, (r[1] + r[3] + 6) / (float) height));
+				return;
+			}
+		}
+	}
 
 	private boolean hudPress(int mouseX, int mouseY) {
 		if (expandAnim > 0.5f) {
@@ -474,6 +502,7 @@ public final class DrawerScreen extends Screen {
 			float baseH = Math.max(4f, r[3] / moving.scale);
 			float s = Math.max((mouseX - grabX) / baseW, (mouseY - grabY) / baseH);
 			moving.scale = Math.round(Math.max(0.5f, Math.min(3f, s)) * 20f) / 20f;
+			HudCards.sync(moving);
 			return;
 		}
 		int w = r == null ? 10 : r[2];
@@ -489,6 +518,19 @@ public final class DrawerScreen extends Screen {
 		}
 		moving.hx = x / (float) width;
 		moving.hy = y / (float) height;
+		HudCards.sync(moving);
+		dropOn = null;
+		for (Map.Entry<LegacyModule, int[]> e : rects.entrySet()) {
+			int[] o = e.getValue();
+			if (e.getKey() != moving && mouseX >= o[0] && mouseX < o[0] + o[2] && mouseY >= o[1] && mouseY < o[1] + o[3]) {
+				dropOn = e.getKey();
+				float dx = (mouseX - (o[0] + o[2] / 2f)) / o[2];
+				float dy = (mouseY - (o[1] + o[3] / 2f)) / o[3];
+				boolean card = HudCards.isCard(dropOn);
+				dropColumn = card ? dropOn.cardColumn() : Math.abs(dy) > Math.abs(dx);
+				dropBefore = dropColumn ? dy < 0 : dx < 0;
+			}
+		}
 	}
 
 	private void hudRelease() {
@@ -497,6 +539,10 @@ public final class DrawerScreen extends Screen {
 		}
 		LegacyModule m = moving;
 		boolean click = !moved;
+		if (dropOn != null && moved && !scaling) {
+			HudCards.join(dropOn, m, dropColumn, dropBefore);
+		}
+		dropOn = null;
 		moving = null;
 		scaling = false;
 		Modules.saveSoon();
@@ -1307,6 +1353,10 @@ public final class DrawerScreen extends Screen {
 
 	@Override
 	protected void mouseClicked(int mouseX, int mouseY, int button) {
+		if (button == 1 && expandAnim <= 0.5f) {
+			takeOut(mouseX, mouseY);
+			return;
+		}
 		if (button != 0) {
 			return;
 		}
@@ -1395,6 +1445,7 @@ public final class DrawerScreen extends Screen {
 			} else if (selected != null) {
 				// over the game: the wheel scales the selected element
 				selected.scale = Math.max(0.5f, Math.min(3f, Math.round((selected.scale + (wheel > 0 ? 0.05f : -0.05f)) * 20f) / 20f));
+				HudCards.sync(selected);
 				Modules.saveSoon();
 			}
 		}

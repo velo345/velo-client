@@ -23,6 +23,15 @@ public abstract class LegacyModule {
 	/** Size drawn last frame (GUI units, scale applied): keeps the element on screen. */
 	int lastW;
 	int lastH;
+	/** HUD card this element belongs to (null: on its own), its place in it and whether the card is stacked. */
+	String card;
+	int cardOrder;
+	boolean cardColumn;
+	/** Unscaled size drawn last frame, with its plate. */
+	int rawW;
+	int rawH;
+	/** Draws no panel of its own: {@link HudCards} puts one behind it. */
+	boolean plated;
 	final float defaultX;
 	final float defaultY;
 	/** Ids this module had in older 1.8.9 builds: their saved settings are still read. */
@@ -49,7 +58,12 @@ public abstract class LegacyModule {
 		hx = defaultX;
 		hy = defaultY;
 		scale = 1f;
+		card = null;
 		Modules.saveSoon();
+	}
+
+	public boolean cardColumn() {
+		return cardColumn;
 	}
 
 	public boolean enabled() {
