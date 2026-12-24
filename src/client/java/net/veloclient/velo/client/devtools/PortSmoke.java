@@ -62,10 +62,10 @@ public final class PortSmoke {
 				// a bundled cloak as a Store try-on, so the third-person shot shows the cloak layer on this version
 				try (var gif = PortSmoke.class.getResourceAsStream("/assets/velo-client/textures/store/cape/cape_red_lightning.gif")) {
 					if (gif != null) { // store art is fetched from the server now, not bundled
-					net.veloclient.velo.client.cosmetics.CapeManager.setPreviewOverride(net.veloclient.velo.client.cosmetics.CapeManager.previewDefinitionFor(
+						net.veloclient.velo.client.cosmetics.CapeManager.setPreviewOverride(net.veloclient.velo.client.cosmetics.CapeManager.previewDefinitionFor(
 								"cape_red_lightning", "Port smoke", gif, net.veloclient.velo.client.cosmetics.CapePhysicsPreset.defaults()));
-				}
-			} catch (Exception e) {
+					}
+				} catch (Exception e) {
 					net.veloclient.velo.VeloClient.LOGGER.error("[PortSmoke] cloak try-on failed", e);
 				}
 			}
