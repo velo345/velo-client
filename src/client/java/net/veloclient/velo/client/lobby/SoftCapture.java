@@ -33,7 +33,7 @@ final class SoftCapture {
 	private static final int WARM_UP = 20 * 10;
 	private static final int CHECK_EVERY = 20 * 4;
 	// between two copies, and how long a player who stays put keeps theirs
-	private static final long MIN_GAP = 15_000, STAYING = 60_000;
+	private static final long MIN_GAP = 120_000, STAYING = 600_000;
 	private static final int DIRECTIONS = 8;
 	private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "Velo lobby scene");
@@ -348,9 +348,11 @@ final class SoftCapture {
 		// a slice of the copy; true when everything is there
 		boolean step() {
 			boolean sky = world.getDimension().hasSkyLight();
+			// at most ~1.5 ms of the game thread per tick, so a copy is not felt while playing
+			long until = System.nanoTime() + 1_500_000;
 			if (phase == 0) {
 				int total = SceneData.LAYER * SceneData.HEIGHT;
-				for (int i = 0; i < 16000 && at < total; i++, at++) {
+				for (int i = 0; i < 16000 && at < total && (i % 64 != 0 || i == 0 || System.nanoTime() < until); i++, at++) {
 					int y = at / SceneData.LAYER, z = at / SceneData.SIZE % SceneData.SIZE, x = at % SceneData.SIZE;
 					pos.set(x0 + x, y0 + y, z0 + z);
 					data.blocks[at] = id(world.getBlockState(pos));
@@ -364,7 +366,7 @@ final class SoftCapture {
 				}
 				return false;
 			}
-			for (int i = 0; i < 1500 && at < farStates.length; i++, at++) {
+			for (int i = 0; i < 1500 && at < farStates.length && (i == 0 || System.nanoTime() < until); i++, at++) {
 				far(at);
 			}
 			return at >= farStates.length;

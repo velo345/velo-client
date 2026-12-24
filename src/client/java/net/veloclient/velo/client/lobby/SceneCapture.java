@@ -13,8 +13,8 @@ public final class SceneCapture {
 	//? if >=26.1 {
 	/*private static final int WARM_UP = 20 * 10;
 	private static final int CHECK_EVERY = 20 * 4;
-	// between two copies, and how long a player who stays put keeps theirs
-	private static final long MIN_GAP = 15_000, STAYING = 60_000;
+	// between two copies, and how long a player who stays put keeps theirs (leaving the world copies anyway, so rarely)
+	private static final long MIN_GAP = 120_000, STAYING = 600_000;
 	private static final int DIRECTIONS = 8;
 	private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "Velo lobby scene");
@@ -351,9 +351,11 @@ public final class SceneCapture {
 
 		// a small piece of the copy; true when everything is there
 		boolean step() {
+			// at most ~1.5 ms of the game thread per tick: the far ring alone used to cost ~5 ms a tick, felt while walking
+			long until = System.nanoTime() + 1_500_000;
 			switch (phase) {
 				case 0 -> {
-					for (int i = 0; i < 8 && at < states.length; i++, at++) {
+					for (int i = 0; i < 8 && at < states.length && (i == 0 || System.nanoTime() < until); i++, at++) {
 						section(at);
 					}
 					if (at >= states.length) {
@@ -363,7 +365,7 @@ public final class SceneCapture {
 				}
 				case 1 -> {
 					var top = net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE;
-					for (int i = 0; i < 64 && at < SceneData.TINTS * SceneData.TINTS; i++, at++) {
+					for (int i = 0; i < 64 && at < SceneData.TINTS * SceneData.TINTS && (i == 0 || System.nanoTime() < until); i++, at++) {
 						int x = x0 + at % SceneData.TINTS * 2, z = z0 + at / SceneData.TINTS * 2;
 						int y = Math.min(world.getHeight(top, x, z), y0 + SceneData.HEIGHT);
 						pos.set(x, y, z);
@@ -378,7 +380,7 @@ public final class SceneCapture {
 					}
 				}
 				default -> {
-					for (int i = 0; i < 500 && at < farStates.length; i++, at++) {
+					for (int i = 0; i < 500 && at < farStates.length && (i == 0 || System.nanoTime() < until); i++, at++) {
 						far(at);
 					}
 					return at >= farStates.length;
