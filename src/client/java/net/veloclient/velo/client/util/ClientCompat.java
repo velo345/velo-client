@@ -277,10 +277,25 @@ public final class ClientCompat {
 		return total;
 	}
 
+	/** A world's dimension never changes: its id is built once, not on every call (ticks and frames ask). */
+	private record DimensionId(java.lang.ref.WeakReference<Object> world, String id) {
+	}
+
+	private static volatile DimensionId dimensionCache;
+
 	/** "minecraft:overworld" etc, or null outside a world. */
 	public static String dimensionId() {
 		MinecraftClient client = MinecraftClient.getInstance();
-		return client.world == null ? null : client.world.getRegistryKey().getValue().toString();
+		var world = client.world;
+		if (world == null) {
+			return null;
+		}
+		DimensionId cached = dimensionCache;
+		if (cached == null || cached.world().get() != world) {
+			cached = new DimensionId(new java.lang.ref.WeakReference<>(world), client.world.getRegistryKey().getValue().toString());
+			dimensionCache = cached;
+		}
+		return cached.id();
 	}
 
 	/**

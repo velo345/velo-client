@@ -22,10 +22,11 @@ public final class MoveBench {
 	private static volatile boolean recording;
 
 	private static long lastFrame;
-	private static long[] window = new long[200_000];
+	// allocated with the first recorded frame: 17 MB that every game used to hold for a bench it never ran
+	private static long[] window = new long[0];
 	private static int windowCount;
 	private static long windowStart;
-	private static long[] total = new long[2_000_000];
+	private static long[] total = new long[0];
 	private static int totalCount;
 
 	private MoveBench() {
@@ -178,6 +179,10 @@ public final class MoveBench {
 		}
 		if (lastFrame != 0) {
 			long dt = now - lastFrame;
+			if (total.length == 0) {
+				window = new long[200_000];
+				total = new long[2_000_000];
+			}
 			if (windowCount < window.length) {
 				window[windowCount++] = dt;
 			}

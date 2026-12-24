@@ -70,12 +70,8 @@ public final class PlayTimeDays {
 		unsaved = 0;
 		String cutoff = LocalDate.now().minusDays(60).toString();
 		load().keySet().removeIf(day -> day.compareTo(cutoff) < 0);
-		try {
-			Files.createDirectories(file().getParent());
-			Files.writeString(file(), GSON.toJson(seconds), StandardCharsets.UTF_8);
-		} catch (Exception ignored) {
-			// Kept in memory.
-		}
+		// off the render thread (this runs once a minute while playing)
+		net.veloclient.velo.config.ConfigManager.saveLater("playtime-days", new TreeMap<>(seconds));
 	}
 
 	/** Seconds played on each of the last {@code days} days, oldest first (today last). */
