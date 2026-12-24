@@ -2,6 +2,7 @@
 
 use crate::env::Env;
 use crate::modinfo;
+use crate::zink;
 use std::io;
 use std::path::PathBuf;
 
@@ -78,7 +79,7 @@ fn jar_has_own_vulkan(env: &Env, mc: &str) -> bool {
 /// Velo's Vulkan choice on this version can really run: the game's own (26.2+) or Velo's renderer in the installed jar.
 /// (No version gets Vulkan through VulkanMod any more - 1.21.11 without the renderer runs OpenGL.)
 pub fn available(env: &Env, mc: &str) -> bool {
-    native_vulkan(mc) || own_renderer(env, mc)
+    native_vulkan(mc) || own_renderer(env, mc) || mc == zink::VERSION && zink::available()
 }
 
 /// The game's own Vulkan (26.2+).
@@ -98,7 +99,7 @@ pub fn native_vulkan(mc: &str) -> bool {
 }
 
 pub fn supported(mc: &str) -> bool {
-    native_vulkan(mc) || own_renderer_version(mc)
+    native_vulkan(mc) || own_renderer_version(mc) || mc == zink::VERSION && zink::available()
 }
 
 fn options_file(env: &Env, id: &str) -> PathBuf {
@@ -145,6 +146,10 @@ fn has_mod(env: &Env, id: &str, ids: &[&str]) -> bool {
 
 /// A game the player ended from the launcher by force is not a crash of the renderer.
 pub fn forget_session(game_dir: &std::path::Path) {
+    let status = game_dir.join(STATUS_FILE);
+    if std::fs::read_to_string(&status).is_ok_and(|s| s.starts_with(zink::STARTING)) {
+        let _ = std::fs::remove_file(status);
+    }
     let file = game_dir.join(STATE_FILE);
     if let Ok(text) = std::fs::read_to_string(&file) {
         let text: String = text.lines().map(|l| if l.starts_with("phase=") { "phase=idle\n".to_string() } else { format!("{l}\n") }).collect();
@@ -163,6 +168,10 @@ pub fn read(env: &Env, id: &str) -> String {
 /// What the profile really runs.
 pub fn effective(env: &Env, id: &str, mc: &str) -> &'static str {
     let is_vulkan = |v: String| if v == VULKAN { VULKAN } else { OPENGL };
+    // 1.8.9 on Zink: only when picked (NVIDIA's own OpenGL is faster), and not after a start that failed with it
+    if mc == zink::VERSION {
+        return if zink::available() && !fell_back(env, id) { is_vulkan(launcher_choice(env, id, mc)) } else { OPENGL };
+    }
     if own_renderer_version(mc) && !own_renderer(env, mc) {
         return OPENGL; // a jar without Velo's renderer: Vulkan isn't there (VulkanMod isn't installed for it any more)
     }
@@ -238,6 +247,13 @@ pub fn prepare(env: &Env, id: &str, mc: &str) {
         let waiting = std::fs::read_to_string(&pending).ok();
         if let Some(value) = &waiting {
             write_options(env, id, value.trim())?;
+        }
+        // 1.8.9 on Zink: a start the game never confirmed means the next one is plain OpenGL
+        if mc == zink::VERSION && effective(env, id, mc) == VULKAN {
+            let status = env.instance_dir(id).join(STATUS_FILE);
+            let failed = std::fs::read_to_string(&status).is_ok_and(|s| s.starts_with(zink::STARTING));
+            let line = if failed { "opengl: Vulkan didn't start last time" } else { zink::STARTING };
+            std::fs::write(status, line)?;
         }
         if !native_vulkan(mc) {
             if waiting.is_some() {

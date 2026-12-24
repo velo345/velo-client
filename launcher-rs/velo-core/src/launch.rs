@@ -321,6 +321,19 @@ fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, se
         jvm.push("-Dvelo.vulkan=true".into());
         jvm.push("-Dorg.lwjgl.system.stackSize=512".into());
     }
+    let mut zink_env = BTreeMap::new();
+    if version.id == crate::zink::VERSION && graphics::effective(env, id, version.id) == graphics::VULKAN {
+        match crate::zink::setup(env) {
+            Ok(setup) => {
+                jvm.extend(setup.jvm);
+                zink_env = setup.env;
+            }
+            Err(e) => {
+                crate::log::warn(format!("Vulkan isn't ready, this start uses OpenGL: {e}"));
+                let _ = std::fs::remove_file(env.instance_dir(id).join("velo-renderer-status.txt"));
+            }
+        }
+    }
     options::legacy(env, id, &version, &env.mods_dir(id));
     jvm.push("-Dfabric.noGui=true".into());
     jvm.push(format!("-Dvelo.account={}", session.uuid.replace('-', "")));
@@ -416,6 +429,7 @@ fn build_command(env: &Env, instance: &Instance, id: &str, session: &Session, se
     if linux {
         env_defaults.insert("mesa_glthread".into(), "true".into());
     }
+    env_defaults.extend(zink_env);
     std::fs::create_dir_all(&game_dir)?;
     let log_file = env.logs_dir(id).join(format!("launcher_{run_id}.log"));
     // the saved switch counts, not the copy of the profile the caller holds: a sandbox asked for is never skipped
@@ -467,7 +481,8 @@ pub fn start(command: &Command) -> Result<std::process::Child> {
     crate::console::hide(&mut process);
     process.args(&args).current_dir(&command.cwd).stderr(log.try_clone()?).stdout(log).stdin(std::process::Stdio::piped());
     for (key, value) in &command.env_defaults {
-        if std::env::var_os(key).is_none() {
+        // PATH only comes from zink.rs, already with the user's own folders after Mesa's
+        if key == "PATH" || std::env::var_os(key).is_none() {
             process.env(key, value);
         }
     }

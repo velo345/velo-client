@@ -42,3 +42,4 @@ pub mod store;
 pub mod theme;
 pub mod version;
 pub mod world;
+pub mod zink;

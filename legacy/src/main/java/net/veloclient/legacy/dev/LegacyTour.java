@@ -46,7 +46,8 @@ public final class LegacyTour {
 		if (!started) {
 			if (mc.screen instanceof TitleScreen) {
 				started = true;
-				mc.startGame("velotour", "velotour", new WorldSettings(4242L, WorldSettings.GameMode.CREATIVE, false, false, WorldGeneratorType.FLAT));
+				mc.startGame("velotour", "velotour", new WorldSettings(4242L, WorldSettings.GameMode.CREATIVE, false, false,
+						LegacyBench.enabled() ? WorldGeneratorType.DEFAULT : WorldGeneratorType.FLAT));
 			}
 			return;
 		}
@@ -54,6 +55,10 @@ public final class LegacyTour {
 			return;
 		}
 		ticks++;
+		if (LegacyBench.enabled()) {
+			LegacyBench.tick(mc, ticks);
+			return;
+		}
 		if (ticks == 60) {
 			mc.options.perspective = 1;
 			mc.player.yaw = 0;

@@ -226,10 +226,17 @@ pub fn graphics_toggle(ui: &mut Ui, instance: &Instance) -> Option<NodeId> {
     ui.add_class(pill, "gapi-pill");
     ui.set_max_width(pill, USE_PREF_SIZE);
     let note = vulkan_note(&app.env, &mc);
-    let text = format!(
-        "Graphics API for this profile. Vulkan is faster on most PCs; OpenGL is needed for Iris shaders and some older mods. Applies on the next start.{}",
-        note.map(|n| format!("\n\n{n}")).unwrap_or_default()
-    );
+    let text = if mc == velo_core::zink::VERSION {
+        let experimental = if cfg!(windows) { " Experimental on Windows: it downloads Mesa (66 MB) once." } else { "" };
+        format!(
+            "Graphics API for this profile. On 1.8.9, Vulkan runs the game's OpenGL on top of Vulkan (Mesa Zink). OpenGL is faster on most PCs. If Vulkan doesn't start, the next start uses OpenGL again. Applies on the next start.{experimental}"
+        )
+    } else {
+        format!(
+            "Graphics API for this profile. Vulkan is faster on most PCs; OpenGL is needed for Iris shaders and some older mods. Applies on the next start.{}",
+            note.map(|n| format!("\n\n{n}")).unwrap_or_default()
+        )
+    };
     ui.install_tooltip(pill, Tooltip::new(&text));
     let paint = {
         let opengl = opengl.clone();

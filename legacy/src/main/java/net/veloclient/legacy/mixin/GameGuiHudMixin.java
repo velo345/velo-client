@@ -16,5 +16,6 @@ public abstract class GameGuiHudMixin {
 	private void velo$hud(float tickDelta, CallbackInfo ci) {
 		net.veloclient.legacy.feature.PvpModules.CustomCrosshair.draw(Minecraft.getInstance());
 		Modules.renderHud(Minecraft.getInstance());
+		net.veloclient.legacy.dev.LegacyBench.frame();
 	}
 }
