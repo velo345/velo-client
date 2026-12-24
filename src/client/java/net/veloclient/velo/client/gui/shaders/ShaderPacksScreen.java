@@ -11,6 +11,7 @@ import net.veloclient.velo.client.gui.widget.VeloUi;
 import net.veloclient.velo.client.gui.window.VeloWindow;
 import net.veloclient.velo.client.theme.ThemeManager;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -269,7 +270,7 @@ public final class ShaderPacksScreen extends VeloWindow {
 
 	//? if <26.1 {
 	@Override
-	public void onFilesDropped(List<java.nio.file.Path> paths) {
+	public void onFilesDropped(List<Path> paths) {
 		add(paths);
 	}
 	//?} else {

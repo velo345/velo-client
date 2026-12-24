@@ -318,7 +318,9 @@ public final class KeyboardDeck {
 		float scale = Math.min(1f, (w - 2) / Math.max(1f, width));
 		float px = 1f / Math.max(1, ClientCompat.guiScale());
 		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(snap(x + (w - width * scale) / 2f, px), snap(y, px));
+		float left = snap(x + (w - width * scale) / 2f, px);
+		float down = snap(y, px);
+		context.getMatrices().translate(left, down);
 		context.getMatrices().scale(scale, scale);
 		MenuKit.text(context, renderer, text, 0, 0, colour);
 		context.getMatrices().popMatrix();

@@ -268,8 +268,10 @@ public final class MenuKit {
 		float top = y + (18 - lines.size() * 9 * scale) / 2f;
 		for (int n = 0; n < lines.size(); n++) {
 			Text line = small(lines.get(n));
+			float left = x + (width - renderer.getWidth(line) * scale) / 2f;
+			float down = top + n * 9 * scale;
 			context.getMatrices().pushMatrix();
-			context.getMatrices().translate((float) (x + (width - renderer.getWidth(line) * scale) / 2f), top + n * 9 * scale);
+			context.getMatrices().translate(left, down);
 			context.getMatrices().scale(scale, scale);
 			text(context, renderer, line, 0, 0, color);
 			context.getMatrices().popMatrix();

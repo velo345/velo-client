@@ -81,7 +81,7 @@ record VeloMeshElement(Matrix3x2fc pose, TextureSetup textureSetup, float[] xy, 
 		}
 		var held = MinecraftClient.getInstance().getTextureManager().getTexture(texture);
 		//? if <1.21.11 {
-		/*TextureSetup setup = TextureSetup.withoutGlTextureSampler(held.getGlTextureView());
+		/*TextureSetup setup = TextureSetup.of(held.getGlTextureView());
 		*///?} else {
 		TextureSetup setup = TextureSetup.of(held.getGlTextureView(), held.getSampler());
 		//?}

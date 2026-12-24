@@ -1374,7 +1374,16 @@ stonecutter parameters {
 		// --- 26.4: part of renderpearl went back to blaze3d and vanilla's texture classes (DynamicTexture/AbstractTexture)
 		// became TextureHandles + providers (Velo's compat.DynamicTexture/TextureCompat keep the old calls). Keys are the
 		// SOURCE texts: Stonecutter merges every pass into one substitution, it does not chain them.
+		// 26.1 only: the entity picture renderer still takes the buffers and no feature dispatcher; the screenshot's target
+		// is the client's.
+		if (current.parsed >= "26.1" && current.parsed < "26.2") string(true) {
+			replace("new net.minecraft.client.gui.render.pip.GuiEntityRenderer(net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher())",
+					"new net.minecraft.client.gui.render.pip.GuiEntityRenderer(net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(), net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher())")
+			replace("own.prepare(entity, this.renderState, this.featureRenderDispatcher, scale);", "own.prepare(entity, this.renderState, scale);")
+			replace("takeScreenshot(client.gameRenderer.mainRenderTarget(),", "takeScreenshot(client.getMainRenderTarget(),")
+		}
 		if (current.parsed >= "26.4") string(true) {
+			replace("TextureSetup.singleTexture(held.getTextureView(), held.getSampler())", "TextureSetup.singleTexture(held.textureView(), held.sampler())")
 			// Tab list: the name draw moved into the private extractContents in 26.4.
 			regex(true) { replace("method = \"render\", at = @At\\(value = \"INVOKE\",(\\s*)target = \"Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow\\(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/Text;III\\)V\"",
 					"method = {\"extractRenderState\", \"extractContents\"}, at = @At(value = \"INVOKE\",$1target = \"Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)V\"", "(?!x)x", "") }

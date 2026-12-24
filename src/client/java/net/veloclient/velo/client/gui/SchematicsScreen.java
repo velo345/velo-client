@@ -215,12 +215,6 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 
 		boolean loadable = format == SchematicFormat.VELO || format == SchematicFormat.LITEMATICA;
 		boolean matched = match != null && match.found();
-		// under the viewer and the buttons, which are added after it
-		//? if >=26.1 {
-		/*addRenderableOnly((context, mouseX, mouseY, delta) -> drawPanel(context));
-		*///?} else {
-		addDrawable((context, mouseX, mouseY, delta) -> drawPanel(context));
-		//?}
 
 		int x = box[0] + 6;
 		int width = box[2] - 12;
@@ -499,12 +493,12 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 
 	//? if <26.1 {
 	@Override
-	public void onFilesDropped(java.util.List<Path> paths) {
+	public void onFilesDropped(List<Path> paths) {
 		filesDropped(paths);
 	}
 	//?} else {
 	/*@Override
-	public void onFilesDrop(java.util.List<Path> paths) {
+	public void onFilesDrop(List<Path> paths) {
 		filesDropped(paths);
 	}
 	*///?}
@@ -516,6 +510,14 @@ public final class SchematicsScreen extends VeloWindow implements net.veloclient
 			return true;
 		}
 		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+	}
+
+	/** The preview panel's card, under the viewer and the buttons. */
+	@Override
+	protected void renderContentLayer(DrawContext context, int mouseX, int mouseY, float delta) {
+		if (panel != null) {
+			drawPanel(context);
+		}
 	}
 
 	@Override
