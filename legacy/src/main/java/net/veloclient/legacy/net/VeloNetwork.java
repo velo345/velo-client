@@ -59,6 +59,7 @@ public final class VeloNetwork {
 			t.setDaemon(true);
 			return t;
 		});
+		Social.start();
 		scheduler.scheduleWithFixedDelay(VeloNetwork::tick, 2, 20, TimeUnit.SECONDS);
 		scheduler.scheduleWithFixedDelay(() -> {
 			if (sessionToken != null) {
@@ -73,6 +74,7 @@ public final class VeloNetwork {
 		}
 		scheduler.shutdownNow();
 		scheduler = null;
+		Social.stop();
 		String token = sessionToken;
 		sessionToken = null;
 		VeloUsers.clear();
@@ -172,7 +174,9 @@ public final class VeloNetwork {
 			status = "Connected";
 			warned = false;
 		} catch (Exception e) {
-			status = e instanceof HttpStatus h && h.code >= 500 ? "Velo server is down (HTTP " + h.code + ")" : "Can't reach the Velo server";
+			status = e instanceof HttpStatus h && h.code >= 500 ? "Velo server is down (HTTP " + h.code + ")"
+					: String.valueOf(e.getMessage()).startsWith("Mojang rejected")
+					? "Your Minecraft session expired - restart the game from the launcher" : "Can't reach the Velo server";
 			if (!warned) {
 				warned = true;
 				VeloLegacy.LOGGER.warn("Velo Network: {} ({})", status, e.toString());
@@ -245,10 +249,69 @@ public final class VeloNetwork {
 	public static final class HttpStatus extends java.io.IOException {
 		public final int code;
 
+		private final String body;
+
 		HttpStatus(int code, String body) {
 			super("HTTP " + code + ": " + body);
 			this.code = code;
+			this.body = body;
 		}
+
+		/** The {@code error} text the server sent, or a plain line with the status. */
+		public String reason() {
+			try {
+				String error = Json.string(Json.parse(body), "error");
+				if (error != null) {
+					return error;
+				}
+			} catch (Exception ignored) {
+				// not JSON
+			}
+			return code >= 500 ? "Velo server is down (HTTP " + code + ")" : "The Velo server said no (HTTP " + code + ")";
+		}
+	}
+
+	/** A public GET (the store and cosmetics catalogs). Background threads only. */
+	static JsonObject publicGet(String path) throws Exception {
+		String base = base();
+		if (base == null) {
+			throw new Async.NotConnected("Velo Network is turned off");
+		}
+		HttpResponse<String> response = HTTP.send(HttpRequest.newBuilder(URI.create(base + path)).header("Accept", "application/json")
+				.timeout(Duration.ofSeconds(20)).GET().build(), HttpResponse.BodyHandlers.ofString(java.nio.charset.StandardCharsets.UTF_8));
+		if (response.statusCode() / 100 != 2) {
+			throw new HttpStatus(response.statusCode(), response.body());
+		}
+		return Json.parse(response.body());
+	}
+
+	/**
+	 * A signed-in request ({@code body} null = GET). A 401 drops the session, so the next heartbeat signs in again.
+	 * Background threads only.
+	 */
+	static JsonObject api(String path, JsonObject body, int timeoutSeconds) throws Exception {
+		String token = sessionToken;
+		String base = base();
+		if (token == null || base == null) {
+			throw new Async.NotConnected(account() == null ? "Offline account - sign in with a Microsoft account" : "Not connected to Velo Network yet");
+		}
+		HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + path)).header("Accept", "application/json")
+				.header("Authorization", "Bearer " + token).timeout(Duration.ofSeconds(timeoutSeconds));
+		if (body == null) {
+			request.GET();
+		} else {
+			request.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body.toString(), java.nio.charset.StandardCharsets.UTF_8));
+		}
+		HttpResponse<String> response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString(java.nio.charset.StandardCharsets.UTF_8));
+		if (response.statusCode() == 401) {
+			if (token.equals(sessionToken)) {
+				sessionToken = null;
+			}
+		}
+		if (response.statusCode() / 100 != 2) {
+			throw new HttpStatus(response.statusCode(), response.body());
+		}
+		return Json.parse(response.body());
 	}
 
 	static JsonObject post(String path, JsonObject body, int timeoutSeconds) throws Exception {

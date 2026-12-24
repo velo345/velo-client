@@ -1,10 +1,6 @@
 package net.veloclient.legacy.menu;
 
-import net.minecraft.client.entity.living.player.ClientPlayerEntity;
 import net.minecraft.client.gui.GuiElement;
-import net.minecraft.client.render.entity.EntityRenderDispatcher;
-import net.minecraft.client.render.platform.GLX;
-import net.minecraft.client.render.platform.Lighting;
 import net.veloclient.legacy.cape.Capes;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.render.Window;
@@ -14,6 +10,7 @@ import net.veloclient.legacy.feature.HudKit;
 import net.veloclient.legacy.feature.LegacyModule;
 import net.veloclient.legacy.feature.Modules;
 import net.veloclient.legacy.feature.Setting;
+import net.veloclient.legacy.net.Social;
 import net.veloclient.legacy.ui.Gfx;
 import net.veloclient.legacy.ui.Icons;
 import net.veloclient.legacy.ui.VFont;
@@ -854,7 +851,22 @@ public final class DrawerScreen extends Screen {
 			setLocker(true);
 		});
 		y += 48f;
+		int waiting = Social.waiting();
+		y = featureRow("d_users", "Friends", waiting > 0 ? waiting + " new" : "Chat, parties and who's online",
+				() -> minecraft.openScreen(new FriendsScreen(this)), x, y, w, top, height, a);
+		y = featureRow("d_bag", "Store", "Cloaks, wings and more", () -> minecraft.openScreen(new StoreScreen(this)), x, y, w, top, height, a);
 		return y - y0;
+	}
+
+	private float featureRow(String icon, String name, String about, Runnable open, float x, float y, float w, float top, float height, float a) {
+		boolean hover = inside(x, y, w, 40f) && mv >= top && mv < top + height;
+		Gfx.round(x, y, w, 40f, 12f, Gfx.alpha(hover ? 0x22FFFFFF : 0x10FFFFFF, a));
+		Gfx.round(x + 8f, y + 8f, 24f, 24f, 8f, Gfx.alpha(0x1FFFFFFF, a));
+		Icons.nav(icon, x + 13f, y + 13f, 14f, Gfx.alpha(WHITE, a));
+		text(B(), name, x + 42f, y + 14f, WHITE, a);
+		text(S(), about, x + 42f, y + 27f, TEXT_3, a);
+		hit(top, height, x, y, w, 40f, open);
+		return y + 48f;
 	}
 
 	private float backButton(String label, float x, float y, float top, float height, float a) {
@@ -1232,6 +1244,24 @@ public final class DrawerScreen extends Screen {
 		Gfx.round(lx, fy, 32f, 32f, 16f, Gfx.alpha(lHover ? 0x2EFFFFFF : 0x16FFFFFF, a));
 		Icons.nav(locker ? "d_grid" : "d_shirt", lx + 8.5f, fy + 8.5f, 15f, Gfx.alpha(WHITE, a));
 		hits.add(new Hit(lx, fy, 32f, 32f, () -> setLocker(!locker)));
+		float fx = lx - 40f;
+		for (int i = 0; i < 2; i++) {
+			boolean store = i == 0;
+			float bx = fx - i * 40f;
+			boolean over = inside(bx, fy, 32f, 32f);
+			Gfx.round(bx, fy, 32f, 32f, 16f, Gfx.alpha(over ? 0x2EFFFFFF : 0x16FFFFFF, a));
+			Icons.nav(store ? "d_bag" : "d_users", bx + 8.5f, fy + 8.5f, 15f, Gfx.alpha(WHITE, a));
+			if (!store && Social.waiting() > 0) {
+				Gfx.circle(bx + 27f, fy + 5f, 4f, Gfx.alpha(RED, a));
+			}
+			hits.add(new Hit(bx, fy, 32f, 32f, () -> minecraft.openScreen(store ? new StoreScreen(this) : new FriendsScreen(this))));
+			if (over) {
+				String tip = store ? "Store" : "Friends";
+				float tw = B().width(tip) + 14f;
+				Gfx.round(bx + 16f - tw / 2f, fy - 22f, tw, 16f, 8f, Gfx.alpha(WHITE, a));
+				text(B(), tip, bx + 16f - tw / 2f + 7f, fy - 14f, 0xFF141416, a);
+			}
+		}
 		if (lHover) {
 			String tip = locker ? "Modules" : "Locker";
 			float tw = B().width(tip) + 14f;
@@ -1329,7 +1359,7 @@ public final class DrawerScreen extends Screen {
 		String turn = "Drag to turn";
 		text(S(), turn, vx + (viewW - S().width(turn)) / 2f, bottom - 12f, TEXT_3, a);
 		if (a > 0.5f) {
-			drawPlayer(vx + viewW / 2f, bottom - 30f, Math.min((vh - 60f) / 2.1f, viewW / 1.8f));
+			PlayerPreview.draw(minecraft, vx + viewW / 2f, bottom - 30f, Math.min((vh - 60f) / 2.1f, viewW / 1.8f), spin);
 		}
 		Hit turnHit = new Hit(vx, top, viewW, vh, null);
 		turnHit.spin = true;
@@ -1359,7 +1389,7 @@ public final class DrawerScreen extends Screen {
 			lockerCard(list.get(i), uuid, cx, cy, cw, ch, top, bottom - top, a);
 		}
 		if (list.size() <= 1) {
-			String hint = LockerData.loading() ? "Loading your Store items..." : "Nothing here yet. The Store is in the launcher.";
+			String hint = LockerData.loading() ? "Loading your Store items..." : "Nothing here yet. Have a look in the Store.";
 			text(R(), S().fit(hint, gw), gx + 2f, top + ((list.size() + cols - 1) / cols) * (ch + gap) + 6f - s, TEXT_3, a);
 		}
 		Gfx.noScissor();
@@ -1398,62 +1428,6 @@ public final class DrawerScreen extends Screen {
 			text(Mo(), "WORN", mid - Mo().width("WORN") / 2f, y + h - 11f, TEXT_3, a);
 		}
 		hit(top, height, x, y, w, h, () -> LockerData.pick(kind, uuid, e));
-	}
-
-	/** Your own player, turned by dragging, standing on (cx, feet). */
-	private void drawPlayer(float cx, float feet, float size) {
-		ClientPlayerEntity player = minecraft.player;
-		if (player == null) {
-			return;
-		}
-		float bodyYaw = player.bodyYaw;
-		float yaw = player.yaw;
-		float pitch = player.pitch;
-		float headYaw = player.headYaw;
-		float lastHeadYaw = player.lastHeadYaw;
-		float lastBodyYaw = player.lastBodyYaw;
-		float lastYaw = player.lastYaw;
-		float lastPitch = player.lastPitch;
-		GlStateManager.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT);
-		GlStateManager.enableDepthTest();
-		GlStateManager.enableColorMaterial();
-		GlStateManager.pushMatrix();
-		GlStateManager.translatef(cx, feet, 100f);
-		GlStateManager.scalef(-size, size, size);
-		GlStateManager.rotatef(180f, 0f, 0f, 1f);
-		GlStateManager.rotatef(135f, 0f, 1f, 0f);
-		Lighting.turnOn();
-		GlStateManager.rotatef(-135f, 0f, 1f, 0f);
-		player.bodyYaw = player.lastBodyYaw = spin;
-		player.yaw = player.lastYaw = spin;
-		player.headYaw = player.lastHeadYaw = spin;
-		player.pitch = player.lastPitch = 0f;
-		EntityRenderDispatcher dispatcher = minecraft.getEntityRenderDispatcher();
-		dispatcher.setCameraYaw(180f);
-		dispatcher.setRenderShadow(false);
-		try {
-			dispatcher.render(player, 0.0, 0.0, 0.0, 0f, 1f);
-		} finally {
-			dispatcher.setRenderShadow(true);
-			player.bodyYaw = bodyYaw;
-			player.yaw = yaw;
-			player.pitch = pitch;
-			player.headYaw = headYaw;
-			player.lastHeadYaw = lastHeadYaw;
-			player.lastBodyYaw = lastBodyYaw;
-			player.lastYaw = lastYaw;
-			player.lastPitch = lastPitch;
-			GlStateManager.popMatrix();
-			Lighting.turnOff();
-			GlStateManager.disableRescaleNormal();
-			GlStateManager.activeTexture(GLX.GL_TEXTURE1);
-			GlStateManager.disableTexture();
-			GlStateManager.activeTexture(GLX.GL_TEXTURE0);
-			GlStateManager.disableColorMaterial();
-			GlStateManager.disableDepthTest();
-			GlStateManager.enableBlend();
-			GlStateManager.color4f(1f, 1f, 1f, 1f);
-		}
 	}
 
 	private void showTab(int t) {

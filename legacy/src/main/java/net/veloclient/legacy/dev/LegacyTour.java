@@ -43,6 +43,10 @@ public final class LegacyTour {
 			MapTour.tick(mc);
 			return;
 		}
+		if (Boolean.getBoolean("velo.legacyTourSocial")) {
+			SocialTour.tick(mc);
+			return;
+		}
 		if (Boolean.getBoolean("velo.legacyTourMenu")) {
 			MenuTour.tick(mc);
 			return;

@@ -105,6 +105,17 @@ final class LockerData {
 		t.start();
 	}
 
+	/** The ids (without prefix) this account wears on one of the non-cloak tabs. */
+	static Set<String> wornNow(Kind kind, String uuid) {
+		return worn(kind, Json.read(VeloPaths.accountConfig(uuid, kind.file)));
+	}
+
+	/** The Store screen read the wallet: the Locker shows the same. */
+	static void setOwned(Set<String> items) {
+		owned = items;
+		cachedAt = 0;
+	}
+
 	/** The cards of one tab, "None" first; re-read once a second. */
 	static List<Entry> list(Kind kind, String uuid) {
 		long now = System.currentTimeMillis();

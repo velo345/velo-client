@@ -24,6 +24,7 @@ public final class VeloLegacy implements ClientModInitializer {
 		});
 		net.veloclient.legacy.dev.LegacyTour.install();
 		MinecraftClientEvents.TICK_END.register(minecraft -> {
+			net.veloclient.legacy.net.Social.tick(minecraft);
 			net.veloclient.legacy.perf.RendererStatus.tick();
 			net.veloclient.legacy.feature.Modules.tick(minecraft);
 			net.veloclient.legacy.lobby.LobbyCapture.tick(minecraft);
