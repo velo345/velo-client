@@ -127,7 +127,18 @@ public final class VeloFonts {
 		}
 		Screen screen = ClientCompat.currentScreen();
 		return screen instanceof VeloWindow || screen instanceof HudEditScreen || screen instanceof TitleScreen && VeloScreens.title()
+				|| underTitle(screen)
 				|| screen instanceof GameMenuScreen && VeloScreens.pause();
+	}
+
+	/** Vanilla's own screens under the title screen (create world, options...): one font with Velo's menus around them. */
+	private static boolean underTitle(Screen screen) {
+		//? if <26.1 {
+		boolean inWorld = net.minecraft.client.MinecraftClient.getInstance().world != null;
+		//?} else {
+		/*boolean inWorld = net.minecraft.client.Minecraft.getInstance().level != null;
+		*///?}
+		return screen != null && !inWorld && screen.getClass().getName().startsWith("net.minecraft.") && VeloScreens.title();
 	}
 
 	/**

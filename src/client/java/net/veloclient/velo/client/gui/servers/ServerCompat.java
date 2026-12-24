@@ -247,6 +247,18 @@ public final class ServerCompat {
 		return known == null ? null : (net.minecraft.client.gui.widget.ClickableWidget) known.get();
 	}
 
+	/** Lays vanilla's list out in {@code x, y, w, h} (its entries follow). */
+	static void place(net.minecraft.client.gui.widget.ClickableWidget list, int x, int y, int w, int h) {
+		if (list instanceof net.minecraft.client.gui.screen.multiplayer.MultiplayerServerListWidget servers) {
+			//? if >=1.21.10 {
+			servers.position(w, h, x, y);
+			//?} else {
+			/*servers.position(w, h, y);
+			servers.setX(x);
+			*///?}
+		}
+	}
+
 	/** Worlds on the local network (vanilla's list collects them while the screen is open). */
 	public static List<Lan> lan(Screen s) {
 		List<Lan> out = new ArrayList<>();
@@ -482,6 +494,12 @@ public final class ServerCompat {
 
 	public static void join(Screen s, Server server) {
 		screen(s).join(server.info);
+	}
+
+	static void place(net.minecraft.client.gui.components.AbstractWidget list, int x, int y, int w, int h) {
+		if (list instanceof net.minecraft.client.gui.screens.multiplayer.ServerSelectionList servers) {
+			servers.updateSizeAndPosition(w, h, x, y);
+		}
 	}
 
 	public static net.minecraft.client.gui.components.AbstractWidget vanillaList(Screen s) {

@@ -35,6 +35,8 @@ public final class SceneColumn {
 	private static final int GAP = 6;
 	/** Vanilla's buttons, text boxes and heading: where it laid them out and where they were put {x, w, putX, putW}. */
 	private final Map<ClickableWidget, int[]> moved = new WeakHashMap<>();
+	/** Vanilla lists drawn without their own background (Essential's tabs). */
+	public static final java.util.Set<ClickableWidget> PLAIN = java.util.Collections.newSetFromMap(new WeakHashMap<>());
 	/** Headings that stand on the column's left edge (VeloSkin draws them there). */
 	static final java.util.Set<ClickableWidget> HEADINGS = java.util.Collections.newSetFromMap(new WeakHashMap<>());
 	/** Search boxes {vanilla y, where it was put}: they sit lower here, clear of the big heading. */
@@ -163,13 +165,14 @@ public final class SceneColumn {
 		}
 		tabs.sort(Comparator.comparingInt(ClickableWidget::getX));
 		int x = left + TitleKit.headingWidth("Multiplayer") + 18;
-		int w = Math.max(56, Math.min(80, (screen.width - x - 8 - GAP * (tabs.size() - 1)) / tabs.size()));
+		int w = Math.max(56, Math.min(80, (screen.width - x - 8) / tabs.size()));
 		for (ClickableWidget tab : tabs) {
 			tab.setX(x + slideX(screen.width));
 			tab.setY(cy - tab.getHeight() / 2);
 			tab.setWidth(w);
-			x += w + GAP;
+			x += w;   // one switch: the pills share a track
 		}
+		VeloSkin.tabRow(tabs, VeloServers.essentialTab());
 		return tabs;
 	}
 
@@ -336,20 +339,34 @@ public final class SceneColumn {
 		private final Screen screen;
 		private final ClickableWidget list;
 		private final SceneColumn column = new SceneColumn();
+		/** Vanilla's {y, height} for its list, and what it was given instead. */
+		private final int[] at = {0, 0, -1, -1};
 
 		Backdrop(Screen screen, ClickableWidget list) {
 			super(0, 0, 0, 0, net.minecraft.text.Text.empty());   // no size: it never takes a click
 			this.screen = screen;
 			this.list = list;
 			this.active = false;
+			PLAIN.add(list);   // no vanilla background or separators: it lies on Velo's card
 		}
 
 		@Override
 		protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
 			int width = column.gridW(screen.width, 900);
-			list.setX(column.colX(screen.width, width));
-			list.setWidth(width);
+			int x = column.colX(screen.width, width);
 			column.draw(context, screen, list);
+			// the server grid's own rect
+			if (list.getY() != at[2] || list.getHeight() != at[3]) {
+				at[0] = list.getY();
+				at[1] = list.getHeight();
+			}
+			int height = at[1] - 8 + column.freed;
+			if (list.getX() != x || list.getWidth() != width || list.getY() != at[0] + 4 || list.getHeight() != height - 8) {
+				ServerCompat.place(list, x, at[0] + 4, width, height - 8);
+			}
+			at[2] = list.getY();
+			at[3] = list.getHeight();
+			TitleKit.sheet(context, x, at[0], width, height, TitleKit.radius(), 0xC011131A);
 		}
 
 		@Override

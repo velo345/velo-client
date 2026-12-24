@@ -500,7 +500,7 @@ public final class Lobby {
 
 	/** Where you stand on screen: 0.5 centre, 0.3 further left (makes room for panels). Glides there. */
 	public static void focus(float screenX) {
-		focusTarget = Math.max(0.2f, Math.min(0.8f, screenX));
+		focusTarget = Math.max(0.2f, Math.min(0.88f, screenX));
 	}
 
 	/** Slot 0 is always you. 1-3: party members; null uuid clears the slot. The skin and Velo cosmetics load by uuid. */

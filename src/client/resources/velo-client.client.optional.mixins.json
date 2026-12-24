@@ -310,6 +310,8 @@
 		"GpuCosmeticsLayerAccessor",
 		"GpuCosmeticsSetupAccessor",
 		"MenuWidgetDrawMixin",
+		"SliderValueAccessor",
+		"PlainServerListMixin",
 		"DirectConnectLabelMixin",
 		"GpuCosmeticsPipelinesAccessor",
 		"TurboFrustumAccessor",

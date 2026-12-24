@@ -104,8 +104,12 @@ public final class SceneCapture {
 				}
 				// on the writer thread so an older copy can't land afterwards, and waited for so quitting can't lose it
 				WRITER.submit(last::finish).get(10, java.util.concurrent.TimeUnit.SECONDS);
-				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] Lobby scene saved on leaving in {} ms ({} far cells not loaded)",
-						(System.nanoTime() - begun) / 1_000_000, last.data.unseen.cardinality());
+				int bare = 0;
+				for (short height : last.data.farY) {
+					bare += height == SceneData.NO_HEIGHT ? 1 : 0;
+				}
+				net.veloclient.velo.VeloClient.LOGGER.info("[Velo] Lobby scene saved on leaving in {} ms ({} of {} far cells not loaded, {} left empty)",
+						(System.nanoTime() - begun) / 1_000_000, last.data.unseen.cardinality(), last.data.farY.length, bare);
 			}
 		} catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | RuntimeException | LinkageError e) {
 			net.veloclient.velo.VeloClient.LOGGER.warn("[Velo] Lobby scene not saved on leaving", e);
@@ -416,7 +420,7 @@ public final class SceneCapture {
 			if (data.dimension == SceneData.NETHER) {
 				return;
 			}
-			if (!world.hasChunk(x >> 4, z >> 4)) {
+			if (!world.getChunkSource().hasChunk(x >> 4, z >> 4)) {
 				data.unseen.set(i);
 				return;
 			}

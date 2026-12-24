@@ -11,6 +11,8 @@ import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.gui.widget.VeloStyle;
 
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
@@ -30,9 +32,172 @@ public final class VeloSkin {
 	private VeloSkin() {
 	}
 
+	/** A tab button's whole row, so the row can be drawn as one pill switch. */
+	private static final Map<ClickableWidget, List<ClickableWidget>> TABS = new WeakHashMap<>();
+
+	/**
+	 * The options screens opened from the title screen: all their buttons and sliders are Velo's, also the ones inside
+	 * their lists (which are not the screen's own children).
+	 */
+	public static boolean titleOptions(Screen screen) {
+		//? if <26.1 {
+		boolean inWorld = MinecraftClient.getInstance().world != null;
+		//?} else {
+		/*boolean inWorld = MinecraftClient.getInstance().level != null;
+		*///?}
+		if (inWorld || screen == null || !net.veloclient.velo.client.gui.VeloScreens.title()) {
+			return false;
+		}
+		//? if <26.1 {
+		return screen instanceof net.minecraft.client.gui.screen.option.OptionsScreen
+				|| screen instanceof net.minecraft.client.gui.screen.option.GameOptionsScreen;
+		//?} else {
+		/*return screen instanceof net.minecraft.client.gui.screens.options.OptionsScreen
+				|| screen instanceof net.minecraft.client.gui.screens.options.OptionsSubScreen;
+		*///?}
+	}
+
+	/** Screens whose widgets are Velo's whenever they are drawn, also ones added later (a tab's page). */
+	private static boolean autoSkin(Screen screen) {
+		if (titleOptions(screen)) {
+			return true;
+		}
+		//? if <26.1 {
+		return screen instanceof net.minecraft.client.gui.screen.world.CreateWorldScreen && SKINNED_SCREENS.contains(screen);
+		//?} else {
+		/*return screen instanceof net.minecraft.client.gui.screens.worldselection.CreateWorldScreen && SKINNED_SCREENS.contains(screen);
+		*///?}
+	}
+
+	private static final Set<Screen> SKINNED_SCREENS = Collections.newSetFromMap(new WeakHashMap<>());
+	/** The tab a skinned screen's page was last skinned for. */
+	private static ClickableWidget tabShown;
+
+	/** Buttons whose drawing says more than their words (a tick box, an icon) keep their own. */
+	private static boolean ownLook(ClickableWidget widget) {
+		//? if <26.1 {
+		return widget instanceof net.minecraft.client.gui.widget.CheckboxWidget
+				|| widget instanceof net.minecraft.client.gui.widget.LockButtonWidget
+				|| widget instanceof net.minecraft.client.gui.widget.TextIconButtonWidget;
+		//?} else {
+		/*return widget instanceof net.minecraft.client.gui.components.Checkbox
+				|| widget instanceof net.minecraft.client.gui.components.LockIconButton
+				|| widget instanceof net.minecraft.client.gui.components.SpriteIconButton;
+		*///?}
+	}
+
+	private static List<ClickableWidget> tabsOf(Object child) {
+		//? if <26.1 {
+		if (child instanceof net.minecraft.client.gui.widget.TabNavigationWidget bar) {
+			return bar.children().stream().filter(c -> c instanceof ClickableWidget).map(c -> (ClickableWidget) c).toList();
+		}
+		//?} else {
+		/*if (child instanceof net.minecraft.client.gui.components.tabs.TabNavigationBar bar) {
+			return bar.children().stream().filter(c -> c instanceof ClickableWidget).map(c -> (ClickableWidget) c).toList();
+		}
+		*///?}
+		return List.of();
+	}
+
+	/** Which tab of a row that isn't vanilla's own tab bar is on. */
+	private static final java.util.Map<ClickableWidget, Boolean> ON = new WeakHashMap<>();
+
+	/** Other buttons (Essential's Favorites / Friends / Discover) as the same sliding pill switch. */
+	static void tabRow(List<ClickableWidget> row, int current) {
+		for (int i = 0; i < row.size(); i++) {
+			TABS.put(row.get(i), row);
+			ON.put(row.get(i), i == current);
+		}
+	}
+
+	private static boolean currentTab(ClickableWidget tab) {
+		Boolean on = ON.get(tab);
+		if (on != null) {
+			return on;
+		}
+		//? if <26.1 {
+		return tab instanceof net.minecraft.client.gui.widget.TabButtonWidget button && button.isCurrentTab();
+		//?} else {
+		/*return tab instanceof net.minecraft.client.gui.components.TabButton button && button.isSelected();
+		*///?}
+	}
+
+	private static float pillX;
+	private static float pillW;
+	private static long pillNanos;
+
+	/** One tab of a vanilla tab row, as Velo's sliding pill switch; the first one draws the track and the pill. */
+	private static void paintTab(ClickableWidget tab, DrawContext context, int mouseX, int mouseY) {
+		List<ClickableWidget> row = TABS.get(tab);
+		var textRenderer = MinecraftClient.getInstance().textRenderer;
+		int height = Math.min(20, tab.getHeight() - 4);
+		int y = tab.getY() + (tab.getHeight() - height) / 2;
+		if (row.get(0) == tab) {
+			ClickableWidget last = row.get(row.size() - 1);
+			int left = tab.getX();
+			int width = last.getX() + last.getWidth() - left;
+			net.veloclient.velo.client.gui.title.TitleKit.sheet(context, left, y - 2, width, height + 4, (height + 4) / 2f, 0xC011131A);
+			for (ClickableWidget other : row) {
+				if (currentTab(other)) {
+					long now = System.nanoTime();
+					float dt = Math.min(0.05f, (now - pillNanos) / 1e9f);
+					boolean fresh = now - pillNanos > 500_000_000L;
+					pillNanos = now;
+					pillX = fresh ? other.getX() + 2 : net.veloclient.velo.client.gui.widget.VeloAnim.step(pillX, other.getX() + 2, dt * 1.2f);
+					pillW = other.getWidth() - 4;
+				}
+			}
+			VeloDraw.fillRounded(context, pillX, (float) y, pillW, height, height / 2f, 0xFFFFFFFF);
+		}
+		boolean on = currentTab(tab);
+		if (on && tab != tabShown && !ON.containsKey(tab)) {
+			// another page of the screen: its widgets (text boxes too) are new
+			tabShown = tab;
+			var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+			if (screen != null && SKINNED_SCREENS.contains(screen)) {
+				skin(screen);
+			}
+		}
+		boolean hovered = !on && tab.isMouseOver(mouseX, mouseY);
+		String words = MenuKit.plainLabel(tab.getMessage().getString(), "");
+		Text label = on ? MenuKit.uiBold(words) : MenuKit.ui(words);
+		int color = on ? 0xFF14151A : hovered ? 0xFFFFFFFF : 0xFFD6D8DE;
+		MenuKit.text(context, textRenderer, label, tab.getX() + (tab.getWidth() - MenuKit.width(textRenderer, label)) / 2, y + (height - 8) / 2, color);
+	}
+
+	private static void paintSlider(ClickableWidget w, DrawContext context, int mouseX, int mouseY) {
+		int x = w.getX();
+		int y = w.getY();
+		int width = w.getWidth();
+		int height = w.getHeight();
+		float r = Math.min(height / 2f, 7f);
+		float t = MenuKit.hover(w, w.active && (w.isMouseOver(mouseX, mouseY) || w.isFocused()));
+		double value = ((net.veloclient.velo.client.mixin.SliderValueAccessor) w).velo$value();
+		net.veloclient.velo.client.gui.title.TitleKit.sheet(context, x, y, width, height, r, 0xC011131A);
+		int knob = x + 2 + (int) Math.round(value * (width - 8));
+		VeloDraw.fillRounded(context, x, y, knob + 4 - x, height, r, (net.veloclient.velo.client.gui.title.TitleKit.accent() & 0x00FFFFFF) | 0x66000000);
+		VeloDraw.fillRounded(context, knob, y + 3, 4, height - 6, 2f, net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(0xFFD6D8DE, 0xFFFFFFFF, t));
+		var textRenderer = MinecraftClient.getInstance().textRenderer;
+		Text label = MenuKit.ui(MenuKit.plainLabel(w.getMessage().getString(), ""));
+		MenuKit.text(context, textRenderer, label, x + (width - MenuKit.width(textRenderer, label)) / 2, y + (height - 8) / 2, 0xFFFFFFFF);
+	}
+
+	private static boolean isSlider(Object widget) {
+		//? if <26.1 {
+		return widget instanceof net.minecraft.client.gui.widget.SliderWidget;
+		//?} else {
+		/*return widget instanceof net.minecraft.client.gui.components.AbstractSliderButton;
+		*///?}
+	}
+
 	/** Every button and text box of {@code screen} gets the Velo look (call after the screen built its widgets). */
 	public static void skin(Screen screen) {
+		SKINNED_SCREENS.add(screen);
 		for (var child : screen.children()) {
+			List<ClickableWidget> tabs = tabsOf(child);
+			for (ClickableWidget tab : tabs) {
+				TABS.put(tab, tabs);
+			}
 			if (child instanceof TextFieldWidget field) {
 				int[] placed = FIELDS.get(field);
 				if (placed != null && (field.getX() != placed[0] || field.getY() != placed[1])) {
@@ -129,8 +294,21 @@ public final class VeloSkin {
 
 	/** True when Velo drew {@code widget} itself (vanilla must not); text boxes get their field drawn and vanilla draws the text. */
 	public static boolean paint(Object widget, DrawContext context, int mouseX, int mouseY) {
-		if (!(widget instanceof ClickableWidget w) || !SKINNED.contains(w) || !w.visible) {
+		if (!(widget instanceof ClickableWidget w) || !w.visible) {
 			return false;
+		}
+		if (TABS.containsKey(w)) {
+			paintTab(w, context, mouseX, mouseY);
+			return true;
+		}
+		if (!SKINNED.contains(w)) {
+			if (!(isButton(w) || isSlider(w)) || ownLook(w) || !autoSkin(net.veloclient.velo.client.util.ClientCompat.currentScreen())) {
+				return false;
+			}
+		}
+		if (isSlider(w)) {
+			paintSlider(w, context, mouseX, mouseY);
+			return true;
 		}
 		boolean scene = net.veloclient.velo.client.gui.window.MenuScene.available();
 		if (w instanceof TextFieldWidget && scene) {

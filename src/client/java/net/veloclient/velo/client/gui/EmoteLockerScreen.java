@@ -116,7 +116,7 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 		int px = panelX();
 		int pw = CapeEquipScreen.rightW();
 		int y = CapeEquipScreen.rightTop();
-		MenuKit.text(context, this.textRenderer, MenuKit.small("YOUR EMOTE WHEEL"), px, y, MenuKit.TEXT_3);
+		MenuKit.text(context, this.textRenderer, MenuKit.small("YOUR EMOTE WHEEL"), px, y, MenuKit.TEXT_2);
 		MenuKit.text(context, this.textRenderer, MenuKit.ui("Hold B in game · pick a slot, then an emote"), px, y + 11, MenuKit.TEXT_2);
 		drawWheel(context, px + 63, y + 98, mouseX, mouseY);
 
@@ -124,7 +124,7 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 		String inSlot = EmoteCatalog.slot(selectedSlot);
 		int ix = px + 134;
 		int buttonW = Math.min(96, pw - 134);
-		MenuKit.text(context, this.textRenderer, MenuKit.small("SLOT " + (selectedSlot + 1)), ix, y + 40, MenuKit.TEXT_3);
+		MenuKit.text(context, this.textRenderer, MenuKit.small("SLOT " + (selectedSlot + 1)), ix, y + 40, MenuKit.TEXT_2);
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(inSlot == null ? "Empty" : EmoteCatalog.name(inSlot)), pw - 134),
 				ix, y + 52, inSlot == null ? MenuKit.TEXT_2 : MenuKit.TEXT);
 		if (inSlot != null) {
@@ -142,7 +142,7 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 
 		// your emotes, then the ones to get
 		int gy = y + 188;
-		MenuKit.text(context, this.textRenderer, MenuKit.small("EMOTES"), px, gy - 14, MenuKit.TEXT_3);
+		MenuKit.text(context, this.textRenderer, MenuKit.small("EMOTES"), px, gy - 14, MenuKit.TEXT_2);
 		list = net.veloclient.velo.client.gui.widget.VeloScrollRegion.manual(list, px, gy, pw, contentBottom() - gy);
 		int columns = list.columnsFor(TILE, TILE_GAP);
 		List<EmoteCatalog.EmoteType> all = new ArrayList<>();

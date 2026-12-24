@@ -14,10 +14,15 @@ public final class PurchaseConfirm {
 	public static void ask(Screen parent, String name, int price, Runnable buy) {
 		boolean gift = StoreClient.welcomeGift();
 		String title = gift ? "Claim \"" + name + "\" for free?" : "Buy \"" + name + "\"?";
-		String message = gift
-				? "This uses your one free welcome gift - you can only pick one item this way."
-				: String.format(java.util.Locale.ROOT, "This costs %,d Velo Coins. You have %,d - you'll have %,d left.",
-						price, StoreClient.balance(), Math.max(0, StoreClient.balance() - price));
-		MinecraftClient.getInstance().setScreen(new VeloConfirmScreen(parent, title, message, gift ? "Claim" : "Buy", buy));
+		MinecraftClient.getInstance().setScreen(new VeloConfirmScreen(parent, title, message(gift, price, StoreClient.balance()), gift ? "Claim" : "Buy", buy));
+	}
+
+	/** The question under the title; what is left is only said when the balance is known (it is -1 until then). */
+	public static String message(boolean gift, int price, int balance) {
+		if (gift) {
+			return "This uses your one free welcome gift - you can only pick one item this way.";
+		}
+		String cost = String.format(java.util.Locale.ROOT, "This costs %,d Velo Coins.", price);
+		return balance < 0 ? cost : cost + String.format(java.util.Locale.ROOT, " You have %,d - you'll have %,d left.", balance, Math.max(0, balance - price));
 	}
 }

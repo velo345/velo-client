@@ -51,7 +51,6 @@ public abstract class VeloWindow extends Screen {
 	private Screen returnScreen;
 	/** The last frame any Velo window drew - a window opening right after one is a hand-off, not a fresh open. */
 	private static long lastWindowFrameNanos;
-	private boolean morphHeld;
 	/** Set by a header tab: the next window takes over in place (see {@link PageTabs#open}). */
 	static boolean switchingTabs;
 	private boolean openDecided;
@@ -279,6 +278,18 @@ public abstract class VeloWindow extends Screen {
 			panel(context, x0, y0, x1, y1, radius, color, edge);
 			return;
 		}
+		for (float[] r : splitRegions(x0, y0, x1, y1, unit, t)) {
+			if (r[2] - r[0] >= 1f && r[3] - r[1] >= 1f) {
+				panel(context, r[0], r[1], r[2], r[3], radius, color, edge);
+			}
+		}
+	}
+
+	/**
+	 * The panels at split {@code t} as {x0, y0, x1, y1, dx, dy}: left, right, bottom, then the opening between them
+	 * (no panel there). dx/dy is how far each panel still is from where it ends up - a split page's content rides along.
+	 */
+	public static float[][] splitRegions(float x0, float y0, float x1, float y1, float unit, float t) {
 		float left = splitSeams[0] / unit;
 		float right = splitSeams[1] / unit;
 		float bottomTop = splitSeams[2] < 0 ? y1 : splitSeams[2] / unit;
@@ -286,12 +297,12 @@ public abstract class VeloWindow extends Screen {
 		float l = mid + (left - mid) * t;
 		float r = mid + (right - mid) * t;
 		float gap = 6f / unit * t;
-		panel(context, x0, y0, l, y1, radius, color, edge);
-		panel(context, r, y0, x1, y1, radius, color, edge);
 		float top = y0 + (bottomTop - y0) * t;
-		if (r - l - gap * 2f >= 1f && y1 - top >= 1f) {
-			panel(context, l + gap, top, r - gap, y1, radius, color, edge);
-		}
+		boolean between = r - l - gap * 2f >= 1f;
+		return new float[][] {
+				{x0, y0, l, y1, l - left, 0f},
+				{r, y0, x1, y1, r - right, 0f},
+				{l + gap, top, between ? r - gap : l + gap, y1, 0f, top - bottomTop}};
 	}
 
 	private static void panel(DrawContext context, float x0, float y0, float x1, float y1, int radius, int color, int edge) {
@@ -738,6 +749,123 @@ public abstract class VeloWindow extends Screen {
 		return windowY + windowHeight - PADDING;
 	}
 
+	private void drawPageIn(DrawContext context, float[] region, boolean carried, float delta, int alpha, boolean scene, float sideDx,
+			net.veloclient.velo.client.gui.title.ScreenLook.Menu look) {
+		int x0 = Math.round(region[0]);
+		int y0 = Math.round(region[1]);
+		int x1 = Math.round(region[2]);
+		int y1 = Math.round(region[3]);
+		if (x1 <= x0 || y1 <= y0) {
+			return;
+		}
+		context.enableScissor(x0, y0, x1, y1);
+		context.getMatrices().pushMatrix();
+		if (carried) {
+			context.getMatrices().translate(region[4], region[5]);
+		}
+		try {
+			drawPage(context, -10_000, -10_000, delta, alpha, scene, sideDx, look);
+		} finally {
+			context.getMatrices().popMatrix();
+			context.disableScissor();
+		}
+	}
+
+	/** The header, close button and content of this page. */
+	private void drawPage(DrawContext context, int mouseX, int mouseY, float delta, int alpha, boolean scene, float sideDx,
+			net.veloclient.velo.client.gui.title.ScreenLook.Menu look) {
+		Theme theme = ThemeManager.active();
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(-sideDx, 0f);
+		renderHeader(context, mouseX, mouseY, alpha);
+		context.getMatrices().popMatrix();
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(sideDx, 0f);
+		if (openProgress > 0.4f || scene) {
+			renderHeaderExtras(context, mouseX, mouseY);
+		}
+
+		long now = System.nanoTime();
+		float dt = VeloStyle.frameDelta(lastFrameNanos, now);
+		lastFrameNanos = now;
+		boolean closeHovered = isOverClose(mouseX, mouseY);
+		closeHover = VeloAnim.step(closeHover, closeHovered ? 1f : 0f, dt);
+		int closeX = closeButtonX();
+		int closeY = closeButtonY();
+		if (!pageHeader()) {
+		VeloDraw.fillRounded(context, closeX, closeY, CLOSE_SIZE, CLOSE_SIZE, glassLook() ? CLOSE_SIZE / 2f : 5,
+				VeloAnim.lerpArgb(VeloUi.withAlpha(0xFFFFFFFF, Math.round((glassLook() ? 0x1A : 0x0D) * openProgress)),
+						VeloUi.withAlpha(0xFFE5484D, Math.round(0xD0 * openProgress)), closeHover));
+		int glyph = VeloAnim.lerpArgb(VeloUi.withAlpha(theme.text(), Math.round(0xB0 * openProgress)),
+				VeloUi.withAlpha(0xFFFFFFFF, alpha), closeHover);
+		VeloDraw.cross(context, closeX + CLOSE_SIZE / 2f, closeY + CLOSE_SIZE / 2f, 7.5f, 1.6f, glyph);
+		}
+		context.getMatrices().popMatrix();
+
+		String railId = shell() ? ((MenuPage) this).railId() : null;
+		if (railId != null) {
+			MenuShell.draw(context, shellState, windowX + PADDING, windowY + HEADER_HEIGHT + PADDING, contentBottom(), railId, mouseX, mouseY,
+					openProgress);
+		}
+		if (openProgress > 0.4f || scene) {
+			// a page switched to from the rail slides in from the direction you moved; the frame and rail stay put
+			float slide = railId != null && look.pages.equals("slide") ? MenuShell.slideIn(railId) : 0f;
+			if (slide != 0f) {
+				context.getMatrices().pushMatrix();
+				context.getMatrices().translate(0f, slide);
+			}
+			// After a tab switch the new page glides in from the side it came from (down/up for the Locker's slot
+			// column, right/left for header tabs), clipped to the page so nothing spills over the frame.
+			float glide = 1f - pageIn();
+			int[] glideArea = glide > 0f && !hasStage() && (slideX != 0 || slideY != 0) ? pageArea() : null;
+			fixedStripRight = Integer.MIN_VALUE;
+			pageOffsetX = glideArea == null ? 0f : glide * SLIDE_PX * slideX;
+			pageOffsetY = glideArea == null ? 0f : glide * SLIDE_PX * slideY;
+			int fold = sideShift();
+			if (fold != 0) {
+				context.enableScissor(windowX, windowY, windowX + windowWidth, windowY + windowHeight);
+				context.getMatrices().pushMatrix();
+				context.getMatrices().translate(fold, 0f);
+			}
+			if (glideArea != null) {
+				context.enableScissor(glideArea[0], glideArea[1], glideArea[0] + glideArea[2], glideArea[1] + glideArea[3]);
+				context.getMatrices().pushMatrix();
+				context.getMatrices().translate(pageOffsetX, pageOffsetY);
+			}
+			context.getMatrices().pushMatrix();
+			context.getMatrices().translate(sideDx, 0f);
+			try {
+				if (showingSkeleton()) {
+					if (!scene) {
+						drawSkeleton(context);
+					}
+				} else {
+					renderContentLayer(context, mouseX, mouseY, delta);
+					super.render(context, mouseX, mouseY, delta);
+					renderOverlayLayer(context, mouseX, mouseY, delta);
+				}
+			} finally {
+				context.getMatrices().popMatrix();
+				if (glideArea != null) {
+					context.getMatrices().popMatrix();
+					context.disableScissor();
+				}
+				if (fold != 0) {
+					context.getMatrices().popMatrix();
+					context.disableScissor();
+				}
+				pageOffsetX = 0f;
+				pageOffsetY = 0f;
+			}
+			if (slide != 0f) {
+				context.getMatrices().popMatrix();
+			}
+			if (railId != null) {
+				MenuShell.drawLabels(context, this.textRenderer, shellState, mouseX, mouseY);
+			}
+		}
+	}
+
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		renderBackgroundFirst(context, mouseX, mouseY, delta);
@@ -846,14 +974,6 @@ public abstract class VeloWindow extends Screen {
 		}
 		if (splitNow > 0.001f) {
 			hole = null;
-		}
-		// how far the morph still has to go: content waits for its panel to be nearly in place
-		boolean morphing = !bare && !overScene() && (open != null ? splitNow < 0.7f : splitNow > 0.3f);
-		if (morphing) {
-			morphHeld = true;
-		} else if (morphHeld) {
-			morphHeld = false;
-			restartPageIn();
 		}
 		int veil = menuVeil();
 		int dimMax = unified || splitNow > 0.001f ? Math.round((veil >>> 24) * (1f - splitNow))
@@ -1029,101 +1149,35 @@ public abstract class VeloWindow extends Screen {
 		}
 		} else if (!bare && open != null) {
 			drawSheets(context, open, navWidth, radius, panelPush());
+		} else if (bare && open != null) {
+			// straight over the title's bright sky the items' words could not be read: the same dark sheet as the loadouts
+			int left = open[0] + open[2] + STAGE_GAP - 8;
+			int top = open[1] - 8;
+			net.veloclient.velo.client.gui.title.TitleKit.sheet(context, left, top, contentX() + contentWidth() + 8 - left,
+					contentBottom() + 4 - top, Math.max(radius, 12), VeloUi.withAlpha(net.veloclient.velo.client.gui.title.TitleKit.SHEET,
+							Math.round(0x94 * openProgress)));
 		}
 		windowWidth = fullWidth;
 
 		windowX += navWidth;
 		windowWidth -= navWidth;
-		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(-sideDx, 0f);
-		if (!morphing) {
-			renderHeader(context, mouseX, mouseY, alpha);
-		}
-		context.getMatrices().popMatrix();
-		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(sideDx, 0f);
-		if ((openProgress > 0.4f || scene) && !morphing) {
-			renderHeaderExtras(context, mouseX, mouseY);
-		}
-
-		long now = System.nanoTime();
-		float dt = VeloStyle.frameDelta(lastFrameNanos, now);
-		lastFrameNanos = now;
-		boolean closeHovered = isOverClose(mouseX, mouseY);
-		closeHover = VeloAnim.step(closeHover, closeHovered ? 1f : 0f, dt);
-		int closeX = closeButtonX();
-		int closeY = closeButtonY();
-		if (!pageHeader()) {
-		VeloDraw.fillRounded(context, closeX, closeY, CLOSE_SIZE, CLOSE_SIZE, glassLook() ? CLOSE_SIZE / 2f : 5,
-				VeloAnim.lerpArgb(VeloUi.withAlpha(0xFFFFFFFF, Math.round((glassLook() ? 0x1A : 0x0D) * openProgress)),
-						VeloUi.withAlpha(0xFFE5484D, Math.round(0xD0 * openProgress)), closeHover));
-		int glyph = VeloAnim.lerpArgb(VeloUi.withAlpha(theme.text(), Math.round(0xB0 * openProgress)),
-				VeloUi.withAlpha(0xFFFFFFFF, alpha), closeHover);
-		VeloDraw.cross(context, closeX + CLOSE_SIZE / 2f, closeY + CLOSE_SIZE / 2f, 7.5f, 1.6f, glyph);
-		}
-		context.getMatrices().popMatrix();
-
-		String railId = shell() ? ((MenuPage) this).railId() : null;
-		if (railId != null) {
-			MenuShell.draw(context, shellState, windowX + PADDING, windowY + HEADER_HEIGHT + PADDING, contentBottom(), railId, mouseX, mouseY,
-					openProgress);
-		}
-		if ((openProgress > 0.4f || scene) && !morphing) {
-			// a page switched to from the rail slides in from the direction you moved; the frame and rail stay put
-			float slide = railId != null && look.pages.equals("slide") ? MenuShell.slideIn(railId) : 0f;
-			if (slide != 0f) {
-				context.getMatrices().pushMatrix();
-				context.getMatrices().translate(0f, slide);
+		if (splitting && splitNow < 0.999f) {
+			// Locker/Store morph: the window stands, its content is carried and uncovered by the moving panels (never a fade)
+			float x0 = windowX - navWidth;
+			float[][] regions = splitRegions(x0, windowY, x0 + fullWidth, windowY + windowHeight, 1f / dense(), splitNow);
+			boolean toSplit = open != null;
+			for (float[] region : regions) {
+				drawPageIn(context, region, toSplit, delta, alpha, scene, sideDx, look);
 			}
-			// After a tab switch the new page glides in from the side it came from (down/up for the Locker's slot
-			// column, right/left for header tabs), clipped to the page so nothing spills over the frame.
-			float glide = 1f - pageIn();
-			int[] glideArea = glide > 0f && !hasStage() && (slideX != 0 || slideY != 0) ? pageArea() : null;
-			fixedStripRight = Integer.MIN_VALUE;
-			pageOffsetX = glideArea == null ? 0f : glide * SLIDE_PX * slideX;
-			pageOffsetY = glideArea == null ? 0f : glide * SLIDE_PX * slideY;
-			int fold = sideShift();
-			if (fold != 0) {
-				context.enableScissor(windowX, windowY, windowX + windowWidth, windowY + windowHeight);
-				context.getMatrices().pushMatrix();
-				context.getMatrices().translate(fold, 0f);
+			if (toSplit) {
+				// the opening between the panels uncovers what stands there (the player), in place
+				float[] l = regions[0];
+				float[] r = regions[1];
+				float[] bottom = regions[2];
+				drawPageIn(context, new float[] {l[2], windowY, r[0], bottom[1], 0f, 0f}, false, delta, alpha, scene, sideDx, look);
 			}
-			if (glideArea != null) {
-				context.enableScissor(glideArea[0], glideArea[1], glideArea[0] + glideArea[2], glideArea[1] + glideArea[3]);
-				context.getMatrices().pushMatrix();
-				context.getMatrices().translate(pageOffsetX, pageOffsetY);
-			}
-			context.getMatrices().pushMatrix();
-			context.getMatrices().translate(sideDx, 0f);
-			try {
-				if (showingSkeleton()) {
-					if (!scene) {
-						drawSkeleton(context);
-					}
-				} else {
-					renderContentLayer(context, mouseX, mouseY, delta);
-					super.render(context, mouseX, mouseY, delta);
-					renderOverlayLayer(context, mouseX, mouseY, delta);
-				}
-			} finally {
-				context.getMatrices().popMatrix();
-				if (glideArea != null) {
-					context.getMatrices().popMatrix();
-					context.disableScissor();
-				}
-				if (fold != 0) {
-					context.getMatrices().popMatrix();
-					context.disableScissor();
-				}
-				pageOffsetX = 0f;
-				pageOffsetY = 0f;
-			}
-			if (slide != 0f) {
-				context.getMatrices().popMatrix();
-			}
-			if (railId != null) {
-				MenuShell.drawLabels(context, this.textRenderer, shellState, mouseX, mouseY);
-			}
+		} else {
+			drawPage(context, mouseX, mouseY, delta, alpha, scene, sideDx, look);
 		}
 
 		if (navWidth > 0) {

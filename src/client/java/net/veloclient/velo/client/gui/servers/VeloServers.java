@@ -70,6 +70,22 @@ public final class VeloServers {
 		}
 	}
 
+	/** Which of Essential's tabs is showing: 0 own servers, 1 friends, 2 discover. */
+	static int essentialTab() {
+		if (Boolean.getBoolean("velo.test.essentialTab")) {
+			return 1;
+		}
+		if (!ESSENTIAL) {
+			return 0;
+		}
+		try {
+			Class<?> config = Class.forName("gg.essential.config.EssentialConfig");
+			return (int) config.getMethod("getCurrentMultiplayerTab").invoke(config.getField("INSTANCE").get(null));
+		} catch (ReflectiveOperationException | LinkageError e) {
+			return -1;
+		}
+	}
+
 	/** Dev checks: skin what was added to a screen after it opened. */
 	public static void reskin(Screen screen) {
 		VeloSkin.skin(screen);

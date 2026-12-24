@@ -122,14 +122,14 @@ public final class TitleKit {
 		float radius = Math.min(h / 2f, m(14));
 		int accent = accent() & 0xFFFFFF;
 		boolean main = primary && widget.active;
-		sheet(context, x, y, w, h, radius, !widget.active ? 0x6E11131A : main ? 0xE6000000 | accent : 0xC011131A);
+		sheet(context, x, y, w, h, radius, !widget.active ? 0x9C11131A : main ? 0xE6000000 | accent : 0xC011131A);
 		if (grow > 0.01f) {
 			VeloDraw.fillRounded(context, x, y, w, h, radius, Math.round(grow * (main ? 0x2A : 0x1A)) << 24 | 0xFFFFFF);
 			if (!main) {
 				VeloDraw.strokeRounded(context, x, y, w, h, radius, 1f, Math.round(grow * 0x48) << 24 | 0xFFFFFF);
 			}
 		}
-		int color = !widget.active ? 0xFF6C6E76 : main ? ink(accent) : VeloAnim.lerpArgb(0xFFD6D8DE, 0xFFFFFFFF, grow);
+		int color = !widget.active ? 0xFF8B8E97 : main ? ink(accent) : VeloAnim.lerpArgb(0xFFD6D8DE, 0xFFFFFFFF, grow);
 		int iconColor = danger && over ? 0xFFFF6B75 : color;
 		if (icon != null && iconOnly) {
 			MenuKit.icon(context, icon, x + (w - 10) / 2, y + (h - 10) / 2, 10, iconColor);

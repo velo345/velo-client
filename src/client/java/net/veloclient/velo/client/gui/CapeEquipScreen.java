@@ -475,14 +475,12 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		String headwear = headCount == 0 ? "None" : headCount + (headCount == 1 ? " item" : " items");
 		String[][] rows = {{"Skin", skin == null || skin.isEmpty() ? "Your skin" : skin, "skins"}, {"Cloaks", cape, "capes"},
 				{"Wings", wings, "wings"}, {"Auras", aura, "bolt"}, {"Name style", name, "theme_editor"}, {"Emotes", emotes, "emotes"},
-				{"Kill effect", killFx, "skull"}, {"Headwear", headwear, "hat"}, {"Bodywear", wear, "d_shirt"}};
+				{"Kill FX", killFx, "skull"}, {"Headwear", headwear, "hat"}, {"Bodywear", wear, "d_shirt"}};
 		if (!EXTRA_TABS.isEmpty()) {
 			String[][] all = java.util.Arrays.copyOf(rows, rows.length + EXTRA_TABS.size());
 			for (int i = 0; i < EXTRA_TABS.size(); i++) {
 				ExtraTab extra = EXTRA_TABS.get(i);
-				String label = extra.slotLabel();
-				label = label.isEmpty() ? label : label.charAt(0) + label.substring(1).toLowerCase(java.util.Locale.ROOT);
-				all[rows.length + i] = new String[] {label, extra.value().get(), extra.icon()};
+				all[rows.length + i] = new String[] {extra.tab(), extra.value().get(), extra.icon()};
 			}
 			rows = all;
 		}
@@ -631,7 +629,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 			String label = c[4] >= 0 ? looks.get(c[4]).name() : "+ Save current";
 			VeloDraw.fillRounded(context, c[0], c[1], c[2], c[3], 8, worn ? net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF323337, 0x30FFFFFF) : hovered ? net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF26272B, 0x1CFFFFFF) : 0x00000000);
 			VeloDraw.strokeRounded(context, c[0], c[1], c[2], c[3], 8, worn ? VeloUi.withAlpha(MenuKit.accent(), 0x90) : hovered ? 0x30FFFFFF : 0x1CFFFFFF);
-			MenuKit.text(context, font, MenuKit.fit(font, MenuKit.uiBold(label), c[2] - 12), c[0] + 7, c[1] + 4, worn || hovered ? MenuKit.TEXT : 0xFFB3A8A9);
+			MenuKit.text(context, font, MenuKit.fit(font, MenuKit.uiBold(label), c[2] - 12), c[0] + 7, c[1] + 4, worn || hovered ? MenuKit.TEXT : MenuKit.TEXT_2);
 		}
 	}
 

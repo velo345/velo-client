@@ -109,7 +109,7 @@ public abstract class VeloPopup extends VeloWindow {
 			int radius = VeloStyle.classic() ? 12 : 14;
 			VeloDraw.shadow(context, windowX, windowY, windowWidth, windowHeight, radius, 3, 3, Math.round(0x70 * eased) << 24);
 			int ground = VeloStyle.classic() ? VeloStyle.classicGround() : 0xFF17171B;
-			VeloDraw.fillRounded(context, windowX, windowY, windowWidth, windowHeight, radius, VeloUi.withAlpha(ground, Math.round(0xF4 * eased)));
+			VeloDraw.fillRounded(context, windowX, windowY, windowWidth, windowHeight, radius, VeloUi.withAlpha(ground, Math.round(0xFF * eased)));
 			VeloDraw.strokeRounded(context, windowX, windowY, windowWidth, windowHeight, radius, VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x24 * eased)));
 		}
 		if (eased > 0.4f) {

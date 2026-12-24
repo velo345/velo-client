@@ -1568,8 +1568,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 
 		// content settles into the glass once it has most of its shape
 		float shown = contentShown() * (growing() ? clamp01((openAnim - 0.3f) / 0.45f) : 1f);
-		if (splitNow > 0.3f) {
-			shown = 0f;   // the panels are still closing into one
+		boolean splitting = splitNow > 0.001f;
+		if (splitting) {
+			shown = 1f;   // coming back from the Locker/Store: the closing panels uncover the content, no fade
 		}
 		float pa = a * shown * clamp01(1f - e * 2.2f);
 		float fa = a * shown * clamp01((e - 0.45f) * 2.2f);
@@ -1615,6 +1616,24 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 
 	private void layout(DrawContext c, boolean full, float x, float y, float w, float h, float a) {
 		boolean live = full == expanded;
+		if (splitNow <= 0.001f) {
+			layoutIn(c, full, live, x, y, w, h, a);
+			return;
+		}
+		// still split: the content is only there where a panel is
+		int n = hits.size();
+		for (float[] region : net.veloclient.velo.client.gui.window.VeloWindow.splitRegions(x, y, x + w, y + h, k, splitNow)) {
+			if (region[2] - region[0] < 1f || region[3] - region[1] < 1f) {
+				continue;
+			}
+			hits.subList(n, hits.size()).clear();
+			clip(c, region[0], region[1], region[2] - region[0], region[3] - region[1]);
+			layoutIn(c, full, live, x, y, w, h, a);
+			unclip(c);
+		}
+	}
+
+	private void layoutIn(DrawContext c, boolean full, boolean live, float x, float y, float w, float h, float a) {
 		int n = hits.size();
 		clip(c, x, y, w, h);
 		if (full) {
@@ -2185,16 +2204,17 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			boolean on = navActive != null ? id.equals(navActive)
 					: id.equals("modules") && search.isEmpty();
 			boolean hover = inside(x + 8f, iy, w - 16f, ih);
-			float ht = animTo("side:" + id, hover && !on ? 1f : 0f, 14f);
+			float ht = animTo("side:" + id, hover && !on ? 1f : 0f, 0.95f);
 			if (ht > 0.01f) {
-				rect(c, x + 8f, iy, w - 16f, ih, 7f, 0x24FFFFFF, a * ht);
+				// the fill grows out of the row's middle and stays inside the row: the icon and name never move
+				float grow = (1f - ht) * 6f;
+				rect(c, x + 8f + grow, iy, w - 16f - grow * 2f, ih, 7f, 0x38FFFFFF, a * ht);
 			}
-			int ink = on || hover ? WHITE : TEXT_2;
+			int ink = on ? WHITE : VeloAnim.lerpArgb(TEXT_2, WHITE, ht);
 			float size = Math.min(12f, ih - 4f);
-			float shift = named ? ht * 1.5f : 0f;
-			icon(c, row[1], (named ? x + 16f + shift : x + (w - size) / 2f), iy + (ih - size) / 2f, size, ink, a);
+			icon(c, row[1], named ? x + 16f : x + (w - size) / 2f, iy + (ih - size) / 2f, size, ink, a);
 			if (named) {
-				text(c, B(row[2]), x + 34f + shift, iy + (ih - 8f) / 2f, ink, a);
+				text(c, B(row[2]), x + 34f, iy + (ih - 8f) / 2f, ink, a);
 			} else if (hover) {
 				tip = row[2];
 				tipY = iy + (ih - 17f) / 2f;
@@ -2595,7 +2615,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		int ink = on ? WHITE : hover ? 0xFFB9BAC0 : 0xFF85868E;
 		moduleIcon(c, m, x + (w - is) / 2f, y + (h - CARD_STRIP - is) / 2f, is, ink, a);
 		int rest = blocked ? BLOCKED : stripHover ? WHITE : 0xFFB9BAC0;
-		int lit = blocked ? BLOCKED : lightAccent() ? WHITE : onAcc();
+		int lit = blocked ? BLOCKED : onAcc();   // a light accent fills the strip solid: dark words on it, never white on grey
 		if (p <= 0f || p >= 1f) {
 			whole(c, m.displayName(), true, x + 6f, stripY + 10f, w - 12f, true, p >= 1f ? lit : rest, a);
 		} else {
@@ -2659,9 +2679,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		float py = cy * scale;
 		float r = radius * scale;
 		int accent = acc();
-		// see-through enough to stay glass; a light accent stays faint so the white name on it still reads
+		// see-through enough to stay glass; a light accent is nearly solid, like the picked tab, so its dark name reads over any sky
 		boolean light = lightAccent();
-		int fill = alpha(VeloUi.withAlpha(accent, light ? 0x4C : 0xA0), a);
+		int fill = alpha(VeloUi.withAlpha(accent, light ? 0xE6 : 0xA0), a);
 		int top = alpha(VeloUi.withAlpha(VeloAnim.lerpArgb(accent, 0xFFFFFFFF, 0.6f), 0xB8), a);
 		ModuleScenes.push(c);
 		c.getMatrices().translate(x, y);

@@ -22,6 +22,8 @@ import java.util.Locale;
 public final class BundleScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private static final int GAP = 10;
+	private static final int CARD_W = 140;
+	private static final int INFO_W = 210;
 
 	private final StoreClient.Bundle bundle;
 	private String status = "";
@@ -29,12 +31,26 @@ public final class BundleScreen extends net.veloclient.velo.client.gui.window.Ve
 	private boolean busy;
 
 	public BundleScreen(Screen parent, StoreClient.Bundle bundle) {
-		super(parent, Text.literal(bundle.name()), 760, 440);
+		// the popup is as big as what is in it: up to three cards per row beside the info column
+		super(parent, Text.literal(bundle.name()), 16 * 2 + INFO_W + 20 + columns(bundle) * (CARD_W + GAP) - GAP,
+				30 + 16 * 2 + Math.max(176, rows(bundle) * (cardHeight(CARD_W) + GAP) - GAP));
 		this.bundle = bundle;
 	}
 
+	private static int columns(StoreClient.Bundle bundle) {
+		return Math.max(1, Math.min(3, bundle.items().size()));
+	}
+
+	private static int rows(StoreClient.Bundle bundle) {
+		return Math.max(1, Math.min(2, (bundle.items().size() + 2) / 3));
+	}
+
+	private static int cardHeight(int cardW) {
+		return cardW * 3 / 4 + StoreCard.INFO_H;
+	}
+
 	private int infoWidth() {
-		return Math.min(250, contentWidth() * 2 / 5);
+		return Math.min(INFO_W, contentWidth() * 2 / 5);
 	}
 
 	@Override
@@ -57,9 +73,9 @@ public final class BundleScreen extends net.veloclient.velo.client.gui.window.Ve
 		// The items, as cards.
 		int gx = cx + infoW + 20;
 		int gw = cx + contentWidth() - gx;
-		int columns = Math.max(1, Math.min(3, (gw + GAP) / (130 + GAP)));
+		int columns = columns(bundle);
 		int cardW = (gw - (columns - 1) * GAP) / columns;
-		int cardH = Math.min((contentBottom() - y - GAP) / 2, cardW * 3 / 4 + StoreCard.INFO_H);
+		int cardH = Math.min((contentBottom() - y - (rows(bundle) - 1) * GAP) / rows(bundle), cardHeight(cardW));
 		List<String> items = bundle.items();
 		for (int i = 0; i < items.size(); i++) {
 			ClickableWidget card = StoreItems.card(this, items.get(i), cardW, cardH);
@@ -105,32 +121,11 @@ public final class BundleScreen extends net.veloclient.velo.client.gui.window.Ve
 		VeloDraw.fillRounded(context, x, y, tagW, 11, 3, (MenuKit.accent() & 0xFFFFFF) | 0x40000000);
 		MenuKit.text(context, this.textRenderer, tag, x + 5, y + 3, MenuKit.accentText());
 		y += 20;
-		Text title = MenuKit.displayLg(bundle.name());
-		if (this.textRenderer.getWidth(title) > w) {
-			title = MenuKit.display(bundle.name());
-		}
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, title, w), x, y, MenuKit.TEXT);
-		y += MenuKit.H_DISPLAY_LG + 10;
 		List<Text> lines = MenuKit.wrap(this.textRenderer, bundle.description(), MenuKit::ui, w);
-		for (int i = 0; i < Math.min(6, lines.size()); i++) {
+		for (int i = 0; i < Math.min((contentBottom() - y - 52) / 11, lines.size()); i++) {
 			MenuKit.text(context, this.textRenderer, lines.get(i), x, y, MenuKit.TEXT_2);
 			y += 11;
 		}
-		y += 10;
-		// What's in it: a picture per item, ticked when you own it.
-		int size = 26;
-		int ix = x;
-		for (String id : bundle.items()) {
-			if (ix + size > x + w) {
-				break;
-			}
-			StoreItems.drawArt(context, id, ix, y, size);
-			if (StoreItems.owns(id)) {
-				VeloDraw.fillCircle(context, ix + size - 4f, y + 4f, 4f, MenuKit.GREEN);
-			}
-			ix += size + 5;
-		}
-		y += size + 14;
 		// Price: today's bundle price, the items' total struck through, and the saving.
 		int separate = StoreItems.separatePrice(bundle);
 		int py = contentBottom() - 24 - 22;

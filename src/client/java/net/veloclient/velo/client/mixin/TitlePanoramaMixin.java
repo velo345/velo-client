@@ -60,6 +60,9 @@ public abstract class TitlePanoramaMixin {
 					|| dialog instanceof net.minecraft.client.gui.screen.world.EditWorldScreen
 					|| dialog instanceof net.minecraft.client.gui.screen.ConfirmScreen) {
 				net.veloclient.velo.client.gui.window.MenuScene.besideDialog(context, dialog.width, dialog.height, 165);
+			} else if (net.veloclient.velo.client.gui.servers.VeloSkin.titleOptions(dialog)) {
+				// options: two columns of buttons (310 wide), you stand to the right of them
+				net.veloclient.velo.client.gui.window.MenuScene.besideDialog(context, dialog.width, dialog.height, 175);
 			} else {
 				net.veloclient.velo.client.gui.window.MenuScene.draw(context, dialog.width, dialog.height, 0.5f);
 			}
@@ -100,6 +103,9 @@ public abstract class TitlePanoramaMixin {
 					|| dialog instanceof net.minecraft.client.gui.screens.worldselection.EditWorldScreen
 					|| dialog instanceof net.minecraft.client.gui.screens.ConfirmScreen) {
 				net.veloclient.velo.client.gui.window.MenuScene.besideDialog(context, dialog.width, dialog.height, 165);
+			} else if (net.veloclient.velo.client.gui.servers.VeloSkin.titleOptions(dialog)) {
+				// options: two columns of buttons (310 wide), you stand to the right of them
+				net.veloclient.velo.client.gui.window.MenuScene.besideDialog(context, dialog.width, dialog.height, 175);
 			} else {
 				net.veloclient.velo.client.gui.window.MenuScene.draw(context, dialog.width, dialog.height, 0.5f);
 			}
