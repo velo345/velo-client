@@ -15,12 +15,12 @@ import java.util.OptionalDouble;
 final class VeloGizmoLayers {
 
 	private static final RenderPipeline LINES_NO_DEPTH = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.RENDERTYPE_LINES_SNIPPET)
-			.withLocation("velo-client:pipeline/gizmo_lines_no_depth")
+			.withLocation(net.minecraft.util.Identifier.of("velo-client", "pipeline/gizmo_lines_no_depth"))
 			.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
 			.withDepthWrite(false)
 			.build());
 	private static final RenderPipeline FILLED_NO_DEPTH = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
-			.withLocation("velo-client:pipeline/gizmo_filled_no_depth")
+			.withLocation(net.minecraft.util.Identifier.of("velo-client", "pipeline/gizmo_filled_no_depth"))
 			.withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.TRIANGLE_STRIP)
 			.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
 			.withDepthWrite(false)

@@ -112,6 +112,15 @@ public final class ScreenshotTour {
 				}});
 				steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.world.SelectWorldScreen(title))});
 				steps.add(new Object[] {40, (Runnable) () -> shot(client, "boot-worlds")});
+				// then into the world that is there: HUD, R-Shift, Esc, and back out to the title
+				steps.add(new Object[] {2, (Runnable) () -> client.createIntegratedServerLoader().start("New World", () -> { })});
+				steps.add(new Object[] {500, (Runnable) () -> shot(client, "hud")});
+				steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen())});
+				steps.add(new Object[] {40, (Runnable) () -> shot(client, "rshift")});
+				steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))});
+				steps.add(new Object[] {40, (Runnable) () -> shot(client, "pause")});
+				steps.add(new Object[] {2, (Runnable) () -> clickButton(client, "Save and Quit to Title")});
+				steps.add(new Object[] {200, (Runnable) () -> shot(client, "title-after")});
 				//?} else {
 				/*// 26.x: the screens over the title, leaving a list by Esc (once and twice), then a fresh world with R-Shift and Esc
 				java.util.function.BiConsumer<Integer, Runnable> add = (ticks, run) -> steps.add(new Object[] {ticks, run});
@@ -169,6 +178,12 @@ public final class ScreenshotTour {
 				add.accept(40, () -> shot(client, "pause"));
 				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player)));
 				add.accept(30, () -> shot(client, "inventory"));
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.PauseScreen(true)));
+				add.accept(40, () -> clickButton(client, "Save and Quit to Title"));
+				add.accept(200, () -> {
+					where.run();
+					shot(client, "title-after");
+				});
 				*///?}
 				steps.add(new Object[] {10, (Runnable) () -> stop(client)});
 				int[] wait = {0};
