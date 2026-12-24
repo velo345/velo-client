@@ -21,7 +21,64 @@ public final class HudLook {
 	private static final int GLASS = 0xA00C0C10;
 	private static final int SOLID = 0xF0141418;
 
+	/** The Velo plate: near-solid ink, a hairline edge and one slanted accent tick. */
+	private static final int PLATE = 0xD80E0F14;
+	private static final int HAIRLINE = 0x18FFFFFF;
+
+	/** Members of a card draw no plate of their own: the card already has one. */
+	private static boolean inCard;
+
 	private HudLook() {
+	}
+
+	static void enterCard() {
+		inCard = true;
+	}
+
+	static void leaveCard() {
+		inCard = false;
+	}
+
+	private static boolean velo() {
+		HudStyleModule style = style();
+		return style != null && style.background().equals("Velo");
+	}
+
+	/** The thin slant between two members of a card ({@code column}: a short line between two rows). */
+	static void divider(DrawContext context, int x, int y, int length, boolean column) {
+		if (column) {
+			context.fill(x + padX(), y, x + length - padX(), y + 1, HAIRLINE);
+		} else if (length > 8) {
+			slant(context, x - 2, y + 4, length - 8, 0.75f, 3f, 0x50FFFFFF);
+		}
+	}
+
+	/** A leaning bar, drawn in quarter pixels so the edge stays smooth at every GUI scale. */
+	private static void slant(DrawContext context, float x, float y, float h, float w, float lean, int color) {
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(x, y);
+		context.getMatrices().scale(0.25f, 0.25f);
+		int rows = Math.round(h * 4);
+		int width = Math.max(1, Math.round(w * 4));
+		int start = 0;
+		int offset = Math.round(lean * 4);
+		for (int row = 1; row <= rows; row++) {
+			int next = row == rows ? Integer.MIN_VALUE : Math.round(lean * 4 * (rows - 1 - row) / (rows - 1));
+			if (next != offset) {
+				context.fill(offset, start, offset + width, row, color);
+				start = row;
+				offset = next;
+			}
+		}
+		context.getMatrices().popMatrix();
+	}
+
+	private static void plate(DrawContext context, int x, int y, int w, int h, int radius, boolean tick) {
+		VeloDraw.fillRounded(context, x, y, w, h, radius, PLATE);
+		VeloDraw.strokeRounded(context, x, y, w, h, radius, HAIRLINE);
+		if (tick && h >= 10) {
+			slant(context, x + 2.5f, y + 3, Math.min(h - 6, 11), 1.75f, 2f, accent());
+		}
 	}
 
 	private static HudStyleModule style() {
@@ -279,6 +336,10 @@ public final class HudLook {
 	/** A glass panel with its own corner radius (the Mouse style's body). */
 	public static void stylePanel(DrawContext context, int x, int y, int w, int h, int radius) {
 		HudStyleModule style = style();
+		if (velo()) {
+			plate(context, x, y, w, h, Math.min(radius, 4), false);
+			return;
+		}
 		if (style != null && style.background().equals("Solid")) {
 			VeloDraw.fillRounded(context, x, y, w, h, radius, SOLID);
 			VeloDraw.strokeRounded(context, x, y, w, h, radius, 0x1CFFFFFF);
@@ -291,6 +352,10 @@ public final class HudLook {
 	public static void stylePanel(DrawContext context, int x, int y, int w, int h) {
 		HudStyleModule style = style();
 		int radius = style == null || style.rounded() ? Math.min(h / 2, 6) : 2;
+		if (velo()) {
+			plate(context, x, y, w, h, Math.min(radius, 4), false);
+			return;
+		}
 		if (style != null && style.background().equals("Solid")) {
 			VeloDraw.fillRounded(context, x, y, w, h, radius, SOLID);
 			VeloDraw.strokeRounded(context, x, y, w, h, radius, 0x1CFFFFFF);
@@ -302,10 +367,14 @@ public final class HudLook {
 	/** The panel behind an element, per the style (nothing without a background). */
 	public static void panel(DrawContext context, int x, int y, int w, int h) {
 		HudStyleModule style = style();
-		if (style == null || style.background().equals("None")) {
+		if (inCard || style == null || style.background().equals("None")) {
 			return;
 		}
 		int radius = style.rounded() ? Math.min(h / 2, 7) : 2;
+		if (velo()) {
+			plate(context, x, y, w, h, Math.min(radius, 4), true);
+			return;
+		}
 		if (!style.background().equals("Solid")) {
 			glassPanel(context, x, y, w, h, radius);   // 2026-11-25: the same glass as the menus
 			return;
@@ -316,7 +385,7 @@ public final class HudLook {
 
 	/** Extra width an element gets from its panel. */
 	public static int padX() {
-		return hasBackground() ? PAD_X : 0;
+		return hasBackground() ? velo() ? PAD_X + 2 : PAD_X : 0;
 	}
 
 	public static int padY() {
@@ -325,8 +394,11 @@ public final class HudLook {
 
 	// ---- "247 FPS" ----
 
+	private static final java.util.Map<String, String> UPPER = new java.util.HashMap<>();
+
+	/** Units in small capitals on the Velo plate ("240 FPS", "18 MS"). */
 	private static Text unitText(String unit) {
-		return label(unit);
+		return label(velo() ? UPPER.computeIfAbsent(unit, u -> u.toUpperCase(java.util.Locale.ROOT)) : unit);
 	}
 
 	public static int statWidth(String value, String unit) {

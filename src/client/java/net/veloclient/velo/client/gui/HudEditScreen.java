@@ -8,6 +8,7 @@ import net.veloclient.velo.client.gui.title.MenuKit;
 import net.veloclient.velo.client.gui.widget.VeloUi;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.hud.HudManager;
+import net.veloclient.velo.client.hud.HudCards;
 import net.veloclient.velo.client.hud.HudModule;
 import net.veloclient.velo.client.theme.Theme;
 import net.veloclient.velo.client.theme.ThemeManager;
@@ -155,7 +156,7 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 			// the scoreboard module when the server hasn't set one) rather
 			// than a real zero-size element, so it's skipped here instead of
 			// showing an empty, meaningless draggable box.
-			if (module instanceof HudModule hud && hud.isEnabled() && hud.width() > 0 && hud.height() > 0) {
+			if (module instanceof HudModule hud && hud.isEnabled() && hud.width() > 0 && hud.height() > 0 && !HudCards.isFollower(hud)) {
 				modules.add(hud);
 			}
 		}
@@ -189,11 +190,39 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 	}
 
 	private int scaledWidth(HudModule hud) {
-		return Math.round(hud.width() * hud.position().scale());
+		return Math.round(HudCards.width(hud) * hud.position().scale());
 	}
 
 	private int scaledHeight(HudModule hud) {
-		return Math.round(hud.height() * hud.position().scale());
+		return Math.round(HudCards.height(hud) * hud.position().scale());
+	}
+
+	/** The element under the mouse that the dragged one would join, or null. */
+	private HudModule dropTarget(int mouseX, int mouseY) {
+		if (dragging == null || redstone() || f3Editing() != null || dragging instanceof net.veloclient.velo.client.hud.AnchoredHud) {
+			return null;
+		}
+		for (HudModule hud : enabledHudModules()) {
+			if (hud == dragging || hud instanceof net.veloclient.velo.client.hud.AnchoredHud) {
+				continue;
+			}
+			int w = scaledWidth(hud);
+			int h = scaledHeight(hud);
+			if (isInside(mouseX, mouseY, hud.position().resolveX(this.width, w), hud.position().resolveY(this.height, h), w, h)) {
+				return hud;
+			}
+		}
+		return null;
+	}
+
+	/** Where on the target the drop would go: a column when the mouse is over its top or bottom edge. */
+	private boolean[] dropSide(HudModule target, int mouseX, int mouseY) {
+		int w = scaledWidth(target);
+		int h = scaledHeight(target);
+		float fx = (mouseX - target.position().resolveX(this.width, w)) / (float) Math.max(1, w) - 0.5f;
+		float fy = (mouseY - target.position().resolveY(this.height, h)) / (float) Math.max(1, h) - 0.5f;
+		boolean column = HudCards.isCard(target) ? target.position().cardColumn() : Math.abs(fy) > Math.abs(fx) * 0.8f;
+		return new boolean[] {column, column ? fy < 0 : fx < 0};
 	}
 
 	private final List<net.veloclient.velo.client.gui.widget.VeloUi.Hit> toolbarHits = new ArrayList<>();
@@ -256,7 +285,13 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 					int badgeY = y + 1;
 					boolean badgeHovered = isInside(mouseX, mouseY, badgeX, badgeY, BADGE_SIZE, BADGE_SIZE);
 					VeloDraw.fillCircle(context, badgeX + BADGE_SIZE / 2f, badgeY + BADGE_SIZE / 2f, BADGE_SIZE / 2f, badgeHovered ? 0xFFFF4D5A : 0xD0202027);
-					VeloDraw.cross(context, badgeX + BADGE_SIZE / 2f, badgeY + BADGE_SIZE / 2f, 4f, 1.2f, 0xFFFFFFFF);
+					if (HudCards.isCard(hud)) {
+						// a card: the badge takes it apart again (two bars)
+						context.fill(badgeX + 3, badgeY + 3, badgeX + 5, badgeY + BADGE_SIZE - 3, 0xFFFFFFFF);
+						context.fill(badgeX + BADGE_SIZE - 5, badgeY + 3, badgeX + BADGE_SIZE - 3, badgeY + BADGE_SIZE - 3, 0xFFFFFFFF);
+					} else {
+						VeloDraw.cross(context, badgeX + BADGE_SIZE / 2f, badgeY + BADGE_SIZE / 2f, 4f, 1.2f, 0xFFFFFFFF);
+					}
 				}
 				int handleX = x + w - HANDLE_SIZE / 2 + 2;
 				int handleY = y + h - HANDLE_SIZE / 2 + 2;
@@ -265,9 +300,24 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 				VeloDraw.fillCircle(context, handleX + HANDLE_SIZE / 2f, handleY + HANDLE_SIZE / 2f, handleHovered ? 2.5f : 2f, 0xFFFFFFFF);
 			}
 		}
+		HudModule target = dropTarget(mouseX, mouseY);
+		if (target != null) {
+			int w = scaledWidth(target);
+			int h = scaledHeight(target);
+			int x = target.position().resolveX(screenWidth, w);
+			int y = target.position().resolveY(screenHeight, h);
+			boolean[] side = dropSide(target, mouseX, mouseY);
+			VeloDraw.strokeRounded(context, x - 3, y - 3, w + 6, h + 6, 5, accent);
+			// the insertion line where it will sit on the card
+			if (side[0]) {
+				VeloDraw.fillRounded(context, x - 3, side[1] ? y - 5 : y + h + 3, w + 6, 2, 1, accent);
+			} else {
+				VeloDraw.fillRounded(context, side[1] ? x - 5 : x + w + 3, y - 3, 2, h + 6, 1, accent);
+			}
+		}
 		// Name and size of the one you're on, in a chip above it (below it at the very top).
 		if (labelled != null) {
-			Text name = MenuKit.uiBold(labelled.displayName());
+			Text name = MenuKit.uiBold(HudCards.isCard(labelled) ? "Card - right-click takes one out" : labelled.displayName());
 			Text size = MenuKit.mono(Math.round(labelled.position().scale() * 100) + "%");
 			int cw = this.textRenderer.getWidth(name) + this.textRenderer.getWidth(size) + 22;
 			int cx = Math.max(2, Math.min(screenWidth - cw - 2, labelBox[0] - 3));
@@ -309,8 +359,8 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 		int alpha = Math.round(255 * bannerOpacity);
 		String hint = redstone() ? "Redstone Mode overlay - drag to move, corner to resize"
 				: f3Editing() != null ? "F3 screen - drag to move, corner to resize - F3: back to the HUD"
-				: betterF3On() ? "Drag to move  ·  corner to resize  ·  × to hide  ·  F3: edit the F3 screen"
-				: "Drag to move  ·  corner to resize  ·  × to hide";
+				: betterF3On() ? "Drag to move  ·  drop onto another to combine  ·  corner to resize  ·  × to hide  ·  F3: edit the F3 screen"
+				: "Drag to move  ·  drop onto another to combine  ·  corner to resize  ·  × to hide";
 		Text hintText = MenuKit.ui(hint);
 		String[] labels = redstone() || f3Editing() != null ? new String[] {"Reset", "Done"} : new String[] {"HUD Style", "Reset", "Done"};
 		int buttonsW = 0;
@@ -393,7 +443,20 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 			int badgeX = x + w - BADGE_SIZE - 1;
 			int badgeY = y + 1;
 			if (f3Editing() == null && !redstone() && isInside(mouseX, mouseY, badgeX, badgeY, BADGE_SIZE, BADGE_SIZE)) {
-				hud.setEnabled(false);
+				if (HudCards.isCard(hud)) {
+					HudCards.split(hud, this.width, this.height);
+				} else {
+					hud.setEnabled(false);
+				}
+				return true;
+			}
+			if (click.button() == 1 && HudCards.isCard(hud) && isInside(mouseX, mouseY, x, y, w, h)) {
+				float scale = hud.position().scale();
+				HudModule member = HudCards.memberAt(hud, (mouseX - x) / scale, (mouseY - y) / scale);
+				if (member != null) {
+					int newY = y + h + 6 < this.height - h ? y + h + 6 : y - h - 6;
+					HudCards.leave(member, this.width > w ? x / (float) (this.width - w) : 0f, Math.max(0, newY) / (float) Math.max(1, this.height - h));
+				}
 				return true;
 			}
 			if (onResizeCorner(mouseX, mouseY, x, y, w, h)) {
@@ -433,9 +496,12 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 			int h = scaledHeight(resizing);
 			int x = resizing.position().resolveX(this.width, w);
 			int y = resizing.position().resolveY(this.height, h);
-			float fromWidth = resizing.width() > 0 ? ((float) click.x() + resizeGrabX - x) / resizing.width() : 1f;
-			float fromHeight = resizing.height() > 0 ? ((float) click.y() + resizeGrabY - y) / resizing.height() : 1f;
+			int baseWidth = HudCards.width(resizing);
+			int baseHeight = HudCards.height(resizing);
+			float fromWidth = baseWidth > 0 ? ((float) click.x() + resizeGrabX - x) / baseWidth : 1f;
+			float fromHeight = baseHeight > 0 ? ((float) click.y() + resizeGrabY - y) / baseHeight : 1f;
 			resizing.position().setScale(Math.max(fromWidth, fromHeight));
+			HudCards.sync(resizing);
 			return true;
 		}
 		if (dragging != null) {
@@ -448,6 +514,7 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 			dragging.position().set(xFraction, yFraction);
 			// Dragged by hand: from now on it stays exactly here instead of auto-stacking.
 			dragging.position().setPlaced(true);
+			HudCards.sync(dragging);
 			return true;
 		}
 		return velo$superMouseDragged(click, offsetX, offsetY);
@@ -457,6 +524,11 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 	public boolean mouseReleased(net.minecraft.client.gui.Click click) {
 		if (dragging != null) {
 			// no snapping on release: it stays exactly where it was dropped (the 1% grid made it jump)
+			HudModule target = dropTarget((int) click.x(), (int) click.y());
+			if (target != null) {
+				boolean[] side = dropSide(target, (int) click.x(), (int) click.y());
+				HudCards.join(target, dragging, side[0], side[1]);
+			}
 			dragging = null;
 			return true;
 		}

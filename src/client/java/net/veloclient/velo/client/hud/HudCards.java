@@ -1,0 +1,187 @@
+package net.veloclient.velo.client.hud;
+
+import net.minecraft.client.gui.DrawContext;
+import net.veloclient.velo.module.ModuleRegistry;
+import net.veloclient.velo.module.Module;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Several HUD elements on one card (FPS next to the coordinates, ...). Every member keeps a card id and its place in the
+ * card on its {@link HudPosition}; the first one that has something to show is the leader and stands for the whole card
+ * (position, scale, layout), the others are drawn by it.
+ */
+public final class HudCards {
+
+	/** Room between two members of a card. */
+	private static final int GAP = 1;
+
+	private HudCards() {
+	}
+
+	/** The members of {@code hud}'s card that show something right now, in order; just {@code hud} without a card. */
+	public static List<HudModule> members(HudModule hud) {
+		String card = hud.position().card();
+		if (card == null) {
+			return List.of(hud);
+		}
+		List<HudModule> members = new ArrayList<>(4);
+		for (Module module : ModuleRegistry.all()) {
+			if (module instanceof HudModule other && card.equals(other.position().card()) && other.isEnabled()
+					&& other.showsNow() && other.width() > 0 && other.height() > 0) {
+				members.add(other);
+			}
+		}
+		members.sort(Comparator.comparingInt(m -> m.position().cardOrder()));
+		return members;
+	}
+
+	/** True when another element draws this one as part of its card. */
+	public static boolean isFollower(HudModule hud) {
+		if (hud.position().card() == null) {
+			return false;
+		}
+		List<HudModule> members = members(hud);
+		return !members.isEmpty() && members.get(0) != hud;
+	}
+
+	public static boolean isCard(HudModule hud) {
+		return hud.position().card() != null && members(hud).size() > 1;
+	}
+
+	/** Unscaled width of the element, or of its whole card. */
+	public static int width(HudModule hud) {
+		List<HudModule> members = members(hud);
+		if (members.size() < 2) {
+			return hud.width();
+		}
+		boolean column = hud.position().cardColumn();
+		int total = 0;
+		for (HudModule m : members) {
+			total = column ? Math.max(total, m.width()) : total + m.width() + (total > 0 ? GAP : 0);
+		}
+		return total;
+	}
+
+	public static int height(HudModule hud) {
+		List<HudModule> members = members(hud);
+		if (members.size() < 2) {
+			return hud.height();
+		}
+		boolean column = hud.position().cardColumn();
+		int total = 0;
+		for (HudModule m : members) {
+			total = column ? total + m.height() + (total > 0 ? GAP : 0) : Math.max(total, m.height());
+		}
+		return total;
+	}
+
+	/** Draws {@code leader} (unscaled, at x/y): alone, or its card with one plate behind all members. */
+	public static void render(DrawContext context, HudModule leader, int x, int y, float tickDelta) {
+		List<HudModule> members = members(leader);
+		if (members.size() < 2) {
+			leader.render(context, x, y, tickDelta);
+			return;
+		}
+		boolean column = leader.position().cardColumn();
+		int w = width(leader);
+		int h = height(leader);
+		HudLook.panel(context, x, y, w, h);
+		HudLook.enterCard();
+		try {
+			int at = 0;
+			for (HudModule m : members) {
+				int mw = m.width();
+				int mh = m.height();
+				if (at > 0) {
+					HudLook.divider(context, column ? x : x + at - GAP, column ? y + at - GAP : y, column ? w : h, column);
+				}
+				if (column) {
+					m.render(context, x, y + at, tickDelta);
+					at += mh + GAP;
+				} else {
+					m.render(context, x + at, y + (h - mh) / 2, tickDelta);
+					at += mw + GAP;
+				}
+			}
+		} finally {
+			HudLook.leaveCard();
+		}
+	}
+
+	/** Puts {@code moving} (alone or with its card) onto {@code target}'s card, before or after what is there. */
+	public static void join(HudModule target, HudModule moving, boolean column, boolean before) {
+		List<HudModule> there = new ArrayList<>(members(target));
+		List<HudModule> coming = new ArrayList<>(members(moving));
+		if (there.contains(moving)) {
+			return;
+		}
+		String card = target.position().card() != null ? target.position().card() : UUID.randomUUID().toString().substring(0, 8);
+		// a card that already exists keeps its direction
+		boolean direction = there.size() > 1 ? target.position().cardColumn() : column;
+		there.addAll(before ? 0 : there.size(), coming);
+		for (int i = 0; i < there.size(); i++) {
+			there.get(i).position().setCard(card, i, direction);
+		}
+		sync(target);
+		HudFrameCache.invalidate();
+	}
+
+	/** Every member takes over {@code hud}'s spot and size, so the card stays put whoever leads it. */
+	public static void sync(HudModule hud) {
+		if (hud.position().card() == null) {
+			return;
+		}
+		for (HudModule m : members(hud)) {
+			if (m != hud) {
+				m.position().copySpot(hud.position());
+			}
+		}
+	}
+
+	/** Takes one element out of its card and puts it at x/y fractions. */
+	public static void leave(HudModule hud, float xFraction, float yFraction) {
+		List<HudModule> rest = new ArrayList<>(members(hud));
+		hud.position().setCard(null, 0, false);
+		rest.remove(hud);
+		if (rest.size() == 1) {
+			rest.get(0).position().setCard(null, 0, false);
+		}
+		hud.position().set(xFraction, yFraction);
+		hud.position().setPlaced(true);
+		HudFrameCache.invalidate();
+	}
+
+	/** Back to single elements, stacked where the card was. */
+	public static void split(HudModule leader, int screenWidth, int screenHeight) {
+		List<HudModule> members = new ArrayList<>(members(leader));
+		float scale = leader.position().scale();
+		int x = leader.position().resolveX(screenWidth, Math.round(width(leader) * scale));
+		int y = leader.position().resolveY(screenHeight, Math.round(height(leader) * scale));
+		for (HudModule m : members) {
+			m.position().setCard(null, 0, false);
+			int w = Math.round(m.width() * scale);
+			int h = Math.round(m.height() * scale);
+			m.position().set(screenWidth > w ? x / (float) (screenWidth - w) : 0f, screenHeight > h ? y / (float) (screenHeight - h) : 0f);
+			m.position().setPlaced(true);
+			y += h + 3;
+		}
+		HudFrameCache.invalidate();
+	}
+
+	/** The member of {@code leader}'s card under a point (element coordinates, unscaled), or null. */
+	public static HudModule memberAt(HudModule leader, double localX, double localY) {
+		boolean column = leader.position().cardColumn();
+		int at = 0;
+		for (HudModule m : members(leader)) {
+			at += (column ? m.height() : m.width()) + GAP;
+			if ((column ? localY : localX) < at) {
+				return m;
+			}
+		}
+		return null;
+	}
+}

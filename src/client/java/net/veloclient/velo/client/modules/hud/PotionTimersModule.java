@@ -55,11 +55,12 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 		boolean compact = style.equals("Compact");
 		int row = compact ? 20 : ROW_HEIGHT + 2;
 		int pad = net.veloclient.velo.client.hud.HudLook.hasBackground() ? 5 : 0;
+		int side = pad > 0 ? 8 : 0;
 		if (pad > 0 && !effects.isEmpty()) {
 			net.veloclient.velo.client.hud.HudLook.panel(context, x, y, width(), effects.size() * row + pad * 2);
 		}
 		int rowY = y + pad;
-		int iconX = x + pad;
+		int iconX = x + side;
 		for (StatusEffectInstance effect : effects) {
 			int iconY = rowY + (row - ICON_SIZE) / 2;
 			//? if <1.21.2 {
@@ -109,8 +110,23 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 
 	@Override
 	public int width() {
-		int pad = net.veloclient.velo.client.hud.HudLook.hasBackground() ? 10 : 0;
-		return (style.equals("Compact") ? 60 : 130) + pad;
+		int pad = net.veloclient.velo.client.hud.HudLook.hasBackground() ? 16 : 0;
+		boolean compact = style.equals("Compact");
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.player == null || client.player.getStatusEffects().isEmpty()) {
+			return (compact ? 60 : 110) + pad;
+		}
+		// As wide as the longest line, not a fixed slab with empty space to the right.
+		int text = 0;
+		for (StatusEffectInstance effect : client.player.getStatusEffects()) {
+			int duration = effect.getDuration();
+			text = Math.max(text, net.veloclient.velo.client.hud.HudLook.measure(duration < 0 ? "∞" : formatDuration(duration)));
+			if (!compact) {
+				text = Math.max(text, net.veloclient.velo.client.hud.HudLook.measure(
+						effect.getEffectType().value().getName().getString() + roman(effect.getAmplifier() + 1)));
+			}
+		}
+		return ICON_SIZE + 5 + text + pad;
 	}
 
 	@Override

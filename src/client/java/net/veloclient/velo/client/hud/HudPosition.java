@@ -29,6 +29,41 @@ public final class HudPosition {
 	private int autoScreenW;
 	private int autoScreenH;
 
+	/** The card this element shares with others ({@link HudCards}), its place in it and whether the card stacks downward. */
+	private String card;
+	private int cardOrder;
+	private boolean cardColumn;
+
+	public String card() {
+		return card;
+	}
+
+	public int cardOrder() {
+		return cardOrder;
+	}
+
+	public boolean cardColumn() {
+		return cardColumn;
+	}
+
+	public void setCard(String card, int order, boolean column) {
+		this.card = card;
+		this.cardOrder = order;
+		this.cardColumn = column;
+	}
+
+	/** Same spot, size and hand-placed state as {@code other} (the members of one card). */
+	public void copySpot(HudPosition other) {
+		xFraction = other.xFraction;
+		yFraction = other.yFraction;
+		scale = other.scale;
+		placed = other.placed;
+		autoX = other.autoX;
+		autoY = other.autoY;
+		autoScreenW = other.autoScreenW;
+		autoScreenH = other.autoScreenH;
+	}
+
 	/** Where an automatically placed element stacks. */
 	public enum Corner { TOP_LEFT, LEFT_SIDE, TOP_RIGHT, RIGHT_SIDE, BOTTOM_RIGHT, TOP_CENTER,
 		/** Just below-right of the crosshair (fight info you read while aiming); stacks downward. Explicit opt-in only. */
@@ -104,6 +139,7 @@ public final class HudPosition {
 		set(defaultXFraction, defaultYFraction);
 		scale = defaultScale;
 		placed = false;
+		card = null;
 	}
 
 	public float scale() {

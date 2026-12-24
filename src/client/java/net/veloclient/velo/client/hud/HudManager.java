@@ -247,9 +247,12 @@ public final class HudManager {
 
 	/** Renders one HUD element at its configured position, scaled outward from its own top-left corner. */
 	public static void renderScaled(DrawContext context, HudModule hud, int screenWidth, int screenHeight, float tickDelta) {
+		if (HudCards.isFollower(hud)) {
+			return; // drawn by its card's leader
+		}
 		float scale = hud.position().scale();
-		int scaledWidth = Math.round(hud.width() * scale);
-		int scaledHeight = Math.round(hud.height() * scale);
+		int scaledWidth = Math.round(HudCards.width(hud) * scale);
+		int scaledHeight = Math.round(HudCards.height(hud) * scale);
 		int x = hud.position().resolveX(screenWidth, scaledWidth);
 		int y = hud.position().resolveY(screenHeight, scaledHeight);
 
@@ -269,7 +272,7 @@ public final class HudManager {
 		boolean pushed = false;
 		try {
 			if (scale == 1.0f) {
-				hud.render(context, x, y, tickDelta);
+				HudCards.render(context, hud, x, y, tickDelta);
 				return;
 			}
 			context.getMatrices().pushMatrix();
@@ -277,7 +280,7 @@ public final class HudManager {
 			context.getMatrices().translate((float) x, (float) y);
 			context.getMatrices().scale(scale, scale);
 			context.getMatrices().translate((float) -x, (float) -y);
-			hud.render(context, x, y, tickDelta);
+			HudCards.render(context, hud, x, y, tickDelta);
 		} catch (RuntimeException e) {
 			// A broken HUD element used to crash the whole game (an exception on the render thread).
 			// Turn just that module off and say so instead.

@@ -31,7 +31,8 @@ public final class VeloProfileStore {
 		Map<String, HudLayoutEntry> hudLayout = new LinkedHashMap<>();
 		for (HudModule hud : layoutElements()) {
 			var pos = hud.position();
-			hudLayout.put(hud.id(), new HudLayoutEntry(pos.xFraction(), pos.yFraction(), pos.scale(), pos.placed()));
+			hudLayout.put(hud.id(), new HudLayoutEntry(pos.xFraction(), pos.yFraction(), pos.scale(), pos.placed(), pos.card(),
+					pos.card() == null ? null : pos.cardOrder(), pos.card() == null ? null : pos.cardColumn()));
 		}
 		return new VeloProfile(name, ModuleStateStore.captureAll(), hudLayout);
 	}
@@ -46,6 +47,7 @@ public final class VeloProfileStore {
 				hud.position().set(entry.xFraction(), entry.yFraction());
 				hud.position().setScale(entry.scale());
 				hud.position().setPlaced(placed);
+				hud.position().setCard(entry.card(), entry.cardOrder() == null ? 0 : entry.cardOrder(), entry.cardColumn() != null && entry.cardColumn());
 			}
 		}
 	}

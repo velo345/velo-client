@@ -2308,7 +2308,7 @@ public final class ScreenshotTour {
 							ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(true));
 						}
 						setChoice("hud-style", "Font", "Inter");
-						setChoice("hud-style", "Background", "None");
+						setChoice("hud-style", "Look", "None");
 						setChoice("potion-timers", "Style", "List");
 						setChoice("armor-durability", "Style", "Bars");
 						setChoice("keystrokes", "Style", "Glass");
@@ -2802,7 +2802,7 @@ public final class ScreenshotTour {
 				}
 			}
 			setChoice("hud-style", "Font", "Inter");
-			setChoice("hud-style", "Background", "Glass");
+			setChoice("hud-style", "Look", "Velo");
 			setChoice("potion-timers", "Style", "List");
 			setChoice("armor-durability", "Style", "Bars");
 			setChoice("keystrokes", "Style", "Glass");
@@ -2816,13 +2816,13 @@ public final class ScreenshotTour {
 		for (String[] look : looks) {
 			steps.add(new Object[] {30, (Runnable) () -> {
 				setChoice("hud-style", "Font", look[0]);
-				setChoice("hud-style", "Background", look[1]);
+				setChoice("hud-style", "Look", look[1]);
 			}});
 			steps.add(new Object[] {12, (Runnable) () -> shot(client, "look-" + look[0].toLowerCase(java.util.Locale.ROOT).replace(' ', '-'))});
 		}
 		steps.add(new Object[] {2, (Runnable) () -> {
 			setChoice("hud-style", "Font", "Inter");
-			setChoice("hud-style", "Background", "Glass");
+			setChoice("hud-style", "Look", "Velo");
 			hudEditForTour = new net.veloclient.velo.client.gui.HudEditScreen(null);
 			client.setScreen(hudEditForTour);
 		}});

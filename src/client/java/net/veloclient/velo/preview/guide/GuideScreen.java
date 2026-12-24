@@ -467,7 +467,7 @@ public final class GuideScreen extends Screen {
 		card(p, x0, top, cw, chh, "HUD font", null);
 		boolean on = GuideSettings.enabled("hud-style");
 		String font = on ? GuideSettings.choice("hud-style", "Font", "Inter") : "Minecraft";
-		String bg = on ? GuideSettings.choice("hud-style", "Background", "Glass") : "None";
+		String bg = on ? GuideSettings.choice("hud-style", "Look", "Velo") : "None";
 		previewBox(p, x0 + 8, top + 26, cw - 16, 74);
 		drawFontPreview(p, x0 + 8, top + 26, cw - 16, 74, font, bg);
 		int cy = top + 26 + 74 + 8;
@@ -476,10 +476,10 @@ public final class GuideScreen extends Screen {
 			GuideSettings.setEnabled("hud-style", true);
 			GuideSettings.setChoice("hud-style", "Font", v);
 		});
-		label(p, x0 + 10, cy + 81, "Background");
+		label(p, x0 + 10, cy + 81, "Look");
 		chips(p, "bg", x0 + 10, cy + 92, cw - 20, net.veloclient.velo.client.modules.hud.HudStyleModule.BACKGROUNDS, bg, v -> {
 			GuideSettings.setEnabled("hud-style", true);
-			GuideSettings.setChoice("hud-style", "Background", v);
+			GuideSettings.setChoice("hud-style", "Look", v);
 		});
 
 		int x1 = p.x + cw + gap;
@@ -975,7 +975,7 @@ public final class GuideScreen extends Screen {
 	}
 
 	private String hudBackground() {
-		return GuideSettings.enabled("hud-style") ? GuideSettings.choice("hud-style", "Background", "Glass") : "None";
+		return GuideSettings.enabled("hud-style") ? GuideSettings.choice("hud-style", "Look", "Velo") : "None";
 	}
 
 	/** A HUD readout ("1182 FPS"): bold value, muted unit, on the picked background. Returns its width. */
@@ -986,7 +986,7 @@ public final class GuideScreen extends Screen {
 		int uw = u == null ? 0 : GuideScreen.this.textRenderer.getWidth(u) + 3;
 		int w = vw + uw + 12;
 		if (!bg.equals("None")) {
-			VeloDraw.fillRounded(p.c, x, y, w, 16, 5, p.a(bg.equals("Solid") ? 0xF0141418 : 0xA00C0C10));
+			VeloDraw.fillRounded(p.c, x, y, w, 16, 5, p.a(bg.equals("Velo") ? 0xD80E0F14 : bg.equals("Solid") ? 0xF0141418 : 0xA00C0C10));
 		}
 		MenuKit.text(p.c, GuideScreen.this.textRenderer, v, x + 6, y + 4, p.a(0xFFFFFFFF));
 		if (u != null) {

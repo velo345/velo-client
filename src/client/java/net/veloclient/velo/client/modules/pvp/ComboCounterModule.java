@@ -33,6 +33,11 @@ public final class ComboCounterModule extends AbstractModule implements HudModul
 	}
 
 	@Override
+	public boolean showsNow() {
+		return !hideWhenZero || CombatTracker.combo() > 0 || net.veloclient.velo.client.hud.HudSample.active();
+	}
+
+	@Override
 	public void render(DrawContext context, int x, int y, float tickDelta) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		int combo = CombatTracker.combo();

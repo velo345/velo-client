@@ -367,6 +367,46 @@ public final class UiShots {
 		}
 	}
 
+	/** The HUD's look: single plates, two cards, and the editor. */
+	private static void hudShots(net.minecraft.client.MinecraftClient client) {
+		add(10, () -> {
+			for (String id : new String[] {"server-overlays"}) {
+				net.veloclient.velo.module.ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(false));
+			}
+			for (String id : new String[] {"hud-style", "fps-counter", "ping-display", "coordinates", "clock", "keystrokes", "armor-durability", "potion-timers", "combo-counter"}) {
+				net.veloclient.velo.module.ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(true));
+			}
+			client.getServer().execute(() -> {
+				for (String command : new String[] {"item replace entity @a armor.head with minecraft:diamond_helmet",
+						"item replace entity @a armor.chest with minecraft:netherite_chestplate", "effect give @a speed 300 1", "effect give @a strength 90"}) {
+					client.getServer().getCommandManager().parseAndExecute(client.getServer().getCommandSource(), command);
+				}
+			});
+		});
+		add(30, () -> client.setScreen(null));
+		shot(client, "hud-single");
+		add(5, () -> {
+			var fps = hud("fps-counter");
+			net.veloclient.velo.client.hud.HudCards.join(fps, hud("ping-display"), false, false);
+			net.veloclient.velo.client.hud.HudCards.join(fps, hud("coordinates"), false, false);
+			net.veloclient.velo.client.hud.HudCards.join(hud("clock"), hud("combo-counter"), true, false);
+		});
+		add(20, () -> { });
+		shot(client, "hud-cards");
+		add(5, () -> client.setScreen(new net.veloclient.velo.client.gui.HudEditScreen(null)));
+		add(20, () -> { });
+		shot(client, "hud-editor");
+		add(5, () -> {
+			net.veloclient.velo.client.hud.HudCards.split(hud("fps-counter"), client.getWindow().getScaledWidth(), client.getWindow().getScaledHeight());
+			net.veloclient.velo.client.hud.HudCards.split(hud("clock"), client.getWindow().getScaledWidth(), client.getWindow().getScaledHeight());
+			client.setScreen(null);
+		});
+	}
+
+	private static net.veloclient.velo.client.hud.HudModule hud(String id) {
+		return (net.veloclient.velo.client.hud.HudModule) net.veloclient.velo.module.ModuleRegistry.get(id).orElseThrow();
+	}
+
 	private static void type(net.minecraft.client.MinecraftClient client, int c) {
 		client.currentScreen.charTyped(new net.minecraft.client.input.CharInput(c, 0));
 	}
@@ -407,6 +447,10 @@ public final class UiShots {
 		}
 		if (only.equals("final")) {
 			FinalShots.plan(client);
+			return;
+		}
+		if (only.equals("hud")) {
+			hudShots(client);
 			return;
 		}
 		if (only.equals("points")) {
