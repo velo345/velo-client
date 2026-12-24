@@ -164,7 +164,7 @@ public final class ScreenshotTour {
 					add.accept(60, () -> VeloClient.LOGGER.info("[hitch] == done"));
 				}
 				add.accept(2, () -> open.accept(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen()));
-				add.accept(40, () -> shot(client, "rshift"));
+				add.accept(40, () -> { where.run(); shot(client, "rshift"); });
 				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.PauseScreen(true)));
 				add.accept(40, () -> shot(client, "pause"));
 				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player)));

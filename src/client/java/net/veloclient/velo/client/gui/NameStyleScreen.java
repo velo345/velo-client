@@ -653,7 +653,7 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 			return true;
 		}
 		for (Hit hit : List.copyOf(hits)) {
-			if (hit.button() == click.button() && hit.contains(click.x(), click.y())) {
+			if ((hit.button() == 1 ? net.veloclient.velo.client.util.Keys.MOUSE_RIGHT : net.veloclient.velo.client.util.Keys.MOUSE_LEFT) == click.button() && hit.contains(click.x(), click.y())) {
 				hit.action().run();
 				if (dragging >= 3) {
 					applyPicker(click.x(), click.y());
