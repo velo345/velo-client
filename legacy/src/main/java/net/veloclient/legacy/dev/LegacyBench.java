@@ -48,7 +48,7 @@ public final class LegacyBench {
 		if (ticks == 2) {
 			mc.options.viewDistance = DISTANCE;
 			mc.options.vsync = false;
-			mc.options.fpsLimit = 260;   // 260 = unlimited
+			mc.options.fpsLimit = 100000;
 			org.lwjgl.opengl.Display.setVSyncEnabled(false);
 		}
 		if (ticks == 100) {
