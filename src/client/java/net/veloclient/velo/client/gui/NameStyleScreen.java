@@ -274,7 +274,6 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 				: "Part of Velo+";
 		MenuKit.text(context, this.textRenderer, MenuKit.ui(sub), x + 12, y + 22, plus() ? MenuKit.TEXT_2 : MenuKit.RED_TEXT);
 		if (plus()) {
-			MenuKit.text(context, this.textRenderer, MenuKit.ui(enabled ? "On" : "Off"), x + w - 46, y + 15, enabled ? MenuKit.TEXT : MenuKit.TEXT_3);
 			MenuKit.toggle(context, x + w - 28, y + 16, enabled ? 1f : 0f);
 			hit(x + w - 60, y + 8, 56, 24, 0, () -> {
 				enabled = !enabled;

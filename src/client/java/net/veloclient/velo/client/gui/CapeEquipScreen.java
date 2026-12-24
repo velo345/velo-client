@@ -50,10 +50,15 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		return true;
 	}
 
+	@Override
+	public int stageFloor() {
+		return stageBottom() - 76;
+	}
+
 	/** The drawn preview on the stage - not needed in a world, where you stand there yourself. */
 	private void addStagePreview(int showcaseX) {
 		if (!liveStage()) {
-			addDrawableChild(new EntityPreviewWidget(showcaseX + 6, contentY() + 6, showcaseW() - 12, stageBottom() - contentY() - 12).noStage().zoom(1.35f));
+			addDrawableChild(new EntityPreviewWidget(showcaseX + 6, contentY() + 6, showcaseW() - 12, stageFloor() - contentY() - 10).noStage().zoom(1.35f));
 		}
 	}
 
@@ -342,7 +347,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	}
 
 	public static int stageBottom() {
-		return frameBottom - LOADOUT_PANEL_H - 8;
+		return frameBottom - LOADOUT_PANEL_H - STAGE_GAP;
 	}
 
 	/** The kinds list, left of the stage. */
@@ -356,12 +361,13 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	}
 
 	public static int rightX() {
-		return catalogX() + CATALOG_PAD;
+		// beside the column the catalogue shares the window's panel, so it starts on the page title's line (as in the Store)
+		return catalogX() + (net.veloclient.velo.client.gui.window.VeloWindow.columnOnRight() ? 0 : CATALOG_PAD);
 	}
 
 	public static int rightW() {
 		int end = net.veloclient.velo.client.gui.window.VeloWindow.columnOnRight() ? stageX() - STAGE_GAP : frameX + frameW;
-		return end - CATALOG_PAD - rightX();
+		return end - (net.veloclient.velo.client.gui.window.VeloWindow.columnOnRight() ? 0 : CATALOG_PAD) - rightX();
 	}
 
 	private static int kindCount() {
@@ -396,14 +402,20 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 
 	private static int kindRowH() {
 		int headings = EXTRA_TABS.stream().anyMatch(t -> !t.slotLabel().equalsIgnoreCase("shield")) ? 4 : 3;
-		return Math.max(15, Math.min(KIND_ROW + 2, (frameBottom - frameY - 10 - headings * KIND_SECTION) / Math.max(1, kindCount())));
+		return Math.max(15, Math.min(KIND_ROW + 2, (frameBottom - frameY - 8 - headings * kindSection()) / Math.max(1, kindCount())));
+	}
+
+	/** The room a group heading takes; a crowded column keeps only a small gap and gives the rest to the rows. */
+	private static int kindSection() {
+		int headings = EXTRA_TABS.stream().anyMatch(t -> !t.slotLabel().equalsIgnoreCase("shield")) ? 4 : 3;
+		return (frameBottom - frameY - 8 - headings * KIND_SECTION) / Math.max(1, kindCount()) < 21 ? 6 : KIND_SECTION;
 	}
 
 	private static int[] kindBox(int kind) {
-		int y = frameY + 6;
+		int y = frameY + 4;
 		for (int at : kindOrder()) {
 			if (at < 0) {
-				y += KIND_SECTION;
+				y += kindSection();
 			} else if (at == kind) {
 				break;
 			} else {
@@ -413,7 +425,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		if (net.veloclient.velo.client.gui.title.TitleKit.floating) {
 			return new int[] {kindsX(), y, KINDS_W - 8, kindRowH() - 3};
 		}
-		return new int[] {kindsX() + 6, y, KINDS_W - 12, kindRowH() - 2};
+		return new int[] {kindsX() + 6, y, KINDS_W - 12, kindRowH() - 1};
 	}
 
 	/** The kinds (Skin, Cloak, Wings...) as the launcher's slim cards above the catalog. {@code x, y} are ignored (see {@link #frame}). */
@@ -484,15 +496,17 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		String tip = null;
 		// the kinds list and the catalog as two glass panels, like the launcher's Locker
 		int panelH = frameBottom - frameY;
-		int headingY = frameY + 6;
+		int headingY = frameY + 4;
 		for (int at : kindOrder()) {
 			if (at < 0) {
-				if (net.veloclient.velo.client.gui.title.TitleKit.floating) {
+				if (kindSection() < KIND_SECTION) {
+					// no room for the words: the gap alone
+				} else if (net.veloclient.velo.client.gui.title.TitleKit.floating) {
 					net.veloclient.velo.client.gui.title.TitleKit.section(context, KIND_SECTIONS[-at - 1], kindsX(), headingY + 3, 255);
 				} else {
 					MenuKit.text(context, font, MenuKit.small(KIND_SECTIONS[-at - 1]), kindsX() + 14, headingY + 3, 0xFF8A8A90);
 				}
-				headingY += KIND_SECTION;
+				headingY += kindSection();
 			} else {
 				headingY += kindRowH();
 			}
@@ -509,7 +523,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 				continue;
 			}
 			if (active) {
-				VeloDraw.fillRounded(context, r[0], r[1], r[2], r[3], 7, VeloUi.withAlpha(MenuKit.accent(), 0xD8));
+				MenuKit.pickedRow(context, r[0], r[1], r[2], r[3], 255);
 			} else {
 				MenuKit.glassRow(context, r[0], r[1], r[2], r[3], hovered);
 			}
@@ -544,7 +558,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		int left = stageX() + 8;
 		int right = stageX() + showcaseW() - 8;
 		int x = left;
-		int y = stageBottom() + 8 + 26;
+		int y = stageBottom() + STAGE_GAP + 26;
 		int maxY = frameBottom - 4;
 		for (int i = 0; i <= looks.size(); i++) {
 			String label = i < looks.size() ? looks.get(i).name() : "+ Save current";
@@ -598,7 +612,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	public static void drawLoadouts(DrawContext context, net.minecraft.client.font.TextRenderer font, int x, int y, int bottom, int mouseX, int mouseY) {
 		var looks = net.veloclient.velo.client.cosmetics.Loadouts.all();
 		int px = stageX();
-		int py = stageBottom() + 8;
+		int py = stageBottom() + STAGE_GAP;
 		// ends on the same line as the columns beside it
 		VeloDraw.fillRounded(context, px, py, showcaseW(), frameBottom + PADDING - py, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x8C14161C));
 		MenuKit.text(context, font, MenuKit.uiBold("Loadouts"), px + 10, py + 9, MenuKit.TEXT);
@@ -762,30 +776,30 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		int gridX = rightX();
 		int listWidth = rightW();
 		addTabs(gridX);
-		// The slots as chips across the top.
-		int chipX = gridX;
+		// The slots as one row of tabs: they share what the names leave over, so none of them wraps.
 		int y = rightTop() + 20;
-		String[] labels = {"Head", "Ears", "Face", "Masks", "Headbands", "Neck", "Hands", "Feet", "Foot FX", "Back"};
+		String[] labels = {"Head", "Ears", "Face", "Masks", "Bands", "Neck", "Hands", "Feet", "Foot FX", "Back"};
+		java.util.List<Integer> slots = new java.util.ArrayList<>();
+		int names = 0;
 		for (int i = 0; i < labels.length; i++) {
+			if (net.veloclient.velo.client.cosmetics.wear.WearManager.headwear(net.veloclient.velo.client.cosmetics.wear.WearManager.SLOTS.get(i)) == headwearTab) {
+				slots.add(i);
+				names += this.textRenderer.getWidth(labels[i]);
+			}
+		}
+		int pad = Math.max(2, Math.min(12, (listWidth - names) / Math.max(1, slots.size())));
+		int chipX = gridX - pad / 2;   // the first name stands on the heading's line
+		for (int i : slots) {
 			String slot = net.veloclient.velo.client.cosmetics.wear.WearManager.SLOTS.get(i);
-			if (net.veloclient.velo.client.cosmetics.wear.WearManager.headwear(slot) != headwearTab) {
-				continue;
-			}
-			Text label = Text.literal(labels[i]);
-			int w = this.textRenderer.getWidth(label) + 12;
-			if (chipX > gridX && chipX + w > gridX + listWidth) {
-				// out of room: the next row
-				chipX = gridX;
-				y += 20;
-			}
-			VeloButton chip = new VeloButton(chipX, y, w, 16, label, b -> {
+			int w = this.textRenderer.getWidth(labels[i]) + pad;
+			VeloButton chip = new VeloButton(chipX, y, w, 16, Text.literal(labels[i]), b -> {
 				wearSlot = slot;
 				selectedWear = null;
 				layoutContent();
 			});
 			chip.tab(slot.equals(wearSlot));
 			addDrawableChild(chip);
-			chipX += w + 4;
+			chipX += w;
 		}
 		y += 24;
 		int columns = Math.max(3, (listWidth + 8) / 128);
@@ -1316,7 +1330,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		CloakLibraryClient.loadCommunity(communitySort, communityQuery, false);
 		CapeDefinition worn = equippedId == null ? null : CapeManager.library().get(equippedId);
 		String wornRef = worn == null ? null : worn.sourceItemId();
-		int tileH = tileW * 5 / 4 + VeloCapeTile.NAME_H + 9;
+		int tileH = tileW * 5 / 4 + VeloCapeTile.NAME_H + 3;
 		regionTileH = tileH;
 		for (CloakLibraryClient.Community cloak : CloakLibraryClient.community()) {
 			boolean locked = cloak.animated() && !plus;
@@ -1546,7 +1560,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		}
 		int gridX = gridX();
 		// Heading over the collection: "Cloaks 12" + a quiet hint.
-		String name = aurasTab ? "Auras" : wingsTab ? "Wings" : "Cloaks";
+		String name = wearTab ? headwearTab ? "Headwear" : "Bodywear" : aurasTab ? "Auras" : wingsTab ? "Wings" : "Cloaks";
 		if (!aurasTab && !wingsTab && !wearTab) {
 			renderCloakControls(context, mouseX, mouseY);
 		}
@@ -1555,7 +1569,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		if (wingsTab && selectedWings != null && !selectedWings.isEmpty()) {
 			MenuKit.text(context, this.textRenderer, MenuKit.small("HOW YOU WEAR THIS PAIR"), gridX, contentBottom() - settingsHeight() + 1, MenuKit.TEXT_3);
 		}
-		if (!aurasTab && !wingsTab) {
+		if (!aurasTab && !wingsTab && !wearTab) {
 			CapeDefinition selected = selectedId == null ? null : CapeManager.library().get(selectedId);
 			if (selected != null) {
 				MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.displaySm(selected.name()), showcaseW() - 16),

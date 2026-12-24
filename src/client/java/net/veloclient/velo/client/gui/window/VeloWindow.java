@@ -97,6 +97,11 @@ public abstract class VeloWindow extends Screen {
 	private final boolean stageScene = MenuScene.available()
 			&& net.veloclient.velo.client.gui.widget.EntityPreviewWidget.STANDING;
 
+	/** The y below which this window covers the live stage (name, buttons); the player stands above it. 0: nothing. */
+	public int stageFloor() {
+		return 0;
+	}
+
 	/** True while the stage shows you in the world (or the title screen's place) instead of in a drawn preview box. */
 	public boolean liveStage() {
 		return hasStage() && (stageWorld || stageScene);
@@ -269,6 +274,7 @@ public abstract class VeloWindow extends Screen {
 	}
 
 	private static final int COLUMN_SECTION = 14;
+	private int columnGap = COLUMN_SECTION;
 
 	private int[] columnBox(int tab, int count) {
 		int[] order = columnOrder();
@@ -278,12 +284,15 @@ public abstract class VeloWindow extends Screen {
 				sections++;
 			}
 		}
-		int row = Math.min(titleLayout() ? COLUMN_ROW + 6 : COLUMN_ROW + 2, Math.max(17, (contentBottom() - contentY() - 12 - sections * COLUMN_SECTION) / Math.max(1, count)));
-		int y = contentY() + 6;
+		int room = contentBottom() - contentY() - 8;
+		// a crowded column gives the headings' height to the rows: a small gap still parts the groups
+		columnGap = (room - sections * COLUMN_SECTION) / Math.max(1, count) < 21 ? 6 : COLUMN_SECTION;
+		int row = Math.min(titleLayout() ? COLUMN_ROW + 6 : COLUMN_ROW + 2, Math.max(17, (room - sections * columnGap) / Math.max(1, count)));
+		int y = contentY() + 4;
 		for (int i = 0; i < count; i++) {
 			int at = order == null ? i : order[i];
 			if (columnSection(at) != null) {
-				y += COLUMN_SECTION;
+				y += columnGap;
 			}
 			if (at == tab) {
 				break;
@@ -293,7 +302,7 @@ public abstract class VeloWindow extends Screen {
 		if (titleLayout()) {
 			return new int[] {columnX(), y, STAGE_COLUMN - 8, row - 3};
 		}
-		return new int[] {columnX() + 6, y, STAGE_COLUMN - 12, row - 2};
+		return new int[] {columnX() + 6, y, STAGE_COLUMN - 12, row - 1};
 	}
 
 	private void drawColumnTabs(DrawContext context, String[] tabs, int mouseX, int mouseY, int alpha) {
@@ -304,13 +313,13 @@ public abstract class VeloWindow extends Screen {
 		int active = headerTab();
 		if (active >= 0 && active < tabs.length) {
 			int[] r = columnBox(active, tabs.length);
-			// the white row glides to the category you picked
+			// the picked row glides to the category you picked
 			columnPill = columnPill < 0 ? r[1] : columnPill + (r[1] - columnPill) * 0.3f;
-			VeloDraw.fillRounded(context, r[0], columnPill, r[2], r[3], 7, VeloUi.withAlpha(net.veloclient.velo.client.gui.title.MenuKit.accent(), alpha * 0xD8 / 255));
+			net.veloclient.velo.client.gui.title.MenuKit.pickedRow(context, r[0], columnPill, r[2], r[3], alpha);
 		}
 		for (int i = 0; i < tabs.length; i++) {
 			int[] r = columnBox(i, tabs.length);
-			if (columnSection(i) != null) {
+			if (columnSection(i) != null && columnGap == COLUMN_SECTION) {
 				net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer,
 						net.veloclient.velo.client.gui.title.MenuKit.small(columnSection(i)), r[0] + 8, r[1] - 10,
 						VeloUi.withAlpha(0xFF8A8A90, alpha));
@@ -333,7 +342,7 @@ public abstract class VeloWindow extends Screen {
 		int active = headerTab();
 		for (int i = 0; i < tabs.length; i++) {
 			int[] r = columnBox(i, tabs.length);
-			if (columnSection(i) != null) {
+			if (columnSection(i) != null && columnGap == COLUMN_SECTION) {
 				net.veloclient.velo.client.gui.title.TitleKit.section(context, columnSection(i), r[0], r[1] - 11, alpha);
 			}
 			net.veloclient.velo.client.gui.title.TitleKit.navRow(context, r, headerTabIcon(i), tabs[i], i == active, mouseX, mouseY, "column:" + this.title.getString() + i, alpha);

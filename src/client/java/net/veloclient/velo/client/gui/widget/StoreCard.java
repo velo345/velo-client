@@ -36,7 +36,12 @@ public final class StoreCard {
 	public static void info(DrawContext context, TextRenderer renderer, int x, int y, int w, int h, int lift, String kicker, int accent,
 			String name, String state, int price) {
 		int top = y + h - INFO_H + 4;
-		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.uiBold(name), w - 16), x + 8, top, MenuKit.TEXT);
+		// one smaller size for every card, so long names don't shrink on their own
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate((float) (x + 6), (float) top);
+		context.getMatrices().scale(0.85f, 0.85f);
+		MenuKit.fitted(context, renderer, MenuKit.uiBold(name), 0, 0, (int) ((w - 10) / 0.85f), MenuKit.TEXT);
+		context.getMatrices().popMatrix();
 		int rowY = top + 13;
 		if (state != null) {
 			MenuKit.text(context, renderer, MenuKit.ui(state), x + 8, rowY, 0xFF9C9DA3);

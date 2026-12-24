@@ -13,6 +13,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 *///?}
+import net.veloclient.velo.client.gui.widget.VeloAnim;
 import net.veloclient.velo.client.util.ClientCompat;
 
 /**
@@ -34,6 +35,11 @@ public final class LiveStage {
 	private static float orbit;
 	private static float zoom = 1f;
 	private static boolean hidHud;
+	/** {@link VeloWindow#stageFloor} of the page on the stage, as a part of the screen height. */
+	private static float floor;
+	/** How far the camera is lowered for that floor (part of the screen height), eased so pages don't jump. */
+	private static float lift;
+	private static long liftAt;
 	// the camera's flight between your own view (0) and the stage (1)
 	private static final float FLIGHT_NANOS = 420_000_000f;
 	private static float flightFrom;
@@ -142,6 +148,8 @@ public final class LiveStage {
 		tilt = 0f;
 		active = true;
 		leaving = false;
+		floor = 0f;
+		lift = 0f;
 		flightFrom = 0f;
 		flightAt = System.nanoTime();
 		//? if <26.1 {
@@ -269,7 +277,23 @@ public final class LiveStage {
 	/** Where the camera stands right now, relative to your eyes (before walls pull it in). */
 	public static double[] cameraOffset() {
 		float e = eased();
-		return offset(cameraYaw(), cameraPitch(), startDistance, e);
+		double[] at = offset(cameraYaw(), cameraPitch(), startDistance, e);
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (ClientCompat.currentScreen() instanceof VeloWindow window && window.liveStage()) {
+			floor = window.stageFloor() / (float) Math.max(1, client.getWindow().getScaledHeight());
+		}
+		// something covers the bottom of the stage: step back, then lower the camera until your feet clear it
+		float target = floor > 0f ? Math.max(0f, 0.648f - (floor - 0.015f)) : 0f;
+		long now = System.nanoTime();
+		lift = VeloAnim.step(lift, target, Math.min(0.1f, (now - liftAt) / 1_000_000_000f));
+		liftAt = now;
+		double half = Math.tan(Math.toRadians(client.options.getFov().getValue()) / 2.0);
+		double distance = Math.sqrt(at[0] * at[0] + at[2] * at[2]);
+		double back = 1.0 + 0.2 * Math.min(1f, lift / 0.1f) * e;
+		at[0] *= back;
+		at[2] *= back;
+		at[1] -= lift * 2.0 * distance * back * half * e;
+		return at;
 	}
 
 	/** {@code e} of the way from {@code from} blocks behind your eyes to the stage's spot. */

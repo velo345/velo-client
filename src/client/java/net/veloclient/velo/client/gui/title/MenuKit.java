@@ -8,6 +8,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.veloclient.velo.client.gui.widget.VeloAnim;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
+import net.veloclient.velo.client.gui.widget.VeloUi;
 import net.veloclient.velo.client.gui.widget.VeloNavIcons;
 import net.veloclient.velo.client.theme.ThemeManager;
 
@@ -235,6 +236,79 @@ public final class MenuKit {
 		return Text.literal("...").setStyle(style);
 	}
 
+	/**
+	 * A tile's name, whole: centred in the {@code width} x 18 strip at {@code (x, y)}, on two lines when it needs them
+	 * and drawn smaller when a single word is still too wide. Never cut off with dots.
+	 */
+	public static void tileName(DrawContext context, TextRenderer renderer, String name, int x, int y, int width, int color) {
+		java.util.List<String> lines = new java.util.ArrayList<>();
+		String[] words = name.trim().split(" ");
+		if (renderer.getWidth(small(name)) <= width || words.length == 1) {
+			lines.add(name.trim());
+		} else {
+			// the break that makes the longer line shortest
+			int best = Integer.MAX_VALUE;
+			for (int n = 1; n < words.length; n++) {
+				String a = String.join(" ", java.util.Arrays.copyOfRange(words, 0, n));
+				String b = String.join(" ", java.util.Arrays.copyOfRange(words, n, words.length));
+				int longest = Math.max(renderer.getWidth(small(a)), renderer.getWidth(small(b)));
+				if (longest < best) {
+					best = longest;
+					lines.clear();
+					lines.add(a);
+					lines.add(b);
+				}
+			}
+		}
+		int widest = 1;
+		for (String line : lines) {
+			widest = Math.max(widest, renderer.getWidth(small(line)));
+		}
+		float scale = Math.min(1f, width / (float) widest);
+		float top = y + (18 - lines.size() * 9 * scale) / 2f;
+		for (int n = 0; n < lines.size(); n++) {
+			Text line = small(lines.get(n));
+			context.getMatrices().pushMatrix();
+			context.getMatrices().translate((float) (x + (width - renderer.getWidth(line) * scale) / 2f), top + n * 9 * scale);
+			context.getMatrices().scale(scale, scale);
+			text(context, renderer, line, 0, 0, color);
+			context.getMatrices().popMatrix();
+		}
+	}
+
+	/** The whole line, made smaller when it is wider than {@code width}: never cut. */
+	public static void fitted(DrawContext context, TextRenderer renderer, Text text, int x, int y, int width, int color) {
+		int full = renderer.getWidth(text);
+		if (full <= width) {
+			text(context, renderer, text, x, y, color);
+			return;
+		}
+		float scale = width / (float) full;
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate((float) x, y + 4f * (1f - scale));
+		context.getMatrices().scale(scale, scale);
+		text(context, renderer, text, 0, 0, color);
+		context.getMatrices().popMatrix();
+	}
+
+	/** A sentence on up to two lines around {@code centerY}, made smaller until it fits: never cut. */
+	public static void sentence(DrawContext context, TextRenderer renderer, String text, int x, int centerY, int width, int color) {
+		float scale = 1f;
+		java.util.List<Text> lines = wrap(renderer, text, MenuKit::ui, width);
+		while (lines.size() > 2 && scale > 0.6f) {
+			scale -= 0.05f;
+			lines = wrap(renderer, text, MenuKit::ui, (int) (width / scale));
+		}
+		float top = centerY - lines.size() * 9 * scale / 2f;
+		for (int n = 0; n < lines.size(); n++) {
+			context.getMatrices().pushMatrix();
+			context.getMatrices().translate((float) x, top + n * 9 * scale);
+			context.getMatrices().scale(scale, scale);
+			text(context, renderer, lines.get(n), 0, 0, color);
+			context.getMatrices().popMatrix();
+		}
+	}
+
 	/** Word-wraps {@code text} measured in the font {@code style} applies (Sora is wider than the default font). */
 	public static java.util.List<Text> wrap(TextRenderer renderer, String text, java.util.function.Function<String, Text> style, int maxWidth) {
 		java.util.List<Text> lines = new java.util.ArrayList<>();
@@ -298,6 +372,13 @@ public final class MenuKit {
 		VeloDraw.fillRounded(context, x + 7, y, w - 14, 0.5f, 0f, 0x1EFFFFFF);
 	}
 
+	/** The picked navigation row: the same slight glass, brighter and tinted with the accent - never a solid slab. */
+	public static void pickedRow(DrawContext context, int x, float y, int w, int h, int alpha) {
+		VeloDraw.fillRounded(context, x, y, w, h, 7, 0x00FFFFFF | (alpha * 0x1F / 255) << 24);
+		VeloDraw.fillRounded(context, x, y, w, h, 7, VeloUi.withAlpha(accent(), alpha * 0x59 / 255));
+		VeloDraw.fillRounded(context, x + 7, y, w - 14, 0.5f, 0f, 0x00FFFFFF | (alpha * 0x59 / 255) << 24);
+	}
+
 	public static void panel(DrawContext context, int x, int y, int w, int h, int radius) {
 		// only while the pause menu is the open screen: the sink stays set after it, and every Velo screen opened from it
 		// (the Locker...) kept adding its panels every frame - back in the menu thousands were frosted at once and the
@@ -331,9 +412,9 @@ public final class MenuKit {
 		context.fill(x, y, x + w, y + 1, HAIRLINE);
 	}
 
-	/** An on/off in a 16x9 slot: the small ON/OFF button, a little larger than the slot around its centre. */
+	/** An on/off switch in a 16x9 slot, a little larger than the slot around its centre. */
 	public static void toggle(DrawContext context, int x, int y, float progress) {
-		onOff(context, net.minecraft.client.MinecraftClient.getInstance().textRenderer, x - 6, y - 1, 22, 11, progress > 0.5f);
+		net.veloclient.velo.client.gui.widget.VeloToggle.drawSwitch(context, x - 4, y - 1, 20, 11, progress, 0f);
 	}
 
 	/** Words on a white button. */
@@ -347,19 +428,6 @@ public final class MenuKit {
 		int face = h - 2;
 		VeloDraw.fillRounded(context, x, y, w, face, glass ? face / 2f : 7f,
 				VeloAnim.lerpArgb(glass ? 0xFFF5F6F9 : 0xFFF4F2F5, 0xFFFFFFFF, hover));
-	}
-
-	/** A small on/off button: filled while it's on (theme colour in Classic, white in glass), dim while it's off. */
-	public static void onOff(DrawContext context, TextRenderer renderer, int x, int y, int w, int h, boolean on) {
-		boolean glass = net.veloclient.velo.client.gui.widget.VeloStyle.glass();
-		float r = glass ? h / 2f : 4f;
-		int accent = net.veloclient.velo.client.gui.widget.VeloStyle.classicAccent();
-		int fill = on ? glass ? 0xFFF4F2F5 : accent : glass ? 0x22FFFFFF : (accent & 0x00FFFFFF) | 0x2C000000;
-		int ink = on ? glass ? DARK_TEXT : net.veloclient.velo.client.gui.widget.VeloStyle.onAccent()
-				: glass ? TEXT_3 : VeloAnim.lerpArgb(accent, 0xFFFFFFFF, 0.45f);
-		VeloDraw.fillRounded(context, x, y, w, h, r, fill);
-		Text word = uiBold(on ? "ON" : "OFF");
-		text(context, renderer, word, x + (w - width(renderer, word)) / 2, y + (h - H_UI) / 2, ink);
 	}
 
 	/** A keyboard key hint ("ESC", "R-SHIFT") in mono, right-aligned at {@code right}. */

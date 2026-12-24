@@ -141,7 +141,6 @@ public final class KeyboardDeck {
 		float depth = Math.max(px * 4, snap(u * 0.22f, px));
 
 		// The case: a frame with a front edge, and the sunken plate the switches sit in.
-		VeloDraw.shadow(context, Math.round(ox - pad), Math.round(oy - pad), Math.round(bw + pad * 2), Math.round(bh + pad * 2 + depth), 9, 14, 6, 0x90000000);
 		float cr = pad + 2;
 		VeloDraw.fillRounded(context, ox - pad, oy - pad, bw + pad * 2, bh + pad * 2 + depth, cr, 0xFF0C0C10);
 		VeloDraw.fillRounded(context, ox - pad, oy - pad, bw + pad * 2, bh + pad * 2, cr, 0xFF4A4A55);
@@ -250,7 +249,7 @@ public final class KeyboardDeck {
 
 	private static void legend(DrawContext context, TextRenderer renderer, KeyLegends legends, Cap cap, KeyLook state,
 			float x, float y, float w, float h, float u) {
-		int colour = state.selected() ? MenuKit.onAccent() : state.dim() ? 0xFF4C4C56 : state.reserved() ? 0xFF77777F : 0xFFF2F2F5;
+		int colour = state.selected() ? MenuKit.onAccent() : state.dim() ? 0xFF4C4C56 : state.reserved() ? 0xFFA2A2AC : 0xFFF2F2F5;
 		if (cap.isoEnter()) {
 			word(context, renderer, "Enter", x + 1, y + u * 0.3f, w - 2, u * 0.7f, colour);
 			return;
@@ -291,11 +290,24 @@ public final class KeyboardDeck {
 			case "PgDn" -> new String[] {"Pg", "Dn"};
 			default -> null;
 		};
-		if (lines != null && MenuKit.width(renderer, small) > w - 2 && h >= 15) {
+		if (lines != null && MenuKit.width(renderer, small) > w - 2 && h >= 13) {
 			float top = y + (h - 13) / 2f;
 			label(context, renderer, MenuKit.small(lines[0]), x, top, w, colour);
 			label(context, renderer, MenuKit.small(lines[1]), x, top + 7, w, colour);
 			return;
+		}
+		if (MenuKit.width(renderer, small) > w - 2) {
+			// a shorter name at the same size beats the full one shrunk smaller than its neighbours
+			small = MenuKit.small(switch (name) {
+				case "PrtSc" -> "Prt";
+				case "ScrLk" -> "Scr";
+				case "Pause" -> "Pau";
+				case "Home" -> "Hom";
+				case "PgUp" -> "PgU";
+				case "PgDn" -> "PgD";
+				case "Enter" -> "Ent";
+				default -> name;
+			});
 		}
 		label(context, renderer, small, x, y + (h - 6) / 2f, w, colour);
 	}

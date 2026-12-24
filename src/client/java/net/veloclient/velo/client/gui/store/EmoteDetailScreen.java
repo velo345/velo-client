@@ -128,7 +128,7 @@ public final class EmoteDetailScreen extends VeloWindow {
 		String facts = emote == null ? "Loading..." : String.format(java.util.Locale.ROOT, "%s  ·  %.1f s",
 				emote.loop() ? "Loops until you move" : "Plays once", emote.durationSeconds());
 		if (emote != null && emote.credit() != null) {
-			context.drawTextWithShadow(this.textRenderer, VeloUi.trim("♪ " + emote.credit(), iw), ix, y + 84, VeloUi.withAlpha(accent, 0xFF));
+			context.drawTextWithShadow(this.textRenderer, VeloUi.trim("♪ " + emote.credit(), iw), ix, contentBottom() - 26, VeloUi.withAlpha(accent, 0xFF));
 		}
 		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(facts, iw), ix, y + 96, VeloStyle.textMuted());
 		if (EmoteCatalog.owns(type.id())) {

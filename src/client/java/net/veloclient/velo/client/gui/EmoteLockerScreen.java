@@ -113,26 +113,27 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 		int y = CapeEquipScreen.rightTop();
 		MenuKit.text(context, this.textRenderer, MenuKit.small("YOUR EMOTE WHEEL"), px, y, MenuKit.TEXT_3);
 		MenuKit.text(context, this.textRenderer, MenuKit.ui("Hold B in game · pick a slot, then an emote"), px, y + 11, MenuKit.TEXT_2);
-		drawWheel(context, px + 70, y + 98, mouseX, mouseY);
+		drawWheel(context, px + 63, y + 98, mouseX, mouseY);
 
 		// the selected slot's emote and what to do
 		String inSlot = EmoteCatalog.slot(selectedSlot);
-		int ix = px + 152;
+		int ix = px + 134;
+		int buttonW = Math.min(96, pw - 134);
 		MenuKit.text(context, this.textRenderer, MenuKit.small("SLOT " + (selectedSlot + 1)), ix, y + 40, MenuKit.TEXT_3);
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(inSlot == null ? "Empty" : EmoteCatalog.name(inSlot)), pw - 152),
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(inSlot == null ? "Empty" : EmoteCatalog.name(inSlot)), pw - 134),
 				ix, y + 52, inSlot == null ? MenuKit.TEXT_2 : MenuKit.TEXT);
 		if (inSlot != null) {
-			button(context, ix, y + 68, 96, "Clear slot", mouseX, mouseY, () -> {
+			button(context, ix, y + 68, buttonW, "Clear slot", mouseX, mouseY, () -> {
 				EmoteCatalog.setSlot(selectedSlot, null);
 				status = "Slot " + (selectedSlot + 1) + " cleared";
 			});
 		}
-		button(context, ix, y + 92, 96, "Get more", mouseX, mouseY, () -> {
+		button(context, ix, y + 92, buttonW, "Get more", mouseX, mouseY, () -> {
 			Emotes.setPreview(null);
 			net.veloclient.velo.client.gui.store.StoreScreen.showEmotes();
 			this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
 		});
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(status), pw - 152), ix, y + 122, MenuKit.TEXT_2);
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(status), pw - 134), ix, y + 122, MenuKit.TEXT_2);
 
 		// your emotes, then the ones to get
 		int gy = y + 188;

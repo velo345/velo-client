@@ -141,19 +141,17 @@ public final class VeloModuleCard extends ClickableWidget {
 		int textW = w - (textX - x) - SWITCH_W - 18;
 		if (style == COMPACT) {
 			// small tile: just the name, centred
-			Text name = MenuKit.fit(renderer, MenuKit.uiBold(module.displayName()), textW);
-			MenuKit.text(context, renderer, name, textX, y + (h - 8) / 2, VeloUi.withAlpha(0xFFEDE6E6, fade));
+			MenuKit.fitted(context, renderer, MenuKit.uiBold(module.displayName()), textX, y + (h - 8) / 2, textW, VeloUi.withAlpha(0xFFEDE6E6, fade));
 		} else {
 		int nameW = style == LIST ? Math.min(textW, 150) : textW;
-		Text name = MenuKit.fit(renderer, MenuKit.uiBold(module.displayName()), nameW);
-		MenuKit.text(context, renderer, name, textX, y + (style == LIST ? 5 : style == GRID ? 12 : 7), VeloUi.withAlpha(0xFFEDE6E6, fade));
+		MenuKit.fitted(context, renderer, MenuKit.uiBold(module.displayName()), textX, y + (style == LIST ? 5 : style == GRID ? 12 : 7), nameW,
+				VeloUi.withAlpha(0xFFEDE6E6, fade));
 		if (style == LIST) {
 			// list row: what it does, next to the name
 			int descX = textX + 160;
 			int descW = x + w - SWITCH_W - 18 - descX;
 			if (descW > 40) {
-				MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(module.description()), descW), descX, y + (h - 8) / 2,
-						VeloUi.withAlpha(0xFFB3A8A9, fade));
+				MenuKit.sentence(context, renderer, module.description(), descX, y + h / 2, descW, VeloUi.withAlpha(0xFFB3A8A9, fade));
 			}
 		}
 		StringBuilder small = new StringBuilder(tag.toUpperCase(java.util.Locale.ROOT));
@@ -163,7 +161,7 @@ public final class VeloModuleCard extends ClickableWidget {
 		if (module.isNew()) {
 			small.append("  \u00B7  NEW");
 		}
-		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.small(small.toString()), nameW), textX, y + (style == LIST ? 17 : style == GRID ? 26 : 19),
+		MenuKit.fitted(context, renderer, MenuKit.small(small.toString()), textX, y + (style == LIST ? 17 : style == GRID ? 26 : 19), nameW,
 				VeloUi.withAlpha(module.isNew() ? VeloAnim.lerpArgb(color, 0xFFFFFFFF, 0.35f) : 0xFF8E8384, fade));
 		}
 

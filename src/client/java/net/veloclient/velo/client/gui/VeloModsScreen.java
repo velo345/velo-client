@@ -215,7 +215,7 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 		if (!on) {
 			line = "Off from the next start  -  " + line;
 		}
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(line), textW), textX, y + 20, VeloUi.muted());
+		MenuKit.text(context, this.textRenderer, MenuKit.ui(whole(line, textW)), textX, y + 20, VeloUi.muted());
 		if (hovered && !title.isEmpty() && !mod.authors().isBlank()) {
 			// authors in the row's own space only while hovered (keeps the list calm)
 			int aw = this.textRenderer.getWidth("by " + mod.authors());
@@ -322,4 +322,14 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 		}
 	}
 
+
+	/** A row's one line of description: its first sentence, else as many whole words as fit - never dots. */
+	private String whole(String text, int width) {
+		int stop = text.indexOf(". ");
+		String line = stop > 0 ? text.substring(0, stop + 1) : text;
+		while (MenuKit.width(this.textRenderer, MenuKit.ui(line)) > width && line.lastIndexOf(' ') > 0) {
+			line = line.substring(0, line.lastIndexOf(' ')).replaceAll("[\\s,;:(-]+$", "");
+		}
+		return line;
+	}
 }

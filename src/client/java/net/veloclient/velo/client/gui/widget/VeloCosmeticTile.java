@@ -64,7 +64,7 @@ public final class VeloCosmeticTile extends ClickableWidget {
 		int h = getHeight();
 		// The launcher's Locker tile: graphite card, picture on a slightly lighter well, name bottom-left; equipped =
 		// green edge + tick, the one on the preview = white edge.
-		int nameH = 16;
+		int nameH = 22;
 		VeloDraw.fillRounded(context, x, y, w, h, 7, VeloStyle.glassOr(VeloAnim.lerpArgb(0xFF16161C, 0xFF1C1C23, hover), VeloAnim.lerpArgb(0x14FFFFFF, 0x24FFFFFF, hover)));
 		VeloDraw.fillRounded(context, x + 3, y + 3, w - 6, h - nameH - 4, 5, VeloStyle.glassOr(VeloAnim.lerpArgb(0xFF1C1C23, 0xFF22222A, hover), VeloAnim.lerpArgb(0x22000000, 0x14000000, hover)));
 		int edge = equipped ? 0xFF3DDC97 : selected ? 0xD0FFFFFF : VeloAnim.lerpArgb(0x14FFFFFF, 0x40FFFFFF, hover);
@@ -89,27 +89,22 @@ public final class VeloCosmeticTile extends ClickableWidget {
 			AuraGuiRenderer.draw(context, emitter, owned ? AuraManager.settings(id) : AuraEffects.Settings.DEFAULT, x + w / 2f, y + area - 2, scale);
 			context.disableScissor();
 		}
-		int textY = y + h - nameH + 4;
-		int right = x + w - 7;
+		// the marks sit on the picture's corners, so the name has the tile's whole width
 		if (equipped) {
-			// A small tick, drawn (no font glyph needed).
-			int cx = right - 6;
-			int cy = textY + 4;
+			int cx = x + w - 13;
+			int cy = y + 9;
 			for (int i = 0; i < 3; i++) {
 				context.fill(cx + i, cy + i - 1, cx + i + 1, cy + i + 1, 0xFF3DDC97);
 			}
 			for (int i = 0; i < 5; i++) {
 				context.fill(cx + 2 + i, cy + 1 - i, cx + 3 + i, cy + 3 - i, 0xFF3DDC97);
 			}
-			right -= 12;
 		} else if (!owned && !id.isEmpty()) {
-			Text store = net.veloclient.velo.client.gui.title.MenuKit.small("STORE");
-			int sw = textRenderer.getWidth(store);
-			net.veloclient.velo.client.gui.title.MenuKit.text(context, textRenderer, store, right - sw, textY + 1, 0xFFFFD56A);
-			right -= sw + 6;
+			// not yours yet: a small coin
+			VeloDraw.fillRounded(context, x + w - 12, y + 6, 6, 6, 3, 0xFFFFD56A);
 		}
-		Text name = net.veloclient.velo.client.gui.title.MenuKit.fit(textRenderer, net.veloclient.velo.client.gui.title.MenuKit.uiBold(label), right - (x + 7));
-		net.veloclient.velo.client.gui.title.MenuKit.text(context, textRenderer, name, x + 7, textY, owned || id.isEmpty() ? 0xFFF4F4F6 : 0xFFA9A9B3);
+		net.veloclient.velo.client.gui.title.MenuKit.tileName(context, textRenderer, label, x + 4, y + h - nameH + 1, w - 8,
+				owned || id.isEmpty() ? 0xFFF4F4F6 : 0xFFA9A9B3);
 	}
 
 	@Override

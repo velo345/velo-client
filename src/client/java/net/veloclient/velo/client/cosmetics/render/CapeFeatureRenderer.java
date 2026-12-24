@@ -371,6 +371,10 @@ public final class CapeFeatureRenderer extends FeatureRenderer<PlayerEntityRende
 
 	/** Whether entity {@code id} is in an emote right now (the menu avatar: the emote preview). */
 	private static boolean emoting(int id) {
+		// an emote preview tile: the cloak rests, as it does in game
+		if (net.veloclient.velo.client.gui.widget.EmoteStage.slot(id) != null) {
+			return true;
+		}
 		if (!net.veloclient.velo.client.emotes.Emotes.any()) {
 			return false;
 		}

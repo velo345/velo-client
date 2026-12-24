@@ -108,6 +108,11 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	}
 
 	@Override
+	public int stageFloor() {
+		return CapeEquipScreen.stageBottom() - 72; // the name plate and its button
+	}
+
+	@Override
 	protected boolean hasStage() {
 		return true;
 	}
@@ -421,11 +426,11 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		}
 		SkinLibrary.Skin skin = previewSkin();
 		String name = skin == null ? "Your account's skin" : skin.name();
-		int by = CapeEquipScreen.stageBottom() - 30;
+		int by = CapeEquipScreen.stageBottom() - 32; // 8 below it, like the sides
 		if (world) {
-			VeloDraw.fillRounded(context, x, CapeEquipScreen.stageBottom() - 72, w, 68, 8, 0x99121315);
+			VeloDraw.fillRounded(context, x, CapeEquipScreen.stageBottom() - 72, w, 72, 8, 0x99121315);
 		}
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.displaySm(name), w - 80), x + 10, by - 32, MenuKit.TEXT);
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.displaySm(name), w - 80), x + 8, by - 30, MenuKit.TEXT);
 		if (skin == null) {
 			hits.add(button(context, x + 8, by, w - 16, busy ? "Saving..." : "Save a copy", false, mouseX, mouseY, () -> {
 				if (!busy) {

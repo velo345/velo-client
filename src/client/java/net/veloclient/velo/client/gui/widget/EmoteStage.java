@@ -240,35 +240,68 @@ public final class EmoteStage {
 		}
 	}
 
-	/** The most telling moment: where the limbs are furthest from standing, after the props have arrived. */
+	/**
+	 * The most telling moment: where the limbs are furthest from standing (after the props have arrived), face towards
+	 * you, and not mid-flip unless the emote is mostly upside down anyway.
+	 */
 	private static float keyTime(EmoteLibrary.Emote emote) {
 		float duration = emote.durationSeconds();
-		float from = Math.min(1.1f, duration * 0.45f);
-		float to = Math.max(from, duration * 0.85f);
+		float from = Math.min(1.1f, duration * 0.35f);
+		float to = Math.max(from, duration * 0.9f);
 		float[] pose = new float[EmoteLibrary.POSE_FLOATS];
 		float[] rest = EmoteGeometry.restPose();
 		float[] a = new float[3];
 		float[] b = new float[3];
-		float best = from;
-		float bestScore = -1;
-		for (float t = from; t <= to; t += 0.1f) {
-			poseAt(emote, t, pose);
-			float score = 0;
+		int samples = (int) ((to - from) / 0.1f) + 1;
+		float[] score = new float[samples];
+		boolean[] inverted = new boolean[samples];
+		int upsideDown = 0;
+		for (int i = 0; i < samples; i++) {
+			poseAt(emote, from + i * 0.1f, pose);
 			for (String at : new String[] {"head", "rhand", "lhand", "chest", "feet"}) {
 				EmoteGeometry.anchor(pose, at, a);
 				EmoteGeometry.anchor(rest, at, b);
-				score += Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + 0.5f * Math.abs(a[2] - b[2]);
+				score[i] += Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + 0.5f * Math.abs(a[2] - b[2]);
 			}
 			// arms up read best in a small tile
 			EmoteGeometry.anchor(pose, "rhand", a);
 			EmoteGeometry.anchor(pose, "lhand", b);
-			score += Math.max(0, 14 - Math.min(a[1], b[1]));
-			if (score > bestScore) {
-				bestScore = score;
-				best = t;
+			score[i] += Math.max(0, 14 - Math.min(a[1], b[1]));
+			float facing = facing(pose);
+			score[i] += 12 * facing - (facing < 0.3f ? 100 : 0);
+			// (model space: y points down)
+			EmoteGeometry.anchor(pose, "head", a);
+			EmoteGeometry.anchor(pose, "chest", b);
+			inverted[i] = a[1] > b[1];
+			upsideDown += inverted[i] ? 1 : 0;
+		}
+		int best = 0;
+		for (int i = 0; i < samples; i++) {
+			if (inverted[i] && upsideDown * 2 < samples) {
+				score[i] -= 200;
+			}
+			if (score[i] > score[best]) {
+				best = i;
 			}
 		}
-		return best;
+		return from + best * 0.1f;
+	}
+
+	/** How much the face points at the viewer: 1 straight ahead, -1 turned away. */
+	private static float facing(float[] pose) {
+		float[] corners = EmoteGeometry.corners(pose, 0);
+		float x = 0;
+		float y = 0;
+		float z = 0;
+		// every other corner is on the face side (the box's -z end)
+		for (int k = 0; k < corners.length; k += 3) {
+			float side = (k / 3) % 2 == 0 ? 1 : -1;
+			x += side * corners[k];
+			y += side * corners[k + 1];
+			z += side * corners[k + 2];
+		}
+		float length = (float) Math.sqrt(x * x + y * y + z * z);
+		return length < 1e-4f ? 0 : -z / length;
 	}
 
 	// ---------------------------------------------------------------- framing
@@ -332,7 +365,7 @@ public final class EmoteStage {
 			EmoteFx.Out out = new EmoteFx.Out() {
 				private void point(float x, float y, float z, float size) {
 					x = Math.max(body[0] - 0.55f, Math.min(body[3] + 0.55f, x));
-					y = Math.max(0f, Math.min(body[4] + 0.55f, y));
+					y = Math.max(-0.35f, Math.min(body[4] + 1.1f, y));
 					z = Math.max(body[2] - 0.4f, Math.min(body[5] + 0.4f, z));
 					soft.add(x - size, y, z);
 					soft.add(x + size, y + size, z);

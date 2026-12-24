@@ -191,7 +191,12 @@ public final class StoreScreen extends VeloWindow {
 	@Override
 	protected String headerTabIcon(int index) {
 		String[] icons = {"star", "wings", "capes", "bolt", "emotes", "skull", "hat", "d_shirt", "gift", "trophy"};
-		return index < icons.length ? icons[index] : "star";
+		if (index < icons.length) {
+			return icons[index];
+		}
+		// pages added from outside the core are known by their label
+		String label = headerTabs()[index];
+		return label.equalsIgnoreCase("Pets") ? "paw" : label.equalsIgnoreCase("Shields") ? "shield" : "star";
 	}
 
 	/** The column in the launcher's groups: on you, effects, more. */
@@ -659,13 +664,14 @@ public final class StoreScreen extends VeloWindow {
 			headings.add(new Heading(y, "Bundles", ""));
 			addRegionRow(link("All bundles", Page.BUNDLES), spots, cx + usable - linkWidth("All bundles"), y);
 			y += headH;
-			int per = usable >= 420 ? 3 : 2;
-			int n = Math.min(per, bundles.size());
+			int per = usable >= 420 ? 2 : 1;
+			int n = Math.min(2, bundles.size());
 			int w = (usable - (per - 1) * GAP) / per;
+			int bh = bundleHeight(w);
 			for (int i = 0; i < n; i++) {
-				addRegionRow(bundleCard(bundles.get(i), w, BUNDLE_H), spots, cx + i * (w + GAP), y);
+				addRegionRow(bundleCard(bundles.get(i), w, bh), spots, cx + i % per * (w + GAP), y + i / per * (bh + GAP));
 			}
-			y += BUNDLE_H + 18;
+			y += (n + per - 1) / per * (bh + GAP) + 12;
 		}
 
 		// Velo+ and coins
@@ -729,7 +735,6 @@ public final class StoreScreen extends VeloWindow {
 		region.layoutPositioned(pageSpots, pageHeight);
 	}
 
-	private static final int BUNDLE_H = 74;
 	private static final int PLUS_H = 64;
 	private int[][] pageSpots;
 	private int pageHeight;
@@ -779,86 +784,53 @@ public final class StoreScreen extends VeloWindow {
 
 	private DrawnCard bundleCard(StoreClient.Bundle bundle, int width, int height) {
 		return new DrawnCard(width, height, bundle.name(), (context, x, y, w, h, hover) -> {
-			int lift = Math.round(2 * hover);
-			if (hover > 0.01f) {
-				VeloDraw.shadow(context, x, y - lift, w, h, 8, 12, 5, VeloUi.withAlpha(0xFF000000, Math.round(0x90 * hover)));
-			}
-			VeloDraw.fillRounded(context, x, y - lift, w, h, 8, 0xFF15151B);
-			VeloDraw.strokeRounded(context, x, y - lift, w, h, 8, VeloAnim.lerpArgb(0x17FFFFFF, 0x40FFFFFF, hover));
-			paintBundle(context, bundle, x, y - lift, w, h);
+			// a flat card that stands off the panel; no rim, no shadow - hovering only lifts its tone
+			VeloDraw.fillRounded(context, x, y, w, h, 9, VeloAnim.lerpArgb(0xFF222228, 0xFF2C2C34, hover));
+			paintBundle(context, bundle, x, y, w, h);
 		}, () -> this.client.setScreen(new BundleScreen(this, bundle)));
 	}
 
-	/**
-	 * Bundle card (2026-11-26 redesign, owner: "sieht kacke aus"): the items as big tiles - across the top on a tall card,
-	 * in a row on the left of a flat one - then the name, how many items, and Owned or the price as a chip.
-	 */
+	private static final int BUNDLE_PAD = 8;
+	private static final int BUNDLE_HEAD = 25;
+
+	/** How tall a bundle card of this width is: its head and one row of square tiles. */
+	private static int bundleHeight(int width) {
+		return BUNDLE_PAD * 2 + BUNDLE_HEAD + Math.min(64, (width - BUNDLE_PAD * 2 - GAP_TILE * 2) / 3);
+	}
+
+	private static final int GAP_TILE = 5;
+
+	/** Name and count on the left, the price (or Owned) on the right, the items in one row underneath. */
 	private void paintBundle(DrawContext context, StoreClient.Bundle bundle, int x, int y, int w, int h) {
 		List<String> items = bundle.items();
 		int n = Math.max(1, Math.min(3, items.size()));
-		int pad = 8;
-		int gap = 5;
-		boolean tall = h >= 110;
-		int tile;
-		int textX;
-		int nameY;
-		int textW;
-		if (tall) {
-			tile = Math.max(16, Math.min((w - 2 * pad - (n - 1) * gap) / n, h - 46));
-			int rowW = n * tile + (n - 1) * gap;
-			int rx = x + (w - rowW) / 2;
-			for (int i = 0; i < n && i < items.size(); i++) {
-				StoreItems.drawArt(context, items.get(i), rx + i * (tile + gap), y + pad, tile);
-			}
-			moreBadge(context, items.size() - n, rx + rowW, y + pad);
-			textX = x + pad + 2;
-			nameY = y + pad + tile + 8;
-			textW = w - 2 * pad - 4;
-		} else {
-			tile = Math.max(16, h - 2 * pad);
-			for (int i = 0; i < n && i < items.size(); i++) {
-				StoreItems.drawArt(context, items.get(i), x + pad + i * (tile + gap), y + pad, tile);
-			}
-			moreBadge(context, items.size() - n, x + pad + n * (tile + gap) - gap, y + pad);
-			textX = x + pad + n * (tile + gap) + 6;
-			nameY = y + (h - 34) / 2;
-			textW = x + w - pad - textX;
+		int tile = Math.max(16, h - BUNDLE_PAD * 2 - BUNDLE_HEAD);
+		int slot = (w - BUNDLE_PAD * 2 - GAP_TILE * 2) / 3;
+		for (int i = 0; i < n && i < items.size(); i++) {
+			StoreItems.drawArt(context, items.get(i), x + BUNDLE_PAD + i * (slot + GAP_TILE) + (slot - tile) / 2, y + BUNDLE_PAD + BUNDLE_HEAD, tile);
 		}
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(bundle.name()), textW), textX, nameY, MenuKit.TEXT);
-		int metaY = nameY + 14;
-		Text meta = MenuKit.small(items.size() + " ITEMS");
-		MenuKit.text(context, this.textRenderer, meta, textX, metaY + 2, MenuKit.TEXT_3);
-		// the chip: Owned, or the price (and the saving)
-		int owned = StoreItems.ownedCount(bundle);
-		int chipRight = tall ? x + w - pad - 2 : textX + textW;
-		int chipY = tall ? metaY - 2 : metaY + 12;
-		if (owned == items.size()) {
+		moreBadge(context, items.size() - n, x + w - BUNDLE_PAD, y + BUNDLE_PAD + BUNDLE_HEAD);
+
+		int right = x + w - BUNDLE_PAD;
+		int chipY = y + BUNDLE_PAD + 2;
+		int chipW;
+		if (StoreItems.ownedCount(bundle) == items.size()) {
 			Text label = MenuKit.uiBold("Owned");
-			int cw = this.textRenderer.getWidth(label) + 22;
-			int cx = tall ? chipRight - cw : textX;
-			VeloDraw.fillRounded(context, cx, chipY, cw, 13, 6, 0x2A3DDC97);
-			MenuKit.icon(context, "d_check", cx + 5, chipY + 3, 7, MenuKit.GREEN);
-			MenuKit.text(context, this.textRenderer, label, cx + 15, chipY + 3, MenuKit.GREEN);
-			return;
+			chipW = this.textRenderer.getWidth(label) + 20;
+			VeloDraw.fillRounded(context, right - chipW, chipY, chipW, 14, 7, 0x2A3DDC97);
+			MenuKit.icon(context, "d_check", right - chipW + 5, chipY + 3, 7, MenuKit.GREEN);
+			MenuKit.text(context, this.textRenderer, label, right - chipW + 15, chipY + 3, MenuKit.GREEN);
+		} else {
+			Text price = MenuKit.uiBold(String.format(Locale.ROOT, "%,d",
+					bundle.price() >= 0 ? StoreItems.yourPrice(bundle) : StoreItems.separatePrice(bundle)));
+			chipW = this.textRenderer.getWidth(price) + 20;
+			VeloDraw.fillRounded(context, right - chipW, chipY, chipW, 14, 7, 0x26FFD56A);
+			StoreCard.coin(context, right - chipW + 7.5f, chipY + 7f, 3.4f);
+			MenuKit.text(context, this.textRenderer, price, right - chipW + 13, chipY + 3, 0xFFFFD56A);
 		}
-		int separate = StoreItems.separatePrice(bundle);
-		int yours = StoreItems.yourPrice(bundle);
-		int price = bundle.price() >= 0 ? yours : separate;
-		Text p = MenuKit.uiBold(String.format(Locale.ROOT, "%,d", price));
-		Text save = bundle.price() >= 0 && yours == bundle.price() && separate > bundle.price()
-				? MenuKit.small("-" + Math.round(100.0 * (separate - bundle.price()) / separate) + "%") : null;
-		int pw = this.textRenderer.getWidth(p) + 20;
-		int sw = save == null ? 0 : this.textRenderer.getWidth(save) + 10;
-		int total = pw + (save == null ? 0 : sw + 4);
-		int cx = tall ? chipRight - total : textX;
-		VeloDraw.fillRounded(context, cx, chipY, pw, 13, 6, 0x26FFD56A);
-		StoreCard.coin(context, cx + 7f, chipY + 6.5f, 3.4f);
-		MenuKit.text(context, this.textRenderer, p, cx + 13, chipY + 3, 0xFFFFD56A);
-		if (save != null) {
-			int sx = cx + pw + 4;
-			VeloDraw.fillRounded(context, sx, chipY, sw, 13, 6, 0x333DDC97);
-			MenuKit.text(context, this.textRenderer, save, sx + 5, chipY + 4, MenuKit.GREEN);
-		}
+		int textW = w - BUNDLE_PAD * 2 - chipW - 6;
+		MenuKit.fitted(context, this.textRenderer, MenuKit.uiBold(bundle.name()), x + BUNDLE_PAD + 1, y + BUNDLE_PAD, textW, MenuKit.TEXT);
+		MenuKit.text(context, this.textRenderer, MenuKit.small(items.size() + " items"), x + BUNDLE_PAD + 1, y + BUNDLE_PAD + 12, MenuKit.TEXT_3);
 	}
 
 	/** "+2" on the last tile when a bundle has more items than tiles. */
@@ -958,15 +930,15 @@ public final class StoreScreen extends VeloWindow {
 		}, () -> this.client.setScreen(new BuyCoinsScreen(this)));
 	}
 
-	/** Bundles tab: every bundle, two to a row. */
+	/** Bundles tab: every bundle as one card, two to a row where there is room. */
 	private void layoutBundles(int cx, int y, int cw) {
 		headings.clear();
 		region = new VeloScrollRegion(cx, y, cw, contentBottom() - y);
 		int usable = region.viewportWidth();
 		List<StoreClient.Bundle> bundles = StoreItems.bundles();
-		int columns = usable >= 560 ? 3 : 2;
+		int columns = usable >= 420 ? 2 : 1;
 		int w = (usable - (columns - 1) * GAP) / columns;
-		int h = 132;   // tall cards: the items as big tiles across the top
+		int h = bundleHeight(w);
 		List<int[]> spots = new java.util.ArrayList<>();
 		for (int i = 0; i < bundles.size(); i++) {
 			addRegionRow(bundleCard(bundles.get(i), w, h), spots, cx + i % columns * (w + GAP), i / columns * (h + GAP));
@@ -977,7 +949,7 @@ public final class StoreScreen extends VeloWindow {
 	}
 
 	private void layoutGrid(int cx, int y, int cw, Runnable fill, int minTile) {
-		columns = Math.max(2, Math.min(5, (cw + GAP) / (minTile + GAP)));
+		columns = Math.max(3, Math.min(6, (cw + GAP) / (minTile + GAP)));
 		tileWidth = (cw - 8 - (columns - 1) * GAP) / columns;
 		tileHeight = tileWidth * 5 / 4 + 10;
 		region = new VeloScrollRegion(cx, y, cw, contentBottom() - y);
@@ -1018,7 +990,7 @@ public final class StoreScreen extends VeloWindow {
 			return;
 		}
 		int gy = y + CAPE_BANNER_H + GAP;
-		columns = Math.max(2, Math.min(6, (cw + GAP) / (100 + GAP)));
+		columns = Math.max(3, Math.min(6, (cw + GAP) / (100 + GAP)));
 		tileWidth = (cw - 8 - (columns - 1) * GAP) / columns;
 		int icon = tileWidth * 6 / 5 - StoreCard.INFO_H + 20;
 		tileHeight = icon + StoreCard.INFO_H;

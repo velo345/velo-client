@@ -51,7 +51,7 @@ public final class VeloCommunityCloakTile extends ClickableWidget {
 		int y = getY();
 		int w = getWidth();
 		int h = getHeight();
-		int nameH = VeloCapeTile.NAME_H + 9;
+		int nameH = VeloCapeTile.NAME_H + 3;
 		VeloDraw.fillRounded(context, x, y, w, h, 7, VeloStyle.glassOr(VeloAnim.lerpArgb(0xFF16161C, 0xFF1C1C23, hover), VeloAnim.lerpArgb(0x14FFFFFF, 0x24FFFFFF, hover)));
 		int area = h - nameH - 4;
 		VeloDraw.fillRounded(context, x + 3, y + 3, w - 6, area, 5, VeloStyle.glassOr(VeloAnim.lerpArgb(0xFF1C1C23, 0xFF22222A, hover), VeloAnim.lerpArgb(0x22000000, 0x14000000, hover)));

@@ -36,7 +36,7 @@ public final class VeloCapeTile extends ClickableWidget {
 	private long lastNanos;
 
 	/** The name strip under the picture. */
-	public static final int NAME_H = 16;
+	public static final int NAME_H = 22;
 	private static final int BOTTOM_STRIP_HEIGHT = NAME_H;
 	// Standard vanilla cape texture template is 64x32; the back panel (what
 	// actually shows when the cape is worn) is the 10x16 region starting one
@@ -134,21 +134,18 @@ public final class VeloCapeTile extends ClickableWidget {
 
 		TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
 		drawBadges(context, textRenderer, x, y, w, area, statusText, statusColor, animatedBadge, lockedBadge);
-		int textY = y + h - NAME_H + 4;
-		int right = x + w - 7;
 		if (equipped) {
-			int cx = right - 6;
-			int cy = textY + 4;
+			// on the picture's lower corner, so the name has the tile's whole width
+			int cx = x + w - 13;
+			int cy = y + h - NAME_H - 8;
 			for (int i = 0; i < 3; i++) {
 				context.fill(cx + i, cy + i - 1, cx + i + 1, cy + i + 1, 0xFF3DDC97);
 			}
 			for (int i = 0; i < 5; i++) {
 				context.fill(cx + 2 + i, cy + 1 - i, cx + 3 + i, cy + 3 - i, 0xFF3DDC97);
 			}
-			right -= 12;
 		}
-		Text name = net.veloclient.velo.client.gui.title.MenuKit.fit(textRenderer, net.veloclient.velo.client.gui.title.MenuKit.uiBold(definition.name()), right - (x + 7));
-		net.veloclient.velo.client.gui.title.MenuKit.text(context, textRenderer, name, x + 7, textY, 0xFFF4F4F6);
+		net.veloclient.velo.client.gui.title.MenuKit.tileName(context, textRenderer, definition.name(), x + 4, y + h - NAME_H + 1, w - 8, 0xFFF4F4F6);
 	}
 
 	/**

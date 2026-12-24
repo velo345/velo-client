@@ -103,9 +103,7 @@ public final class MouseDeck {
 			}
 			VeloDraw.fillRounded(context, fromX - thick, by - thick * 1.6f, thick * 2, thick * 2.6f, thick * 0.7f, 0xFF1A1A20);
 		}
-		// Ground shadow and the shell.
-		VeloDraw.shadow(context, Math.round(bx + bodyW * 0.14f), Math.round(by + bodyH * 0.1f), Math.round(bodyW * 0.72f),
-				Math.round(bodyH * 0.82f), Math.round(bodyW * 0.34f), 14, 6, 0x80000000);
+		// The shell.
 		InputShapes.fill(context, shell, RIM, RIM);
 		float[] inner = inset(shell, bx + bodyW / 2, by + bodyH / 2, 1.2f);
 		InputShapes.fill(context, inner, SHELL_TOP, SHELL_BOTTOM);
@@ -229,15 +227,15 @@ public final class MouseDeck {
 		float px = 1f / Math.max(1, ClientCompat.guiScale());
 		VeloDraw.line(context, fromX, fromY, toX, toY, px * 1.5f, VeloUi.withAlpha(colour, 0x90));
 		VeloDraw.fillCircle(context, fromX, fromY, 1.3f, colour);
-		Text key = MenuKit.mono(name);
+		Text key = MenuKit.uiBold(name);
 		Text tag = state.tag() == null ? null : MenuKit.small(state.tag());
 		boolean fits = tag != null && MenuKit.width(renderer, tag) <= room - 3;
 		float ky = fits ? toY - 8 : toY - 3;
 		int kw = MenuKit.width(renderer, key);
-		MenuKit.text(context, renderer, key, Math.round(right ? toX + 2 : toX - 2 - kw), Math.round(ky), 0xFFF2F2F5); // the name stays white: the colour is in the leader
+		MenuKit.text(context, renderer, key, Math.round(right ? toX + 2 : toX - 2 - kw), Math.round(ky - 1), 0xFFFFFFFF); // the name stays white: the colour is in the leader
 		if (fits) {
 			int tw = MenuKit.width(renderer, tag);
-			MenuKit.text(context, renderer, tag, Math.round(right ? toX + 2 : toX - 2 - tw), Math.round(ky + 8), 0xFFC4C4CE);
+			MenuKit.text(context, renderer, tag, Math.round(right ? toX + 2 : toX - 2 - tw), Math.round(ky + 9), 0xFFC4C4CE);
 		}
 	}
 
@@ -263,7 +261,6 @@ public final class MouseDeck {
 	private static void trackpad(DrawContext context, TextRenderer renderer, float x, float y, float w, float h, int mouseX, int mouseY,
 			Function<String, KeyLook> look, Consumer<String> click, List<VeloUi.Hit> hits, KeyboardDeck.Placed placed) {
 		float px = 1f / Math.max(1, ClientCompat.guiScale());
-		VeloDraw.shadow(context, Math.round(x), Math.round(y), Math.round(w), Math.round(h), 10, 10, 4, 0x70000000);
 		VeloDraw.fillRounded(context, x, y, w, h, 10, RIM);
 		VeloDraw.fillRounded(context, x + 1, y + 1, w - 2, h - 2, 9, 0xFF25252C);
 		float zone = h * 0.3f;
