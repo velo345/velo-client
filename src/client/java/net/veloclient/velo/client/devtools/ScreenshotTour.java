@@ -132,7 +132,7 @@ public final class ScreenshotTour {
 				add.accept(60, () -> shot(client, "worlds"));
 				add.accept(2, esc);
 				add.accept(30, where);
-				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.options.OptionsScreen(title, client.options, false)));
+				add.accept(2, () -> open.accept(optionsScreen(client, title)));
 				add.accept(40, () -> shot(client, "options"));
 				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.options.VideoSettingsScreen(title, client, client.options)));
 				add.accept(40, () -> shot(client, "video"));
@@ -147,6 +147,22 @@ public final class ScreenshotTour {
 					where.run();
 					shot(client, "hud");
 				});
+				// -Dvelo.screenshotTour.hitch: frames over 25 ms around the first and second inventory and third-person view
+				if (System.getProperty("velo.screenshotTour.hitch") != null) {
+					add.accept(100, () -> watchHitches(client));
+					add.accept(100, () -> VeloClient.LOGGER.info("[hitch] == inventory 1"));
+					add.accept(1, () -> open.accept(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player)));
+					add.accept(60, () -> client.setScreen(null));
+					add.accept(40, () -> VeloClient.LOGGER.info("[hitch] == inventory 2"));
+					add.accept(1, () -> open.accept(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player)));
+					add.accept(60, () -> client.setScreen(null));
+					add.accept(40, () -> VeloClient.LOGGER.info("[hitch] == third person 1"));
+					add.accept(1, () -> client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+					add.accept(60, () -> client.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+					add.accept(40, () -> VeloClient.LOGGER.info("[hitch] == third person 2"));
+					add.accept(1, () -> client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+					add.accept(60, () -> VeloClient.LOGGER.info("[hitch] == done"));
+				}
 				add.accept(2, () -> open.accept(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen()));
 				add.accept(40, () -> shot(client, "rshift"));
 				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.PauseScreen(true)));
@@ -167,6 +183,59 @@ public final class ScreenshotTour {
 			}
 		}
 	}
+
+	//? if >=26.1 && <26.3 {
+	/*private static net.minecraft.client.gui.screens.Screen optionsScreen(Minecraft client, net.minecraft.client.gui.screens.Screen parent) {
+		return new net.minecraft.client.gui.screens.options.OptionsScreen(parent, client.options, false);
+	}
+	*///?} else if >=26.3 {
+	/*private static net.minecraft.client.gui.screens.Screen optionsScreen(Minecraft client, net.minecraft.client.gui.screens.Screen parent) {
+		return new net.minecraft.client.gui.screens.options.OptionsScreen(parent, client.options);
+	}
+	*///?}
+
+	//? if >=26.1 {
+	/*/^* Dev-only: times each pass of the render thread's task queue and names what it was doing in the long ones. ^/
+	private static void watchHitches(MinecraftClient client) {
+		Thread render = Thread.currentThread();
+		Thread watch = new Thread(() -> {
+			while (client.isRunning()) {
+				try {
+					long from = System.nanoTime();
+					var done = client.submit(() -> { });
+					java.util.Map<String, Integer> seen = new java.util.HashMap<>();
+					while (!done.isDone()) {
+						Thread.sleep(3);
+						if (System.nanoTime() - from > 8_000_000L) {
+							StringBuilder at = new StringBuilder();
+							int n = 0;
+							for (StackTraceElement frame : render.getStackTrace()) {
+								String line = frame.getClassName().substring(frame.getClassName().lastIndexOf('.') + 1) + "." + frame.getMethodName() + ":" + frame.getLineNumber();
+								if (n < 5 || frame.getClassName().startsWith("net.veloclient")) {
+									at.append(line).append(" < ");
+								}
+								if (++n > 60) {
+									break;
+								}
+							}
+							seen.merge(at.toString(), 1, Integer::sum);
+						}
+					}
+					long ms = (System.nanoTime() - from) / 1_000_000L;
+					if (ms >= 25) {
+						VeloClient.LOGGER.info("[hitch] {} ms {}", ms, seen.entrySet().stream()
+								.sorted((a, b) -> b.getValue() - a.getValue()).limit(4).map(e -> "\n    x" + e.getValue() + " " + e.getKey()).collect(java.util.stream.Collectors.joining()));
+					}
+					Thread.sleep(1);
+				} catch (InterruptedException e) {
+					return;
+				}
+			}
+		}, "velo-hitch-watch");
+		watch.setDaemon(true);
+		watch.start();
+	}
+	*///?}
 
 	private static void tick(MinecraftClient client) {
 		if (bootDone && System.getProperty("velo.screenshotTour.bootMenus") != null) {

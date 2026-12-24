@@ -952,6 +952,22 @@ public final class GpuTextMeshes {
 				|| com.mojang.blaze3d.systems.RenderSystem.outputDepthTextureOverride != null;
 	}
 
+	// Compiled on world join: lazily, the first own name tag froze the game for ~0.4 s (shader compile inside the frame).
+	public static void warm() {
+		if (!usable()) {
+			return;
+		}
+		try {
+			for (var vanilla : net.minecraft.client.renderer.RenderPipelines.getStaticPipelines()) {
+				var twin = twin(vanilla);
+				if (twin != null) {
+					com.mojang.blaze3d.systems.RenderSystem.getDevice().precompilePipeline(twin);
+				}
+			}
+		} catch (Throwable t) {
+			net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: warm-up skipped: {}", t.toString());
+		}
+	}
 	// Resources reloaded: fonts (glyph atlases) and packs may have changed - start over.
 	public static void clear() {
 		for (Entry e : ENTRIES.values()) {
@@ -1774,6 +1790,23 @@ public final class GpuTextMeshes {
 		return packShaders;
 	}
 
+	// Compiled on world join: lazily, the first own name tag froze the game for ~0.4 s (shader compile inside the frame).
+	public static void warm() {
+		if (!usable()) {
+			return;
+		}
+		try {
+			var font = net.minecraft.resources.Identifier.withDefaultNamespace("missingno");
+			for (var type : new net.minecraft.client.renderer.rendertype.RenderType[] {
+					net.minecraft.client.renderer.rendertype.RenderTypes.text(font),
+					net.minecraft.client.renderer.rendertype.RenderTypes.textSeeThrough(font),
+					net.minecraft.client.renderer.rendertype.RenderTypes.textPolygonOffset(font)}) {
+				twin(type.pipeline(), type.format());
+			}
+		} catch (Throwable t) {
+			net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: warm-up skipped: {}", t.toString());
+		}
+	}
 	public static void clear() {
 		recycleAll();
 		recycle(FROZEN);
@@ -1838,6 +1871,8 @@ public final class GpuTextMeshes {
 	public static void finish(Object context) {
 	}
 
+	public static void warm() {
+	}
 	public static void clear() {
 	}
 	*///?} else if >=1.21.11 && <26.1 {
@@ -2632,6 +2667,25 @@ public final class GpuTextMeshes {
 				|| com.mojang.blaze3d.systems.RenderSystem.outputDepthTextureOverride != null;
 	}
 
+	// Compiled on world join: lazily, the first own name tag froze the game for ~0.4 s (shader compile inside the frame).
+	public static void warm() {
+		if (!usable()) {
+			return;
+		}
+		try {
+			for (var vanilla : new com.mojang.blaze3d.pipeline.RenderPipeline[] {net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT,
+					net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT_INTENSITY,
+					net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT_POLYGON_OFFSET,
+					net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT_BG,
+					net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT_SEETHROUGH,
+					net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT_INTENSITY_SEETHROUGH,
+					net.minecraft.client.gl.RenderPipelines.RENDERTYPE_TEXT_BG_SEETHROUGH}) {
+				twin(vanilla);
+			}
+		} catch (Throwable t) {
+			net.veloclient.velo.VeloClient.LOGGER.info("Velo GPU text: warm-up skipped: {}", t.toString());
+		}
+	}
 	// Resources reloaded: fonts (glyph atlases) and packs may have changed - start over.
 	public static void clear() {
 		recycle();
@@ -2656,7 +2710,10 @@ public final class GpuTextMeshes {
 		}
 	}
 	//?} else {
-	/*public static void clear() {
+	/*public static void warm() {
+	}
+
+	public static void clear() {
 	}
 	*///?}
 }

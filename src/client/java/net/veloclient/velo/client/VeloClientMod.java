@@ -109,6 +109,17 @@ public final class VeloClientMod implements ClientModInitializer {
 				client -> net.veloclient.velo.client.network.AccountCheck.tick());
 		net.veloclient.velo.client.report.ReportQuestions.start();
 		net.veloclient.velo.client.util.TextureMemory.init();
+		// Velo's own GPU pipelines compile while the world loads, not at the first own name tag / cosmetic
+		boolean[] pipelinesWarm = {false};
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (client.player == null) {
+				pipelinesWarm[0] = false;
+			} else if (!pipelinesWarm[0]) {
+				pipelinesWarm[0] = true;
+				net.veloclient.velo.client.modules.performance.GpuTextMeshes.warm();
+				net.veloclient.velo.client.cosmetics.render.GpuCosmetics.warm();
+			}
+		});
 		// AWT windows left open (a file picker, a folder opener - Velo's or another mod's) keep AWT's non-daemon threads alive
 		// after the game ends, so Java can't exit and Minecraft's shutdown watchdog writes a "crash" (reports 2026-11-28:
 		// AWT-EventQueue-0 / AWT-Shutdown still running). Closing them lets AWT shut itself down.

@@ -171,6 +171,20 @@ public final class GpuCosmetics {
 		}
 	}
 
+	// compiled on world join, not in the frame a cosmetic is first seen
+	public static void warm() {
+		if (failed) {
+			return;
+		}
+		try {
+			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
+			device.precompilePipeline(pipeline());
+			device.precompilePipeline(glowPipeline());
+		} catch (Throwable t) {
+			fail(t);
+		}
+	}
+
 	private static void draw(java.util.List<Draw> drawsNow) {
 		if (drawsNow.isEmpty()) {
 			return;
@@ -310,6 +324,14 @@ public final class GpuCosmetics {
 	private static volatile boolean failed = Boolean.getBoolean("velo.cpuCosmetics");
 	private static com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline;
 
+	// compiled on world join, not in the frame a cosmetic is first seen
+	public static void warm() {
+		try {
+			pipelineReady();
+		} catch (Throwable t) {
+			fail(t);
+		}
+	}
 	// Reported 2026-11-09 (26.3, big modpack): a mod/pack that replaces minecraft:core/entity's fragment shader made our
 	// pipeline fail to compile - inside vanilla's open pass, after it had pushed a debug group, so the game crashed on
 	// "Render pass had debug groups left open". The pipeline is now checked before anything is recorded (no pass open,
@@ -533,6 +555,14 @@ public final class GpuCosmetics {
 	private static volatile boolean failed = Boolean.getBoolean("velo.cpuCosmetics");
 	private static com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline;
 
+	// compiled on world join, not in the frame a cosmetic is first seen
+	public static void warm() {
+		try {
+			pipelineReady();
+		} catch (Throwable t) {
+			fail(t);
+		}
+	}
 	// Reported 2026-11-09 (26.3, big modpack): a mod/pack that replaces minecraft:core/entity's fragment shader made our
 	// pipeline fail to compile - inside vanilla's open pass, after it had pushed a debug group, so the game crashed on
 	// "Render pass had debug groups left open". The pipeline is now checked before anything is recorded (no pass open,
@@ -888,6 +918,16 @@ public final class GpuCosmetics {
 		}
 	}
 
+	// compiled on world join, not in the frame a cosmetic is first seen
+	public static void warm() {
+		try {
+			var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
+			device.precompilePipeline(pipeline());
+			device.precompilePipeline(glowPipeline());
+		} catch (Throwable t) {
+			fail(t);
+		}
+	}
 	private static void draw(boolean blended) {
 		var system = com.mojang.blaze3d.systems.RenderSystem.getSequentialBuffer(com.mojang.blaze3d.vertex.VertexFormat.DrawMode.QUADS);
 		org.joml.Matrix4f view = new org.joml.Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix());
@@ -1034,6 +1074,9 @@ public final class GpuCosmetics {
 	}
 
 	public static void flush(boolean translucentPhase) {
+	}
+
+	public static void warm() {
 	}
 
 	public static void flushAll() {
