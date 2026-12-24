@@ -9,10 +9,9 @@
 out vec4 v_Color;
 out vec2 v_TexCoord;
 
-#ifdef USE_FOG
+// always written: the fragment shader reads both (Sodium 0.9.4 no longer defines USE_FOG)
 out vec2 v_FragDistance;
 out float fadeFactor;
-#endif
 
 out vec3 v_VeloPos;
 out vec2 v_VeloLight;
@@ -56,6 +55,9 @@ void main() {
     // Transform the chunk-local vertex position into world model space
     vec3 translation = u_RegionOffset + _get_draw_translation(_draw_id);
     vec3 position = _vert_position + translation;
+#ifndef USE_FOG
+    position -= u_CameraOffset; // Sodium 0.9.4+, the first without USE_FOG, draws relative to a camera offset
+#endif
 
     // Sway code in the colour's alpha (255 = rigid): decode, then back to opaque.
     int veloRaw = int(255.0 - floor(_vert_color.a * 255.0 + 0.5));
@@ -89,7 +91,6 @@ void main() {
         }
     }
 
-#ifdef USE_FOG
     v_FragDistance = getFragDistance(position);
 
     int chunkId = int(_draw_id);
@@ -98,7 +99,6 @@ void main() {
     float elapsed = float(fadeTime);
     float fade = clamp(float(u_CurrentTime - chunkFade) * u_FadePeriodInv, 0.0, 1.0);
     fadeFactor = (chunkFade < 0) ? 1.0 : fade;
-#endif
 
     // Transform the vertex position into model-view-projection space
     gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(position, 1.0);
