@@ -206,6 +206,7 @@ public final class Modules {
 
 	/** Zoom's mouse wheel (ZoomScrollMixin): true = handled, the hotbar stays. */
 	public static boolean zoomScroll(int wheel) {
+		LegacyFeatures.Keystrokes.noteWheel(wheel);
 		return LegacyFeatures.Zoom.scrolled(wheel);
 	}
 

@@ -142,6 +142,7 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 	/** Called for every scroll of the mouse wheel. */
 	public static void noteScroll(double vertical) {
 		if (vertical != 0) {
+			wheelTarget -= (float) Math.signum(vertical) * 6f;
 			lastScrollDirection = vertical > 0 ? 1 : -1;
 			lastScrollNanos = System.nanoTime();
 		}
@@ -216,7 +217,9 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 		}
 	}
 
-	private float leftTravel, rightTravel;
+	/** Where the wheel's surface should be after all scrolling so far, and where it is drawn. */
+	private static volatile float wheelTarget;
+	private float wheel, middleTravel, leftTravel, rightTravel;
 	private long lastFrame;
 
 	/** A mouse seen from above: buttons that light up, a ridged wheel, two thumb buttons. */
@@ -255,15 +258,22 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 		context.fill(cx, y + 1, cx + 1, y + split, 0xFF15161B);
 		context.fill(x + 1, y + split, x + w - 1, y + split + 1, 0xFF15161B);
 		VeloDraw.fillRounded(context, cx - 3, y + 4, 7, 15, 3, 0xFF0E0F13);
-		VeloDraw.fillRounded(context, cx - 2, y + 5, 5, 13, 2, middlePressed(MinecraftClient.getInstance()) ? accent : 0xFF9598A4);
-		for (int i = 0; i < 3; i++) {
-			context.fill(cx - 2, y + 8 + i * 3, cx + 3, y + 9 + i * 3, 0xFF4A4D59);
+		// the wheel: it sinks when pressed, its ridges roll with the scrolling
+		middleTravel = KeystrokesModule.travel(middleTravel, middlePressed(MinecraftClient.getInstance()), ms);
+		wheel += (wheelTarget - wheel) * Math.min(1f, ms / 60f);
+		float wy = y + 5f + 1.5f * middleTravel;
+		int tint = 0xFF000000;
+		for (int shift = 0; shift <= 16; shift += 8) {
+			int a = 0x9598A4 >> shift & 0xFF, b = accent >> shift & 0xFF;
+			tint |= Math.round(a + (b - a) * middleTravel) << shift;
 		}
-		float glow = scrollGlow();
-		if (glow > 0f) {
-			int color = (accent & 0x00FFFFFF) | Math.round(255 * glow) << 24;
-			boolean up = lastScrollDirection > 0;
-			VeloDraw.chevron(context, cx + 0.5f, up ? y + 2f : y + 21.5f, 6f, 1.4f, up ? 3 : 1, color);
+		VeloDraw.fillRounded(context, cx - 2f, wy, 5f, 13f - middleTravel, 2f, tint);
+		float phase = (wheel % 4f + 4f) % 4f;
+		for (int i = 0; i < 3; i++) {
+			float ry = 1.5f + phase + i * 4f;
+			if (ry < 12f - middleTravel) {
+				VeloDraw.fillRounded(context, cx - 2f, wy + ry, 5f, 1f, 0f, 0xFF3A3D48);
+			}
 		}
 		VeloDraw.fillRounded(context, cx - 6, y + h - 9, 12, 2, 1, accent);
 		if (showCps) {

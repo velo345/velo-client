@@ -256,7 +256,15 @@ final class LegacyFeatures {
 		private final Setting.Choice mouse = add(new Setting.Choice("Mouse", "Mouse", "Mouse", "Buttons", "Off"));
 
 		/** Travel of W A S D LMB RMB space and the two mouse buttons. */
-		private final float[] travel = new float[9];
+		private final float[] travel = new float[10];
+		/** Where the wheel's surface should be after all scrolling so far, and where it is drawn. */
+		private static float wheelTarget;
+		private float wheel;
+
+		static void noteWheel(int turn) {
+			wheelTarget -= Math.signum(turn) * 6f;
+		}
+
 		private long lastFrame;
 		private float frameMs;
 
@@ -325,7 +333,8 @@ final class LegacyFeatures {
 			key(mc, 6, "", kx, row, kw, 13, mc.options.jumpKey.isPressed());
 			if (mouse.value.equals("Mouse")) {
 				int mx = x + width + 6, my = y + (height - 52) / 2;
-				HudKit.mouse(mx, my, travel(7, mc.options.attackKey.isPressed()), travel(8, mc.options.useKey.isPressed()), org.lwjgl.input.Mouse.isButtonDown(2));
+				HudKit.mouse(mx, my, travel(7, mc.options.attackKey.isPressed()), travel(8, mc.options.useKey.isPressed()), travel(9, org.lwjgl.input.Mouse.isButtonDown(2)),
+						wheel += (wheelTarget - wheel) * Math.min(1f, frameMs / 60f));
 				if (mouseCps.value) {
 					// each button carries its own number and takes it down with it
 					String l = String.valueOf(CpsDisplay.leftCps()), r = String.valueOf(CpsDisplay.rightCps());

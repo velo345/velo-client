@@ -288,7 +288,7 @@ public final class HudKit {
 	}
 
 	/** A mouse seen from above, 34 x 52: two buttons that light up, a ridged wheel, two thumb buttons. */
-	public static void mouse(float x, float y, float left, float right, boolean middle) {
+	public static void mouse(float x, float y, float left, float right, float middle, float roll) {
 		float w = 34, h = 52, cx = x + w / 2, split = y + 25;
 		int accent = accent();
 		Gfx.round(x, y + 2, w, h, 17f, 16f, 0x60000000);
@@ -309,9 +309,15 @@ public final class HudKit {
 		Gfx.rect(cx - 0.5f, y + 1, 1, split - y - 1, 0xFF15161B);
 		Gfx.rect(x + 1, split, w - 2, 1, 0xFF15161B);
 		Gfx.round(cx - 3.5f, y + 5, 7, 14, 3.5f, 0xFF0E0F13);
-		Gfx.round(cx - 2f, y + 6.5f, 4, 11, 2f, middle ? accent : 0xFF9598A4);
+		// the wheel: it sinks when pressed, its ridges roll with the scrolling
+		float wy = y + 6f + 1.5f * middle;
+		Gfx.round(cx - 2f, wy, 4, 12 - middle, 2f, mix(0xFF9598A4, accent, middle));
+		float phase = (roll % 4f + 4f) % 4f;
 		for (int i = 0; i < 3; i++) {
-			Gfx.rect(cx - 2f, y + 9 + i * 3, 4, 0.75f, 0xFF4A4D59);
+			float ry = 1f + phase + i * 4f;
+			if (ry < 11f - middle) {
+				Gfx.rect(cx - 2f, wy + ry, 4, 1f, 0xFF3A3D48);
+			}
 		}
 		Gfx.round(cx - 5, y + h - 9, 10, 2, 1f, accent);
 	}
