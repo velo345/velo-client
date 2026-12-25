@@ -295,6 +295,7 @@ final class GuiHome {
 			if (q.file.toString().endsWith(".vrewind")) {
 				delete(Studio.fileFor(q.file));
 				delete(GuiThumbs.poster(q.file));
+				StudioStrips.moved(q.file, null);
 			}
 			refresh();
 		})));
@@ -363,6 +364,7 @@ final class GuiHome {
 					if (tab == 0) {
 						move(Studio.fileFor(card.file), Studio.fileFor(to));
 						move(GuiThumbs.poster(card.file), GuiThumbs.poster(to));
+						StudioStrips.moved(card.file, to);
 						// its own project points at the file
 						Path own = Studio.fileFor(to);
 						if (Files.exists(own)) {

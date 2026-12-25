@@ -1,6 +1,7 @@
 package net.veloclient.velo.devbuild.rewind;
 
 import net.veloclient.velo.client.util.Keys;
+import net.veloclient.velo.devbuild.rewind.studio.Items;
 import net.veloclient.velo.devbuild.rewind.studio.Param;
 import net.veloclient.velo.devbuild.rewind.studio.StudioMixer;
 import net.veloclient.velo.devbuild.rewind.studio.StudioProject;
@@ -36,6 +37,9 @@ final class GuiTimeline {
 	private boolean fit = true;
 	private double scroll = Double.NaN;
 	boolean snap = true;
+	/** The mouse cuts instead of picking. */
+	boolean cutting;
+	private boolean peek = true;
 	/** 0 = clips, 1 = keyframes. */
 	int view;
 	private double snapLine = Double.NaN;
@@ -159,6 +163,7 @@ final class GuiTimeline {
 		ruler(top);
 		playhead(top);
 		ui.bars();
+		bubble();
 	}
 
 	private void moveView(double top) {
@@ -253,6 +258,16 @@ final class GuiTimeline {
 			}
 			ix += 26;
 			c.fine(ix - 5, y + 7, c.pixel(), 11, Ui.EDGE);
+		}
+		if (view == 0) {
+			if (ui.icon("tl blade", "blade", ix, y + 4, 17, cutting, true, "Blade: click a clip where you want to cut it (B)")) {
+				cutting = !cutting;
+			}
+			ix += 20;
+			if (ui.icon("tl peek", "eye", ix, y + 4, 17, peek, true, "Show the picture under the mouse")) {
+				peek = !peek;
+			}
+			ix += 20;
 		}
 		if (ui.icon("tl snap", "magnet", ix, y + 4, 17, snap, true, "Snap to edges, markers and the playhead (N). Hold Ctrl for free")) {
 			snap = !snap;
@@ -395,7 +410,9 @@ final class GuiTimeline {
 		int low = p.bottomLane() - 1;
 		for (int l = top; l >= low; l--) {
 			boolean empty = l == top || l == low;
-			double rh = l == 0 ? 44 : empty ? 15 : l > 0 ? 23 : 28;
+			int lane = l;
+			boolean seen = l > 0 && p.items.stream().anyMatch(i -> i.lane == lane && (i.kind == Kind.VIDEO || i.kind == Kind.IMAGE));
+			double rh = l == 0 ? 60 : empty ? 13 : l > 0 ? seen ? 34 : 23 : 36;
 			out.add(new Row(l, all, rh, empty));
 			all += rh + 2;
 		}
@@ -544,18 +561,35 @@ final class GuiTimeline {
 		int fill = Ui.mix(0xFF16161A, col, on ? 0.42 : over ? 0.36 : 0.28);
 		c.round(bx, cy, bw, ch, 4, fill);
 		c.clip(bx, cy, bw, ch);
-		if (i.kind == Kind.VIDEO || i.kind == Kind.IMAGE || i.kind == Kind.REWIND) {
-			film(i, bx, cy, bw, ch);
+		boolean pictures = i.kind == Kind.VIDEO || i.kind == Kind.IMAGE || i.kind == Kind.REWIND;
+		// tall clips have their name in a strip of its own, so that the pictures stay clean
+		double head = pictures && ch > 46 ? 13 : 0;
+		if (pictures) {
+			StudioMixer.Pcm pcm = i.kind == Kind.VIDEO && i.media != null && ch > 30 ? StudioSound.mixer().pcm(i.media, 1) : null;
+			double sound = pcm == null ? 0 : ch > 46 ? 16 : 9;
+			film(i, bx, cy + head, bw, ch - head - sound, on);
+			if (head == 0) {
+				c.down(bx, cy, bw, 15, 0xB0000000, 0);
+			}
+			if (pcm != null) {
+				c.rect(bx, cy + ch - sound, bw, sound, Ui.mix(0xFF101014, col, 0.2));
+				wave(i, pcm, bx, cy + ch - sound + 1, bw, sound - 2, Ui.mix(col, -1, 0.15));
+			}
 		}
-		if (i.kind == Kind.AUDIO || i.kind == Kind.VIDEO && ch > 30) {
-			wave(i, bx, i.kind == Kind.AUDIO ? cy + 9 : cy + ch - 14, bw, i.kind == Kind.AUDIO ? ch - 10 : 13, Ui.alpha(col, 0.75));
+		if (i.kind == Kind.AUDIO && i.media != null) {
+			StudioMixer.Pcm pcm = StudioSound.mixer().pcm(i.media, 1);
+			if (pcm != null) {
+				wave(i, pcm, bx, cy + 12, bw, ch - 14, Ui.mix(col, -1, 0.15));
+			} else if (StudioSound.mixer().problem(i.media) == null) {
+				c.text("Reading the sound…", Math.max(bx, tx) + 6, cy + ch / 2 + 5, 7.5, Canvas.Face.TEXT, Ui.DIM);
+			}
 		}
 		if (i.kind == Kind.COLOR) {
 			c.rect(bx, cy + ch - 5, bw, 5, (int) i.prop("color", 0) | 0xFF000000);
 		}
 		double nx = Math.max(bx, tx) + 5;
 		if (visW > 26) {
-			double ty = ch > 26 ? cy + 7.5 : cy + ch / 2;
+			double ty = ch > 26 ? cy + 6.8 : cy + ch / 2;
 			String label = i.kind == Kind.TEXT ? i.text.text.replace('\n', ' ') : i.name;
 			String problem = Studio.problem(i);
 			c.icon(problem != null ? "alert" : icon(i.kind), nx + 4.5, ty, 9, problem != null ? Ui.BAD : Ui.mix(col, -1, 0.35));
@@ -590,6 +624,30 @@ final class GuiTimeline {
 		c.fade = was;
 		if (ghost) {
 			return;
+		}
+		if (over && drag == null && gui.payload == null && ui.mx >= tx) {
+			if (ui.active == null) {
+				look(i, time(ui.mx) - i.start, false);
+			}
+			if (cutting) {
+				double t = snapped(time(ui.mx), null, 0);
+				boolean can = t > i.start + 0.01 && t < i.end() - 0.01;
+				look(i, t - i.start, false);
+				c.fine(at(t) - c.pixel(), cy - 2, 2 * c.pixel(), ch + 4, can ? -1 : Ui.DIM);
+				c.circle(at(t), cy + ch / 2, 8, 0xE0101014);
+				c.icon("cut", at(t), cy + ch / 2, 10, can ? -1 : Ui.DIM);
+				if (ui.click(id + " blade", vis, cy, visW, ch) && can) {
+					Item r = Studio.project.split(i, t);
+					if (r != null) {
+						gui.select(r);
+						ui.changed = true;
+					}
+				}
+				return;
+			}
+			if (ui.active == null) {
+				c.fine(ui.mx, cy, c.pixel(), ch, 0x90FFFFFF);
+			}
 		}
 		// edges first, then the body
 		double grip = Math.min(6, bw / 4);
@@ -644,43 +702,196 @@ final class GuiTimeline {
 		}
 	}
 
-	private void film(Item i, double bx, double cy, double bw, double ch) {
-		if (i.media == null || ch < 20) {
+	private void film(Item i, double bx, double cy, double bw, double ch, boolean on) {
+		if (i.media == null || ch < 12) {
 			return;
 		}
 		double tile = ch * 16 / 9;
 		double from = Math.max(0, Math.floor((tx - bx) / tile));
 		for (double k = from; bx + k * tile < Math.min(tx + tw, bx + bw); k++) {
-			GuiThumbs.Pic pic = gui.thumbs.film(i, i.kind == Kind.IMAGE ? 0 : (k + 0.5) * tile / zoom);
+			GuiThumbs.Pic pic = gui.thumbs.film(i, i.kind == Kind.IMAGE ? 0 : (k + 0.5) * tile / zoom, tile / zoom);
 			if (pic != null) {
-				gui.thumbs.cover(pic, bx + k * tile, cy, tile, ch, 0x8CFFFFFF);
+				gui.thumbs.cover(pic, bx + k * tile, cy, tile, ch, on ? 0xFFFFFFFF : 0xE0FFFFFF);
+				if (k > 0) {
+					c.fine(bx + k * tile, cy, c.pixel(), ch, 0x50000000);
+				}
 			}
 		}
 	}
 
-	private void wave(Item i, double bx, double wy, double bw, double wh, int col) {
-		if (i.media == null) {
+	private final float[] edge = new float[2];
+
+	/** The sound as it will be heard: with the clip's volume and fades in it. */
+	private void wave(Item i, StudioMixer.Pcm pcm, double bx, double wy, double bw, double wh, int col) {
+		double from = Math.max(bx, tx);
+		double to = Math.min(bx + bw, tx + tw);
+		boolean still = !i.props.animated("speed");
+		double speed = Items.speed(i, 0);
+		double step = Math.max(c.pixel(), 0.66);
+		double mid = wy + wh / 2;
+		boolean close = zoom > 140;
+		int soft = Ui.alpha(col, 0.45);
+		c.fine(from, mid, Math.max(0, to - from), c.pixel(), soft);
+		// steps that stay on the clip keep the picture from crawling while it scrolls
+		for (double px = bx + Math.floor((from - bx) / step) * step; px < to; px += step) {
+			double t = (px - bx) / zoom;
+			double a = still ? i.in + t * speed : Items.source(i, t);
+			double b = a + step / zoom * (still ? speed : Items.speed(i, t));
+			double v = i.muted ? 0 : volume(i, t);
+			if (close) {
+				pcm.range(a, b, edge);
+				double up = Math.min(1, edge[0] * v) * wh / 2;
+				double low = Math.max(-1, edge[1] * v) * wh / 2;
+				c.fine(px, mid - up, step, Math.max(c.pixel(), up - low), edge[0] * v > 1 || edge[1] * v < -1 ? Ui.BAD : col);
+				continue;
+			}
+			int first = Math.max(0, (int) (a * 100));
+			int last = Math.min(pcm.peaks.length - 1, Math.max(first, (int) (b * 100)));
+			int most = 0;
+			int full = 0;
+			for (int k = first, s = Math.max(1, (last - first) / 24); k <= last; k += s) {
+				most = Math.max(most, pcm.peaks[k]);
+				full = Math.max(full, pcm.body[k]);
+			}
+			double peak = most / 127.0 * v;
+			double h = Math.pow(Math.min(1, peak), 0.75) * wh;
+			double q = Math.pow(Math.min(1, full / 127.0 * v), 0.75) * wh;
+			if (h > 0.4) {
+				c.fine(px, mid - h / 2, step, h, peak > 1.02 ? Ui.alpha(Ui.BAD, 0.8) : soft);
+				c.fine(px, mid - q / 2, step, q, col);
+			}
+		}
+	}
+
+	private static double volume(Item i, double t) {
+		double v = i.props.get("volume", t, 1);
+		return i.kind == Kind.AUDIO || i.kind == Kind.VIDEO ? v * Items.fade(i, t) : v;
+	}
+
+	// ---- a closer look at the moment under the mouse ----
+
+	private Item looked;
+	private double lookedAt;
+	private boolean edges;
+	private double rest;
+	private double back = Double.NaN;
+
+	/** Shows this moment of a clip in the bubble over the strip. */
+	private void look(Item i, double t, boolean both) {
+		looked = i;
+		lookedAt = Math.max(0, Math.min(i.length, t));
+		edges = both;
+	}
+
+	private void bubble() {
+		Item i = looked;
+		looked = null;
+		if (i == null) {
+			rest = 0;
 			return;
 		}
-		StudioMixer.Pcm pcm = StudioSound.mixer().pcm(i.media, 1);
+		boolean now = ui.active != null || cutting || edges;
+		rest += ui.dt;
+		if (!now && (!peek || rest < 0.18) || ui.popup() || Studio.playing) {
+			return;
+		}
+		double one = 1.0 / Studio.project.fps;
+		Item before = i;
+		double beforeAt = lookedAt - one;
+		if (edges && lookedAt <= one / 2) {
+			// the start of a clip: what the one before it ends with
+			List<Item> main = Studio.project.main();
+			int k = main.indexOf(i);
+			before = k > 0 ? main.get(k - 1) : null;
+			beforeAt = before == null ? 0 : before.length - one;
+		}
+		Item after = i;
+		double afterAt = lookedAt;
+		if (edges && lookedAt >= i.length - one / 2) {
+			List<Item> main = Studio.project.main();
+			int k = main.indexOf(i);
+			after = k >= 0 && k + 1 < main.size() ? main.get(k + 1) : null;
+			afterAt = 0;
+		}
+		boolean two = edges || cutting;
+		double pw = two ? 142 : 160;
+		double ph = pw * 9 / 16;
+		if (i.kind == Kind.AUDIO) {
+			pw = 230;
+			ph = 58;
+			two = false;
+		}
+		double bw = (two ? pw * 2 + 3 : pw) + 8;
+		double bh = ph + 8 + 15;
+		double bx = Math.max(x + 6, Math.min(x + w - bw - 6, ui.mx - bw / 2));
+		double by = y - bh - 7;
+		c.freeClip();
+		c.shadow(bx, by, bw, bh, 14, 0x90000000);
+		c.round(bx, by, bw, bh, 7, 0xF51A1A1F);
+		c.outline(bx, by, bw, bh, 7, Ui.EDGE);
+		double cy = by + 4 + ph + 8;
+		if (i.kind == Kind.AUDIO) {
+			sound(i, bx + 4, by + 4, pw, ph);
+			c.middle(stamp(Items.source(i, lookedAt)), bx + bw / 2, cy, 8.5, Canvas.Face.MONO, Ui.TEXT);
+		} else if (two) {
+			frame(before, beforeAt, bx + 4, by + 4, pw, ph);
+			frame(after, afterAt, bx + 7 + pw, by + 4, pw, ph);
+			c.rect(bx + 4 + pw + 1, by + 4, 1, ph, ui.accent);
+			c.middle(before == null ? "Start" : "Out  " + stamp(second(before, beforeAt)), bx + 4 + pw / 2, cy, 8, Canvas.Face.MONO, Ui.SOFT);
+			c.middle(after == null ? "End" : "In  " + stamp(second(after, afterAt)), bx + 7 + pw * 1.5, cy, 8, Canvas.Face.MONO, Ui.TEXT);
+		} else {
+			frame(i, lookedAt, bx + 4, by + 4, pw, ph);
+			c.text(c.fit(i.name, pw - 62, 8, Canvas.Face.TEXT), bx + 7, cy, 8, Canvas.Face.TEXT, Ui.SOFT);
+			c.right(stamp(second(i, lookedAt)), bx + bw - 7, cy, 8, Canvas.Face.MONO, Ui.TEXT);
+		}
+		c.unclip();
+	}
+
+	private static double second(Item i, double t) {
+		return i.kind == Kind.REWIND ? Studio.sceneTime(i, i.start + t) : i.kind == Kind.VIDEO || i.kind == Kind.AUDIO ? Items.source(i, t) : t;
+	}
+
+	private static String stamp(double t) {
+		double s = Math.max(0, t);
+		return String.format(java.util.Locale.ROOT, "%d:%05.2f", (int) (s / 60), Math.floor(s % 60 * 100) / 100);
+	}
+
+	private void frame(Item i, double t, double fx, double fy, double fw, double fh) {
+		c.rect(fx, fy, fw, fh, 0xFF0B0B0E);
+		if (i == null) {
+			return;
+		}
+		GuiThumbs.Pic p = gui.thumbs.film(i, t, 0);
+		if (p != null) {
+			gui.thumbs.cover(p, fx, fy, fw, fh, -1);
+		} else {
+			c.icon(icon(i.kind), fx + fw / 2, fy + fh / 2, 20, i.kind == Kind.COLOR ? (int) i.prop("color", 0) | 0xFF000000 : Ui.DIM);
+		}
+	}
+
+	/** Half a second of the wave around the moment, large enough to cut between two beats. */
+	private void sound(Item i, double fx, double fy, double fw, double fh) {
+		c.rect(fx, fy, fw, fh, 0xFF0B0B0E);
+		StudioMixer.Pcm pcm = i.media == null ? null : StudioSound.mixer().pcm(i.media, 1);
 		if (pcm == null) {
 			return;
 		}
-		double step = 1.5;
-		double from = Math.max(bx, tx);
-		double to = Math.min(bx + bw, tx + tw);
-		double speed = net.veloclient.velo.devbuild.rewind.studio.Items.speed(i, 0);
-		for (double px = from; px < to; px += step) {
-			double a = (i.in + (px - bx) / zoom * speed) * 100;
-			double b = (i.in + (px + step - bx) / zoom * speed) * 100;
-			int m = 0;
-			int s = Math.max(1, (int) ((b - a) / 8));
-			for (int k = Math.max(0, (int) a); k <= b && k < pcm.peaks.length; k += s) {
-				m = Math.max(m, pcm.peaks[k]);
+		double at = Items.source(i, lookedAt);
+		double wide = 0.6;
+		double step = Math.max(c.pixel(), 0.66);
+		int col = Ui.mix(color(i.kind), -1, 0.15);
+		for (double px = 0; px < fw; px += step) {
+			double a = at + (px / fw - 0.5) * wide;
+			if (a < 0) {
+				continue;
 			}
-			double v = Math.pow(m / 127.0, 0.7) * wh;
-			c.fine(px, wy + (wh - v) / 2, 1, Math.max(0.5, v), col);
+			pcm.range(a, a + step / fw * wide, edge);
+			double up = edge[0] * fh / 2;
+			double low = edge[1] * fh / 2;
+			boolean in = a >= i.in && a <= Items.source(i, i.length);
+			c.fine(fx + px, fy + fh / 2 - up, step, Math.max(c.pixel(), up - low), in ? col : Ui.alpha(col, 0.3));
 		}
+		c.rect(fx + fw / 2 - 0.5, fy, 1, fh, ui.accent);
 	}
 
 	/** How something comes and goes, drawn as slopes over the clip. */
@@ -704,6 +915,8 @@ final class GuiTimeline {
 			grabTime = time(ui.mx);
 			applied = 0;
 			grabStart = left ? i.start : i.end();
+			back = Studio.time;
+			Studio.play(false);
 			return;
 		}
 		if (!ui.moved) {
@@ -727,6 +940,14 @@ final class GuiTimeline {
 				ui.changed = true;
 			}
 			hint(String.format(java.util.Locale.ROOT, "%.2f s", i.length));
+		}
+		look(i, left ? 0 : i.length, i.lane == 0);
+		// the big picture shows the edge as well, and goes back afterwards
+		Studio.scrubbing = !ui.released[0];
+		if (ui.released[0]) {
+			Studio.seek(back);
+		} else {
+			Studio.seek(left ? i.start : Math.max(i.start, i.end() - 1.0 / p.fps));
 		}
 	}
 
@@ -833,6 +1054,7 @@ final class GuiTimeline {
 					boolean hot = ui.over(mid - 7, r.y + r.h / 2 - 7, 14, 14);
 					boolean near = ui.over(mid - 16, r.y, 32, r.h) || gui.payload instanceof Transition;
 					if (near) {
+						look(i, 0, true);
 						c.round(mid - 7, r.y + r.h / 2 - 7, 14, 14, 4, hot ? ui.accent : 0xFF2E2E36);
 						c.outline(mid - 7, r.y + r.h / 2 - 7, 14, 14, 4, 0x55FFFFFF);
 						c.icon("plus", mid, r.y + r.h / 2, 8, hot ? ui.onAccent : Ui.TEXT);
@@ -1249,6 +1471,15 @@ final class GuiTimeline {
 	}
 
 	boolean key(int k) {
+		if (k == Keys.letter('B')) {
+			cutting = !cutting;
+			view = 0;
+			return true;
+		}
+		if (cutting && k == Keys.ESCAPE) {
+			cutting = false;
+			return true;
+		}
 		if (k == Keys.letter('N')) {
 			snap = !snap;
 			return true;

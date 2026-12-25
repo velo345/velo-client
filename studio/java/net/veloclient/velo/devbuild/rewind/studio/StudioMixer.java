@@ -34,18 +34,44 @@ public final class StudioMixer {
 		public final int frames;
 		/** Loudest value of every 1/100 s, 0..1, for the waveform. */
 		public final byte[] peaks;
+		/** How loud it feels in the same steps. */
+		public final byte[] body;
 
 		Pcm(ShortBuffer data) {
 			this.data = data;
 			frames = data.limit() / 2;
 			int step = RATE / 100;
 			peaks = new byte[frames / step + 1];
-			for (int i = 0; i < frames; i += 3) {
-				int v = Math.abs((int) data.get(i * 2)) >> 8;
-				if (v > peaks[i / step]) {
-					peaks[i / step] = (byte) Math.min(127, v);
+			body = new byte[peaks.length];
+			for (int k = 0; k < peaks.length; k++) {
+				int most = 0;
+				double sum = 0;
+				int n = 0;
+				for (int i = k * step; i < Math.min(frames, (k + 1) * step); i += 3) {
+					int v = Math.max(Math.abs((int) data.get(i * 2)), Math.abs((int) data.get(i * 2 + 1)));
+					most = Math.max(most, v);
+					sum += (double) v * v;
+					n++;
 				}
+				peaks[k] = (byte) Math.min(127, most >> 8);
+				body[k] = (byte) Math.min(127, n == 0 ? 0 : Math.sqrt(sum / n) / 256);
 			}
+		}
+
+		/** The highest and lowest sample between two seconds, -1..1, for a close look at the wave. */
+		public void range(double from, double to, float[] out) {
+			int a = (int) Math.max(0, from * RATE);
+			int b = (int) Math.min(frames, Math.max(to * RATE, a + 1));
+			int hop = Math.max(1, (b - a) / 48);
+			float lo = 0;
+			float hi = 0;
+			for (int i = a; i < b; i += hop) {
+				float v = (data.get(i * 2) + data.get(i * 2 + 1)) / 65536f;
+				lo = i == a ? v : Math.min(lo, v);
+				hi = i == a ? v : Math.max(hi, v);
+			}
+			out[0] = hi;
+			out[1] = lo;
 		}
 
 		float at(double frame, int channel) {
