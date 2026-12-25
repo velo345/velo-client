@@ -23,7 +23,7 @@ import java.util.List;
  * renders behind-the-scenes over the still-visible game world (non-pausing
  * Screen), lets you drag any enabled HUD element to reposition it with
  * snap-to-grid, drag the handle in its bottom-right corner to resize it, and
- * click the small ✕ badge to disable one right there. The instruction banner
+ * click the small ✕ badge to disable one right there (in a group each member has its own). The instruction banner
  * fades out whenever the mouse is near the top of the screen so it never
  * blocks dragging an element positioned up there.
  */
@@ -261,6 +261,24 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 		}
 	}
 
+	/** The member of a group under the mouse, with the corner its own ✕ sits in: {member, x, y}. */
+	private record MemberBadge(HudModule member, int x, int y) {
+	}
+
+	private MemberBadge memberBadge(HudModule leader, int mouseX, int mouseY, int x, int y) {
+		float scale = leader.position().scale();
+		HudModule member = HudCards.memberAt(leader, (mouseX - x) / scale, (mouseY - y) / scale);
+		int[] box = member == null ? null : HudCards.memberBox(leader, member);
+		if (box == null) {
+			return null;
+		}
+		return new MemberBadge(member, x + Math.round((box[0] + box[2]) * scale) - BADGE_SIZE, y + Math.round(box[1] * scale));
+	}
+
+	private void drawBadge(DrawContext context, int badgeX, int badgeY, boolean hovered) {
+		VeloDraw.fillCircle(context, badgeX + BADGE_SIZE / 2f, badgeY + BADGE_SIZE / 2f, BADGE_SIZE / 2f, hovered ? 0xFFFF4D5A : 0xD0202027);
+	}
+
 	/** Mouse wheel over an element or a group: one size step. */
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
@@ -344,15 +362,21 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 				labelled = hud;
 				labelBox = new int[] {x, y, w, h};
 				if (f3Editing() == null && !redstone()) {
-					// The hide button sits inside the box's top-right corner, so it doesn't vanish on the way there.
-					int badgeX = x + w - BADGE_SIZE - 1;
+					// The buttons sit inside the box, so they don't vanish on the way there.
+					boolean card = HudCards.isCard(hud);
+					// a single element hides from its top-right corner; a group splits from its top-left one (two bars)
+					int badgeX = card ? x + 1 : x + w - BADGE_SIZE - 1;
 					int badgeY = y + 1;
-					boolean badgeHovered = isInside(mouseX, mouseY, badgeX, badgeY, BADGE_SIZE, BADGE_SIZE);
-					VeloDraw.fillCircle(context, badgeX + BADGE_SIZE / 2f, badgeY + BADGE_SIZE / 2f, BADGE_SIZE / 2f, badgeHovered ? 0xFFFF4D5A : 0xD0202027);
-					if (HudCards.isCard(hud)) {
-						// a card: the badge takes it apart again (two bars)
+					drawBadge(context, badgeX, badgeY, isInside(mouseX, mouseY, badgeX, badgeY, BADGE_SIZE, BADGE_SIZE));
+					if (card) {
 						context.fill(badgeX + 3, badgeY + 3, badgeX + 5, badgeY + BADGE_SIZE - 3, 0xFFFFFFFF);
 						context.fill(badgeX + BADGE_SIZE - 5, badgeY + 3, badgeX + BADGE_SIZE - 3, badgeY + BADGE_SIZE - 3, 0xFFFFFFFF);
+						// and every member of it has its own ✕
+						MemberBadge own = active || dragging != null ? null : memberBadge(hud, mouseX, mouseY, x, y);
+						if (own != null) {
+							drawBadge(context, own.x(), own.y(), isInside(mouseX, mouseY, own.x(), own.y(), BADGE_SIZE, BADGE_SIZE));
+							VeloDraw.cross(context, own.x() + BADGE_SIZE / 2f, own.y() + BADGE_SIZE / 2f, 4f, 1.2f, 0xFFFFFFFF);
+						}
 					} else {
 						VeloDraw.cross(context, badgeX + BADGE_SIZE / 2f, badgeY + BADGE_SIZE / 2f, 4f, 1.2f, 0xFFFFFFFF);
 					}
@@ -492,15 +516,26 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 			int x = hud.position().resolveX(this.width, w);
 			int y = hud.position().resolveY(this.height, h);
 
-			int badgeX = x + w - BADGE_SIZE - 1;
-			int badgeY = y + 1;
-			if (f3Editing() == null && !redstone() && isInside(mouseX, mouseY, badgeX, badgeY, BADGE_SIZE, BADGE_SIZE)) {
-				if (HudCards.isCard(hud)) {
-					HudCards.split(hud, this.width, this.height);
-				} else {
-					hud.setEnabled(false);
+			if (f3Editing() == null && !redstone() && isInside(mouseX, mouseY, x, y, w, h)) {
+				boolean card = HudCards.isCard(hud);
+				int badgeX = card ? x + 1 : x + w - BADGE_SIZE - 1;
+				if (isInside(mouseX, mouseY, badgeX, y + 1, BADGE_SIZE, BADGE_SIZE)) {
+					if (card) {
+						HudCards.split(hud, this.width, this.height);
+					} else {
+						hud.setEnabled(false);
+					}
+					return true;
 				}
-				return true;
+				MemberBadge own = card ? memberBadge(hud, mouseX, mouseY, x, y) : null;
+				if (own != null && isInside(mouseX, mouseY, own.x(), own.y(), BADGE_SIZE, BADGE_SIZE)) {
+					// out of the group first, so switching it on again brings it back as its own element, right there
+					HudModule member = own.member();
+					HudCards.leave(member, Math.max(0, Math.min(1f, own.x() / (float) this.width)),
+							Math.max(0, Math.min(1f, own.y() / (float) this.height)));
+					member.setEnabled(false);
+					return true;
+				}
 			}
 			if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_RIGHT && HudCards.isCard(hud) && isInside(mouseX, mouseY, x, y, w, h)) {
 				float scale = hud.position().scale();
