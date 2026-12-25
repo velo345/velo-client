@@ -93,7 +93,9 @@ public final class ClockFaces {
 		long now = begin(context, x, y, DIGITAL_WIDTH, DIGITAL_HEIGHT);
 		LocalDateTime time = LocalDateTime.now();
 		TextRenderer renderer = MinecraftClient.getInstance().textRenderer;
-		VeloDraw.fillRounded(context, x, y, DIGITAL_WIDTH, DIGITAL_HEIGHT, 7, CARD);
+		if (!HudLook.inCard) {
+			VeloDraw.fillRounded(context, x, y, DIGITAL_WIDTH, DIGITAL_HEIGHT, 7, CARD);
+		}
 
 		String day = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH).format(time).toUpperCase(Locale.ROOT);
 		String month = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH).format(time).toUpperCase(Locale.ROOT);

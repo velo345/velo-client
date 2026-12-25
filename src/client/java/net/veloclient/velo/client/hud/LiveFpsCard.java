@@ -60,7 +60,9 @@ public final class LiveFpsCard {
 		context.getMatrices().translate(midX, midY);
 		context.getMatrices().scale(size, size);
 		context.getMatrices().translate(-midX, -midY);
-		VeloDraw.fillRounded(context, x, y, WIDTH, HEIGHT, 7, 0xD40E0F13);
+		if (!HudLook.inCard) {
+			VeloDraw.fillRounded(context, x, y, WIDTH, HEIGHT, 7, 0xD40E0F13);
+		}
 		if (flash > 0) {
 			VeloDraw.strokeRounded(context, x, y, WIDTH, HEIGHT, 7, Math.round(0xC0 * flash) << 24 | 0xFF3B4E);
 		}

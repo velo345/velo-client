@@ -68,7 +68,9 @@ public final class LivePingCard {
 		context.getMatrices().translate(x + WIDTH / 2f, y + HEIGHT / 2f);
 		context.getMatrices().scale(size, size);
 		context.getMatrices().translate(-(x + WIDTH / 2f), -(y + HEIGHT / 2f));
-		VeloDraw.fillRounded(context, x, y, WIDTH, HEIGHT, 7, 0xD40E0F13);
+		if (!HudLook.inCard) {
+			VeloDraw.fillRounded(context, x, y, WIDTH, HEIGHT, 7, 0xD40E0F13);
+		}
 		if (flash > 0) {
 			VeloDraw.strokeRounded(context, x, y, WIDTH, HEIGHT, 7, Math.round(0xC0 * flash) << 24 | 0xFF3B4E);
 		}
@@ -88,6 +90,10 @@ public final class LivePingCard {
 		float phase = Math.min(1f, (System.currentTimeMillis() - OwnPing.sampledAt()) / (float) OwnPing.LIVE_INTERVAL_MS);
 		LiveFpsCard.graph(context, x + 5, y + 27, WIDTH - 10, HEIGHT - 32, OwnPing.SAMPLES, phase, shownTop, OwnPing::sample,
 				value -> value > limit);
+		if (samples == 0) {
+			Text waiting = MenuKit.small("no server");
+			MenuKit.text(context, renderer, waiting, x + (WIDTH - MenuKit.width(renderer, waiting)) / 2, y + 37, 0xFF5E616C);
+		}
 		context.getMatrices().popMatrix();
 	}
 }

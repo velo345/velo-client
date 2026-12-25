@@ -26,7 +26,7 @@ public final class HudLook {
 	private static final int HAIRLINE = 0x18FFFFFF;
 
 	/** Members of a card draw no plate of their own: the card already has one. */
-	private static boolean inCard;
+	static boolean inCard;
 
 	private HudLook() {
 	}

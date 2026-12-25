@@ -32,6 +32,8 @@ import java.util.stream.Collectors;
  */
 public final class EntityCountOverlayModule extends AbstractModule implements HudModule, Configurable, net.veloclient.velo.client.hud.Plated {
 
+	private static final List<String> STYLES = List.of("List", "Compact");
+	private String style = "List";
 	private int maxRows = 5;
 	private final HudPosition position = new HudPosition(0.02f, 0.44f);
 
@@ -75,6 +77,12 @@ public final class EntityCountOverlayModule extends AbstractModule implements Hu
 			lastComputeMs = now;
 		}
 
+		if (compact()) {
+			String total = String.valueOf(cachedTotal);
+			net.veloclient.velo.client.hud.HudLook.draw(context, total, x, y, 0xFFFFFFFF);
+			net.veloclient.velo.client.hud.HudLook.draw(context, " ENT", x + net.veloclient.velo.client.hud.HudLook.measure(total), y, 0xFF9A9DA8);
+			return;
+		}
 		int lineHeight = client.textRenderer.fontHeight + 1;
 		net.veloclient.velo.client.hud.HudLook.draw(context, "Entities: " + cachedTotal, x, y, 0xFFFFFFFF);
 		int rowY = y + lineHeight;
@@ -101,19 +109,24 @@ public final class EntityCountOverlayModule extends AbstractModule implements Hu
 		*///?}
 	}
 
+	private boolean compact() {
+		return style.equals("Compact");
+	}
+
 	@Override
 	public int width() {
-		return 160;
+		return compact() ? net.veloclient.velo.client.hud.HudLook.measure("000 ENT") : 160;
 	}
 
 	@Override
 	public int height() {
-		return (maxRows + 1) * (MinecraftClient.getInstance().textRenderer.fontHeight + 1);
+		return compact() ? MinecraftClient.getInstance().textRenderer.fontHeight : (maxRows + 1) * (MinecraftClient.getInstance().textRenderer.fontHeight + 1);
 	}
 
 	@Override
 	public List<ConfigField> configFields() {
-		return List.of(new ConfigField.SliderField("Max Rows Shown", 1, 15,
+		return List.of(new ConfigField.ChoiceField("Style", STYLES, () -> style, v -> style = STYLES.contains(v) ? v : "List"),
+				new ConfigField.SliderField("Max Rows Shown", 1, 15,
 				() -> maxRows, v -> maxRows = (int) v, v -> String.valueOf((int) v)));
 	}
 }
