@@ -9,6 +9,7 @@ import net.minecraft.client.render.vertex.Tesselator;
 import net.minecraft.entity.Entity;
 import net.veloclient.legacy.ui.Gfx;
 import net.veloclient.legacy.ui.VFont;
+import net.veloclient.legacy.ui.Verts;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
@@ -108,10 +109,11 @@ public final class WaypointView {
 			if (fade > 0) {
 				// past the far plane: pulled in along its direction
 				double k = flat > reach ? reach / flat : 1;
-				column(b, dx * k, -camY, 256 - camY, dz * k, 0.12, w.color, (int) (255 * opacity * fade));
-				column(b, dx * k, -camY, 256 - camY, dz * k, 0.32, w.color, (int) (70 * opacity * fade));
+				column(dx * k, -camY, 256 - camY, dz * k, 0.12, w.color, (int) (255 * opacity * fade));
+				column(dx * k, -camY, 256 - camY, dz * k, 0.32, w.color, (int) (70 * opacity * fade));
 			}
 		}
+		WORLD.into(b);
 		t.end();
 		GL11.glLineWidth(2f);
 		b.begin(GL11.GL_LINES, DefaultVertexFormat.POSITION_COLOR);
@@ -121,9 +123,10 @@ public final class WaypointView {
 			double y = w.blockY() - camY;
 			double z = w.blockZ() - camZ;
 			if (x * x + y * y + z * z < reach * reach) {
-				box(b, x, y, z, w.color);
+				box(x, y, z, w.color);
 			}
 		}
+		WORLD.into(b);
 		t.end();
 		GL11.glLineWidth(1f);
 		GlStateManager.depthMask(true);
@@ -135,40 +138,42 @@ public final class WaypointView {
 		GlStateManager.color4f(1f, 1f, 1f, 1f);
 	}
 
-	private static void v(BufferBuilder b, double x, double y, double z, int c, int a) {
-		b.vertex(x, y, z).color((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, a).nextVertex();
+	private static final Verts WORLD = new Verts(4);
+
+	private static void v(double x, double y, double z, int c, int a) {
+		WORLD.color((float) x, (float) y, (float) z, a << 24 | (c & 0xFFFFFF));
 	}
 
-	private static void column(BufferBuilder b, double x, double y0, double y1, double z, double r, int c, int a) {
-		v(b, x - r, y0, z - r, c, a);
-		v(b, x - r, y1, z - r, c, a);
-		v(b, x + r, y1, z - r, c, a);
-		v(b, x + r, y0, z - r, c, a);
-		v(b, x - r, y0, z + r, c, a);
-		v(b, x + r, y0, z + r, c, a);
-		v(b, x + r, y1, z + r, c, a);
-		v(b, x - r, y1, z + r, c, a);
-		v(b, x - r, y0, z - r, c, a);
-		v(b, x - r, y0, z + r, c, a);
-		v(b, x - r, y1, z + r, c, a);
-		v(b, x - r, y1, z - r, c, a);
-		v(b, x + r, y0, z - r, c, a);
-		v(b, x + r, y1, z - r, c, a);
-		v(b, x + r, y1, z + r, c, a);
-		v(b, x + r, y0, z + r, c, a);
+	private static void column(double x, double y0, double y1, double z, double r, int c, int a) {
+		v(x - r, y0, z - r, c, a);
+		v(x - r, y1, z - r, c, a);
+		v(x + r, y1, z - r, c, a);
+		v(x + r, y0, z - r, c, a);
+		v(x - r, y0, z + r, c, a);
+		v(x + r, y0, z + r, c, a);
+		v(x + r, y1, z + r, c, a);
+		v(x - r, y1, z + r, c, a);
+		v(x - r, y0, z - r, c, a);
+		v(x - r, y0, z + r, c, a);
+		v(x - r, y1, z + r, c, a);
+		v(x - r, y1, z - r, c, a);
+		v(x + r, y0, z - r, c, a);
+		v(x + r, y1, z - r, c, a);
+		v(x + r, y1, z + r, c, a);
+		v(x + r, y0, z + r, c, a);
 	}
 
-	private static void box(BufferBuilder b, double x, double y, double z, int c) {
+	private static void box(double x, double y, double z, int c) {
 		for (int i = 0; i < 4; i++) {
 			double ax = i == 1 || i == 2 ? 1 : 0, az = i >= 2 ? 1 : 0;
 			int j = (i + 1) % 4;
 			double bx = j == 1 || j == 2 ? 1 : 0, bz = j >= 2 ? 1 : 0;
-			v(b, x + ax, y, z + az, c, 255);
-			v(b, x + bx, y, z + bz, c, 255);
-			v(b, x + ax, y + 1, z + az, c, 255);
-			v(b, x + bx, y + 1, z + bz, c, 255);
-			v(b, x + ax, y, z + az, c, 255);
-			v(b, x + ax, y + 1, z + az, c, 255);
+			v(x + ax, y, z + az, c, 255);
+			v(x + bx, y, z + bz, c, 255);
+			v(x + ax, y + 1, z + az, c, 255);
+			v(x + bx, y + 1, z + bz, c, 255);
+			v(x + ax, y, z + az, c, 255);
+			v(x + ax, y + 1, z + az, c, 255);
 		}
 	}
 
@@ -196,7 +201,12 @@ public final class WaypointView {
 			float sw = mc.width / unit;
 			float sh = mc.height / unit;
 			if (labels) {
-				markers(sw, sh);
+				Gfx.hold();
+				try {
+					markers(sw, sh);
+				} finally {
+					Gfx.release();
+				}
 			}
 			if (toasting) {
 				VFont f = VFont.of(VFont.GEIST_BOLD, 11f);
@@ -322,6 +332,9 @@ public final class WaypointView {
 	}
 
 	public static void triangle(float ax, float ay, float bx, float by, float cx, float cy, int c) {
+		if (Gfx.heldTriangle(ax, ay, bx, by, cx, cy, c)) {
+			return;
+		}
 		GlStateManager.enableBlend();
 		GlStateManager.disableTexture();
 		GlStateManager.disableCull();
@@ -329,10 +342,10 @@ public final class WaypointView {
 		Tesselator t = Tesselator.getInstance();
 		BufferBuilder b = t.getBuffer();
 		b.begin(GL11.GL_TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-		int a = c >>> 24;
-		v(b, ax, ay, 0, c, a);
-		v(b, bx, by, 0, c, a);
-		v(b, cx, cy, 0, c, a);
+		WORLD.color(ax, ay, 0f, c);
+		WORLD.color(bx, by, 0f, c);
+		WORLD.color(cx, cy, 0f, c);
+		WORLD.into(b);
 		t.end();
 		GlStateManager.enableAlphaTest();
 		GlStateManager.enableCull();

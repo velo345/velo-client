@@ -47,6 +47,9 @@ public final class VFont {
 			return false;
 		}
 	};
+	private static final Verts GLYPHS = new Verts(6);
+	/** name -> "name@px" per size, so looking a size up builds no string. */
+	private static final Map<String, String[]> KEYS = new HashMap<>();
 	private static final String EXTRA = "•…–—→←↑↓✓×·❤∞§";
 	private static final int[] FORMAT_COLORS = new int[16];
 
@@ -154,7 +157,16 @@ public final class VFont {
 	/** The font {@code name} at {@code size} units (em size) for the current {@link Gfx#dev}. */
 	public static VFont of(String name, float size) {
 		int px = Math.max(4, Math.round(size * Gfx.dev));
-		String key = name + "@" + px;
+		String key;
+		if (px < 256) {
+			String[] keys = KEYS.computeIfAbsent(name, n -> new String[256]);
+			key = keys[px];
+			if (key == null) {
+				key = keys[px] = name + "@" + px;
+			}
+		} else {
+			key = name + "@" + px;
+		}
 		VFont f = SIZED.get(key);
 		if (f == null) {
 			f = new VFont(base(name), px);
@@ -202,17 +214,23 @@ public final class VFont {
 
 	/** Draws {@code s} with the top of its capitals at {@code y}; returns the width in units. */
 	public float draw(String s, float x, float y, int argb) {
-		return draw(s, x, y, argb, false);
+		float width = layout(s, x, y, argb, false);
+		submit();
+		return width;
 	}
 
+	/** Shadow and text in one draw, the shadow's glyphs first. */
 	public float drawShadow(String s, float x, float y, int argb) {
 		float off = Math.max(1f, Math.round(Gfx.dev * 0.5f)) / Gfx.dev;
 		int shadow = ((argb & 0xFCFCFC) >> 2) | (argb & 0xFF000000);
-		draw(s, x + off, y + off, shadow, true);
-		return draw(s, x, y, argb, false);
+		layout(s, x + off, y + off, shadow, true);
+		float width = layout(s, x, y, argb, false);
+		submit();
+		return width;
 	}
 
-	private float draw(String s, float x, float y, int argb, boolean shadow) {
+	/** Collects the quads of {@code s} in device pixels; returns the width in units. */
+	private float layout(String s, float x, float y, int argb, boolean shadow) {
 		if ((argb & 0xFC000000) == 0) {
 			argb |= 0xFF000000;
 		}
@@ -220,17 +238,8 @@ public final class VFont {
 		// work in device pixels: the glyphs map 1:1 onto the screen
 		float penX = Math.round(x * d);
 		float baseY = Math.round(y * d) + capPx;
-		GlStateManager.enableTexture();
-		GlStateManager.enableBlend();
-		GlStateManager.disableAlphaTest();
-		GlStateManager.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
-		GlStateManager.bindTexture(texture);
-		GlStateManager.pushMatrix();
-		GlStateManager.scalef(1f / d, 1f / d, 1f);
-		Tesselator t = Tesselator.getInstance();
-		BufferBuilder b = t.getBuffer();
-		b.begin(GL11.GL_QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
 		int color = argb;
+		int packed = pack(color);
 		int a = (argb >>> 24) & 0xFF;
 		float startX = penX;
 		for (int i = 0; i < s.length(); i++) {
@@ -246,6 +255,7 @@ public final class VFont {
 				} else if (code == 21) {
 					color = argb;
 				}
+				packed = pack(color);
 				continue;
 			}
 			int[] cl = c < cell.length ? cell[c] : null;
@@ -261,19 +271,38 @@ public final class VFont {
 				float gy = baseY + cl[5];
 				float u0 = cl[0] / (float) atlasW, v0 = cl[1] / (float) atlasH;
 				float u1 = (cl[0] + cl[2]) / (float) atlasW, v1 = (cl[1] + cl[3]) / (float) atlasH;
-				int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, bl = color & 0xFF, al = (color >>> 24) & 0xFF;
-				b.vertex(gx, gy + cl[3], 0).texture(u0, v1).color(r, g, bl, al).nextVertex();
-				b.vertex(gx + cl[2], gy + cl[3], 0).texture(u1, v1).color(r, g, bl, al).nextVertex();
-				b.vertex(gx + cl[2], gy, 0).texture(u1, v0).color(r, g, bl, al).nextVertex();
-				b.vertex(gx, gy, 0).texture(u0, v0).color(r, g, bl, al).nextVertex();
+				GLYPHS.textured(gx, gy + cl[3], u0, v1, packed);
+				GLYPHS.textured(gx + cl[2], gy + cl[3], u1, v1, packed);
+				GLYPHS.textured(gx + cl[2], gy, u1, v0, packed);
+				GLYPHS.textured(gx, gy, u0, v0, packed);
 			}
 			penX += advance[c];
 		}
+		return (penX - startX) / d;
+	}
+
+	private static int pack(int argb) {
+		return Verts.packed((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, (argb >>> 24) & 0xFF);
+	}
+
+	private void submit() {
+		Gfx.flush();
+		float d = Gfx.dev;
+		GlStateManager.enableTexture();
+		GlStateManager.enableBlend();
+		GlStateManager.disableAlphaTest();
+		GlStateManager.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+		GlStateManager.bindTexture(texture);
+		GlStateManager.pushMatrix();
+		GlStateManager.scalef(1f / d, 1f / d, 1f);
+		Tesselator t = Tesselator.getInstance();
+		BufferBuilder b = t.getBuffer();
+		b.begin(GL11.GL_QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+		GLYPHS.into(b);
 		t.end();
 		GlStateManager.popMatrix();
 		GlStateManager.enableAlphaTest();
 		GlStateManager.color4f(1f, 1f, 1f, 1f);
-		return (penX - startX) / d;
 	}
 
 	/** Cuts {@code s} to {@code maxW} units with an ellipsis. */

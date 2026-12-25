@@ -4,6 +4,7 @@
 	"package": "net.veloclient.legacy.mixin",
 	"compatibilityLevel": "JAVA_17",
 	"client": [
+    "BufferBuilderAccessor",
 		"ClientPlayerEntityMixin",
 		"PlayerTabOverlayMixin",
 		"EntityRendererMixin",

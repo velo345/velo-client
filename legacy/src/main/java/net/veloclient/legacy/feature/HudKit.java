@@ -108,6 +108,7 @@ public final class HudKit {
 				return (int) Math.ceil(w);
 			}
 		}
+		Gfx.flush();
 		if (shadow) {
 			mc.textRenderer.drawWithShadow(s, x, y, color);
 		} else {
@@ -133,6 +134,15 @@ public final class HudKit {
 
 	/** The Velo plate: near-solid dark, a hairline edge and a small leaning accent bar. */
 	private static void plate(float x, float y, float w, float h, float r, boolean tick) {
+		Gfx.hold();
+		try {
+			drawPlate(x, y, w, h, r, tick);
+		} finally {
+			Gfx.release();
+		}
+	}
+
+	private static void drawPlate(float x, float y, float w, float h, float r, boolean tick) {
 		Gfx.round(x, y, w, h, r, PLATE);
 		Gfx.stroke(x, y, w, h, r, 1f / Gfx.dev, HAIRLINE);
 		if (tick && h >= 10) {
@@ -173,12 +183,21 @@ public final class HudKit {
 			return;
 		}
 		if (s.background.is("Solid")) {
-			Gfx.round(x, y, w, h, r, SOLID);
-			Gfx.stroke(x, y, w, h, r, 1f / Gfx.dev, 0x1CFFFFFF);
+			framed(x, y, w, h, r, SOLID, 0x1CFFFFFF);
 			return;
 		}
-		Gfx.round(x, y, w, h, r, GLASS);
-		Gfx.stroke(x, y, w, h, r, 1f / Gfx.dev, 0x24FFFFFF);
+		framed(x, y, w, h, r, GLASS, 0x24FFFFFF);
+	}
+
+	/** A fill with its hairline edge, in one draw. */
+	private static void framed(float x, float y, float w, float h, float r, int fill, int edge) {
+		Gfx.hold();
+		try {
+			Gfx.round(x, y, w, h, r, fill);
+			Gfx.stroke(x, y, w, h, r, 1f / Gfx.dev, edge);
+		} finally {
+			Gfx.release();
+		}
 	}
 
 	/** A key/button cap (Keystrokes): rounded like the panels, white when pressed. */
@@ -192,8 +211,7 @@ public final class HudKit {
 		} else if (velo()) {
 			plate(x, y, w, h, Math.min(r, 4f), false);
 		} else {
-			Gfx.round(x, y, w, h, r, s.background.is("Solid") ? SOLID : GLASS);
-			Gfx.stroke(x, y, w, h, r, 1f / Gfx.dev, 0x24FFFFFF);
+			framed(x, y, w, h, r, s.background.is("Solid") ? SOLID : GLASS, 0x24FFFFFF);
 		}
 	}
 }

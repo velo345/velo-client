@@ -142,19 +142,24 @@ public final class MinimapModule extends LegacyModule {
 		}
 		if (WaypointsModule.showOnMinimap()) {
 			List<Waypoint> list = Waypoints.here();
-			for (int i = 0; i < list.size(); i++) {
-				Waypoint w = list.get(i);
-				float dx = (float) (w.blockX() + 0.5 - px) * scale, dz = (float) (w.blockZ() + 0.5 - pz) * scale;
-				float sx = dx * cos - dz * sin, sy = dx * sin + dz * cos;
-				float limit = inner - 4f;
-				float reach = round ? (float) Math.sqrt(sx * sx + sy * sy) : Math.max(Math.abs(sx), Math.abs(sy));
-				float r = 3f;
-				if (reach > limit) {
-					sx *= limit / reach;
-					sy *= limit / reach;
-					r = 2f;
+			Gfx.hold();
+			try {
+				for (int i = 0; i < list.size(); i++) {
+					Waypoint w = list.get(i);
+					float dx = (float) (w.blockX() + 0.5 - px) * scale, dz = (float) (w.blockZ() + 0.5 - pz) * scale;
+					float sx = dx * cos - dz * sin, sy = dx * sin + dz * cos;
+					float limit = inner - 4f;
+					float reach = round ? (float) Math.sqrt(sx * sx + sy * sy) : Math.max(Math.abs(sx), Math.abs(sy));
+					float r = 3f;
+					if (reach > limit) {
+						sx *= limit / reach;
+						sy *= limit / reach;
+						r = 2f;
+					}
+					WaypointView.marker(cx + sx, cy + sy, r, w);
 				}
-				WaypointView.marker(cx + sx, cy + sy, r, w);
+			} finally {
+				Gfx.release();
 			}
 		}
 		if (compass.value) {
@@ -162,8 +167,13 @@ public final class MinimapModule extends LegacyModule {
 		}
 		if (arrow.value) {
 			float angle = (float) (rotate.value ? -Math.PI / 2 : Math.toRadians(yaw + 90));
-			WaypointView.arrowHead(cx, cy, angle, 6.5f, 0xE0101014);
-			WaypointView.arrowHead(cx, cy, angle, 5f, 0xFFFF4747);
+			Gfx.hold();
+			try {
+				WaypointView.arrowHead(cx, cy, angle, 6.5f, 0xE0101014);
+				WaypointView.arrowHead(cx, cy, angle, 5f, 0xFFFF4747);
+			} finally {
+				Gfx.release();
+			}
 		}
 		int height = s;
 		int bx = (int) Math.floor(px), by = (int) Math.floor(mc.player.getShape().minY), bz = (int) Math.floor(pz);

@@ -360,10 +360,15 @@ public final class PvpModules {
 				float s = (float) c.size.value * k;
 				float g = (float) c.gap.value * k;
 				float t = Math.max(1f, (float) c.thickness.value * k);
-				if (c.outline.value) {
-					shape(c, cx, cy, s, g, t, 0xC0000000, 1f);
+				Gfx.hold();
+				try {
+					if (c.outline.value) {
+						shape(c, cx, cy, s, g, t, 0xC0000000, 1f);
+					}
+					shape(c, cx, cy, s, g, t, col, 0f);
+				} finally {
+					Gfx.release();
 				}
-				shape(c, cx, cy, s, g, t, col, 0f);
 			} finally {
 				Gfx.dev = before;
 				GlStateManager.popMatrix();
