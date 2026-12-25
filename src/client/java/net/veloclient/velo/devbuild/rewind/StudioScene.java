@@ -65,7 +65,6 @@ public final class StudioScene {
 	}
 
 	static void clear() {
-		StudioFaces.clear();
 		if (!EXTRAS.isEmpty()) {
 			for (Entity e : EXTRAS.values()) {
 				remove(MinecraftClient.getInstance(), e);
@@ -214,15 +213,6 @@ public final class StudioScene {
 	public static void after(Object renderer, Object state, org.joml.Matrix4fc at, Object queue) {
 		if (Studio.project == null) {
 			return;
-		}
-		StudioActors.Posed p = StudioActors.on(state);
-		if (p != null && p.actor.face != null) {
-			//? if <26.1 {
-			int light = ((net.minecraft.client.render.entity.state.EntityRenderState) state).light;
-			//?} else {
-			/*int light = ((net.minecraft.client.renderer.entity.state.EntityRenderState) state).lightCoords;
-			*///?}
-			StudioFaces.draw(p, queue, renderer, state, light);
 		}
 	}
 

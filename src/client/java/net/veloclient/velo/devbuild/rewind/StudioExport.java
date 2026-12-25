@@ -447,7 +447,7 @@ public final class StudioExport {
 					&& p.shot((frame + ringCount) / (double) fps).transition()) {
 				ringCount++;
 			}
-			int room = (int) Math.max(4, Math.min(64, 700_000_000L / (4L * outW * outH)));
+			int room = (int) Math.max(4, Math.min(64, 700_000_000L / ((s.b().trans.look.deep() ? 8L : 4L) * outW * outH)));
 			ringStep = (ringCount + room - 1) / room;
 			ring = new StudioPass.Picture[(ringCount + ringStep - 1) / ringStep];
 			tail = true;
@@ -465,7 +465,7 @@ public final class StudioExport {
 		if (tail) {
 			int k = tailFrame - ringFirst;
 			if (k % ringStep == 0) {
-				ring[k / ringStep] = StudioPass.copyFrame(null);
+				ring[k / ringStep] = StudioPass.copyAll(null);
 			}
 			if (!poster) {
 				float[] sound = sound(want, p.shot(at), at, tailFrame);
@@ -507,6 +507,11 @@ public final class StudioExport {
 		if (frame >= first + total) {
 			finish();
 		}
+	}
+
+	/** The second of the video the world shows now. */
+	static double at() {
+		return (tail ? tailFrame : frame) / (double) Math.max(1, fps);
 	}
 
 	/** From {@link Studio#draw}, when the picture is complete. */

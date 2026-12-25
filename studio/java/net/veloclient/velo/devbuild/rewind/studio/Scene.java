@@ -32,7 +32,7 @@ public final class Scene {
 		public abstract List<Param> params();
 	}
 
-	/** Somebody of the recording ({@link #uuid}) or an extra one ({@link #type}), with pose and face. */
+	/** Somebody of the recording ({@link #uuid}) or an extra one ({@link #type}), with a pose. */
 	public static final class Actor extends Thing {
 		public String uuid;
 		/** Extra actors: the entity's id, e.g. minecraft:villager; for players a skin's owner in {@link #skin}. */
@@ -40,7 +40,6 @@ public final class Scene {
 		public String skin;
 		/** Part and axis ("head.rx") in degrees, pixels or factors: see {@link Poses}. */
 		public Anim pose = new Anim();
-		public Face face;
 
 		public boolean extra() {
 			return type != null;

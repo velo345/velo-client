@@ -7,6 +7,7 @@ import net.minecraft.client.render.DefaultFramebufferSet;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
+import net.veloclient.velo.client.util.ClientCompat;
 import net.veloclient.velo.devbuild.rewind.studio.Look;
 import net.veloclient.velo.devbuild.rewind.studio.Transition;
 
@@ -71,6 +72,11 @@ final class StudioPass {
 		private int[] pixels;
 		/** Not a picture but a copy of the whole window as it was: {@link #copyFrame}. */
 		net.veloclient.velo.client.gui.glass.SharpFrame.Tex frame;
+		/** With a kept frame: how far away everything in it was, and the camera then ({@link StudioWorld#geometry}). */
+		Picture depth;
+		double[] geo;
+		/** Kept while a transition was moving the camera. */
+		boolean pushed;
 
 		boolean empty() {
 			return texture == null && frame == null;
@@ -154,6 +160,11 @@ final class StudioPass {
 				*///?}
 				frame = null;
 			}
+			if (depth != null) {
+				depth.close();
+				depth = null;
+			}
+			geo = null;
 			pixels = null;
 		}
 	}
@@ -251,6 +262,14 @@ final class StudioPass {
 	private static final Picture[] IN_A = new Picture[MIXES + 1];
 	private static final Picture[] IN_B = new Picture[MIXES + 1];
 
+	private static final Picture[] IN_DA = new Picture[MIXES + 1];
+	private static final Picture[] IN_DB = new Picture[MIXES + 1];
+	private static Picture depthValues;
+	private static Picture before;
+	/** This frame's depth and camera, when something needs them. */
+	static final Picture DEPTH = new Picture();
+	static double[] geo;
+
 	private static void slot(String name, Supplier<Picture> now, boolean smooth, Slot[] keep, int i) {
 		Slot s = new Slot(now, smooth);
 		if (keep != null) {
@@ -278,6 +297,8 @@ final class StudioPass {
 			IN_B[i] = none;
 			slot("studio_mix_" + i + "_a", () -> live(IN_A[n]), true, SLOT_A, i);
 			slot("studio_mix_" + i + "_b", () -> live(IN_B[n]), true, SLOT_B, i);
+			slot("studio_mix_" + i + "_da", () -> live(IN_DA[n]), false, null, i);
+			slot("studio_mix_" + i + "_db", () -> live(IN_DB[n]), false, null, i);
 			slot("studio_mix_" + i + "_p", () -> MIX_VALUES[n], false, null, i);
 		}
 		for (int i = 0; i < LOOKS; i++) {
@@ -285,6 +306,8 @@ final class StudioPass {
 			LOOK_VALUES[i] = values();
 			slot("studio_look_" + i + "_p", () -> LOOK_VALUES[n], false, null, i);
 		}
+		depthValues = values();
+		slot("studio_depth_0_p", () -> depthValues, false, null, 0);
 		nothing = none;
 	}
 
@@ -396,9 +419,14 @@ final class StudioPass {
 	/** Keeps the window's picture as it is now in {@code into} (made or resized as needed): a side of a transition. */
 	static Picture copyFrame(Picture into) {
 		var main = net.veloclient.velo.client.gui.glass.SharpFrame.main();
-		if (main == null) {
-			return into;
-		}
+		return main == null ? into : copy(main, into);
+	}
+
+	//? if <26.3 {
+	private static Picture copy(com.mojang.blaze3d.textures.GpuTexture main, Picture into) {
+	//?} else {
+	/*private static Picture copy(com.mojang.renderpearl.api.textures.GpuTexture main, Picture into) {
+	*///?}
 		int w = main.getWidth(0);
 		int h = main.getHeight(0);
 		Picture p = into == null ? new Picture() : into;
@@ -406,9 +434,9 @@ final class StudioPass {
 		if (p.frame == null || p.width != w || p.height != h) {
 			p.close();
 			//? if <26.3 {
-			int use = com.mojang.blaze3d.textures.GpuTexture.USAGE_COPY_DST | com.mojang.blaze3d.textures.GpuTexture.USAGE_TEXTURE_BINDING;
+			int use = com.mojang.blaze3d.textures.GpuTexture.USAGE_COPY_SRC | com.mojang.blaze3d.textures.GpuTexture.USAGE_COPY_DST | com.mojang.blaze3d.textures.GpuTexture.USAGE_TEXTURE_BINDING;
 			//?} else {
-			/*int use = com.mojang.renderpearl.api.textures.GpuTexture.USAGE_COPY_DST | com.mojang.renderpearl.api.textures.GpuTexture.USAGE_TEXTURE_BINDING;
+			/*int use = com.mojang.renderpearl.api.textures.GpuTexture.USAGE_COPY_SRC | com.mojang.renderpearl.api.textures.GpuTexture.USAGE_COPY_DST | com.mojang.renderpearl.api.textures.GpuTexture.USAGE_TEXTURE_BINDING;
 			*///?}
 			p.frame = new net.veloclient.velo.client.gui.glass.SharpFrame.Tex(device.createTexture(() -> "velo studio frame", use, main.getFormat(), w, h, 1, 1));
 			p.width = p.texW = w;
@@ -416,6 +444,50 @@ final class StudioPass {
 		}
 		device.createCommandEncoder().copyTextureToTexture(main, p.frame.gpu(), 0, 0, 0, 0, 0, w, h);
 		return p;
+	}
+
+	/** {@link #copyFrame} together with this frame's depth and camera, if there are any. */
+	static Picture copyAll(Picture into) {
+		Picture p = copyFrame(into);
+		if (p == null) {
+			return null;
+		}
+		p.geo = geo == null ? null : geo.clone();
+		if (geo == null || DEPTH.frame == null) {
+			return p;
+		}
+		if (p.depth == null) {
+			p.depth = new Picture();
+		}
+		copy(DEPTH.frame.gpu(), p.depth);
+		return p;
+	}
+
+	/** After the world and before its depth is thrown away: keeps how far away everything is. Leaves the frame as it was. */
+	static void keepDepth(double[] camera, double near, double far, boolean reversed) {
+		geo = null;
+		if (camera == null || failures > 20 || net.veloclient.velo.client.util.ClientCompat.reloadingResources()) {
+			return;
+		}
+		ready();
+		before = copyFrame(before);
+		if (before == null || before.frame == null) {
+			return;
+		}
+		NativeImage v = depthValues.texture.getImage();
+		put(v, 0, near);
+		put(v, 1, 1000 / far);
+		put(v, 2, reversed ? 1 : 0);
+		depthValues.texture.upload();
+		int failed = failures;
+		run("studio_depth_0");
+		if (failures == failed) {
+			copyFrame(DEPTH);
+			geo = camera;
+		}
+		var main = net.veloclient.velo.client.gui.glass.SharpFrame.main();
+		com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(before.frame.gpu(), main, 0, 0, 0, 0, 0,
+				before.width, before.height);
 	}
 
 	private static int source(Picture p, int slot) {
@@ -461,8 +533,26 @@ final class StudioPass {
 		run("studio_mix_" + i);
 	}
 
-	/** Sides: null = the frame itself. {@code values} as from {@link Transition#sample}. */
-	static void transition(Picture a, Picture b, double seed, double[] values) {
+	private static final double[] WALL = {2, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.5, 0.5, 0, 0, 20};
+
+	private static void geometry(NativeImage v, int at, double[] g) {
+		double[] from = g;
+		if (from == null) {
+			// something flat: a wall in front of a camera of its own
+			from = WALL.clone();
+			from[1] = ClientCompat.framebufferWidth() / (double) Math.max(1, ClientCompat.framebufferHeight()) * 0.7;
+			from[5] = 0.7;
+		}
+		for (int k = 0; k < 16; k++) {
+			put(v, at + k, k > 0 && k < 10 ? from[k] * 256 : from[k]);
+		}
+	}
+
+	/**
+	 * Sides: null = the frame itself. {@code values} as from {@link Transition#sample}; the depth pictures and cameras are
+	 * null for sides that aren't the world.
+	 */
+	static void transition(Picture a, Picture b, Picture depthA, double[] geoA, Picture depthB, double[] geoB, double seed, double[] values) {
 		int i = mixAt++ % MIXES;
 		IN_A[i] = a;
 		IN_B[i] = b;
@@ -471,13 +561,23 @@ final class StudioPass {
 		put(v, 1, source(a, 1));
 		put(v, 2, source(b, 2));
 		put(v, 3, seed);
+		boolean realA = depthA != null && geoA != null;
+		boolean realB = depthB != null && geoB != null;
+		IN_DA[i] = realA ? depthA : null;
+		IN_DB[i] = realB ? depthB : null;
+		geometry(v, 72, realA ? geoA : null);
+		geometry(v, 88, realB ? geoB : null);
 		frame(v);
 		for (int k = 0; k < values.length; k++) {
-			if ("flash_color".equals(Transition.PARAMS.get(k).id())) {
+			if (Transition.PARAMS.get(k).type() == net.veloclient.velo.devbuild.rewind.studio.Param.Type.COLOR) {
 				color(v, 12 + k, (int) values[k]);
 			} else {
 				put(v, 12 + k, values[k]);
 			}
+		}
+		if (realA != realB) {
+			// the blocks of the side that has some
+			put(v, 12 + Transition.index("on"), realB ? 1 : 0);
 		}
 		MIX_VALUES[i].texture.upload();
 		run("studio_mix_" + i);

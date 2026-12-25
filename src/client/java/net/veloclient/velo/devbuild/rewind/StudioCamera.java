@@ -102,7 +102,44 @@ final class StudioCamera {
 			out[4] += noise(s, 5) * shake * 1.8;
 		}
 		last = out.clone();
+		double[] push = Studio.push();
+		return push == null ? out : pushed(out, push, target(c), partial);
+	}
+
+	// What a transition does to the camera: Transition.CAMERA
+	private static double[] pushed(double[] at, double[] m, UUID of, float partial) {
+		double[] out = at.clone();
+		double yaw = Math.toRadians(out[3]);
+		double pitch = Math.toRadians(out[4]);
+		if (m[6] != 0) {
+			double[] s = subject(of, partial);
+			if (s == null) {
+				s = new double[] {out[0] - Math.sin(yaw) * 6, out[1], out[2] + Math.cos(yaw) * 6};
+			}
+			double a = Math.toRadians(m[6]);
+			double dx = out[0] - s[0];
+			double dz = out[2] - s[2];
+			out[0] = s[0] + dx * Math.cos(a) - dz * Math.sin(a);
+			out[2] = s[2] + dx * Math.sin(a) + dz * Math.cos(a);
+			out[3] += m[6];
+			yaw += a;
+		}
+		out[0] += -Math.sin(yaw) * Math.cos(pitch) * m[3] - Math.cos(yaw) * m[5];
+		out[1] += -Math.sin(pitch) * m[3] + m[4];
+		out[2] += Math.cos(yaw) * Math.cos(pitch) * m[3] - Math.sin(yaw) * m[5];
+		out[3] += m[0];
+		out[4] += m[1];
 		return out;
+	}
+
+	/** The middle of somebody. */
+	static double[] subject(UUID of, float partial) {
+		Entity e = StudioWorld.find(of);
+		if (e == null) {
+			return null;
+		}
+		double[] at = StudioWorld.pos(e, partial);
+		return new double[] {at[0], at[1] + StudioWorld.height(e) * 0.5, at[2]};
 	}
 
 	private static double or(RewindEdits.Clip c, String id, double tick, double other) {

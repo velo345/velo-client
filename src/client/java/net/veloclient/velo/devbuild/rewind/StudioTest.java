@@ -124,8 +124,8 @@ final class StudioTest {
 			}
 			case "trans" -> {
 				var t = new net.veloclient.velo.devbuild.rewind.studio.StudioProject.Trans();
-				var l = new java.util.ArrayList<>(net.veloclient.velo.devbuild.rewind.studio.Transition.builtIn().values());
-				t.look = l.get(Integer.parseInt(a[2])).copy();
+				// the preset's name with _ for spaces
+				t.look = net.veloclient.velo.devbuild.rewind.studio.Transition.builtIn().get(a[2].replace('_', ' ')).copy();
 				t.seconds = Double.parseDouble(a[3]);
 				item(a[1]).trans = t;
 				Studio.project.layout();
@@ -309,21 +309,6 @@ final class StudioTest {
 					to.base.put(id, Double.parseDouble(a[2]));
 				}
 				yield "";
-			}
-			case "face" -> { // face mood [part] or face id value [t]
-				var who = (net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) StudioScreen.gui().picked();
-				if (who.face == null) {
-					who.face = new net.veloclient.velo.devbuild.rewind.studio.Face();
-				}
-				var mood = net.veloclient.velo.devbuild.rewind.studio.Face.moods().get(a.length > 1 ? a[1] : "");
-				if (mood != null) {
-					who.face.props.base.putAll(mood);
-				} else if (a.length > 3) {
-					who.face.props.key(a[1], Double.parseDouble(a[3]), Double.parseDouble(a[2]), "smooth");
-				} else if (a.length > 2) {
-					who.face.props.base.put(a[1], Double.parseDouble(a[2]));
-				}
-				yield net.veloclient.velo.devbuild.rewind.studio.Face.moods().keySet();
 			}
 			case "joints" -> {
 				var who = (net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) StudioScreen.gui().picked();

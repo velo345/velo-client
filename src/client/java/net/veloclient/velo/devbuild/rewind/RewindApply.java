@@ -187,7 +187,8 @@ public final class RewindApply {
 			return 0f;
 		}
 		Double roll = p.edits.clip().value("cam_roll", tickNow(p, MinecraftClient.getInstance().getRenderTickCounter().getTickProgress(false)));
-		return roll == null ? 0f : (float) Math.toRadians(-roll);
+		double[] push = Studio.push();
+		return (float) Math.toRadians(-(roll == null ? 0 : roll) - (push == null ? 0 : push[2]));
 	}
 
 	public static Float fov() {
@@ -196,6 +197,10 @@ public final class RewindApply {
 			return null;
 		}
 		Double fov = p.edits.clip().value("fov", tickNow(p, MinecraftClient.getInstance().getRenderTickCounter().getTickProgress(false)));
+		double[] push = Studio.push();
+		if (push != null && push[7] != 0) {
+			fov = Math.max(5, Math.min(160, (fov == null ? MinecraftClient.getInstance().options.getFov().getValue() : fov) + push[7]));
+		}
 		return fov == null ? null : fov.floatValue();
 	}
 
@@ -832,7 +837,8 @@ public final class RewindApply {
 			return 0f;
 		}
 		Double roll = p.edits.clip().value("cam_roll", tickNow(p, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false)));
-		return roll == null ? 0f : (float) Math.toRadians(-roll);
+		double[] push = Studio.push();
+		return (float) Math.toRadians(-(roll == null ? 0 : roll) - (push == null ? 0 : push[2]));
 	}
 
 	public static Float fov() {
@@ -841,6 +847,10 @@ public final class RewindApply {
 			return null;
 		}
 		Double fov = p.edits.clip().value("fov", tickNow(p, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false)));
+		double[] push = Studio.push();
+		if (push != null && push[7] != 0) {
+			fov = Math.max(5, Math.min(160, (fov == null ? Minecraft.getInstance().options.fov().get() : fov) + push[7]));
+		}
 		return fov == null ? null : fov.floatValue();
 	}
 

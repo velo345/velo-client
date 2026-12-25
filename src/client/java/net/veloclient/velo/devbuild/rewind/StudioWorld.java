@@ -223,6 +223,45 @@ final class StudioWorld {
 		return eye() ? camera : null;
 	}
 
+	/** The camera for the shaders: 1, right and up (as long as half the picture at 1 block), forward, place, subject. */
+	static double[] geometry(double[] subject) {
+		if (!eye()) {
+			return null;
+		}
+		var r = turned.transform(new org.joml.Vector3f((float) (tan * wide()), 0, 0));
+		var u = turned.transform(new org.joml.Vector3f(0, (float) tan, 0));
+		var f = turned.transform(new org.joml.Vector3f(0, 0, -1));
+		double[] g = {1, r.x, r.y, r.z, u.x, u.y, u.z, f.x, f.y, f.z, 0, 0, 0, f.x * 12, f.y * 12, f.z * 12};
+		for (int i = 0; i < 3; i++) {
+			g[10 + i] = camera[i] - 1024 * Math.floor(camera[i] / 1024);
+			if (subject != null) {
+				g[13 + i] = Math.max(-1000, Math.min(1000, subject[i] - camera[i]));
+			}
+		}
+		return g;
+	}
+
+	/** Where the world ends for the depth buffer. */
+	static double far() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		//? if <26.1 {
+		return client.gameRenderer.getFarPlaneDistance();
+		//?} else {
+		/*try {
+			//? if <26.2 {
+			var c = client.gameRenderer.getMainCamera();
+			//?} else {
+			/^var c = client.gameRenderer.mainCamera();
+			^///?}
+			var f = c.getClass().getDeclaredField("depthFar");
+			f.setAccessible(true);
+			return f.getFloat(c);
+		} catch (ReflectiveOperationException e) {
+			return 1024;
+		}
+		*///?}
+	}
+
 	private static double wide() {
 		return net.veloclient.velo.client.util.ClientCompat.framebufferWidth() / (double) Math.max(1, net.veloclient.velo.client.util.ClientCompat.framebufferHeight());
 	}

@@ -44,9 +44,6 @@ public final class StudioActors {
 		final double[] bends = new double[4];
 		/** The model it is drawn with was looked at. */
 		boolean seen;
-		/** With a face: the part it sits on and where that is, from the camera. */
-		StudioPart head;
-		Matrix4f headAt;
 
 		Posed(Scene.Actor a, double t) {
 			this.actor = a;
@@ -272,9 +269,6 @@ public final class StudioActors {
 		boolean bends = bender != null && bender.test(b);
 		if (bends && main) {
 			System.arraycopy(b, 0, p.bends, 0, 4);
-		}
-		if (p.actor.face != null && (main || p.headAt == null && p.head == null)) {
-			StudioFaces.posed(p, tree, (StudioPart) root, m, main);
 		}
 		if (look && (main || !p.seen)) {
 			p.seen = true;

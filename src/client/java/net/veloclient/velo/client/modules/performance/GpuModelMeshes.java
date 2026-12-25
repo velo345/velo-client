@@ -4199,9 +4199,11 @@ public final class GpuModelMeshes {
 	// true. Vanilla has posed the model (setAngles) already.
 	public static boolean record(net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.ModelCommand<?> command,
 			net.minecraft.client.render.RenderLayer layer) {
+		//? if >=1.21.11 {
 		if (net.veloclient.velo.devbuild.rewind.StudioActors.posed(command.state())) {
 			return false; // Rewind Studio bends and moves the parts of this one
 		}
+		//?}
 		// a block being mined: vanilla draws its crack over the model in the same walk - keep the model there too (no
 		// GPU base under a CPU-placed crack)
 		if (!active() || command.crumblingOverlay() != null || offscreen() || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {

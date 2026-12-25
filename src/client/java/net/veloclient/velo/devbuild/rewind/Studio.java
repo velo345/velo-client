@@ -13,6 +13,7 @@ import net.veloclient.velo.devbuild.rewind.studio.Look;
 import net.veloclient.velo.devbuild.rewind.studio.Param;
 import net.veloclient.velo.devbuild.rewind.studio.Scene;
 import net.veloclient.velo.devbuild.rewind.studio.StudioProject;
+import net.veloclient.velo.devbuild.rewind.studio.Transition;
 import net.veloclient.velo.devbuild.rewind.studio.StudioProject.Item;
 import net.veloclient.velo.devbuild.rewind.studio.StudioProject.Kind;
 import net.veloclient.velo.devbuild.rewind.studio.TypeRaster;
@@ -649,53 +650,126 @@ public final class Studio {
 		}
 	}
 
-	private static void still(Item i, double t) {
+	/** Whether this moment of a recording is one that a transition keeps: 1 its first picture, 2 its last one. */
+	private static int kept(Item i, double t) {
 		List<Item> m = project.main();
 		int n = m.indexOf(i);
 		double before = n > 0 ? StudioProject.overlap(m.get(n - 1), i) : 0;
 		double after = n >= 0 && n + 1 < m.size() ? StudioProject.overlap(i, m.get(n + 1)) : 0;
-		boolean first = before > 0 && t - i.start <= before / 2 + 0.05;
-		boolean last = after > 0 && i.end() - t <= after / 2 + 0.05;
-		if (first || last) {
-			StudioPass.Picture[] p = STILLS.computeIfAbsent(i.id, k -> new StudioPass.Picture[2]);
-			p[first ? 0 : 1] = StudioPass.copyFrame(p[first ? 0 : 1]);
+		return before > 0 && t - i.start <= before / 2 + 0.05 ? 1 : after > 0 && i.end() - t <= after / 2 + 0.05 ? 2 : 0;
+	}
+
+	private static void still(Item i, double t) {
+		int k = kept(i, t);
+		if (k > 0) {
+			StudioPass.Picture[] p = STILLS.computeIfAbsent(i.id, x -> new StudioPass.Picture[2]);
+			p[k - 1] = StudioPass.copyAll(p[k - 1]);
+			if (p[k - 1] != null) {
+				p[k - 1].pushed = StudioCamera.looking() && push() != null;
+			}
 		}
+	}
+
+	private static double now() {
+		return StudioExport.active() ? StudioExport.at() : time;
+	}
+
+	/** How a running transition moves the world's camera, see {@link Transition#CAMERA}; null = not at all. */
+	static double[] push() {
+		if (project == null || !StudioCamera.looking()) {
+			return null;
+		}
+		StudioProject.Shot s = project.shot(now());
+		if (!s.transition()) {
+			return null;
+		}
+		Item live = wanted(s);
+		return live == null || !live.id.equals(liveId) ? null : Transition.camera(s.b().trans.look.sample(s.mix()), live == s.b());
+	}
+
+	/** After the world was drawn, while its depth is still there. */
+	public static void afterWorld() {
+		StudioPass.geo = null;
+		if (project == null || !StudioWorld.here()) {
+			return;
+		}
+		double t = now();
+		Item live = wanted(project.shot(t));
+		if (live == null || !live.id.equals(liveId) || !deep(live, t)) {
+			return;
+		}
+		double[] g = StudioWorld.geometry(StudioCamera.subject(StudioCamera.target(live.clip), partial()));
+		//? if <26.3 {
+		boolean reversed = false;
+		//?} else {
+		/*boolean reversed = true;
+		*///?}
+		StudioPass.keepDepth(g, 0.05, StudioWorld.far(), reversed);
+	}
+
+	private static boolean deep(Item i, double t) {
+		StudioProject.Shot s = project.shot(t);
+		if (s.transition()) {
+			return s.b().trans.look.deep();
+		}
+		int k = StudioExport.active() ? 0 : kept(i, t);
+		List<Item> m = project.main();
+		int n = m.indexOf(i);
+		return k == 1 && i.trans.look.deep() || k == 2 && m.get(n + 1).trans.look.deep();
 	}
 
 	private static void transition(StudioProject.Shot s, Item live, double t) {
 		Item a = s.a();
 		Item b = s.b();
+		double[] v = b.trans.look.sample(s.mix());
 		StudioPass.Picture pa = null;
 		StudioPass.Picture pb = null;
+		StudioPass.Picture da = null;
+		StudioPass.Picture db = null;
+		double[] ga = null;
+		double[] gb = null;
 		boolean aLive = a == live;
 		boolean bLive = b == live;
+		// whether the camera itself makes the move; else the picture does
+		boolean aMoves = aLive && StudioCamera.looking();
+		boolean bMoves = bLive && StudioCamera.looking();
 		if (aLive || bLive) {
+			if (aLive) {
+				da = StudioPass.DEPTH;
+				ga = StudioPass.geo;
+			} else {
+				db = StudioPass.DEPTH;
+				gb = StudioPass.geo;
+			}
 			Item o = aLive ? b : a;
-			StudioPass.Picture side = null;
 			if (o.kind == Kind.REWIND) {
-				side = other;
+				StudioPass.Picture side = other;
 				if (side == null) {
 					StudioPass.Picture[] st = STILLS.get(o.id);
 					side = st == null ? null : st[aLive ? 0 : 1];
 				}
+				if (side != null) {
+					if (aLive) {
+						pb = side;
+						db = side.depth;
+						gb = side.geo;
+						bMoves = side == other || side.pushed;
+					} else {
+						pa = side;
+						da = side.depth;
+						ga = side.geo;
+						aMoves = side == other || side.pushed;
+					}
+				}
 			} else {
 				SHOT[0] = StudioPass.copyFrame(SHOT[0]);
-				side = SHOT[0];
 				black();
 				item(o, t);
 				// the world is the copy now, the other side is the frame
 				if (aLive) {
-					pa = side;
+					pa = SHOT[0];
 				} else {
-					pb = side;
-				}
-				side = null;
-			}
-			if (side != null) {
-				if (aLive) {
-					pb = side;
-				} else {
-					pa = side;
+					pb = SHOT[0];
 				}
 			}
 		} else {
@@ -706,7 +780,13 @@ public final class Studio {
 			black();
 			item(b, t);
 		}
-		StudioPass.transition(pa, pb, b.id.hashCode() % 997 + 1000, b.trans.look.sample(s.mix()));
+		if (!aMoves) {
+			Transition.flat(v, false);
+		}
+		if (!bMoves) {
+			Transition.flat(v, true);
+		}
+		StudioPass.transition(pa, pb, da, ga, db, gb, b.id.hashCode() % 997 + 1000, v);
 	}
 
 	private static void black() {

@@ -3,11 +3,9 @@ package net.veloclient.velo.devbuild.rewind;
 //? if >=1.21.11 {
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.Identifier;
-import net.veloclient.velo.devbuild.rewind.studio.TypeRaster;
 
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
-import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -35,7 +33,7 @@ final class StudioDraw {
 		if (mesh.empty() || picture == null) {
 			return;
 		}
-		Identifier id = Identifier.of(picture);
+		Identifier id = Identifier.tryParse(picture);
 		//? if <26.1 {
 		var type = switch (layer) {
 			case SOLID -> net.minecraft.client.render.RenderLayers.entityCutoutNoCull(id);
@@ -111,49 +109,6 @@ final class StudioDraw {
 		BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
 		System.arraycopy(out, 0, ((DataBufferInt) img.getRaster().getDataBuffer()).getData(), 0, out.length);
 		return img;
-	}
-
-	/** The texture an entity is drawn with, or null. */
-	@SuppressWarnings({"unchecked", "rawtypes"})
-	static String skin(Object renderer, Object state) {
-		//? if <26.1 {
-		return renderer instanceof net.minecraft.client.render.entity.LivingEntityRenderer r
-				? String.valueOf(r.getTexture((net.minecraft.client.render.entity.state.LivingEntityRenderState) state)) : null;
-		//?} else {
-		/*return renderer instanceof net.minecraft.client.renderer.entity.LivingEntityRenderer r
-				? String.valueOf(r.getTextureLocation((net.minecraft.client.renderer.entity.state.LivingEntityRenderState) state)) : null;
-		*///?}
-	}
-
-	/** The pixels of a texture of the game, or null when they aren't there (yet). */
-	static BufferedImage image(String texture) {
-		try (InputStream in = TypeRaster.files.open(texture)) {
-			if (in != null) {
-				return javax.imageio.ImageIO.read(in);
-			}
-		} catch (java.io.IOException e) {
-			// not a file: a skin from the internet
-		}
-		Object t = MinecraftClient.getInstance().getTextureManager().getTexture(Identifier.of(texture));
-		//? if <26.1 {
-		var image = t instanceof net.minecraft.client.texture.NativeImageBackedTexture d ? d.getImage() : null;
-		//?} else {
-		/*var image = t instanceof net.minecraft.client.renderer.texture.DynamicTexture d ? d.getPixels() : null;
-		*///?}
-		if (image == null) {
-			return null;
-		}
-		BufferedImage out = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
-		for (int y = 0; y < out.getHeight(); y++) {
-			for (int x = 0; x < out.getWidth(); x++) {
-				//? if <26.1 {
-				out.setRGB(x, y, image.getColorArgb(x, y));
-				//?} else {
-				/*out.setRGB(x, y, image.getPixel(x, y));
-				*///?}
-			}
-		}
-		return out;
 	}
 
 	/** How bright a place is, the way the game packs it. */

@@ -27,6 +27,20 @@
                     "bilinear": true
                 },
                 {
+                    "sampler_name": "DepthA",
+                    "location": "velo-client:studio_mix_7_da",
+                    "width": 16,
+                    "height": 16,
+                    "bilinear": false
+                },
+                {
+                    "sampler_name": "DepthB",
+                    "location": "velo-client:studio_mix_7_db",
+                    "width": 16,
+                    "height": 16,
+                    "bilinear": false
+                },
+                {
                     "sampler_name": "Params",
                     "location": "velo-client:studio_mix_7_p",
                     "width": 128,

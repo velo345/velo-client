@@ -506,11 +506,6 @@ final class StudioGui {
 				t -> Studio.sceneTime(i, t));
 	}
 
-	static Target.Of face(Scene.Actor a, Item i) {
-		return new Target.Of(a.name + " · face", a.face.props, net.veloclient.velo.devbuild.rewind.studio.Face::param, Studio::sceneTime, t -> Studio.projectTime(i, t),
-				t -> Studio.sceneTime(i, t));
-	}
-
 	/** Everything whose keyframes the lower panel shows now. */
 	List<Target> targets() {
 		if (targets != null) {
@@ -524,9 +519,6 @@ final class StudioGui {
 			if (i != null && t != null) {
 				if (t instanceof Scene.Actor a) {
 					l.add(pose(a, i));
-					if (a.face != null) {
-						l.add(face(a, i));
-					}
 				}
 				l.add(thing(t, i));
 			} else if (i != null && "camera".equals(thing)) {
@@ -794,7 +786,7 @@ final class StudioGui {
 			i.trans = null;
 			cut = null;
 		} else {
-			double s = i.trans == null ? 0.6 : i.trans.seconds;
+			double s = t.seconds > 0 ? t.seconds : i.trans == null ? 0.6 : i.trans.seconds;
 			i.trans = new StudioProject.Trans();
 			i.trans.look = t.copy();
 			i.trans.seconds = s;

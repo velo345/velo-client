@@ -1,7 +1,6 @@
 package net.veloclient.velo.devbuild.rewind;
 
 import net.veloclient.velo.devbuild.rewind.studio.Anim;
-import net.veloclient.velo.devbuild.rewind.studio.Face;
 import net.veloclient.velo.devbuild.rewind.studio.Look;
 import net.veloclient.velo.devbuild.rewind.studio.Param;
 import net.veloclient.velo.devbuild.rewind.studio.Poses;
@@ -419,7 +418,7 @@ final class GuiLibrary {
 			}
 			if (ui.rightClick(tx, ty, tw, th + 13)) {
 				List<Ui.Entry> l = new ArrayList<>();
-				l.add(Ui.Entry.of("link", "Use it on every cut", () -> gui.everyCut(t, 0.6)));
+				l.add(Ui.Entry.of("link", "Use it on every cut", () -> gui.everyCut(t, t.seconds > 0 ? t.seconds : 0.6)));
 				if (Studio.project.transitions.contains(t)) {
 					l.add(Ui.Entry.of("trash", "Delete", () -> {
 						Studio.project.transitions.remove(t);
@@ -977,7 +976,7 @@ final class GuiLibrary {
 		top += room + 4;
 		c.rect(x, top, w, c.pixel(), Ui.EDGE);
 		top += 7;
-		int k = ui.segments("pose tabs", List.of("Poses", "Moves", "Faces"), poseTab, x + 8, top, w - 16, 19);
+		int k = ui.segments("pose tabs", List.of("Poses", "Moves"), poseTab, x + 8, top, w - 16, 19);
 		if (k >= 0) {
 			poseTab = k;
 		}
@@ -993,7 +992,7 @@ final class GuiLibrary {
 				groups.computeIfAbsent(p.group(), q -> new ArrayList<>()).add(p.name());
 			}
 			chips("lib poses", top, left, groups, "person", n -> pose(a, all.get(n).values(), parts));
-		} else if (poseTab == 1) {
+		} else {
 			Map<String, Poses.Motion> all = new LinkedHashMap<>();
 			Map<String, List<String>> groups = new LinkedHashMap<>();
 			for (Poses.Motion m : Poses.motions(body)) {
@@ -1001,21 +1000,6 @@ final class GuiLibrary {
 				groups.computeIfAbsent(m.group(), q -> new ArrayList<>()).add(m.name());
 			}
 			chips("lib moves", top, left, groups, "loop", n -> motion(a, all.get(n), parts));
-		} else {
-			tiles("lib faces", top, left, Map.of("Moods", new ArrayList<>(Face.moods().keySet())), 3, 1, (n, tx, ty, tw, th, over) -> {
-				c.round(tx, ty, tw, th, 5, 0xFFB98A6B);
-				Face f = new Face();
-				Face.moods().get(n).forEach((id, v) -> f.props.base.put(id, v));
-				if (over) {
-					film("f" + n, tx, ty, tw, th, s -> f.draw(s, 96, 0xFFB98A6B));
-				} else {
-					c.small("mood " + n, tx, ty, tw, th, () -> f.draw(0.5, 96, 0xFFB98A6B), 0xFFFFFFFF);
-				}
-				frame(tx, ty, tw, th, over, false);
-				if (ui.click("mood " + n, tx, ty, tw, th + 13)) {
-					mood(a, Face.moods().get(n));
-				}
-			});
 		}
 	}
 
@@ -1103,41 +1087,6 @@ final class GuiLibrary {
 		});
 		Studio.play(true);
 		gui.stopAt = Studio.time + times * m.seconds() + 0.2;
-	}
-
-	private void mood(Scene.Actor a, Map<String, Double> v) {
-		boolean fresh = a.face == null;
-		if (fresh) {
-			a.face = new Face();
-		}
-		double t = Studio.sceneTime();
-		boolean key = Target.auto && !fresh || !a.face.props.keys.isEmpty();
-		Map<String, Double> neutral = Face.moods().values().iterator().next();
-		Map<String, Double> all = new LinkedHashMap<>(neutral);
-		// what a mood doesn't talk about goes back to normal, the drawing style stays
-		for (Map<String, Double> o : Face.moods().values()) {
-			for (String id : o.keySet()) {
-				Param p = Face.param(id);
-				all.putIfAbsent(id, p == null ? 0 : p.def());
-			}
-		}
-		all.putAll(v);
-		all.forEach((id, value) -> {
-			if (key) {
-				if (!a.face.props.animated(id)) {
-					Param p = Face.param(id);
-					double was = a.face.props.get(id, t, p == null ? 0 : p.def());
-					if (Math.abs(was - value) < 1e-6) {
-						return;
-					}
-					a.face.props.key(id, Math.max(0, t - 0.25), was, null);
-				}
-				a.face.props.key(id, t, value, null);
-			} else {
-				a.face.props.base.put(id, value);
-			}
-		});
-		ui.changed = true;
 	}
 
 	void dispose() {

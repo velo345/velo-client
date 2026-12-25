@@ -43,7 +43,7 @@ public final class Swatch {
 		for (int i = 0; i < far.length; i++) {
 			g.fillRect(i * 8, H - far[i], 8, far[i]);
 		}
-		int[] near = {14, 14, 14, 18, 18, 18, 22, 22, 18, 14, 14, 10, 10, 14};
+		int[] near = ground();
 		for (int i = 0; i < near.length; i++) {
 			int y = H - near[i];
 			g.setColor(new Color(day ? 0x6DB545 : 0x4C6B3A));
@@ -77,6 +77,482 @@ public final class Swatch {
 			out[i * 3 + 2] = (c & 255) / 255f;
 		}
 		return out;
+	}
+
+	private static int[] ground() {
+		return new int[] {14, 14, 14, 18, 18, 18, 22, 22, 18, 14, 14, 10, 10, 14};
+	}
+
+	/** How far away everything in the sample is, in blocks along the view. */
+	private static final float[] AWAY = away();
+
+	private static float[] away() {
+		float[] out = new float[W * H];
+		int[] far = {24, 24, 27, 30, 30, 26, 23, 23, 27, 31, 33, 33, 28, 25};
+		int[] near = ground();
+		for (int i = 0; i < W * H; i++) {
+			int x = i % W;
+			int up = H - 1 - i / W;
+			int top = near[x / 8];
+			double z = 600;
+			if (up < far[x / 8]) {
+				z = 48;
+			}
+			if (up < top) {
+				z = 4 + 16.0 * up / top;
+			}
+			if (x >= 12 && x < 29 && up >= 13 && up < 43 && (up >= 28 || x >= 19 && x < 22) && (up < 38 || x >= 16 && x < 25)) {
+				z = 13;
+			}
+			if (x >= 75 && x < 101 && up >= 12 && up < 35 && (up >= 26 || x >= 78 && x < 98) && (up < 31 || x >= 80 && x < 96)) {
+				z = 12;
+			}
+			out[i] = (float) z;
+		}
+		return out;
+	}
+
+	private static final double TAN = 0.7;
+	private static final double[] CAM = {200.5, 70.3, 200.5};
+	private static final double[] SUBJECT = {0, -1, 12.5};
+
+	private static double z(double u, double v) {
+		return AWAY[Math.min(H - 1, Math.max(0, (int) (v * H))) * W + Math.min(W - 1, Math.max(0, (int) (u * W)))];
+	}
+
+	/** Where the thing seen there is, from the camera. */
+	private static double[] seen(double u, double v) {
+		double z = z(u, v);
+		return new double[] {(u * 2 - 1) * TAN * ASPECT * z, (1 - v * 2) * TAN * z, z};
+	}
+
+	private static double[] place(double[] rel) {
+		double d = Math.sqrt(rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2]);
+		double k = 1 + (0.02 + d * d * 2e-6) / d;
+		return new double[] {CAM[0] + rel[0] * k, CAM[1] + rel[1] * k, CAM[2] + rel[2] * k};
+	}
+
+	private static double hash3(double x, double y, double z) {
+		x -= 289 * Math.floor(x / 289);
+		y -= 289 * Math.floor(y / 289);
+		z -= 289 * Math.floor(z / 289);
+		return hash(x + y * 3.71 + 0.5, z + y * 1.93 + 0.5);
+	}
+
+	private static double mix(double a, double b, double k) {
+		return a + (b - a) * k;
+	}
+
+	private static double noise3(double x, double y, double z) {
+		double ix = Math.floor(x);
+		double iy = Math.floor(y);
+		double iz = Math.floor(z);
+		double fx = smooth(0, 1, x - ix);
+		double fy = smooth(0, 1, y - iy);
+		double[] r = new double[2];
+		for (int k = 0; k < 2; k++) {
+			r[k] = mix(mix(hash3(ix, iy, iz + k), hash3(ix + 1, iy, iz + k), fx), mix(hash3(ix, iy + 1, iz + k), hash3(ix + 1, iy + 1, iz + k), fx), fy);
+		}
+		return mix(r[0], r[1], smooth(0, 1, z - iz));
+	}
+
+	private static double len(double x, double y, double z) {
+		return Math.sqrt(x * x + y * y + z * z);
+	}
+
+	private static double piece(double cell, double[] rel) {
+		return cell * Math.pow(2, Math.floor(Math.log(Math.max(1, len(rel[0], rel[1], rel[2]) / 40 / cell)) / Math.log(2)));
+	}
+
+	private static double worldShape(int wipe, double u, double v, double angle, double reach, double cell) {
+		double[] rel = seen(u, v);
+		double[] at = place(rel);
+		cell = wipe == 24 ? cell : piece(cell, rel);
+		double[] block = {Math.floor(at[0] / cell), Math.floor(at[1] / cell), Math.floor(at[2] / cell)};
+		double full = Math.log(1 + reach);
+		double d = len(rel[0], rel[1], rel[2]);
+		double near = Math.log(1 + Math.min(d, reach)) / full;
+		double high = 0.5 + Math.atan(rel[1] / (reach * 0.15)) / Math.PI;
+		double ox = rel[0] - SUBJECT[0];
+		double oy = rel[1] - SUBJECT[1];
+		double oz = rel[2] - SUBJECT[2];
+		switch (wipe) {
+			case 12:
+				return near;
+			case 13:
+				return 1 - near;
+			case 14:
+				return high;
+			case 15:
+				return 1 - high;
+			case 16:
+				return Math.log(1 + Math.min(len(ox, oy, oz), reach)) / full;
+			case 17:
+				return hash3(block[0], block[1], block[2]) * 0.75 + near * 0.25;
+			case 18: {
+				double m = 0;
+				for (int i = 0; i < 3; i++) {
+					m = Math.max(m, Math.abs((block[i] + 0.5) * cell - CAM[i] - SUBJECT[i]));
+				}
+				return Math.log(1 + Math.min(m, reach)) / full * 0.96 + hash3(block[0], block[1], block[2]) * 0.04;
+			}
+			case 19: {
+				double k = 0.35 / cell;
+				return clamp(noise3(at[0] * k, at[1] * k, at[2] * k) * 1.5 - 0.25) * 0.65 + near * 0.35;
+			}
+			case 20:
+				return (d < 500 && z(u, v) > z(u, v + 1.5 / H) + 0.2 ? 0 : 0.55) + near * 0.45;
+			case 21:
+				return hash3(block[0], 0, block[2]) * 0.7 + high * 0.3;
+			case 22:
+				return 0.6 * fract(Math.atan2(oz, ox) / (2 * Math.PI) + near * 1.5) + 0.4 * near;
+			case 23:
+				return 0.5 + Math.atan((rel[0] * Math.cos(Math.toRadians(angle)) + rel[2] * Math.sin(Math.toRadians(angle))) / (reach * 0.2)) / Math.PI;
+			default: {
+				double layer = block[1] - Math.floor(CAM[1] / cell);
+				return clamp(0.5 + Math.atan(layer * cell / (reach * 0.15)) / Math.PI + (hash3(block[0], block[1], block[2]) - 0.5) * 0.05);
+			}
+		}
+	}
+
+	/** The edges of the blocks; coarser than in the game, there are only a few pixels. */
+	private static double outlines(double u, double v, double cell) {
+		double[] a = seen(u, v);
+		if (a[2] > 300) {
+			return 0;
+		}
+		double c = Math.max(cell, a[2] > 30 ? 8 : 2);
+		double[] b = seen(u - 1.0 / W, v);
+		double[] e = seen(u, v - 1.0 / H);
+		boolean line = Math.floor((CAM[0] + a[0]) / c) != Math.floor((CAM[0] + b[0]) / c) || Math.floor((CAM[1] + a[1]) / c) != Math.floor((CAM[1] + e[1]) / c);
+		return line ? Math.exp(-a[2] * 0.012) : 0;
+	}
+
+	// ---- the two pictures as things in space, as in velo_studio_mix.fsh
+
+	private static final double EYE = 1.6;
+
+	private static final class Hit {
+		double t = 1e6;
+		int pic = -1;
+		double u;
+		double v;
+		double light = 1;
+
+		void face(double dx, double dy, double mx, double my, double mz, double phi, double w, double h, int which, double u0, double v0, double u1, double v1,
+				boolean both) {
+			double nx = Math.sin(phi);
+			double nz = -Math.cos(phi);
+			double dn = dx * nx + EYE * nz;
+			if (Math.abs(dn) < 1e-5 || !both && dn > 0) {
+				return;
+			}
+			double k = (mx * nx + (mz + EYE) * nz) / dn;
+			if (k < 0.05 || k >= t) {
+				return;
+			}
+			double px = dx * k - mx;
+			double pz = EYE * k - EYE - mz;
+			double a = (px * Math.cos(phi) + pz * Math.sin(phi)) / w + 0.5;
+			double b = (dy * k - my) / h + 0.5;
+			if (a < 0 || a > 1 || b < 0 || b > 1) {
+				return;
+			}
+			t = k;
+			pic = which;
+			u = mix(u0, u1, a);
+			v = mix(v0, v1, b);
+			light = 0.4 + 0.6 * Math.abs(Math.cos(phi));
+		}
+
+		void face(double dx, double dy, double mx, double mz, double phi, double w, double h, int which, boolean both) {
+			face(dx, dy, mx, 0, mz, phi, w, h, which, 0, 0, 1, 1, both);
+		}
+	}
+
+	private static double shardX(double i, double j) {
+		return (i + 0.5 + (hash(i + 2.3, j + 2.3) - 0.5) * 0.8) / 9 * ASPECT - ASPECT / 2;
+	}
+
+	private static double shardY(double i, double j) {
+		return (j + 0.5 + (hash(i + 7.9, j + 7.9) - 0.5) * 0.8) / 5 - 0.5;
+	}
+
+	private static double[] spin(double x, double y, double z, double[] k, double a) {
+		double c = Math.cos(a);
+		double s = Math.sin(a);
+		double d = (k[0] * x + k[1] * y + k[2] * z) * (1 - c);
+		return new double[] {x * c + (k[1] * z - k[2] * y) * s + k[0] * d, y * c + (k[2] * x - k[0] * z) * s + k[1] * d, z * c + (k[0] * y - k[1] * x) * s + k[2] * d};
+	}
+
+	private static Hit inSpace(int kind, double u, double v, double p, double angle, double count) {
+		Hit h = new Hit();
+		h.u = u;
+		h.v = v;
+		double fw = ASPECT;
+		double fh = 1;
+		double cx = (u - 0.5) * fw;
+		double cy = v - 0.5;
+		if (p <= 0 || p >= 1) {
+			h.pic = p <= 0 ? 0 : 1;
+			return h;
+		}
+		switch (kind) {
+			case 9:
+				h.pic = 1;
+				h.t = 1.0005;
+				for (int n = 0; n < 45; n++) {
+					double i = n % 9;
+					double j = n / 9;
+					double mx = shardX(i, j);
+					double my = shardY(i, j);
+					double t = clamp((p - 0.3 * Math.hypot(mx, my) / (Math.hypot(fw, 1) * 0.5)) / 0.7);
+					double r = hash(i + 13.1, j + 13.1);
+					double[] k = {hash(i + 4.4, j + 4.4) - 0.499, hash(i + 5.5, j + 5.5) - 0.499, r - 0.499};
+					double l = len(k[0], k[1], k[2]);
+					k[0] /= l;
+					k[1] /= l;
+					k[2] /= l;
+					double a = -t * (2 + 4 * r);
+					double[] from = spin(-mx - mx * 1.2 * t, -my - my * 1.2 * t - 3.5 * t * t, -EYE + (0.3 + r) * t, k, a);
+					double[] to = spin(cx, cy, EYE, k, a);
+					double s = -from[2] / to[2];
+					if (s < 0.05 || s >= h.t) {
+						continue;
+					}
+					double lx = from[0] + to[0] * s;
+					double ly = from[1] + to[1] * s;
+					double own = lx * lx + ly * ly;
+					lx += mx;
+					ly += my;
+					if (own > 0.12 || Math.abs(lx) > fw * 0.5 || Math.abs(ly) > 0.5) {
+						continue;
+					}
+					double hi = Math.floor((lx / fw + 0.5) * 9);
+					double hj = Math.floor((ly + 0.5) * 5);
+					boolean mine = true;
+					for (int o = 0; o < 9 && mine; o++) {
+						double oi = hi + o % 3 - 1;
+						double oj = hj + o / 3 - 1;
+						if ((oi != i || oj != j) && oi >= 0 && oj >= 0 && oi < 9 && oj < 5) {
+							double ex = lx - shardX(oi, oj);
+							double ey = ly - shardY(oi, oj);
+							mine = ex * ex + ey * ey >= own;
+						}
+					}
+					if (mine) {
+						h.t = s;
+						h.pic = 0;
+						h.u = lx / fw + 0.5;
+						h.v = ly + 0.5;
+						h.light = 0.45 + 0.55 * Math.abs(Math.cos(a)) + smooth(0, 0.1, t) * 0.25 * r;
+					}
+				}
+				return h;
+			case 11: {
+				double dx = Math.cos(Math.toRadians(angle));
+				double dy = Math.sin(Math.toRadians(angle));
+				double half = (Math.abs(dx) * fw + Math.abs(dy)) * 0.5;
+				double rho = 0.12;
+				double line = mix(half, -half - rho, p);
+				double x = cx * dx + cy * dy;
+				double d = x - line;
+				double s = d > rho ? -1 : d >= 0 ? rho * (Math.PI - Math.asin(d / rho)) : Math.PI * rho - d;
+				for (int k = 0; k < 2 && s >= 0; k++) {
+					double lx = cx + dx * (line + s - x);
+					double ly = cy + dy * (line + s - x);
+					if (Math.abs(lx) <= fw * 0.5 && Math.abs(ly) <= 0.5) {
+						h.pic = k == 0 ? 2 : 0;
+						h.u = lx / fw + 0.5;
+						h.v = ly + 0.5;
+						h.light = d >= 0 ? 0.55 + 0.45 * Math.sqrt(Math.max(0, 1 - d * d / rho / rho)) : 1;
+						return h;
+					}
+					s = d >= 0 ? rho * Math.asin(d / rho) : d;
+				}
+				h.pic = 1;
+				h.light = 1 - 0.55 * Math.exp(-Math.max(0, d) / 0.12);
+				return h;
+			}
+			case 12: {
+				double far = 9 * (1 - p) * (1 - p);
+				double e = Math.min(1, p * 1.5);
+				for (int k = 0; k < 4 && e < 1; k++) {
+					double sx = k % 2;
+					double sy = k / 2;
+					double m = 0.5 + e * 1.3;
+					h.face(cx, cy, (sx - 0.5) * fw * m, (sy - 0.5) * m, -0.7 * e, 0, fw * 0.5, 0.5, 0, sx * 0.5, sy * 0.5, sx * 0.5 + 0.5, sy * 0.5 + 0.5, true);
+				}
+				if (h.pic >= 0) {
+					return h;
+				}
+				double tx = fw * 0.5 / Math.max(1e-5, Math.abs(cx));
+				double ty = 0.5 / Math.max(1e-5, Math.abs(cy));
+				double t = Math.min(tx, ty);
+				double z = t * EYE - EYE;
+				if (z < far) {
+					h.pic = 0;
+					if (tx < ty) {
+						h.u = 1 - Math.abs(1 - (z / fw - 2 * Math.floor(z / fw / 2)));
+						h.v = cy * t + 0.5;
+					} else {
+						h.u = cx * t / fw + 0.5;
+						h.v = 1 - Math.abs(1 - (z - 2 * Math.floor(z / 2)));
+					}
+					h.light = 0.7 * Math.exp(-z * 0.22);
+				} else {
+					t = (far + EYE) / EYE;
+					h.pic = 1;
+					h.u = cx * t / fw + 0.5;
+					h.v = cy * t + 0.5;
+					h.light = Math.exp(-far * 0.12);
+				}
+				return h;
+			}
+			case 13: {
+				double k = smooth(0, 0.3, p) * (1 - smooth(0.7, 1, p));
+				double size = mix(Math.hypot(fw, 1) * 0.62, 0.4, k);
+				double bx = cx / size;
+				double by = cy / size;
+				double l = bx * bx + by * by;
+				if (l >= 1) {
+					return h;
+				}
+				double lat = Math.asin(by);
+				double lon = Math.asin(Math.max(-1, Math.min(1, bx / Math.max(1e-4, Math.cos(lat)))));
+				double q = mix(u, lon / Math.PI + 0.5, k) + 4 * smooth(0, 1, p);
+				double cell = Math.floor(q);
+				h.pic = cell < 2 ? 0 : 1;
+				q -= cell;
+				h.u = cell % 2 != 0 ? 1 - q : q;
+				h.v = mix(v, lat / Math.PI + 0.5, k);
+				h.light = mix(1, 0.25 + 0.85 * Math.sqrt(1 - l), k);
+				return h;
+			}
+			default:
+				break;
+		}
+		double a = Math.toRadians(angle);
+		boolean lying = Math.abs(Math.sin(a)) > 0.7;
+		boolean back = (lying ? Math.sin(a) : Math.cos(a)) < 0;
+		if (lying) {
+			double k = cx;
+			cx = cy;
+			cy = k;
+			fw = 1;
+			fh = ASPECT;
+		}
+		if (back) {
+			cx = -cx;
+		}
+		double w = fw;
+		double quarter = p * Math.PI / 2;
+		switch (kind) {
+			case 1: {
+				double sin = Math.sin(quarter);
+				double cos = Math.cos(quarter);
+				double z = w * 0.5 * (cos + sin);
+				h.face(cx, cy, -sin * w * 0.5, z - cos * w * 0.5, -quarter, w, fh, 0, false);
+				h.face(cx, cy, cos * w * 0.5, z - sin * w * 0.5, Math.PI / 2 - quarter, w, fh, 1, false);
+				break;
+			}
+			case 2: {
+				double sin = Math.sin(quarter);
+				double cos = Math.cos(quarter);
+				h.face(cx, cy, -sin * w * 0.5, (cos - 1) * w * 0.5, quarter, w, fh, 0, false);
+				h.face(cx, cy, cos * w * 0.5, (sin - 1) * w * 0.5, quarter - Math.PI / 2, w, fh, 1, false);
+				break;
+			}
+			case 3: {
+				double z = Math.sin(p * Math.PI) * w * 0.4;
+				h.face(cx, cy, 0, z, -p * Math.PI, w, fh, 0, false);
+				h.face(cx, cy, 0, z, Math.PI - p * Math.PI, w, fh, 1, false);
+				break;
+			}
+			case 4:
+			case 5: {
+				double r = p * (kind == 4 ? 2.1 : 1.95);
+				double part = kind == 4 ? 0.5 : 1;
+				double ax = Math.cos(r) * w * part * 0.5;
+				double az = -Math.sin(r) * w * part * 0.5;
+				h.face(cx, cy, -w * 0.5 + ax, 0, az, -r, w * part, fh, 0, 0, 0, part, 1, true);
+				if (kind == 4) {
+					h.face(cx, cy, w * 0.5 - ax, 0, az, r, w * part, fh, 0, 0.5, 0, 1, 1, true);
+				}
+				double hold = h.t;
+				h.face(cx, cy, 0, (1 - p) * 0.8 + 0.0005, 0, w, fh, 1, true);
+				if (h.t < hold) {
+					h.light = 0.35 + 0.65 * p;
+				}
+				break;
+			}
+			case 6:
+			case 7:
+			case 8: {
+				double n = Math.max(1, kind == 6 ? count : Math.floor(count * w / fh + 0.5));
+				double m = kind == 6 ? 1 : Math.max(1, count);
+				double sx = w / n;
+				double sy = fh / m;
+				double hx = Math.floor((cx + w * 0.5) / sx);
+				double hy = Math.floor((cy + fh * 0.5) / sy);
+				for (int k = 0; k < 9; k++) {
+					double i = hx + k % 3 - 1;
+					double j = hy + k / 3 - 1;
+					if (i < 0 || j < 0 || i >= n || j >= m) {
+						continue;
+					}
+					double late = kind == 6 ? i / Math.max(1, n - 1) : (i + j) / Math.max(1, n + m - 2);
+					double own = clamp(p * 1.7 - 0.7 * late);
+					double mx = (i + 0.5) * sx - w * 0.5;
+					double my = (j + 0.5) * sy - fh * 0.5;
+					double u0 = i / n;
+					double v0 = j / m;
+					double u1 = (i + 1) / n;
+					double v1 = (j + 1) / m;
+					if (kind < 8) {
+						h.face(cx, cy, mx, my, 0, -own * Math.PI, sx, sy, 0, u0, v0, u1, v1, false);
+						h.face(cx, cy, mx, my, 0, Math.PI - own * Math.PI, sx, sy, 1, u0, v0, u1, v1, false);
+					} else {
+						double r = own * Math.PI / 2;
+						double sin = Math.sin(r) * sx * 0.5;
+						double cos = Math.cos(r) * sx * 0.5;
+						h.face(cx, cy, mx - sin, my, sin, -r, sx, sy, 0, u0, v0, u1, v1, false);
+						h.face(cx, cy, mx + cos, my, cos, Math.PI / 2 - r, sx, sy, 1, u0, v0, u1, v1, false);
+					}
+				}
+				break;
+			}
+			case 10: {
+				double s = Math.sin(Math.PI * p);
+				h.face(cx, cy, -w * 0.62 * s, s * (0.7 + p) + 0.002 * p, 0.85 * s, w, fh, 0, true);
+				h.face(cx, cy, w * 0.62 * s, s * (1.7 - p) + 0.002 * (1 - p), -0.85 * s, w, fh, 1, true);
+				break;
+			}
+			default: {
+				double qx = cx / fw + 0.5;
+				double qy = cy / fh;
+				boolean first = qx < 1 - p;
+				double squeeze = first ? p : 1 - p;
+				qx = first ? qx / (1 - p) : (qx - 1 + p) / p;
+				double strip = qx * count;
+				qy = 0.5 + qy * (1 + Math.abs(fract(strip * 0.5) * 2 - 1) * squeeze * 0.35);
+				if (qy >= 0 && qy <= 1) {
+					h.pic = first ? 0 : 1;
+					h.light = 1 - squeeze * (Math.floor(strip) % 2 != 0 ? 0.6 : 0.15);
+				}
+				h.u = qx;
+				h.v = qy;
+			}
+		}
+		if (back) {
+			h.u = 1 - h.u;
+		}
+		if (lying) {
+			double k = h.u;
+			h.u = h.v;
+			h.v = k;
+		}
+		return h;
 	}
 
 	private static double fract(double v) {
@@ -120,20 +596,13 @@ public final class Swatch {
 		return pic[(y * W + x) * 3 + ch];
 	}
 
-	private static int index(String id) {
-		for (int i = 0; i < Transition.PARAMS.size(); i++) {
-			if (Transition.PARAMS.get(i).id().equals(id)) {
-				return i;
-			}
-		}
-		throw new IllegalArgumentException(id);
-	}
-
-	private static final int FX = index("split");
+	private static final int FX = Transition.index("split");
 
 	/** A transition at 0..1 between the two samples. */
 	public static BufferedImage transition(Transition t, double progress) {
 		double[] p = t.sample(progress);
+		Transition.flat(p, false);
+		Transition.flat(p, true);
 		float[][] pics = {scene(0), scene(1)};
 		BufferedImage img = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
 		double seed = fract(progress * 7.31);
@@ -150,6 +619,11 @@ public final class Swatch {
 		double dy = Math.sin(Math.toRadians(p[3]));
 		double edge = Math.max(p[2], 0.0015);
 		double[] sum = new double[3];
+		int space = (int) (p[27] + 0.5);
+		double turn = clamp(p[28]);
+		double cells = Math.max(1, p[32]);
+		int glow = (int) p[34];
+		double during = smooth(0, 0.05, p[1]) * (1 - smooth(0.95, 1, p[1]));
 		for (int y = 0; y < H; y++) {
 			for (int x = 0; x < W; x++) {
 				double u = (x + 0.5) / W;
@@ -172,13 +646,38 @@ public final class Swatch {
 						sp += glitch * 0.02;
 					}
 				}
-				double m = wipe == 0 ? p[1] : clamp((p[1] * (1 + edge) - clamp(shape(wipe, u, v, x, y, p[3], Math.max(1, p[4])))) / edge);
 				sum[0] = sum[1] = sum[2] = 0;
-				if (m < 0.999) {
-					side(pics[0], p, 5, u, v, x, y, mirror, sp, whip, dx, dy, 1 - m, sum);
-				}
-				if (m > 0.001) {
-					side(pics[1], p, 12, u, v, x, y, mirror, sp, whip, dx, dy, m, sum);
+				if (space > 0) {
+					Hit h = inSpace(space, u, v, turn, p[3], Math.max(1, p[4]));
+					if (h.pic >= 0) {
+						side(pics[h.pic == 1 ? 1 : 0], p, h.pic == 1 ? 12 : 5, h.u, h.v, x, y, mirror, sp, whip, dx, dy, 1, sum);
+						for (int c = 0; c < 3; c++) {
+							sum[c] = (h.pic == 2 ? mix(sum[c], 0.93, 0.72) : sum[c]) * h.light;
+						}
+					} else {
+						for (int c = 0; c < 3; c++) {
+							sum[c] = ((int) p[29] >> 16 - 8 * c & 255) / 255.0;
+						}
+					}
+				} else {
+					double s = wipe == 0 ? 0 : clamp(wipe < Transition.WORLD ? shape(wipe, u, v, x, y, p[3], Math.max(1, p[4]))
+							: worldShape(wipe, u, v, p[3], p[31], cells));
+					double behind = wipe == 0 ? 0 : p[1] * (1 + edge) - s - edge * 0.5;
+					double m = wipe == 0 ? p[1] : clamp((p[1] * (1 + edge) - s) / edge);
+					if (m < 0.999) {
+						side(pics[0], p, 5, u, v, x, y, mirror, sp, whip, dx, dy, 1 - m, sum);
+					}
+					if (m > 0.001) {
+						side(pics[1], p, 12, u, v, x, y, mirror, sp, whip, dx, dy, m, sum);
+					}
+					double lines = p[38] < 0.001 ? 0 : clamp(outlines(u, v, cells) * p[38] * (wipe == 0 ? 1 : during * Math.exp(-Math.abs(behind) * 7)));
+					double k = behind / 0.022;
+					double shine = wipe == 0 || p[33] < 0.001 ? 0 : p[33] * during * (Math.exp(-k * k) + 0.25 * Math.exp(-Math.abs(k) * 0.35));
+					for (int c = 0; c < 3; c++) {
+						double f = (glow >> 16 - 8 * c & 255) / 255.0;
+						sum[c] = mix(sum[c], f * 1.3, lines);
+						sum[c] = mix(sum[c], f, clamp(shine)) + f * shine * 0.5;
+					}
 				}
 				int rgb = 0;
 				for (int c = 0; c < 3; c++) {
@@ -207,10 +706,31 @@ public final class Swatch {
 		}
 		double qx = tx / ASPECT + 0.5;
 		double qy = ty + 0.5;
+		int own = at == 5 ? 0 : 1;
+		double burst = p[39 + own];
+		if (burst > 0.001) {
+			double[] rel = seen(qx, qy);
+			double[] b = place(rel);
+			double cell = piece(Math.max(1, p[32]), rel);
+			for (int i = 0; i < 3; i++) {
+				b[i] = Math.floor(b[i] / cell);
+			}
+			qx += (hash3(b[0], b[1], b[2]) - 0.5) * burst * 0.6;
+			qy += (hash3(b[0] + 31, b[1] + 31, b[2] + 31) - 0.5) * burst * 0.6;
+		}
+		double fog = p[35 + own];
+		double hidden = 0;
+		if (fog > 0.001) {
+			double[] b = seen(qx, qy);
+			hidden = Math.max(1 - Math.exp(-len(b[0], b[1], b[2]) * fog * fog * 0.6), smooth(0.8, 1, fog));
+			for (int c = 0; c < 3; c++) {
+				sum[c] += ((int) p[37] >> 16 - 8 * c & 255) / 255.0 * hidden * weight;
+			}
+		}
 		double blur = p[at + 4];
 		int n = blur > 0.003 || whip > 0.003 ? 8 : 1;
 		double jitter = n == 1 ? 0 : hash(px, py) - 0.5;
-		double light = p[at + 5] * weight / n;
+		double light = p[at + 5] * weight / n * (1 - hidden);
 		for (int i = 0; i < n; i++) {
 			double f = (i + 0.5 + jitter) / n;
 			double r = i * 2.39996 + jitter;

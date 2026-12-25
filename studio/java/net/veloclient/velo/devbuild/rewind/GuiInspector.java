@@ -3,7 +3,6 @@ package net.veloclient.velo.devbuild.rewind;
 import net.veloclient.velo.devbuild.rewind.studio.Anim;
 import net.veloclient.velo.devbuild.rewind.studio.BuildPlan;
 import net.veloclient.velo.devbuild.rewind.studio.Ease;
-import net.veloclient.velo.devbuild.rewind.studio.Face;
 import net.veloclient.velo.devbuild.rewind.studio.Items;
 import net.veloclient.velo.devbuild.rewind.studio.Look;
 import net.veloclient.velo.devbuild.rewind.studio.Param;
@@ -751,9 +750,8 @@ final class GuiInspector {
 			return;
 		}
 		header("person", GuiLibrary.color(a), a.name, n -> a.name = n);
-		switch (tabs("animate", "Pose", "Face", "Body")) {
+		switch (tabs("animate", "Pose", "Body")) {
 			case 0 -> body("pose", () -> pose(a, i));
-			case 1 -> body("face", () -> face(a, i));
 			default -> body("actor", () -> actor(a, i));
 		}
 	}
@@ -866,27 +864,5 @@ final class GuiInspector {
 				t.set(Poses.param(id), n);
 			}
 		});
-	}
-
-	private void face(Scene.Actor a, Item i) {
-		r.toggle("Own face", a.face != null, v -> a.face = v ? new Face() : null);
-		if (a.face == null) {
-			r.note("Gives it moving eyes, brows and a mouth over its own face. Works on every mob; pick a mood on the left to start.");
-			return;
-		}
-		Set<String> parts = StudioScene.parts(a);
-		if (parts.size() > 1) {
-			List<String> names = new ArrayList<>(List.of("Head"));
-			Map<String, String> by = new HashMap<>();
-			for (String p : parts) {
-				String n = Poses.label(p);
-				by.put(n, p);
-				if (!names.contains(n)) {
-					names.add(n);
-				}
-			}
-			r.choice("Sits on", a.face.part == null ? "Head" : Poses.label(a.face.part), names, v -> a.face.part = v.equals("Head") ? null : by.get(v));
-		}
-		r.all(StudioGui.face(a, i), Face.PARAMS, "Eyes", "Mouth", "Brows");
 	}
 }
