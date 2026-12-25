@@ -32,14 +32,14 @@ final class LegacyFeatures {
 	// ---------------------------------------------------------------- drawing helpers
 
 	static int line(Minecraft mc, String text, int x, int y, int color, boolean background) {
-		int w = HudKit.width(mc, text);
+		int w = HudKit.statWidth(mc, text);
 		if (background && HudKit.hasBackground()) {
-			int pad = 5;
+			int pad = 6;
 			HudKit.panel(x, y, w + pad * 2, 15);
-			HudKit.text(mc, text, x + pad, y + 4, color);
+			HudKit.stat(mc, text, x + pad, y + 4, color);
 			return w + pad * 2;
 		}
-		HudKit.text(mc, text, x, y, color);
+		HudKit.stat(mc, text, x, y, color);
 		return w;
 	}
 

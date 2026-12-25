@@ -116,6 +116,73 @@ public final class HudKit {
 		return mc.textRenderer.getWidth(s);
 	}
 
+	private static final int MUTED = 0xFFB4B4BE;
+	private static final String[] UNITS = {" FPS", " CPS", " ms"};
+
+	/** "247 FPS" in the Velo look: a bolder value, a small muted unit (or label in front, "XYZ 1 2 3"). */
+	public static int statWidth(Minecraft mc, String s) {
+		return stat(mc, s, 0, 0, 0, false);
+	}
+
+	public static int stat(Minecraft mc, String s, float x, float y, int color) {
+		return stat(mc, s, x, y, color, true);
+	}
+
+	private static int stat(Minecraft mc, String s, float x, float y, int color, boolean draw) {
+		String file = file();
+		if (!velo() || file == null || !font(file).covers(s)) {
+			int w = width(mc, s);
+			if (draw) {
+				text(mc, s, x, y, color);
+			}
+			return w;
+		}
+		String label = s.startsWith("XYZ ") ? "XYZ" : null;
+		String unit = null;
+		String value = label == null ? s : s.substring(4);
+		for (String u : UNITS) {
+			if (value.endsWith(u)) {
+				unit = u.substring(1).toUpperCase(java.util.Locale.ROOT);
+				value = value.substring(0, value.length() - u.length());
+				break;
+			}
+		}
+		if ("MS".equals(unit) && value.matches("\\d+")) {
+			int ms = Integer.parseInt(value);
+			color = ms < 80 ? 0xFF5BE38A : ms < 150 ? 0xFFFFD45A : 0xFFFF6464;
+		}
+		VFont bold = font(file.equals("inter_medium") ? "inter_semibold" : file);
+		VFont plain = font(file);
+		boolean shadow = shadow();
+		float at = x;
+		if (label != null) {
+			if (draw) {
+				part(plain, label, at, y, MUTED, shadow);
+			}
+			at += plain.width(label) + 4;
+		}
+		if (draw) {
+			part(bold, value, at, y, color, shadow);
+		}
+		at += bold.width(value);
+		if (unit != null) {
+			at += 3;
+			if (draw) {
+				part(plain, unit, at, y, MUTED, shadow);
+			}
+			at += plain.width(unit);
+		}
+		return (int) Math.ceil(at - x);
+	}
+
+	private static void part(VFont f, String s, float x, float y, int color, boolean shadow) {
+		if (shadow) {
+			f.drawShadow(s, x, y, color);
+		} else {
+			f.draw(s, x, y, color);
+		}
+	}
+
 	public static boolean hasBackground() {
 		HudStyle s = style();
 		return s == null || !s.background.is("None");
