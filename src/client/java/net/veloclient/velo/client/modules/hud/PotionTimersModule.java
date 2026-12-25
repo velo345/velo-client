@@ -118,8 +118,8 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 			drawIcon(context, effect, ringX + (CELL - 16) / 2, y + (CELL - 16) / 2, 16);
 			int textX = cellX + (cell - lineWidth(level, time)) / 2;
 			if (!level.isEmpty()) {
-				net.veloclient.velo.client.hud.HudLook.draw(context, level, textX, y + CELL + 1, 0xFFB4B4BE);
-				textX += net.veloclient.velo.client.hud.HudLook.measure(level) + 3;
+				drawNumeral(context, level, textX, y + CELL + 1, 0xFFC8C8D0);
+				textX += numeralWidth(level) + 3;
 			}
 			net.veloclient.velo.client.hud.HudLook.draw(context, time, textX, y + CELL + 1, ending ? 0xFFFF6B73 : 0xFFFFFFFF);
 			cellX += cell + 4;
@@ -128,7 +128,49 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 
 	private static int lineWidth(String level, String time) {
 		int width = net.veloclient.velo.client.hud.HudLook.measure(time);
-		return level.isEmpty() ? width : width + net.veloclient.velo.client.hud.HudLook.measure(level) + 3;
+		return level.isEmpty() ? width : width + numeralWidth(level) + 3;
+	}
+
+	private static boolean isRoman(String level) {
+		return level.chars().allMatch(c -> c == 'I' || c == 'V' || c == 'X');
+	}
+
+	private static int numeralWidth(String level) {
+		if (!isRoman(level)) {
+			return net.veloclient.velo.client.hud.HudLook.measure(level);
+		}
+		float width = 0;
+		for (char c : level.toCharArray()) {
+			width += c == 'I' ? 2f : 4f;
+		}
+		return (int) Math.ceil(width);
+	}
+
+	/**
+	 * A Roman numeral with serifs, joined top and bottom: the HUD font's capital I is a bare
+	 * stroke, so "III" in it reads as three lines and not as a number.
+	 */
+	private static void drawNumeral(DrawContext context, String level, int x, int y, int color) {
+		if (!isRoman(level)) {
+			net.veloclient.velo.client.hud.HudLook.draw(context, level, x, y, color);
+			return;
+		}
+		float top = y + 2f;
+		float bottom = y + 7f;
+		float stroke = 0.7f;
+		float left = x;
+		for (char c : level.toCharArray()) {
+			if (c == 'I') {
+				VeloDraw.line(context, left + 1f, top, left + 1f, bottom, stroke, color);
+				left += 2f;
+				continue;
+			}
+			VeloDraw.line(context, left + 0.5f, top, c == 'V' ? left + 2f : left + 3.5f, bottom, stroke, color);
+			VeloDraw.line(context, left + 3.5f, top, c == 'V' ? left + 2f : left + 0.5f, bottom, stroke, color);
+			left += 4f;
+		}
+		VeloDraw.line(context, x, top, left, top, stroke, color);
+		VeloDraw.line(context, x, bottom, left, bottom, stroke, color);
 	}
 
 	/** A cell is as wide as its ring, or wider when the text below needs it. */
