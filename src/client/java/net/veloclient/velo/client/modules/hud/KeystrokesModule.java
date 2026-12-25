@@ -96,9 +96,15 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 			n = put(n, options.sprintKey, x + 2 * (KEY_SIZE + GAP), row3);
 		}
 		// Every key's shape goes out as one gui element (vanilla's layering cost grows with each element).
+		long now = System.nanoTime();
+		float ms = Math.min(100f, (now - lastFrame) / 1e6f);
+		lastFrame = now;
+		for (int i = 0; i < n; i++) {
+			travel[i] = travel(travel[i], net.veloclient.velo.client.util.Keys.pressed(keys[i]), ms);
+		}
 		VeloDraw.beginBatch();
 		for (int i = 0; i < n; i++) {
-			drawKeyShape(context, keyX[i], keyY[i], keyW[i], keyH[i], net.veloclient.velo.client.util.Keys.pressed(keys[i]));
+			drawKeyShape(context, i, keyX[i], keyY[i], keyW[i], keyH[i], net.veloclient.velo.client.util.Keys.pressed(keys[i]));
 		}
 		VeloDraw.endBatch(context);
 		if (showLabels) {
@@ -125,9 +131,9 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 		return "Wide".equals(spaceBar);
 	}
 
-	private void drawKeyShape(DrawContext context, int x, int y, int kw, int kh, boolean pressed) {
+	private void drawKeyShape(DrawContext context, int i, int x, int y, int kw, int kh, boolean pressed) {
 		if (keycaps()) {
-			keycap(context, x, y, kw, kh, pressed);
+			keycap(context, x, y, kw, kh, travel[i]);
 			return;
 		}
 		int r6 = Math.min(6, kh / 2), r5 = Math.min(5, kh / 2), r3 = Math.min(3, kh / 2);
@@ -177,7 +183,7 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 		boolean pressed = net.veloclient.velo.client.util.Keys.pressed(binding);
 		if (keycaps()) {
 			// the legend sits on the cap's top face and goes down with it
-			y += pressed ? 3 : 1;
+			y += Math.round(1 + 3 * travel[i]);
 			kh -= 5;
 			if (binding == client.options.jumpKey && kw > 2 * KEY_SIZE) {
 				int w = Math.min(20, kw / 3);
@@ -257,21 +263,26 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 		};
 	}
 
+	private final float[] travel = new float[7];
+	private long lastFrame;
+
+	/** How far a key has travelled after {@code ms} more milliseconds: down fast, back up a little softer. */
+	static float travel(float t, boolean down, float ms) {
+		return down ? Math.min(1f, t + ms / 40f) : Math.max(0f, t - ms / 90f);
+	}
+
 	private boolean keycaps() {
 		return "Keycaps".equals(style);
 	}
 
 	/** A real-looking keycap: side walls, a top face with a lit edge and a front lip that shrinks as it goes down. */
-	private void keycap(DrawContext context, int x, int y, int kw, int kh, boolean pressed) {
-		int off = pressed ? 2 : 0;
+	private void keycap(DrawContext context, int x, int y, int kw, int kh, float t) {
+		float off = 3f * t;
 		int accent = net.veloclient.velo.client.hud.HudLook.own(pressedColor, DEFAULT_PRESSED, net.veloclient.velo.client.hud.HudLook.accent()) | 0xFF000000;
-		if (pressed) {
-			VeloDraw.fillRounded(context, x - 1, y + off - 1, kw + 2, kh - off + 2, 5, accent & 0x00FFFFFF | 0x66000000);
-		}
-		VeloDraw.fillRounded(context, x, y + off, kw, kh - off, 4, 0xFF1C1D24);
-		VeloDraw.fillRounded(context, x + 2, y + 1 + off, kw - 4, kh - 5, 3, pressed ? mix(accent, 0xFFFFFF, 0.3f) : 0xFF5C5F6D);
-		VeloDraw.fillRounded(context, x + 2f, y + 1.75f + off, kw - 4f, kh - 5.75f, 3f, pressed ? mix(accent, 0x000000, 0.12f)
-				: idleColor != DEFAULT_IDLE ? idleColor | 0xFF000000 : 0xFF393B46);
+		VeloDraw.fillRounded(context, x, y + off, kw, kh - off, 4f, 0xFF1C1D24);
+		VeloDraw.fillRounded(context, x + 2f, y + 1f + off, kw - 4f, kh - 5f, 3f, mix(0xFF5C5F6D, accent, 0.55f * t));
+		int face = idleColor != DEFAULT_IDLE ? idleColor | 0xFF000000 : 0xFF393B46;
+		VeloDraw.fillRounded(context, x + 2f, y + 1.75f + off, kw - 4f, kh - 5.75f, 3f, mix(face, mix(accent, 0x000000, 0.45f), t));
 	}
 
 	private static int mix(int color, int with, float t) {

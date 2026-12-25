@@ -268,17 +268,19 @@ public final class HudKit {
 		}
 	}
 
-	/** A real-looking keycap: side walls, a top face with a lit edge and a front lip that shrinks as it goes down. */
-	public static void keycap(float x, float y, float w, float h, boolean down) {
-		float off = down ? 2f : 0f;
+	/** How far a key has travelled after {@code ms} more milliseconds: down fast, back up a little softer. */
+	static float travel(float t, boolean down, float ms) {
+		return down ? Math.min(1f, t + ms / 40f) : Math.max(0f, t - ms / 90f);
+	}
+
+	/** A real-looking keycap: side walls, a top face with a lit edge and a front lip that shrinks as it goes down ({@code t} 0 up, 1 bottomed out). */
+	public static void keycap(float x, float y, float w, float h, float t) {
+		float off = 3f * t;
 		int accent = accent();
-		if (down) {
-			Gfx.round(x - 1.5f, y + off - 1.5f, w + 3f, h - off + 3f, 5.5f, accent & 0x00FFFFFF | 0x55000000);
-		}
 		Gfx.round(x, y + off, w, h - off, 4f, 0xFF1C1D24);
 		float fx = x + 2f, fy = y + 1f + off, fw = w - 4f, fh = h - 5f;
-		Gfx.round(fx, fy, fw, fh, 3f, down ? mix(accent, 0xFFFFFFFF, 0.3f) : 0xFF5C5F6D);
-		Gfx.round(fx, fy + 0.75f, fw, fh - 0.75f, 3f, down ? mix(accent, 0xFF000000, 0.12f) : 0xFF393B46);
+		Gfx.round(fx, fy, fw, fh, 3f, mix(0xFF5C5F6D, accent, 0.55f * t));
+		Gfx.round(fx, fy + 0.75f, fw, fh - 0.75f, 3f, mix(0xFF393B46, mix(accent, 0xFF000000, 0.45f), t));
 	}
 
 	private static int mix(int a, int b, float t) {
@@ -286,7 +288,7 @@ public final class HudKit {
 	}
 
 	/** A mouse seen from above, 34 x 52: two buttons that light up, a ridged wheel, two thumb buttons. */
-	public static void mouse(float x, float y, boolean left, boolean right, boolean middle) {
+	public static void mouse(float x, float y, float left, float right, boolean middle) {
 		float w = 34, h = 52, cx = x + w / 2, split = y + 25;
 		int accent = accent();
 		Gfx.round(x, y + 2, w, h, 17f, 16f, 0x60000000);
@@ -295,11 +297,14 @@ public final class HudKit {
 		Gfx.round(x, y, w, h, 17f, 16f, 0xFF1C1D24);
 		Gfx.round(x + 1, y + 1, w - 2, h - 2, 16f, 15f, 0xFF52555F);
 		Gfx.round(x + 1, y + 1.75f, w - 2, h - 2.75f, 16f, 15f, 0xFF30323C);
-		if (left) {
-			button(x + 1, y + 1, cx, split, -1, mix(accent, 0xFF000000, 0.12f));
+		// a pressed button sinks into the shell: a dark gap opens above it
+		if (left > 0) {
+			button(x + 1, y + 1, cx, split, -1, 0xFF121318);
+			button(x + 1, y + 1 + 2f * left, cx, split, -1, mix(0xFF30323C, accent, 0.7f * left));
 		}
-		if (right) {
-			button(x + w - 1, y + 1, cx, split, 1, mix(accent, 0xFF000000, 0.12f));
+		if (right > 0) {
+			button(x + w - 1, y + 1, cx, split, 1, 0xFF121318);
+			button(x + w - 1, y + 1 + 2f * right, cx, split, 1, mix(0xFF30323C, accent, 0.7f * right));
 		}
 		Gfx.rect(cx - 0.5f, y + 1, 1, split - y - 1, 0xFF15161B);
 		Gfx.rect(x + 1, split, w - 2, 1, 0xFF15161B);

@@ -216,6 +216,9 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 		}
 	}
 
+	private float leftTravel, rightTravel;
+	private long lastFrame;
+
 	/** A mouse seen from above: buttons that light up, a ridged wheel, two thumb buttons. */
 	private void renderReal(DrawContext context, int x, int y, boolean leftPressed, boolean rightPressed) {
 		int w = MOUSE_W, h = MOUSE_H, cx = x + w / 2, split = MOUSE_SPLIT;
@@ -228,12 +231,26 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 		VeloDraw.fillRounded(context, x, y, w, h, radius, 0xFF1C1D24);
 		VeloDraw.fillRounded(context, x + 1, y + 1, w - 2, h - 2, radius - 1, 0xFF52555F);
 		VeloDraw.fillRounded(context, x + 1f, y + 1.75f, w - 2f, h - 2.75f, radius - 1f, shell);
+		long now = System.nanoTime();
+		float ms = Math.min(100f, (now - lastFrame) / 1e6f);
+		lastFrame = now;
+		leftTravel = KeystrokesModule.travel(leftTravel, leftPressed, ms);
+		rightTravel = KeystrokesModule.travel(rightTravel, rightPressed, ms);
 		for (int side = 0; side < 2; side++) {
-			if (side == 0 ? leftPressed : rightPressed) {
-				context.enableScissor(side == 0 ? x : cx, y, side == 0 ? cx : x + w, y + split);
-				VeloDraw.fillRounded(context, x + 1, y + 1, w - 2, h - 2, radius - 1, accent);
-				context.disableScissor();
+			float t = side == 0 ? leftTravel : rightTravel;
+			if (t <= 0f) {
+				continue;
 			}
+			// a pressed button sinks into the shell: a dark gap opens above it
+			int sunk = 0xFF000000;
+			for (int shift = 0; shift <= 16; shift += 8) {
+				int a = shell >> shift & 0xFF, b = accent >> shift & 0xFF;
+				sunk |= Math.round(a + (b - a) * 0.7f * t) << shift;
+			}
+			context.enableScissor(side == 0 ? x : cx, y, side == 0 ? cx : x + w, y + split);
+			VeloDraw.fillRounded(context, x + 1, y + 1, w - 2, h - 2, radius - 1, 0xFF121318);
+			VeloDraw.fillRounded(context, x + 1f, y + 1f + 2f * t, w - 2f, h - 2f, radius - 1f, sunk);
+			context.disableScissor();
 		}
 		context.fill(cx, y + 1, cx + 1, y + split, 0xFF15161B);
 		context.fill(x + 1, y + split, x + w - 1, y + split + 1, 0xFF15161B);

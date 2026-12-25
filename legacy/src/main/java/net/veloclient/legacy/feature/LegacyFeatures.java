@@ -251,31 +251,44 @@ final class LegacyFeatures {
 		private final Setting.Choice style = add(new Setting.Choice("Style", "Keycaps", "Keycaps", "HUD Style"));
 		private final Setting.Choice mouse = add(new Setting.Choice("Mouse", "Mouse", "Mouse", "Buttons", "Off"));
 
+		/** Travel of W A S D LMB RMB space and the two mouse buttons. */
+		private final float[] travel = new float[9];
+		private long lastFrame;
+		private float frameMs;
+
+		private float travel(int i, boolean down) {
+			return travel[i] = HudKit.travel(travel[i], down, frameMs);
+		}
+
 		Keystrokes() {
 			super("keystrokes", "Keystrokes", "HUD", "Shows W A S D, mouse buttons and space - pressed keys light up.", true, true, 0.005f, 0.205f);
 		}
 
-		private void key(Minecraft mc, String label, int x, int y, int w, int h, boolean down) {
+		private void key(Minecraft mc, int i, String label, int x, int y, int w, int h, boolean down) {
 			boolean real = style.value.equals("Keycaps");
+			float t = travel(i, down);
 			if (real) {
-				HudKit.keycap(x, y, w, h, down);
+				HudKit.keycap(x, y, w, h, t);
 			} else {
 				HudKit.cap(x, y, w, h, down);
 			}
 			if (label.isEmpty()) {
 				if (real) {
-					Gfx.round(x + w / 2f - 10, y + (down ? 2 : 0) + (h - 5) / 2f, 20, 1.5f, 0.75f, 0xFFE8E8EE);
+					Gfx.round(x + w / 2f - 10, y + 3 * t + (h - 5) / 2f, 20, 1.5f, 0.75f, 0xFFE8E8EE);
 				}
 				return;
 			}
 			int tw = HudKit.width(mc, label);
-			float ty = real ? y + (down ? 3 : 1) + (h - 12) / 2f : y + (h - 7) / 2f;
+			float ty = real ? y + 1 + 3 * t + (h - 12) / 2f : y + (h - 7) / 2f;
 			int color = down && !real ? 0xFF101014 : TEXT;
 			HudKit.text(mc, label, x + (w - tw) / 2f, ty, color, (real || !down) && HudKit.shadow());
 		}
 
 		@Override
 		public int[] render(Minecraft mc, int x, int y, boolean preview) {
+			long now = System.nanoTime();
+			frameMs = Math.min(100f, (now - lastFrame) / 1e6f);
+			lastFrame = now;
 			boolean real = style.value.equals("Keycaps");
 			int s = 22;
 			int g = 2;
@@ -284,21 +297,21 @@ final class LegacyFeatures {
 			int kh = 2 * s + g + (buttons ? g + s - 3 : 0) + g + 13;
 			int width = kw, height = kh;
 			int kx = x, ky = y;
-			key(mc, "W", kx + s + g, ky, s, s, mc.options.forwardKey.isPressed());
-			key(mc, "A", kx, ky + s + g, s, s, mc.options.leftKey.isPressed());
-			key(mc, "S", kx + s + g, ky + s + g, s, s, mc.options.backKey.isPressed());
-			key(mc, "D", kx + 2 * (s + g), ky + s + g, s, s, mc.options.rightKey.isPressed());
+			key(mc, 0, "W", kx + s + g, ky, s, s, mc.options.forwardKey.isPressed());
+			key(mc, 1, "A", kx, ky + s + g, s, s, mc.options.leftKey.isPressed());
+			key(mc, 2, "S", kx + s + g, ky + s + g, s, s, mc.options.backKey.isPressed());
+			key(mc, 3, "D", kx + 2 * (s + g), ky + s + g, s, s, mc.options.rightKey.isPressed());
 			int row = ky + 2 * (s + g);
 			if (buttons) {
 				int half = (kw - g) / 2;
-				key(mc, "LMB", kx, row, half, s - 3, mc.options.attackKey.isPressed());
-				key(mc, "RMB", kx + half + g, row, kw - half - g, s - 3, mc.options.useKey.isPressed());
+				key(mc, 4, "LMB", kx, row, half, s - 3, mc.options.attackKey.isPressed());
+				key(mc, 5, "RMB", kx + half + g, row, kw - half - g, s - 3, mc.options.useKey.isPressed());
 				row += s - 3 + g;
 			}
-			key(mc, "", kx, row, kw, 13, mc.options.jumpKey.isPressed());
+			key(mc, 6, "", kx, row, kw, 13, mc.options.jumpKey.isPressed());
 			if (mouse.value.equals("Mouse")) {
 				int mx = x + width + 6, my = y + (height - 52) / 2;
-				HudKit.mouse(mx, my, mc.options.attackKey.isPressed(), mc.options.useKey.isPressed(), org.lwjgl.input.Mouse.isButtonDown(2));
+				HudKit.mouse(mx, my, travel(7, mc.options.attackKey.isPressed()), travel(8, mc.options.useKey.isPressed()), org.lwjgl.input.Mouse.isButtonDown(2));
 				width += 6 + 34;
 			}
 			return new int[] {width, height};
