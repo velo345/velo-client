@@ -260,6 +260,11 @@ final class StudioPass {
 		MinecraftClient.getInstance().getTextureManager().registerTexture(id, s);
 	}
 
+	/** A picture the GUI can draw under this name. */
+	static void gui(Identifier id, Picture p) {
+		MinecraftClient.getInstance().getTextureManager().registerTexture(id, new Slot(() -> p, true));
+	}
+
 	private static void ready() {
 		if (nothing != null) {
 			return;

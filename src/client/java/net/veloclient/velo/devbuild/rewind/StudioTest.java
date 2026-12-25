@@ -84,7 +84,7 @@ final class StudioTest {
 				yield "";
 			}
 			case "text" -> {
-				Item i = Studio.addText(Double.parseDouble(a[1]), net.veloclient.velo.devbuild.rewind.studio.TypeStyle.designs().get(Integer.parseInt(a[2])));
+				Item i = Studio.addTitle(Double.parseDouble(a[1]), net.veloclient.velo.devbuild.rewind.studio.TypeStyle.designs().get(Integer.parseInt(a[2])));
 				i.text.text = String.join(" ", java.util.Arrays.copyOfRange(a, 3, a.length));
 				yield i.name;
 			}

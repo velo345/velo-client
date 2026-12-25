@@ -24,6 +24,8 @@
 		"ShieldHolderMixin",
 		"ShieldSoundMixin",
 		"ShieldTintMixin",
+		"StudioHudMixin",
+		"StudioScreenMixin",
 		"TurboGlOutlineSkipMixin",
 		"TurboGlVignetteMixin"
 	],

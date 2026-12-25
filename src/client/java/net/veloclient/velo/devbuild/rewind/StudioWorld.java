@@ -182,5 +182,126 @@ final class StudioWorld {
 		me.setYHeadRot((float) yaw);
 		*///?}
 	}
+
+	static UUID uuid(Entity e) {
+		return e.getUuid();
+	}
+
+	// ---- the camera as it is drawn ----
+
+	private static double[] camera;
+	private static org.joml.Quaternionf turned;
+	private static double tan;
+
+	private static boolean eye() {
+		if (!here()) {
+			return false;
+		}
+		MinecraftClient client = MinecraftClient.getInstance();
+		//? if <26.1 {
+		var c = client.gameRenderer.getCamera();
+		var p = c.getCameraPos();
+		turned = new org.joml.Quaternionf(c.getRotation());
+		//?} else if <26.2 {
+		/*var c = client.gameRenderer.getMainCamera();
+		var p = c.position();
+		turned = new org.joml.Quaternionf(c.rotation());
+		*///?} else {
+		/*var c = client.gameRenderer.mainCamera();
+		var p = c.position();
+		turned = new org.joml.Quaternionf(c.rotation());
+		*///?}
+		Float own = RewindApply.fov();
+		tan = own != null ? Math.tan(Math.toRadians(own) / 2) : net.veloclient.velo.client.util.ClientCompat.cameraView(p.x, p.y, p.z)[3];
+		var f = turned.transform(new org.joml.Vector3f(0, 0, -1));
+		camera = new double[] {p.x, p.y, p.z, Math.toDegrees(Math.atan2(-f.x, f.z)), -Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, f.y))))};
+		return true;
+	}
+
+	/** x, y, z, yaw, pitch of what is on screen; null without a world. */
+	static double[] camera() {
+		return eye() ? camera : null;
+	}
+
+	private static double wide() {
+		return net.veloclient.velo.client.util.ClientCompat.framebufferWidth() / (double) Math.max(1, net.veloclient.velo.client.util.ClientCompat.framebufferHeight());
+	}
+
+	/** Where a place in the world is in the picture: 0..1 across, 0..1 down, how far away; null behind the camera. */
+	static double[] project(double x, double y, double z) {
+		if (!eye()) {
+			return null;
+		}
+		var v = new org.joml.Vector3f((float) (x - camera[0]), (float) (y - camera[1]), (float) (z - camera[2]));
+		new org.joml.Quaternionf(turned).conjugate().transform(v);
+		if (v.z > -0.05f) {
+			return null;
+		}
+		double u = 0.5 + v.x / (-v.z * tan * wide()) / 2;
+		double w = 0.5 - v.y / (-v.z * tan) / 2;
+		return new double[] {(u - StudioPass.fx) / StudioPass.fw, (w - StudioPass.fy) / StudioPass.fh, -v.z};
+	}
+
+	/** The line of sight through a place in the picture: from x, y, z in the direction x, y, z. */
+	static double[] ray(double u, double v) {
+		if (!eye()) {
+			return null;
+		}
+		double a = (StudioPass.fx + u * StudioPass.fw - 0.5) * 2 * tan * wide();
+		double b = -(StudioPass.fy + v * StudioPass.fh - 0.5) * 2 * tan;
+		var d = turned.transform(new org.joml.Vector3f((float) a, (float) b, -1)).normalize();
+		return new double[] {camera[0], camera[1], camera[2], d.x, d.y, d.z};
+	}
+
+	// ---- files ----
+
+	/** Shows a file in the system's file manager. */
+	static void show(java.nio.file.Path f) {
+		java.io.File dir = java.nio.file.Files.isDirectory(f) ? f.toFile() : f.toAbsolutePath().getParent().toFile();
+		net.veloclient.velo.client.gui.FileManagerOpener.open(dir, status -> {
+		});
+	}
+
+	static void open(java.nio.file.Path f) {
+		java.io.File file = f.toFile();
+		net.minecraft.util.Util.getOperatingSystem().open(file);
+	}
+
+	private static volatile boolean picking;
+
+	/** The system's own window for choosing files; the answer comes on the game's thread. */
+	static void pick(String title, boolean many, java.util.function.Consumer<List<java.nio.file.Path>> to) {
+		if (picking) {
+			return;
+		}
+		picking = true;
+		Thread t = new Thread(() -> {
+			try {
+				String s = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(title, "", null, null, many);
+				if (s != null && !s.isBlank()) {
+					List<java.nio.file.Path> l = new ArrayList<>();
+					for (String f : s.split("\\|")) {
+						l.add(java.nio.file.Path.of(f));
+					}
+					run(() -> to.accept(l));
+				}
+			} catch (Throwable e) {
+				Studio.LOG.warn("Rewind Studio: no file window", e);
+				Studio.say("Couldn't open a file window - drag the file into the game instead");
+			} finally {
+				picking = false;
+			}
+		}, "Velo Studio file window");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	static void run(Runnable r) {
+		//? if <26.1 {
+		MinecraftClient.getInstance().send(r);
+		//?} else {
+		/*MinecraftClient.getInstance().schedule(r);
+		*///?}
+	}
 }
 //?}

@@ -477,6 +477,12 @@ final class RewindPlayer {
 		}
 	}
 
+	// Leaves the replay to any screen.
+	static void leave(Screen to) {
+		close();
+		MinecraftClient.getInstance().disconnect(to, false);
+	}
+
 	// Leaves the replay (back to the library).
 	static void exit() {
 		MinecraftClient mc = MinecraftClient.getInstance();
@@ -1480,6 +1486,12 @@ final class RewindPlayer {
 		if (p.channel != null) {
 			p.channel.finishAndReleaseAll();
 		}
+	}
+
+	// Leaves the replay to any screen.
+	static void leave(Screen to) {
+		close();
+		net.minecraft.client.Minecraft.getInstance().disconnect(to, false);
 	}
 
 	// Leaves the replay (back to the library).

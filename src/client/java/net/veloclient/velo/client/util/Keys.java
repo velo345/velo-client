@@ -43,6 +43,7 @@ public final class Keys {
 	public static final int LEFT_BRACKET = InputConstants.KEY_LBRACKET;
 	public static final int RIGHT_BRACKET = InputConstants.KEY_RBRACKET;
 	public static final int RIGHT = InputConstants.KEY_RIGHT;
+	public static final int F1 = InputConstants.KEY_F1;
 	public static final int F3 = InputConstants.KEY_F3;
 	public static final int F10 = InputConstants.KEY_F10;
 	public static final int F8 = InputConstants.KEY_F8;
@@ -99,6 +100,7 @@ public final class Keys {
 	public static final int LEFT_BRACKET = GLFW.GLFW_KEY_LEFT_BRACKET;
 	public static final int RIGHT_BRACKET = GLFW.GLFW_KEY_RIGHT_BRACKET;
 	public static final int RIGHT = GLFW.GLFW_KEY_RIGHT;
+	public static final int F1 = GLFW.GLFW_KEY_F1;
 	public static final int F3 = GLFW.GLFW_KEY_F3;
 	public static final int F10 = GLFW.GLFW_KEY_F10;
 	public static final int F8 = GLFW.GLFW_KEY_F8;

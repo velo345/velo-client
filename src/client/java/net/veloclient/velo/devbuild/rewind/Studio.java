@@ -325,6 +325,26 @@ public final class Studio {
 		return p == null ? i.start : i.start + ClipTime.of(i).seconds(sceneSecond * 20 - p.clipStart(i.clip));
 	}
 
+	static Path folder() {
+		return RewindLibraryScreen.folder();
+	}
+
+	/** The second in the clip on screen, 0 = where the clip starts in its recording. */
+	static double sceneTimeInClip() {
+		Item i = live();
+		RewindPlayer p = RewindPlayer.current();
+		return i == null || p == null ? 0 : sceneTime() - p.clipStart(i.clip) / 20.0;
+	}
+
+	/** The project second at which an item shows a second of its clip. */
+	static double projectOfClip(Item i, double s) {
+		return i.start + ClipTime.of(i).seconds(s * 20);
+	}
+
+	static double clipOf(Item i, double t) {
+		return ClipTime.of(i).tick(t - i.start) / 20;
+	}
+
 	static float partial() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		//? if <26.1 {
@@ -1177,10 +1197,10 @@ public final class Studio {
 		th.start();
 	}
 
-	static Item addText(double t, TypeStyle.Design design) {
+	static Item addTitle(double t, TypeStyle.Design design) {
 		Item i = new Item();
 		i.kind = Kind.TEXT;
-		i.name = "Text";
+		i.name = "Title";
 		i.text = new TypeStyle();
 		i.length = 3;
 		if (design != null) {
