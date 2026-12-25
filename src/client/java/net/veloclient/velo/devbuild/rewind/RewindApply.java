@@ -47,6 +47,13 @@ public final class RewindApply {
 	public static double[] camera(float partial) {
 		RewindPlayer p = RewindPlayer.current();
 		MinecraftClient mc = MinecraftClient.getInstance();
+		if (p != null && mc.player != null && Studio.project != null) {
+			double[] v = StudioCamera.view(p, tickNow(p, partial), partial);
+			if (v != null) {
+				syncViewer(mc, v);
+			}
+			return v;
+		}
 		if (p != null && mc.player != null && followTarget != null) {
 			double[] f = followPose(mc, partial);
 			if (f != null) {
@@ -175,7 +182,7 @@ public final class RewindApply {
 
 	public static float rollRadians() {
 		RewindPlayer p = RewindPlayer.current();
-		if (p == null) {
+		if (p == null || Studio.project != null && !StudioCamera.looking()) {
 			return 0f;
 		}
 		Double roll = p.edits.clip().value("cam_roll", tickNow(p, MinecraftClient.getInstance().getRenderTickCounter().getTickProgress(false)));
@@ -184,7 +191,7 @@ public final class RewindApply {
 
 	public static Float fov() {
 		RewindPlayer p = RewindPlayer.current();
-		if (p == null) {
+		if (p == null || Studio.project != null && !StudioCamera.looking()) {
 			return null;
 		}
 		Double fov = p.edits.clip().value("fov", tickNow(p, MinecraftClient.getInstance().getRenderTickCounter().getTickProgress(false)));
@@ -339,6 +346,9 @@ public final class RewindApply {
 	// Hidden entities: drawn (outlined red) while editing, left out of the exported video. Name holograms of players
 	// whose names are hidden: never drawn.
 	public static boolean renderEntity(Entity e) {
+		if (StudioCamera.hides(e)) {
+			return false;
+		}
 		if (!RewindPlayer.active()) {
 			return true;
 		}
@@ -676,6 +686,13 @@ public final class RewindApply {
 	public static double[] camera(float partial) {
 		RewindPlayer p = RewindPlayer.current();
 		Minecraft mc = Minecraft.getInstance();
+		if (p != null && mc.player != null && Studio.project != null) {
+			double[] v = StudioCamera.view(p, tickNow(p, partial), partial);
+			if (v != null) {
+				syncViewer(mc, v);
+			}
+			return v;
+		}
 		if (p != null && mc.player != null && followTarget != null) {
 			double[] f = followPose(mc, partial);
 			if (f != null) {
@@ -804,7 +821,7 @@ public final class RewindApply {
 
 	public static float rollRadians() {
 		RewindPlayer p = RewindPlayer.current();
-		if (p == null) {
+		if (p == null || Studio.project != null && !StudioCamera.looking()) {
 			return 0f;
 		}
 		Double roll = p.edits.clip().value("cam_roll", tickNow(p, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false)));
@@ -813,7 +830,7 @@ public final class RewindApply {
 
 	public static Float fov() {
 		RewindPlayer p = RewindPlayer.current();
-		if (p == null) {
+		if (p == null || Studio.project != null && !StudioCamera.looking()) {
 			return null;
 		}
 		Double fov = p.edits.clip().value("fov", tickNow(p, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false)));
@@ -968,6 +985,9 @@ public final class RewindApply {
 	// Hidden entities: drawn (outlined red) while editing, left out of the exported video. Name holograms of players
 	// whose names are hidden: never drawn.
 	public static boolean renderEntity(Entity e) {
+		if (StudioCamera.hides(e)) {
+			return false;
+		}
 		if (!RewindPlayer.active()) {
 			return true;
 		}

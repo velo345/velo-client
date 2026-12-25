@@ -190,6 +190,20 @@ public final class ClipTools {
 		}
 	}
 
+	/** The length of any sound or video, 0 if FFmpeg can't read it. */
+	public static double seconds(Path ffmpeg, String source) throws IOException {
+		try {
+			Process p = new ProcessBuilder(ffmpeg.toString(), "-hide_banner", "-nostdin", "-i", source).redirectErrorStream(true).start();
+			String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+			p.waitFor(20, TimeUnit.SECONDS);
+			Matcher d = DURATION.matcher(out);
+			return d.find() ? Integer.parseInt(d.group(1)) * 3600 + Integer.parseInt(d.group(2)) * 60 + Double.parseDouble(d.group(3)) : 0;
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IOException("Interrupted");
+		}
+	}
+
 	// ---- Editing ----
 
 	/**

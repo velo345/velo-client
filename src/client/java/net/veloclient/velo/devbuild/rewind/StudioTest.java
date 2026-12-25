@@ -1,0 +1,197 @@
+package net.veloclient.velo.devbuild.rewind;
+
+//? if >=1.21.11 {
+import net.minecraft.client.MinecraftClient;
+import net.veloclient.velo.client.util.ClientCompat;
+import net.veloclient.velo.devbuild.rewind.studio.StudioProject.Item;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+
+/**
+ * Drives Rewind Studio from outside for checks (-Dvelo.studioTest=&lt;folder&gt;): the lines of "do" in that folder are run one
+ * after the other, answers go to "log".
+ */
+final class StudioTest {
+
+	private static final String DIR = System.getProperty("velo.studioTest");
+	private static final ArrayDeque<String> TODO = new ArrayDeque<>();
+	private static int wait;
+	private static long lastStatus;
+
+	private StudioTest() {
+	}
+
+	static void tick() {
+		if (DIR == null) {
+			return;
+		}
+		try {
+			Path f = Path.of(DIR, "do");
+			if (Files.exists(f)) {
+				TODO.addAll(Files.readAllLines(f));
+				Files.delete(f);
+			}
+			while (wait <= 0 && !TODO.isEmpty()) {
+				if (TODO.peek().equals("done") && (StudioExport.busy() || Studio.project != null && (Studio.waiting || Studio.loading(Studio.time)))) {
+					if (System.nanoTime() - lastStatus > 5_000_000_000L) {
+						lastStatus = System.nanoTime();
+						log("  .. " + run(new String[] {"done"}) + " waiting " + Studio.waiting + " | " + StudioExport.debug());
+					}
+					return;
+				}
+				String line = TODO.poll().strip();
+				if (!line.isEmpty()) {
+					try {
+						log(line + " -> " + run(line.split(" +")));
+					} catch (Throwable e) {
+						log(line + " failed: " + e + " " + (e.getStackTrace().length > 0 ? e.getStackTrace()[0] : ""));
+						Studio.LOG.warn("Studio test: {}", line, e);
+					}
+				}
+			}
+			wait--;
+		} catch (Exception e) {
+			Studio.LOG.warn("Studio test", e);
+		}
+	}
+
+	private static void log(String s) throws java.io.IOException {
+		Files.writeString(Path.of(DIR, "log"), s + "\n", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+	}
+
+	private static Item item(String at) {
+		return Studio.project.items.get(Integer.parseInt(at));
+	}
+
+	private static Object run(String[] a) throws Exception {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		return switch (a[0]) {
+			case "wait" -> wait = Integer.parseInt(a[1]);
+			case "done" -> "time " + Studio.time + " " + Studio.message + " | " + StudioPass.problem + " | " + StudioExport.state + " " + StudioExport.message
+					+ " " + StudioExport.framesDone() + "/" + StudioExport.framesTotal() + " " + StudioExport.output;
+			case "new" -> {
+				Studio.newProject();
+				yield Studio.project.name;
+			}
+			case "open" -> {
+				Studio.openRecording(Path.of(a[1]));
+				yield Studio.project.items.size() + " items, " + Studio.project.length() + " s";
+			}
+			case "add" -> {
+				Studio.add(Path.of(a[1]), Double.parseDouble(a[2]), a.length > 3, i -> Studio.LOG.info("Studio test: added {}", i == null ? null : i.name));
+				yield "";
+			}
+			case "text" -> {
+				Item i = Studio.addText(Double.parseDouble(a[1]), net.veloclient.velo.devbuild.rewind.studio.TypeStyle.designs().get(Integer.parseInt(a[2])));
+				i.text.text = String.join(" ", java.util.Arrays.copyOfRange(a, 3, a.length));
+				yield i.name;
+			}
+			case "look" -> {
+				var l = new java.util.ArrayList<>(net.veloclient.velo.devbuild.rewind.studio.Look.presets().entrySet());
+				var e = l.get(Integer.parseInt(a[2]));
+				Studio.addLook(Double.parseDouble(a[1]), e.getKey(), e.getValue());
+				yield e.getKey();
+			}
+			case "items" -> {
+				StringBuilder b = new StringBuilder();
+				for (Item i : Studio.project.items) {
+					b.append("\n  ").append(i.kind).append(' ').append(i.name).append(" lane ").append(i.lane).append(" at ").append(i.start).append(" for ").append(i.length);
+				}
+				yield b;
+			}
+			case "set" -> {
+				item(a[1]).props.set(a[2], 0, Double.parseDouble(a[3]));
+				yield "";
+			}
+			case "len" -> {
+				item(a[1]).length = Double.parseDouble(a[2]);
+				item(a[1]).clip = item(a[1]).clip;
+				Studio.project.layout();
+				yield Studio.project.length();
+			}
+			case "split" -> Studio.project.split(item(a[1]), Double.parseDouble(a[2])) != null;
+			case "del" -> {
+				Studio.project.remove(item(a[1]));
+				yield Studio.project.length();
+			}
+			case "trans" -> {
+				var t = new net.veloclient.velo.devbuild.rewind.studio.StudioProject.Trans();
+				var l = new java.util.ArrayList<>(net.veloclient.velo.devbuild.rewind.studio.Transition.builtIn().values());
+				t.look = l.get(Integer.parseInt(a[2])).copy();
+				t.seconds = Double.parseDouble(a[3]);
+				item(a[1]).trans = t;
+				Studio.project.layout();
+				yield t.look.name + " " + Studio.project.length();
+			}
+			case "seek" -> {
+				Studio.seek(Double.parseDouble(a[1]));
+				yield "";
+			}
+			case "play" -> {
+				Studio.play(!Studio.playing);
+				yield Studio.playing;
+			}
+			case "camera" -> Studio.camera = !Studio.camera;
+			case "export" -> {
+				StudioExport.start(Integer.parseInt(a[1]), Integer.parseInt(a[2]), Integer.parseInt(a[3]), 1);
+				yield StudioExport.state;
+			}
+			case "thumb" -> {
+				StudioExport.thumbnail(Integer.parseInt(a[1]), Integer.parseInt(a[2]), Double.parseDouble(a[3]));
+				yield StudioExport.state;
+			}
+			case "commit" -> {
+				Studio.commit();
+				yield "";
+			}
+			case "undo" -> {
+				Studio.undo(Integer.parseInt(a[1]));
+				yield Studio.project.items.size();
+			}
+			case "close" -> {
+				Studio.close();
+				yield "";
+			}
+			case "screen" -> {
+				if (a.length > 1) {
+					mc.setScreen(null);
+				}
+				yield ClientCompat.currentScreen();
+			}
+			case "shot" -> {
+				Path to = Path.of(DIR, a[1] + ".png");
+				var done = new java.util.concurrent.atomic.AtomicBoolean();
+				net.veloclient.velo.client.clips.FrameCapture.grab((rgba, w, h) -> {
+					var img = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
+					var px = rgba.duplicate().clear().order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer();
+					for (int y = 0; y < h; y++) {
+						for (int x = 0; x < w; x++) {
+							int c = px.get((h - 1 - y) * w + x);
+							img.setRGB(x, y, (c & 0xFF) << 16 | c & 0xFF00 | c >> 16 & 0xFF);
+						}
+					}
+					net.veloclient.velo.client.clips.FrameCapture.release(rgba);
+					try {
+						javax.imageio.ImageIO.write(img, "png", to.toFile());
+					} catch (java.io.IOException e) {
+						Studio.LOG.warn("Studio test: no picture", e);
+					}
+				}, 8192);
+				wait = 4;
+				yield ClientCompat.framebufferWidth() + "x" + ClientCompat.framebufferHeight();
+			}
+			case "quit" -> {
+				//? if <26.1 {
+				mc.scheduleStop();
+				//?} else {
+				/*mc.stop();
+				*///?}
+				yield "";
+			}
+			default -> "?";
+		};
+	}
+}
+//?}

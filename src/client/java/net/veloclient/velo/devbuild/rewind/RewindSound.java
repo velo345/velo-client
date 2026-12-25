@@ -54,10 +54,10 @@ public final class RewindSound {
 	private static volatile long tickAt;
 	private static volatile long tickNanos;
 	private static volatile boolean playing;
-	private static volatile double camX;
-	private static volatile double camY;
-	private static volatile double camZ;
-	private static volatile double camYaw;
+	static volatile double camX;
+	static volatile double camY;
+	static volatile double camZ;
+	static volatile double camYaw;
 	private static volatile float master = 1f;
 	private static volatile float voiceVolume = 1f;
 
@@ -491,10 +491,10 @@ public final class RewindSound {
 	private static volatile long tickAt;
 	private static volatile long tickNanos;
 	private static volatile boolean playing;
-	private static volatile double camX;
-	private static volatile double camY;
-	private static volatile double camZ;
-	private static volatile double camYaw;
+	static volatile double camX;
+	static volatile double camY;
+	static volatile double camZ;
+	static volatile double camYaw;
 	private static volatile float master = 1f;
 	private static volatile float voiceVolume = 1f;
 

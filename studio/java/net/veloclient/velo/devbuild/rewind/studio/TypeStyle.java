@@ -9,7 +9,7 @@ import java.util.Map;
  * A text on the picture or in the world. What it says, its font and its movement are here; every number and colour is a
  * {@link Param} in the owner's {@link Anim}, so all of it can have keyframes.
  */
-public final class TextStyle {
+public final class TypeStyle {
 
 	public static final List<String> FILLS = List.of("Solid", "Gradient", "Rainbow", "Gold", "Chrome", "Ice", "Lava", "Stripes");
 	public static final List<String> LOOPS = List.of("None", "Wave", "Float", "Shake", "Pulse", "Swing", "Jitter", "Rainbow", "Flicker", "Heartbeat");
@@ -113,7 +113,7 @@ public final class TextStyle {
 	}
 
 	/** Puts a design on a text: everything about its look goes back to the start first, place and size on screen stay. */
-	public static void apply(Design d, TextStyle style, Anim a) {
+	public static void apply(Design d, TypeStyle style, Anim a) {
 		for (Param p : PARAMS) {
 			if (!List.of("Number", "Movement").contains(p.group())) {
 				a.clear(p.id());

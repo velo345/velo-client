@@ -41,7 +41,8 @@ vec2 turn(vec2 p, float degrees) {
 
 float aspect;
 
-// ---- transition: side 0 = outgoing, 1 = incoming; source 0 = the frame, 1 = layer A, 2 = layer B
+// ---- transition: side 0 = outgoing, 1 = incoming; source 0 = the frame, 1 = layer A, 2 = layer B, 3 / 4 = the same
+// two, but holding copies of the whole window
 
 vec3 source(int src, vec2 uv, float mirror) {
     if (mirror > 0.5) {
@@ -49,9 +50,10 @@ vec3 source(int src, vec2 uv, float mirror) {
     } else if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
         return vec3(0.0);
     }
-    if (src == 0) {
+    if (src == 0 || src > 2) {
         vec2 w = vec2(P(4), P(5)) + clamp(uv, 0.0005, 0.9995) * vec2(P(6), P(7));
-        return texture(InSampler, vec2(w.x, 1.0 - w.y)).rgb;
+        w.y = 1.0 - w.y;
+        return src == 0 ? texture(InSampler, w).rgb : src == 3 ? texture(LayerASampler, w).rgb : texture(LayerBSampler, w).rgb;
     }
     return src == 1 ? texture(LayerASampler, uv).rgb : texture(LayerBSampler, uv).rgb;
 }
@@ -191,7 +193,7 @@ vec3 blend(vec3 under, vec3 over, int mode) {
 vec3 layer(vec2 uv, vec3 under) {
     // 12 centre x, 13 centre y, 14 width, 15 height (of the frame's height), 16 rotation, 17 opacity, 18 blend,
     // 19 corner radius, 20 crop left, 21 top, 22 right, 23 bottom, 24 green screen, 25 its color, 26 brightness,
-    // 27 saturation, 28 flip, 29 tilt x, 30 tilt y, 31 premultiplied
+    // 27 saturation, 28 flip, 29 tilt x, 30 tilt y, 31 premultiplied, 32 blur (of the frame's height)
     vec2 c = (uv - vec2(P(12), P(13))) * vec2(aspect, 1.0);
     c = turn(c, -P(16));
     vec2 size = vec2(P(14), P(15));
@@ -218,11 +220,25 @@ vec3 layer(vec2 uv, vec3 under) {
         return under;
     }
     vec4 t = texture(LayerASampler, clamp(q, 0.0, 1.0));
-    vec3 col = t.rgb;
-    float a = t.a;
-    if (P(31) > 0.5 && a > 0.0) {
-        col = min(col / a, 1.0);
+    if (P(31) < 0.5) {
+        t.rgb *= t.a;
     }
+    float blur = P(32);
+    if (blur > 0.0005) {
+        float jitter = hash(gl_FragCoord.xy);
+        t = vec4(0.0);
+        for (int i = 0; i < 28; i++) {
+            float turnBy = (float(i) + jitter) * 2.39996;
+            vec2 o = q + vec2(cos(turnBy), sin(turnBy)) * sqrt((float(i) + 0.5) / 28.0) * blur / size;
+            vec4 s = texture(LayerASampler, clamp(o, 0.0, 1.0));
+            if (P(31) < 0.5) {
+                s.rgb *= s.a;
+            }
+            t += s / 28.0;
+        }
+    }
+    float a = t.a;
+    vec3 col = a > 0.0 ? min(t.rgb / a, 1.0) : vec3(0.0);
     float key = P(24);
     if (key > 0.0) {
         vec3 kc = rgb(25);
@@ -234,6 +250,19 @@ vec3 layer(vec2 uv, vec3 under) {
     return mix(under, blend(under, col, int(P(18) + 0.5)), a * cover * clamp(P(17), 0.0, 1.0));
 }
 
+// The editor: the finished frame shrunk into its preview (12 x, 13 y, 14 width, 15 height in the window), 16 the colour around it
+vec3 fit(vec2 uv) {
+    vec2 q = (uv - vec2(P(12), P(13))) / vec2(P(14), P(15));
+    if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) {
+        return rgb(16);
+    }
+    vec2 px = 0.25 * vec2(P(6), P(7)) / vec2(P(14), P(15)) / vec2(textureSize(InSampler, 0));
+    vec2 w = vec2(P(4), P(5)) + clamp(q, 0.001, 0.999) * vec2(P(6), P(7));
+    w.y = 1.0 - w.y;
+    return (texture(InSampler, w + px).rgb + texture(InSampler, w - px).rgb + texture(InSampler, w + vec2(px.x, -px.y)).rgb
+            + texture(InSampler, w + vec2(-px.x, px.y)).rgb) * 0.25;
+}
+
 void main() {
     vec2 size = vec2(textureSize(InSampler, 0));
     aspect = size.x / size.y;
@@ -242,7 +271,9 @@ void main() {
     vec2 f = (uv - vec2(P(4), P(5))) / vec2(P(6), P(7));
     vec3 under = texture(InSampler, texCoord).rgb;
     aspect = aspect * P(6) / P(7);
-    if (P(0) < 0.5) {
+    if (P(0) > 1.5) {
+        fragColor = vec4(fit(uv), 1.0);
+    } else if (P(0) < 0.5) {
         fragColor = vec4(layer(f, under), 1.0);
     } else if (f.x < 0.0 || f.x > 1.0 || f.y < 0.0 || f.y > 1.0) {
         fragColor = vec4(under, 1.0);

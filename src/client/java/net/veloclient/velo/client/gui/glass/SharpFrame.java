@@ -43,55 +43,55 @@ public final class SharpFrame {
 	private static boolean blurredValid;
 
 	//? if >=1.21.11 && <26.1 {
-	private static final class Tex extends net.minecraft.client.texture.AbstractTexture {
-		Tex(GpuTexture texture) {
+	public static final class Tex extends net.minecraft.client.texture.AbstractTexture {
+		public Tex(GpuTexture texture) {
 			this.glTexture = texture;
 			this.glTextureView = com.mojang.blaze3d.systems.RenderSystem.getDevice().createTextureView(texture);
 			this.sampler = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().get(FilterMode.LINEAR);
 		}
 
-		GpuTexture gpu() {
+		public GpuTexture gpu() {
 			return this.glTexture;
 		}
 	}
 	//?} else if >=1.21.5 && <1.21.11 {
-	/*private static final class Tex extends net.minecraft.client.texture.AbstractTexture {
-		Tex(GpuTexture texture) {
+	/*public static final class Tex extends net.minecraft.client.texture.AbstractTexture {
+		public Tex(GpuTexture texture) {
 			this.glTexture = texture;
 			this.glTextureView = com.mojang.blaze3d.systems.RenderSystem.getDevice().createTextureView(texture);
 			setFilter(true, false);
 			setClamp(true);
 		}
 
-		GpuTexture gpu() {
+		public GpuTexture gpu() {
 			return this.glTexture;
 		}
 	}
 	*///?} else if >=26.1 && <26.4 {
-	/*private static final class Tex extends net.minecraft.client.renderer.texture.AbstractTexture {
-		Tex(GpuTexture texture) {
+	/*public static final class Tex extends net.minecraft.client.renderer.texture.AbstractTexture {
+		public Tex(GpuTexture texture) {
 			this.texture = texture;
 			this.textureView = com.mojang.blaze3d.systems.RenderSystem.getDevice().createTextureView(texture);
 			this.sampler = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 		}
 
-		GpuTexture gpu() {
+		public GpuTexture gpu() {
 			return this.texture;
 		}
 	}
 	*///?} else if >=26.4 {
-	/*private static final class Tex implements net.minecraft.client.renderer.texture.TextureHandle {
+	/*public static final class Tex implements net.minecraft.client.renderer.texture.TextureHandle {
 		private final GpuTexture texture;
 		private final com.mojang.renderpearl.api.textures.GpuTextureView view;
 		private final com.mojang.renderpearl.api.textures.GpuSampler samp;
 
-		Tex(GpuTexture texture) {
+		public Tex(GpuTexture texture) {
 			this.texture = texture;
 			this.view = com.mojang.blaze3d.systems.RenderSystem.getDevice().createTextureView(texture);
 			this.samp = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 		}
 
-		GpuTexture gpu() {
+		public GpuTexture gpu() {
 			return this.texture;
 		}
 
@@ -108,15 +108,15 @@ public final class SharpFrame {
 	*///?}
 
 	//? if >=1.21.5 && <26.1 {
-	static GpuTexture main() {
+	public static GpuTexture main() {
 		return MinecraftClient.getInstance().getFramebuffer().getColorAttachment();
 	}
 	//?} else if >=26.1 && <26.2 {
-	/*static GpuTexture main() {
+	/*public static GpuTexture main() {
 		return net.minecraft.client.Minecraft.getInstance().getMainRenderTarget().getColorTexture();
 	}
 	*///?} else if >=26.2 {
-	/*static GpuTexture main() {
+	/*public static GpuTexture main() {
 		return net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTexture();
 	}
 	*///?}

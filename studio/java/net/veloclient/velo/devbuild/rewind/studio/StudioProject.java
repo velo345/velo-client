@@ -94,7 +94,7 @@ public final class StudioProject {
 		public Trans trans;
 		public InOut inAnim = new InOut();
 		public InOut outAnim = new InOut();
-		public TextStyle text;
+		public TypeStyle text;
 		/** REWIND: the stretch of the recording with its camera, world and player settings. */
 		public RewindEdits.Clip clip;
 		/** REWIND: what was put into the scene. Times are the recording's own seconds, so cutting never moves them. */
@@ -476,7 +476,7 @@ public final class StudioProject {
 				i.scene = new Scene();
 			}
 			if (i.kind == Kind.TEXT && i.text == null) {
-				i.text = new TextStyle();
+				i.text = new TypeStyle();
 			}
 		}
 		p.layout();

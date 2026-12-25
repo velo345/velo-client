@@ -491,6 +491,7 @@ final class RewindPlayer {
 	private static RewindEditorScreen testEditor;
 
 	static void testTick() {
+		StudioTest.tick();
 		if (PLAY_TEST == null) {
 			return;
 		}
@@ -696,6 +697,63 @@ final class RewindPlayer {
 
 	String name() {
 		return file.getFileName().toString().replaceFirst("\\.vrewind$", "");
+	}
+
+	// Rewind Studio: stands still / runs, without the clip-end jump of the pause button.
+	void hold(boolean on) {
+		if (paused != on) {
+			paused = on;
+			applyRate();
+		}
+	}
+
+	// Jumps like seek(), but lets everybody walk the last ticks: positions, limbs and heads are right at once instead of
+	// sliding there (they only move while the world runs, and a paused one doesn't).
+	void seekExact(int target) {
+		target = Math.max(0, Math.min(totalTicks, target));
+		int from = 0;
+		for (int i = 0; i + 1 < segments.size() && target >= from + segments.get(i)[1]; i++) {
+			from += segments.get(i)[1];
+		}
+		int run = Math.min(12, target - from);
+		if (tick < target - run || tick > target) {
+			seek(target - run);
+		}
+		MinecraftClient mc = MinecraftClient.getInstance();
+		boolean was = paused;
+		paused = false;
+		applyRate();
+		seeking = true;
+		try {
+			for (int i = 0; i < 40 && tick < target; i++) {
+				advance(1);
+				if (mc.world != null && mc.player != null) {
+					mc.world.tickEntities();
+				}
+			}
+		} finally {
+			seeking = false;
+			ended = false;
+			paused = was;
+			applyRate();
+		}
+	}
+
+	static boolean seeking;
+
+	// Another recording in the place of this one; the open screen stays.
+	static RewindPlayer switchTo(Path file) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		Screen screen = mc.currentScreen;
+		close();
+		if (mc.world != null) {
+			mc.disconnect(new net.minecraft.client.gui.screen.MessageScreen(net.minecraft.text.Text.literal("Velo Rewind")), false);
+		}
+		open(file, null);
+		if (screen != null && mc.world != null) {
+			mc.setScreen(screen);
+		}
+		return current;
 	}
 
 	void togglePause() {
@@ -1438,6 +1496,7 @@ final class RewindPlayer {
 	private static RewindEditorScreen testEditor;
 
 	static void testTick() {
+		StudioTest.tick();
 		if (PLAY_TEST == null) {
 			return;
 		}
@@ -1643,6 +1702,63 @@ final class RewindPlayer {
 
 	String name() {
 		return file.getFileName().toString().replaceFirst("\\.vrewind$", "");
+	}
+
+	// Rewind Studio: stands still / runs, without the clip-end jump of the pause button.
+	void hold(boolean on) {
+		if (paused != on) {
+			paused = on;
+			applyRate();
+		}
+	}
+
+	// Jumps like seek(), but lets everybody walk the last ticks: positions, limbs and heads are right at once instead of
+	// sliding there (they only move while the world runs, and a paused one doesn't).
+	void seekExact(int target) {
+		target = Math.max(0, Math.min(totalTicks, target));
+		int from = 0;
+		for (int i = 0; i + 1 < segments.size() && target >= from + segments.get(i)[1]; i++) {
+			from += segments.get(i)[1];
+		}
+		int run = Math.min(12, target - from);
+		if (tick < target - run || tick > target) {
+			seek(target - run);
+		}
+		Minecraft mc = Minecraft.getInstance();
+		boolean was = paused;
+		paused = false;
+		applyRate();
+		seeking = true;
+		try {
+			for (int i = 0; i < 40 && tick < target; i++) {
+				advance(1);
+				if (mc.level != null && mc.player != null) {
+					mc.level.tickEntities();
+				}
+			}
+		} finally {
+			seeking = false;
+			ended = false;
+			paused = was;
+			applyRate();
+		}
+	}
+
+	static boolean seeking;
+
+	// Another recording in the place of this one; the open screen stays.
+	static RewindPlayer switchTo(Path file) {
+		Minecraft mc = Minecraft.getInstance();
+		Screen screen = RewindCompat.screen(mc);
+		close();
+		if (mc.level != null) {
+			mc.disconnect(new net.minecraft.client.gui.screens.GenericMessageScreen(net.minecraft.network.chat.Component.literal("Velo Rewind")), false);
+		}
+		open(file, null);
+		if (screen != null && mc.level != null) {
+			mc.setScreen(screen);
+		}
+		return current;
 	}
 
 	void togglePause() {

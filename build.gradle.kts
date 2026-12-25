@@ -105,6 +105,12 @@ if (veloVulkan) {
 		}
 	}
 }
+// Rewind Studio's own core (studio/: project, animation, texts, faces, sound mix): plain Java without a game type, outside
+// src/ so that Stonecutter's renames leave it alone.
+if (sc.current.parsed >= "1.21.11") {
+	sourceSets["client"].java.srcDir(rootProject.file("studio/java"))
+}
+
 // Shader packs on Vulkan (shaderpack/, experimental): like vulkan/ outside src/ so Stonecutter never rewrites it.
 // 26.2 / 26.3 run them on the game's own Vulkan: part of the client source set, every build has them (Video Settings >
 // Shader Packs...). 26.1 needs Velo's own Vulkan renderer (dev builds only), so there it stays in the dev source set.

@@ -1,0 +1,514 @@
+package net.veloclient.velo.devbuild.rewind;
+
+//? if >=1.21.11 {
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.PostEffectProcessor;
+import net.minecraft.client.render.DefaultFramebufferSet;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.util.Identifier;
+import net.veloclient.velo.devbuild.rewind.studio.Look;
+import net.veloclient.velo.devbuild.rewind.studio.Transition;
+
+import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import java.util.function.Supplier;
+
+/**
+ * Rewind Studio's picture passes over the finished world frame: layers (pictures, texts, videos), transitions, looks and
+ * the shrinking of the frame into the editor's preview. Every pass of one frame has its own effect with its own textures,
+ * as their values are only read when the GPU gets to them. Render thread only, before the GUI is drawn.
+ */
+final class StudioPass {
+
+	private static final int MIXES = 7;
+	private static final int FIT = 7;
+	private static final int LOOKS = 4;
+	private static final int PARAMS = 128;
+
+	//? if >=26.3 {
+	/*private static final String SUFFIX = "_spirv";
+	*///?} else {
+	private static final String SUFFIX = "";
+	//?}
+	//? if <26.1 {
+	private static final net.minecraft.client.util.memory.ObjectPool POOL = new net.minecraft.client.util.memory.ObjectPool(3);
+	//?} else {
+	/*private static final com.mojang.blaze3d.resource.CrossFrameResourcePool POOL = new com.mojang.blaze3d.resource.CrossFrameResourcePool(3);
+	*///?}
+
+	private static final Slot[] SLOT_A = new Slot[MIXES + 1];
+	private static final Slot[] SLOT_B = new Slot[MIXES + 1];
+	private static final Picture[] MIX_VALUES = new Picture[MIXES + 1];
+	private static final Picture[] LOOK_VALUES = new Picture[LOOKS];
+	private static Picture nothing;
+	private static int mixAt;
+	private static int lookAt;
+	private static boolean used;
+	static volatile String problem;
+	private static int failures;
+
+	/** The part of the window that is the video: x, y, width, height, 0..1 from the top left. */
+	static double fx;
+	static double fy;
+	static double fw = 1;
+	static double fh = 1;
+
+	private StudioPass() {
+	}
+
+	// ---- pictures ----
+
+	/** A picture on the GPU, filled from the top row down. */
+	static final class Picture implements AutoCloseable {
+		NativeImageBackedTexture texture;
+		/** The texture's size; the picture may use only its top left part. */
+		int texW;
+		int texH;
+		int width;
+		int height;
+		boolean premultiplied;
+		private int[] pixels;
+		/** Not a picture but a copy of the whole window as it was: {@link #copyFrame}. */
+		net.veloclient.velo.client.gui.glass.SharpFrame.Tex frame;
+
+		boolean empty() {
+			return texture == null && frame == null;
+		}
+
+		private void size(int w, int h, boolean room) {
+			int tw = room ? (w + 63) / 64 * 64 : w;
+			int th = room ? (h + 63) / 64 * 64 : h;
+			boolean fits = texture != null && (room ? texW >= w && texH >= h && (long) texW * texH <= 3L * tw * th : texW == w && texH == h);
+			if (!fits) {
+				close();
+				texture = new NativeImageBackedTexture(() -> "velo studio", new NativeImage(tw, th, true));
+				texW = tw;
+				texH = th;
+			}
+			width = w;
+			height = h;
+		}
+
+		/** RGBA rows. */
+		void put(byte[] rgba, int w, int h) {
+			size(w, h, false);
+			premultiplied = false;
+			NativeImage image = texture.getImage();
+			//? if <26.1 {
+			long pointer = image.imageId();
+			//?} else {
+			/*long pointer = image.getPointer();
+			*///?}
+			org.lwjgl.system.MemoryUtil.memByteBuffer(pointer, w * h * 4).put(0, rgba, 0, w * h * 4);
+			texture.upload();
+		}
+
+		/** {@code room}: the size changes often - keep a bigger texture and use a part of it. */
+		void put(BufferedImage img, boolean room) {
+			int w = img.getWidth();
+			int h = img.getHeight();
+			size(w, h, room);
+			premultiplied = img.getType() == BufferedImage.TYPE_INT_ARGB_PRE;
+			int n = texW * texH;
+			if (pixels == null || pixels.length != n) {
+				pixels = new int[n];
+			}
+			boolean direct = premultiplied || img.getType() == BufferedImage.TYPE_INT_ARGB;
+			int[] src = direct ? ((DataBufferInt) img.getRaster().getDataBuffer()).getData() : img.getRGB(0, 0, w, h, null, 0, w);
+			for (int y = 0; y < texH; y++) {
+				int to = y * texW;
+				if (y >= h) {
+					java.util.Arrays.fill(pixels, to, to + texW, 0);
+					continue;
+				}
+				int from = y * w;
+				for (int x = 0; x < w; x++) {
+					int c = src[from + x];
+					pixels[to + x] = c & 0xFF00FF00 | (c & 0xFF) << 16 | c >>> 16 & 0xFF;
+				}
+				java.util.Arrays.fill(pixels, to + w, to + texW, 0);
+			}
+			NativeImage image = texture.getImage();
+			//? if <26.1 {
+			long pointer = image.imageId();
+			//?} else {
+			/*long pointer = image.getPointer();
+			*///?}
+			org.lwjgl.system.MemoryUtil.memIntBuffer(pointer, n).put(0, pixels, 0, n);
+			texture.upload();
+		}
+
+		@Override
+		public final void close() {
+			if (texture != null) {
+				texture.close();
+				texture = null;
+			}
+			if (frame != null) {
+				//? if <26.4 {
+				frame.close();
+				//?} else {
+				/*frame.textureView().close();
+				frame.gpu().close();
+				*///?}
+				frame = null;
+			}
+			pixels = null;
+		}
+	}
+
+	// ---- a texture place an effect reads from, showing whatever picture is in it ----
+
+	//? if <26.1 {
+	private static final class Slot extends net.minecraft.client.texture.AbstractTexture {
+		private final Supplier<Picture> now;
+		private final boolean smooth;
+
+		Slot(Supplier<Picture> now, boolean smooth) {
+			this.now = now;
+			this.smooth = smooth;
+		}
+
+		@Override
+		public com.mojang.blaze3d.textures.GpuTexture getGlTexture() {
+			Picture p = now.get();
+			return p.frame != null ? p.frame.getGlTexture() : p.texture.getGlTexture();
+		}
+
+		@Override
+		public com.mojang.blaze3d.textures.GpuTextureView getGlTextureView() {
+			Picture p = now.get();
+			return p.frame != null ? p.frame.getGlTextureView() : p.texture.getGlTextureView();
+		}
+
+		@Override
+		public net.minecraft.client.gl.GpuSampler getSampler() {
+			return com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().get(smooth ? com.mojang.blaze3d.textures.FilterMode.LINEAR
+					: com.mojang.blaze3d.textures.FilterMode.NEAREST);
+		}
+
+		@Override
+		public final void close() {
+		}
+	}
+	//?} else if <26.4 {
+	/*private static final class Slot extends net.minecraft.client.renderer.texture.AbstractTexture {
+		private final Supplier<Picture> now;
+		private final boolean smooth;
+
+		Slot(Supplier<Picture> now, boolean smooth) {
+			this.now = now;
+			this.smooth = smooth;
+		}
+
+		@Override
+		public com.mojang.blaze3d.textures.GpuTexture getTexture() {
+			Picture p = now.get();
+			return p.frame != null ? p.frame.getTexture() : p.texture.getTexture();
+		}
+
+		@Override
+		public com.mojang.blaze3d.textures.GpuTextureView getTextureView() {
+			Picture p = now.get();
+			return p.frame != null ? p.frame.getTextureView() : p.texture.getTextureView();
+		}
+
+		@Override
+		public com.mojang.blaze3d.textures.GpuSampler getSampler() {
+			return com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(smooth ? com.mojang.blaze3d.textures.FilterMode.LINEAR
+					: com.mojang.blaze3d.textures.FilterMode.NEAREST);
+		}
+
+		@Override
+		public final void close() {
+		}
+	}
+	*///?} else {
+	/*private static final class Slot implements net.minecraft.client.renderer.texture.TextureHandle {
+		private final Supplier<Picture> now;
+		private final boolean smooth;
+
+		Slot(Supplier<Picture> now, boolean smooth) {
+			this.now = now;
+			this.smooth = smooth;
+		}
+
+		@Override
+		public com.mojang.renderpearl.api.textures.GpuTextureView textureView() {
+			Picture p = now.get();
+			return p.frame != null ? p.frame.textureView() : p.texture.textureView();
+		}
+
+		@Override
+		public com.mojang.renderpearl.api.textures.GpuSampler sampler() {
+			return com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(smooth ? com.mojang.renderpearl.api.textures.FilterMode.LINEAR
+					: com.mojang.renderpearl.api.textures.FilterMode.NEAREST);
+		}
+	}
+	*///?}
+
+	private static final Picture[] IN_A = new Picture[MIXES + 1];
+	private static final Picture[] IN_B = new Picture[MIXES + 1];
+
+	private static void slot(String name, Supplier<Picture> now, boolean smooth, Slot[] keep, int i) {
+		Slot s = new Slot(now, smooth);
+		if (keep != null) {
+			keep[i] = s;
+		}
+		Identifier id = Identifier.of("velo-client", "textures/effect/" + name + ".png");
+		MinecraftClient.getInstance().getTextureManager().registerTexture(id, s);
+	}
+
+	private static void ready() {
+		if (nothing != null) {
+			return;
+		}
+		Picture none = new Picture();
+		none.put(new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB_PRE), false);
+		for (int i = 0; i <= MIXES; i++) {
+			int n = i;
+			MIX_VALUES[i] = values();
+			IN_A[i] = none;
+			IN_B[i] = none;
+			slot("studio_mix_" + i + "_a", () -> live(IN_A[n]), true, SLOT_A, i);
+			slot("studio_mix_" + i + "_b", () -> live(IN_B[n]), true, SLOT_B, i);
+			slot("studio_mix_" + i + "_p", () -> MIX_VALUES[n], false, null, i);
+		}
+		for (int i = 0; i < LOOKS; i++) {
+			int n = i;
+			LOOK_VALUES[i] = values();
+			slot("studio_look_" + i + "_p", () -> LOOK_VALUES[n], false, null, i);
+		}
+		nothing = none;
+	}
+
+	private static Picture live(Picture p) {
+		return p == null || p.empty() ? nothing : p;
+	}
+
+	private static Picture values() {
+		Picture p = new Picture();
+		p.put(new BufferedImage(PARAMS, 1, BufferedImage.TYPE_INT_ARGB), false);
+		return p;
+	}
+
+	// ---- values: 24 bits a pixel, -2048..2048 ----
+
+	private static void put(NativeImage image, int at, double v) {
+		int n = (int) Math.round((Math.max(-2047.9, Math.min(2047.9, v)) + 2048) * 4096);
+		image.setColorArgb(at, 0, 0xFF000000 | n & 0xFFFFFF);
+	}
+
+	private static void color(NativeImage image, int at, int rgb) {
+		image.setColorArgb(at, 0, 0xFF000000 | rgb & 0xFFFFFF);
+	}
+
+	private static void frame(NativeImage image) {
+		put(image, 4, fx);
+		put(image, 5, fy);
+		put(image, 6, fw);
+		put(image, 7, fh);
+	}
+
+	// ---- passes ----
+
+	/** Whether passes can run right now (never while textures and shaders are being reloaded). */
+	static boolean begin() {
+		if (failures > 20 || net.veloclient.velo.client.util.ClientCompat.reloadingResources()) {
+			return false;
+		}
+		mixAt = 0;
+		lookAt = 0;
+		used = false;
+		ready();
+		return true;
+	}
+
+	static void end() {
+		if (!used) {
+			return;
+		}
+		//? if <26.1 {
+		POOL.decrementLifespan();
+		//?} else {
+		/*POOL.endFrame();
+		*///?}
+	}
+
+	private static void run(String name) {
+		used = true;
+		try {
+			MinecraftClient client = MinecraftClient.getInstance();
+			var id = Identifier.of("velo-client", name + SUFFIX);
+			PostEffectProcessor effect = client.getShaderLoader().loadPostEffect(id, DefaultFramebufferSet.MAIN_ONLY);
+			if (effect == null) {
+				failures++;
+				problem = "The effect " + name + " didn't load";
+				return;
+			}
+			//? if <26.1 {
+			effect.render(client.getFramebuffer(), POOL);
+			//?} else if <26.2 {
+			/*effect.process(client.getMainRenderTarget(), POOL);
+			*///?} else {
+			/*effect.process(client.gameRenderer.mainRenderTarget(), POOL);
+			*///?}
+		} catch (Throwable t) {
+			failures++;
+			problem = String.valueOf(t.getMessage());
+			org.slf4j.LoggerFactory.getLogger("Velo Rewind").warn("Rewind Studio: the pass {} failed", name, t);
+		}
+	}
+
+	/** Where and how a layer lies over the frame. Lengths are in heights of the frame. */
+	static final class Place {
+		double x = 0.5;
+		double y = 0.5;
+		double w = 1;
+		double h = 1;
+		double rot;
+		double opacity = 1;
+		int blend;
+		double radius;
+		double cropL;
+		double cropT;
+		double cropR;
+		double cropB;
+		double key;
+		int keyColor;
+		double bright = 1;
+		double sat = 1;
+		boolean flip;
+		double tiltX;
+		double tiltY;
+		/** How narrow the tilt makes it. */
+		double turnX = 1;
+		double turnY = 1;
+		double blur;
+	}
+
+	/** Keeps the window's picture as it is now in {@code into} (made or resized as needed): a side of a transition. */
+	static Picture copyFrame(Picture into) {
+		var main = net.veloclient.velo.client.gui.glass.SharpFrame.main();
+		if (main == null) {
+			return into;
+		}
+		int w = main.getWidth(0);
+		int h = main.getHeight(0);
+		Picture p = into == null ? new Picture() : into;
+		var device = com.mojang.blaze3d.systems.RenderSystem.getDevice();
+		if (p.frame == null || p.width != w || p.height != h) {
+			p.close();
+			//? if <26.3 {
+			int use = com.mojang.blaze3d.textures.GpuTexture.USAGE_COPY_DST | com.mojang.blaze3d.textures.GpuTexture.USAGE_TEXTURE_BINDING;
+			//?} else {
+			/*int use = com.mojang.renderpearl.api.textures.GpuTexture.USAGE_COPY_DST | com.mojang.renderpearl.api.textures.GpuTexture.USAGE_TEXTURE_BINDING;
+			*///?}
+			p.frame = new net.veloclient.velo.client.gui.glass.SharpFrame.Tex(device.createTexture(() -> "velo studio frame", use, main.getFormat(), w, h, 1, 1));
+			p.width = p.texW = w;
+			p.height = p.texH = h;
+		}
+		device.createCommandEncoder().copyTextureToTexture(main, p.frame.gpu(), 0, 0, 0, 0, 0, w, h);
+		return p;
+	}
+
+	private static int source(Picture p, int slot) {
+		return p == null ? 0 : p.frame != null ? slot + 2 : slot;
+	}
+
+	static void layer(Picture p, Place at, double aspect) {
+		if (p == null || p.texture == null || at.opacity <= 0.001 || at.w <= 0 || at.h <= 0) {
+			return;
+		}
+		int i = mixAt++ % MIXES;
+		IN_A[i] = p;
+		NativeImage v = MIX_VALUES[i].texture.getImage();
+		double x = at.x;
+		double y = at.y;
+		double w = at.w;
+		double h = at.h;
+		if (p.texW != p.width || p.texH != p.height) {
+			// only a part of the texture is the picture: the whole of it, moved so that the part sits right
+			w = at.w * p.texW / p.width;
+			h = at.h * p.texH / p.height;
+			double dx = (w - at.w) / 2 * (at.flip ? -1 : 1);
+			double dy = (h - at.h) / 2;
+			double a = Math.toRadians(at.rot);
+			x += (Math.cos(a) * dx - Math.sin(a) * dy) / aspect;
+			y += Math.sin(a) * dx + Math.cos(a) * dy;
+		}
+		put(v, 0, 0);
+		frame(v);
+		double[] values = {x, y, w * at.turnX, h * at.turnY, at.rot, at.opacity, at.blend, at.radius, at.cropL, at.cropT, at.cropR, at.cropB, at.key};
+		for (int k = 0; k < values.length; k++) {
+			put(v, 12 + k, values[k]);
+		}
+		color(v, 25, at.keyColor);
+		put(v, 26, at.bright);
+		put(v, 27, at.sat);
+		put(v, 28, at.flip ? 1 : 0);
+		put(v, 29, at.tiltX);
+		put(v, 30, at.tiltY);
+		put(v, 31, p.premultiplied ? 1 : 0);
+		put(v, 32, at.blur);
+		MIX_VALUES[i].texture.upload();
+		run("studio_mix_" + i);
+	}
+
+	/** Sides: null = the frame itself. {@code values} as from {@link Transition#sample}. */
+	static void transition(Picture a, Picture b, double seed, double[] values) {
+		int i = mixAt++ % MIXES;
+		IN_A[i] = a;
+		IN_B[i] = b;
+		NativeImage v = MIX_VALUES[i].texture.getImage();
+		put(v, 0, 1);
+		put(v, 1, source(a, 1));
+		put(v, 2, source(b, 2));
+		put(v, 3, seed);
+		frame(v);
+		for (int k = 0; k < values.length; k++) {
+			if ("flash_color".equals(Transition.PARAMS.get(k).id())) {
+				color(v, 12 + k, (int) values[k]);
+			} else {
+				put(v, 12 + k, values[k]);
+			}
+		}
+		MIX_VALUES[i].texture.upload();
+		run("studio_mix_" + i);
+	}
+
+	/** {@code values} in the order of {@link Look#PARAMS}. */
+	static void look(double time, double seed, double scale, double[] values) {
+		int i = lookAt++ % LOOKS;
+		NativeImage v = LOOK_VALUES[i].texture.getImage();
+		put(v, 0, time % 1000);
+		put(v, 1, seed);
+		put(v, 2, scale);
+		frame(v);
+		for (int k = 0; k < values.length; k++) {
+			if (Look.PARAMS.get(k).type() == net.veloclient.velo.devbuild.rewind.studio.Param.Type.COLOR) {
+				color(v, 8 + k, (int) values[k]);
+			} else {
+				put(v, 8 + k, values[k]);
+			}
+		}
+		LOOK_VALUES[i].texture.upload();
+		run("studio_look_" + i);
+	}
+
+	/** Shows the finished frame inside a part of the window (0..1) on a plain colour. */
+	static void fit(double x, double y, double w, double h, int color) {
+		NativeImage v = MIX_VALUES[FIT].texture.getImage();
+		put(v, 0, 2);
+		frame(v);
+		put(v, 12, x);
+		put(v, 13, y);
+		put(v, 14, w);
+		put(v, 15, h);
+		color(v, 16, color);
+		MIX_VALUES[FIT].texture.upload();
+		run("studio_mix_" + FIT);
+	}
+}
+//?}

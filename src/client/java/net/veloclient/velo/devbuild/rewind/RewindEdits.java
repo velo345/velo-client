@@ -32,6 +32,15 @@ public final class RewindEdits {
 			new Property("cam_pitch", "Pitch", "Camera", -90, 90, 0.5, 0, "°"),
 			new Property("cam_roll", "Roll", "Camera", -180, 180, 0.5, 0, "°"),
 			new Property("fov", "FOV", "Camera", 10, 150, 1, 70, "°"),
+			new Property("cam_shake", "Shake", "Camera", 0, 3, 0.02, 0, ""),
+			new Property("cam_shake_speed", "Shake speed", "Camera", 0.2, 20, 0.1, 5, ""),
+			new Property("view_dist", "Distance", "View", 0.2, 60, 0.05, 3.6, ""),
+			new Property("view_height", "Height", "View", -30, 40, 0.05, 0.7, ""),
+			new Property("view_side", "Sideways", "View", -30, 30, 0.05, 0, ""),
+			new Property("view_turn", "Turn", "View", -720, 720, 0.5, 0, "°"),
+			new Property("view_spin", "Orbit speed", "View", -360, 360, 1, 24, "°/s"),
+			new Property("view_aim", "Aim height", "View", -10, 10, 0.05, 0, ""),
+			new Property("view_smooth", "Softness", "View", 0, 8, 0.05, 1, ""),
 			new Property("speed", "Speed", "Playback", 0.1, 8, 0.05, 1, "x"),
 			new Property("time", "Time of day", "World", 0, 24000, 50, 6000, ""),
 			new Property("rain", "Rain", "World", 0, 1, 0.05, 0, ""),
@@ -152,6 +161,9 @@ public final class RewindEdits {
 		public Map<String, List<String>> hideParts = new LinkedHashMap<>();
 		/** No name tags, score lines or name holograms on anyone in this clip. */
 		public boolean hideNames;
+		/** Rewind Studio: what films the clip (StudioCamera.VIEWS, null = automatic) and whom it goes with (UUID, null = who recorded it). */
+		public String view;
+		public String viewOf;
 		/** One of {@link #BACKGROUNDS} (null = World). */
 		public String background;
 
@@ -218,7 +230,13 @@ public final class RewindEdits {
 		}
 	}
 
+	/** Set while Rewind Studio plays: the clip of the item under the playhead. */
+	public transient Clip override;
+
 	public Clip clip() {
+		if (override != null) {
+			return override;
+		}
 		return clips.get(selected);
 	}
 }

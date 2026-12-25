@@ -35,7 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Draws texts: letters as outlines, laid out in em units around the text's middle, then filled, outlined, shaded and lit
  * with Java2D. The same outlines are what the 3D texts are cut from.
  */
-public final class TextRaster {
+public final class TypeRaster {
 
 	/** One letter: its outline around its own middle, where that middle sits (em, y down) and which piece it belongs to. */
 	public record Glyph(Shape shape, double x, double y, double turn, int letter, int word, int line) {
@@ -72,7 +72,7 @@ public final class TextRaster {
 
 	public static volatile Files files = id -> {
 		int c = id.indexOf(':');
-		return TextRaster.class.getResourceAsStream("/assets/" + id.substring(0, c) + "/" + id.substring(c + 1));
+		return TypeRaster.class.getResourceAsStream("/assets/" + id.substring(0, c) + "/" + id.substring(c + 1));
 	};
 
 	/** Fonts that come with the client, by the name the user sees. */
@@ -95,7 +95,7 @@ public final class TextRaster {
 	private static final FontRenderContext FRC = new FontRenderContext(null, true, true);
 	private static final double UNIT = 100;
 
-	private TextRaster() {
+	private TypeRaster() {
 	}
 
 	/** Every font there is: the client's own first, then the computer's. */
@@ -175,12 +175,12 @@ public final class TextRaster {
 
 	// ---- layout ----
 
-	public static Layout layout(TextStyle s, Anim a, double t, String shown) {
-		double spacing = a.get(TextStyle.param("spacing"), t);
-		double lineHeight = a.get(TextStyle.param("line"), t);
-		double slant = a.get(TextStyle.param("slant"), t);
-		double arc = a.get(TextStyle.param("arc"), t);
-		int align = (int) a.get(TextStyle.param("align"), t);
+	public static Layout layout(TypeStyle s, Anim a, double t, String shown) {
+		double spacing = a.get(TypeStyle.param("spacing"), t);
+		double lineHeight = a.get(TypeStyle.param("line"), t);
+		double slant = a.get(TypeStyle.param("slant"), t);
+		double arc = a.get(TypeStyle.param("arc"), t);
+		int align = (int) a.get(TypeStyle.param("align"), t);
 		boolean game = "Minecraft".equals(s.font);
 		Font f = font(s.font);
 		String[] lines = shown.split("\n", -1);
@@ -272,7 +272,7 @@ public final class TextRaster {
 	// ---- drawing ----
 
 	/** The pose of one letter from its way in, its way out and the endless movement. */
-	public static Items.Pose pose(TextStyle s, Anim a, StudioProject.InOut in, StudioProject.InOut out, Layout l, Glyph g, double t, double length) {
+	public static Items.Pose pose(TypeStyle s, Anim a, StudioProject.InOut in, StudioProject.InOut out, Layout l, Glyph g, double t, double length) {
 		Items.Pose p = new Items.Pose();
 		if (in != null && !in.none() && t < in.seconds) {
 			merge(p, Items.pose(in, new StudioProject.InOut(), t, 1e9, Layout.index(g, in.unit), l.count(in.unit)));
@@ -281,7 +281,7 @@ public final class TextRaster {
 			merge(p, Items.pose(new StudioProject.InOut(), out, t, length, Layout.index(g, out.unit), l.count(out.unit)));
 		}
 		if (s.loop != null && !"None".equals(s.loop)) {
-			TextStyle.loop(s.loop, p, g.letter, l.letters, t, a.get(TextStyle.param("loop_power"), t), a.get(TextStyle.param("loop_speed"), t));
+			TypeStyle.loop(s.loop, p, g.letter, l.letters, t, a.get(TypeStyle.param("loop_power"), t), a.get(TypeStyle.param("loop_speed"), t));
 		}
 		return p;
 	}
@@ -296,9 +296,9 @@ public final class TextRaster {
 	}
 
 	/** Whether the letters move by themselves (the picture then changes every frame). */
-	public static boolean moving(TextStyle s, Anim a, StudioProject.InOut in, StudioProject.InOut out, double t, double length) {
+	public static boolean moving(TypeStyle s, Anim a, StudioProject.InOut in, StudioProject.InOut out, double t, double length) {
 		return s.loop != null && !"None".equals(s.loop) || in != null && !in.none() && t < in.seconds || out != null && !out.none() && t > length - out.seconds
-				|| (int) a.get(TextStyle.param("fill"), t) != 0 && a.get(TextStyle.param("fill_move"), t) != 0;
+				|| (int) a.get(TypeStyle.param("fill"), t) != 0 && a.get(TypeStyle.param("fill_move"), t) != 0;
 	}
 
 	/** What a letter sits on for a unit: the middle its scaling and turning goes around. */
@@ -337,7 +337,7 @@ public final class TextRaster {
 	}
 
 	/** The unit whose middle letters turn around right now. */
-	public static double[][] around(TextStyle s, Layout l, StudioProject.InOut in, StudioProject.InOut out, double t, double length) {
+	public static double[][] around(TypeStyle s, Layout l, StudioProject.InOut in, StudioProject.InOut out, double t, double length) {
 		String unit = in != null && !in.none() && t < in.seconds ? in.unit : out != null && !out.none() && t > length - out.seconds ? out.unit
 				: List.of("Float", "Shake", "Pulse", "Swing", "Heartbeat").contains(s.loop) ? "All" : "Letter";
 		return "Letter".equals(unit) ? null : middlesWithUnit(l, unit);
@@ -358,7 +358,7 @@ public final class TextRaster {
 	 * @param em    font size in pixels
 	 * @param maxW  biggest picture, in pixels
 	 */
-	public static Result draw(TextStyle s, Anim a, StudioProject.InOut in, StudioProject.InOut out, double t, double length, double project, double em,
+	public static Result draw(TypeStyle s, Anim a, StudioProject.InOut in, StudioProject.InOut out, double t, double length, double project, double em,
 			int maxW, int maxH) {
 		String shown = s.shown(a, t, length, project);
 		Layout l = layout(s, a, t, shown);
@@ -447,7 +447,7 @@ public final class TextRaster {
 	}
 
 	private static double v(Anim a, String id, double t) {
-		return a.get(TextStyle.param(id), t);
+		return a.get(TypeStyle.param(id), t);
 	}
 
 	private static double alphaOf(float[] alpha) {
@@ -518,7 +518,7 @@ public final class TextRaster {
 		to.setComposite(AlphaComposite.SrcOver);
 	}
 
-	private static void fill(Graphics2D to, int w, int h, double x0, double y0, TextStyle s, Anim a, double t, Layout l, double em, Shape[] shapes, float[] alpha,
+	private static void fill(Graphics2D to, int w, int h, double x0, double y0, TypeStyle s, Anim a, double t, Layout l, double em, Shape[] shapes, float[] alpha,
 			double[] hue) {
 		BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE);
 		Graphics2D g = graphics(img, x0, y0);

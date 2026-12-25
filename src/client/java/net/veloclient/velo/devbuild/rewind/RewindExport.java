@@ -79,6 +79,7 @@ public final class RewindExport {
 
 	public static void beforeGui() {
 		beforeGuiSeen = System.nanoTime();
+		Studio.beforeGui();
 		if (state == State.RENDERING && !(live && liveHud)) {
 			frame();
 		}
@@ -107,7 +108,7 @@ public final class RewindExport {
 		if (exact && state == State.RENDERING) {
 			return (long) virtualMs;
 		}
-		return realMs;
+		return StudioExport.clock(realMs);
 	}
 
 	// System.nanoTime() for cosmetic effects (kill FX, emotes): follows the virtual clock while an exact export renders, so they play at video speed.
@@ -171,7 +172,7 @@ public final class RewindExport {
 	}
 
 	static boolean busy() {
-		return state == State.PREPARING || state == State.RENDERING || state == State.FINISHING;
+		return state == State.PREPARING || state == State.RENDERING || state == State.FINISHING || StudioExport.active();
 	}
 
 	// When the export last made progress: an export that stopped moving (the replay closed under it, FFmpeg never
@@ -236,7 +237,7 @@ public final class RewindExport {
 				audioUsed = null;
 				// what the speakers play can only be recorded in real time; everything else renders frame by frame
 				exact = !(audioMode.equals(AUDIO_MODES.get(0)) && RewindAudio.loopbackAvailable());
-				virtualMs = net.minecraft.util.Util.getMeasuringTimeMs();
+				virtualMs = StudioExport.clock(net.minecraft.util.Util.getMeasuringTimeMs());
 				exportSample = -1;
 				RewindSound.exporting = exact;
 				state = State.RENDERING;
@@ -688,6 +689,7 @@ public final class RewindExport {
 
 	public static void beforeGui() {
 		beforeGuiSeen = System.nanoTime();
+		Studio.beforeGui();
 		if (state == State.RENDERING && !(live && liveHud)) {
 			frame();
 		}
@@ -716,7 +718,7 @@ public final class RewindExport {
 		if (exact && state == State.RENDERING) {
 			return (long) virtualMs;
 		}
-		return realMs;
+		return StudioExport.clock(realMs);
 	}
 
 	// System.nanoTime() for cosmetic effects (kill FX, emotes): follows the virtual clock while an exact export renders, so they play at video speed.
@@ -780,7 +782,7 @@ public final class RewindExport {
 	}
 
 	static boolean busy() {
-		return state == State.PREPARING || state == State.RENDERING || state == State.FINISHING;
+		return state == State.PREPARING || state == State.RENDERING || state == State.FINISHING || StudioExport.active();
 	}
 
 	// When the export last made progress: an export that stopped moving (the replay closed under it, FFmpeg never
@@ -845,7 +847,7 @@ public final class RewindExport {
 				audioUsed = null;
 				// what the speakers play can only be recorded in real time; everything else renders frame by frame
 				exact = !(audioMode.equals(AUDIO_MODES.get(0)) && RewindAudio.loopbackAvailable());
-				virtualMs = net.minecraft.util.Util.getMillis();
+				virtualMs = StudioExport.clock(net.minecraft.util.Util.getMillis());
 				exportSample = -1;
 				RewindSound.exporting = exact;
 				state = State.RENDERING;

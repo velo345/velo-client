@@ -64,8 +64,8 @@ public final class Scene {
 		}
 	}
 
-	public static final class Text3D extends Thing {
-		public TextStyle text = new TextStyle();
+	public static final class Type3D extends Thing {
+		public TypeStyle text = new TypeStyle();
 		public StudioProject.InOut inAnim = new StudioProject.InOut();
 		public StudioProject.InOut outAnim = new StudioProject.InOut();
 
@@ -84,7 +84,7 @@ public final class Scene {
 
 	public Map<String, Actor> actors = new LinkedHashMap<>();
 	public List<Build> builds = new ArrayList<>();
-	public List<Text3D> texts = new ArrayList<>();
+	public List<Type3D> texts = new ArrayList<>();
 	public List<Light> lights = new ArrayList<>();
 
 	private static final double FAR = 3e7;
@@ -144,7 +144,7 @@ public final class Scene {
 				Param.num("light", "Lights the area", "Light", 0, 15, 1, 0, ""),
 				Param.pct("shining", "Shines itself", "Light", 0),
 				Param.pct("opacity", "Opacity", "Look", 1)));
-		for (Param p : TextStyle.PARAMS) {
+		for (Param p : TypeStyle.PARAMS) {
 			if (!p.id().equals("size")) {
 				l.add(p);
 			}

@@ -5,7 +5,7 @@
     "passes": [
         {
             "vertex_shader": "minecraft:core/screenquad",
-            "fragment_shader": "velo-client:post/velo_studio_look",
+            "fragment_shader": "velo-client:post/velo_studio_look_spirv",
             "inputs": [
                 {
                     "sampler_name": "In",
@@ -14,7 +14,7 @@
                 },
                 {
                     "sampler_name": "Params",
-                    "location": "velo-client:studio_params_look",
+                    "location": "velo-client:studio_look_3_p",
                     "width": 128,
                     "height": 1,
                     "bilinear": false

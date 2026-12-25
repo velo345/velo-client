@@ -60,7 +60,7 @@ public final class Items {
 				l.addAll(List.of(COLOR, COLOR2, COLOR_ANGLE));
 			}
 			if (k == StudioProject.Kind.TEXT) {
-				l.addAll(TextStyle.PARAMS);
+				l.addAll(TypeStyle.PARAMS);
 			}
 			if (k.visual()) {
 				for (Param p : LAYER) {
