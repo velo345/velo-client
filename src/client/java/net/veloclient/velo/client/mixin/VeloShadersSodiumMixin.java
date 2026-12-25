@@ -18,14 +18,18 @@ import java.nio.ByteBuffer;
  * ({@code u_Globals}, 184 bytes used of a 256-byte slot). The spare tail from offset 192 carries
  * the first 64 bytes of Velo's shader data (VeloSun, VeloCam, VeloSky, VeloPack) - the pack's
  * {@code sodium:globals.glsl} declares them there. Copied from this frame's vanilla Globals data.
+ *
+ * <p>Sodium 0.9.4 added a vec3 camera offset and uses 200 bytes: only 56 are left, so there the sky colour and rain
+ * go in one int at 200 (8 bits each) and VeloSun, VeloCam, VeloPack follow at 208, 224, 240.
  */
 @Pseudo
 //? if >=26.2 {
 /*@Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.UniformBufferManager$GlobalUniforms", remap = false)
 public abstract class VeloShadersSodiumMixin {
 
+	// 0 unknown yet, 1 Sodium up to 0.9.3, 2 Sodium 0.9.4+ (camera offset).
 	@Unique
-	private static final int VELO_OFFSET = 192;
+	private static int velo$layout;
 	@Unique
 	private static int velo$start;
 
@@ -39,27 +43,57 @@ public abstract class VeloShadersSodiumMixin {
 		if (!VeloShadersModule.active()) {
 			return; // shaders off: Sodium's own shader never reads it
 		}
-		int at = velo$start + VELO_OFFSET;
-		// Sodium's builder stops the limit at its own 184 bytes; the mapped slot is the whole 256-byte block
+		if (velo$layout == 0) {
+			velo$layout = velo$hasCameraOffset(getClass()) ? 2 : 1;
+		}
+		boolean packedSky = velo$layout == 2;
+		int at = velo$start + (packedSky ? 200 : 192);
+		// Sodium's builder stops the limit at its own data; the mapped slot is the whole 256-byte block
 		// (capacity), and that is the range bound to the shader. Never past it - that's the next slot.
-		if (at + 64 > buffer.capacity()) {
+		if (velo$start + 256 > buffer.capacity()) {
 			return;
 		}
 		int limit = buffer.limit();
 		buffer.limit(buffer.capacity());
 		float[] f = VeloShadersModule.FRAME_FLOATS;
-		for (int i = 0; i < 12; i++) {
-			buffer.putFloat(at + i * 4, f[i]);
+		int packs;
+		if (packedSky) {
+			buffer.putInt(at, velo$unorm8(f[8]) | velo$unorm8(f[9]) << 8 | velo$unorm8(f[10]) << 16 | velo$unorm8(f[11]) << 24);
+			for (int i = 0; i < 8; i++) {
+				buffer.putFloat(at + 8 + i * 4, f[i]);
+			}
+			packs = at + 40;
+		} else {
+			for (int i = 0; i < 12; i++) {
+				buffer.putFloat(at + i * 4, f[i]);
+			}
+			packs = at + 48;
 		}
 		int[] p = VeloShadersModule.FRAME_PACKS;
 		for (int i = 0; i < 4; i++) {
-			buffer.putInt(at + 48 + i * 4, p[i]);
+			buffer.putInt(packs + i * 4, p[i]);
 		}
 		if (VeloShadowMap.rendering) {
 			// flag 16: the shadow pass - the chunk shader skips its lighting and colour work
-			buffer.putInt(at + 48 + 12, p[3] | (16 << 24));
+			buffer.putInt(packs + 12, p[3] | (16 << 24));
 		}
 		buffer.limit(limit);
+	}
+
+	@Unique
+	private static int velo$unorm8(float v) {
+		return Math.round(Math.max(0f, Math.min(1f, v)) * 255f);
+	}
+
+	// Sodium 0.9.4 put a vec3 camera offset after the fog colour (the pack's globals.glsl switches on its missing USE_FOG).
+	@Unique
+	private static boolean velo$hasCameraOffset(Class<?> uniforms) {
+		try {
+			uniforms.getDeclaredField("cameraOffsetX");
+			return true;
+		} catch (NoSuchFieldException e) {
+			return false;
+		}
 	}
 }
 *///?} else {
