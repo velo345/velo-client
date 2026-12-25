@@ -17,7 +17,11 @@ public final class TitleKit {
 
 	/** A sheet at rest, and the same with a finger's weight of white in it. */
 	public static final int SHEET = 0x9411131A;
-	private static final int RED = 0xFFE8283C;
+	/** The red glass of the title and escape screen: the logo's deep red, and the light it catches on its top edge. */
+	public static final int GLASS = 0x6E0A1F;
+	public static final int RED_GLOW = 0xC4142E;
+	public static final int GLASS_EDGE = 0x55FF6674;
+	private static final int RED = 0xFFEE243E;
 
 	/** True while a page is drawing cards straight onto the title's place: faint white fills become dark glass then. */
 	public static boolean floating;
@@ -59,7 +63,7 @@ public final class TitleKit {
 	public static void sheet(DrawContext context, int x, int y, int w, int h, float radius, int fill) {
 		VeloDraw.fillRounded(context, x, y, w, h, radius, fill);
 		float line = 1f / Math.max(1, ClientCompat.guiScale());   // one screen pixel
-		VeloDraw.fillRounded(context, x + radius, (float) y, w - 2 * radius, line, 0f, 0x1EFFFFFF);
+		VeloDraw.fillRounded(context, x + radius, (float) y, w - 2 * radius, line, 0f, GLASS_EDGE);
 	}
 
 	/** The corner radius of the title's big rows. */
@@ -93,7 +97,7 @@ public final class TitleKit {
 		float round = Math.min(r[3] / 2f, radius());
 		float fade = alpha / 255f;
 		int accent = accent() & 0x00FFFFFF;
-		sheet(context, r[0], r[1], r[2], r[3], round, on ? Math.round(0xD8 * fade) << 24 | accent : Math.round(0x94 * fade) << 24 | 0x11131A);
+		sheet(context, r[0], r[1], r[2], r[3], round, on ? Math.round(0xD8 * fade) << 24 | accent : Math.round(0x94 * fade) << 24 | GLASS);
 		if (grow > 0.01f) {
 			VeloDraw.fillRounded(context, r[0], r[1], r[2], r[3], round, Math.round(0x90 * grow * fade) << 24 | accent);
 		}
@@ -122,7 +126,7 @@ public final class TitleKit {
 		float radius = Math.min(h / 2f, m(14));
 		int accent = accent() & 0xFFFFFF;
 		boolean main = primary && widget.active;
-		sheet(context, x, y, w, h, radius, !widget.active ? 0x9C11131A : main ? 0xE6000000 | accent : 0xC011131A);
+		sheet(context, x, y, w, h, radius, !widget.active ? 0x9C000000 | 0x2A1016 : main ? 0xE6000000 | accent : 0xB0000000 | GLASS);
 		if (grow > 0.01f) {
 			VeloDraw.fillRounded(context, x, y, w, h, radius, Math.round(grow * (main ? 0x2A : 0x1A)) << 24 | 0xFFFFFF);
 			if (!main) {
@@ -139,7 +143,7 @@ public final class TitleKit {
 				int tx = x + (w - tw) / 2, ty = y - 15 - Math.round((1f - grow) * 3f);
 				tx = Math.max(2, tx);
 				int alpha = Math.round(grow * 255);
-				VeloDraw.fillRounded(context, tx, ty, tw, 13, 4f, Math.round(grow * 0xF0) << 24 | 0x11131A);
+				VeloDraw.fillRounded(context, tx, ty, tw, 13, 4f, Math.round(grow * 0xF0) << 24 | 0x3A0A14);
 				if (alpha > 8) {
 					MenuKit.text(context, renderer, tip, tx + 5, ty + 3, alpha << 24 | 0xFFFFFF);
 				}

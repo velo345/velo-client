@@ -191,6 +191,11 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 				return;
 			}
 		}
+		if (keycaps()) {
+			net.veloclient.velo.client.hud.HudLook.legendCentred(context, net.veloclient.velo.client.hud.HudLook.legend(shortKeyLabel(binding)),
+					x + kw / 2f, y + kh / 2f, kw - 4f, 0xFFFFFFFF);
+			return;
+		}
 		int textColor = style.equals("Minecraft") && pressed ? 0xFF3F3F3F : 0xFFFFFFFF;
 		boolean hudFont = net.veloclient.velo.client.hud.HudLook.on() && !style.equals("Minecraft");
 		String font = hudFont ? net.veloclient.velo.client.hud.HudLook.font() : "";

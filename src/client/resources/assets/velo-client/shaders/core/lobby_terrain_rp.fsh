@@ -70,10 +70,12 @@ float sunlight(vec3 p, vec3 n) {
     }
     p += n * 0.07;
     float height = dot(p, ShadowS.xyz) + 0.06;
+    // each texel is compared with the height of THIS surface under it, else flat ground shades itself in slanted bands
+    vec2 slope = vec2(dot(n, ShadowU.xyz), dot(n, ShadowV.xyz)) / (max(dot(n, ShadowS.xyz), 0.2) * ShadowS.w * vec2(textureSize(ShadowMap, 0)));
     vec2 at = (vec2(dot(p, ShadowU.xyz) - ShadowU.w, dot(p, ShadowV.xyz) - ShadowV.w) * ShadowS.w + 0.5) * vec2(textureSize(ShadowMap, 0));
     int span = int(Kind.y);
     if (span < 2) {
-        return mapLit(ivec2(floor(at)), height);
+        return mapLit(ivec2(floor(at)), height - dot(floor(at) + 0.5 - at, slope));
     }
     // a box of texels with weighted edges: soft and free of steps
     vec2 base = floor(at - 0.5);
@@ -83,7 +85,7 @@ float sunlight(vec3 p, vec3 n) {
         float wy = y == -1 ? 1.0 - part.y : y == 2 ? part.y : 1.0;
         for (int x = -1; x <= 2; x++) {
             float wx = x == -1 ? 1.0 - part.x : x == 2 ? part.x : 1.0;
-            sum += wx * wy * mapLit(ivec2(base) + ivec2(x, y), height);
+            sum += wx * wy * mapLit(ivec2(base) + ivec2(x, y), height - dot(base + vec2(x, y) + 0.5 - at, slope));
         }
     }
     return sum / 9.0;
@@ -120,6 +122,12 @@ void main() {
     }
 #ifdef CUTOUT
     if (tex.a < 0.5) {
+        discard;
+    }
+#endif
+#if defined(CUTOUT) && !defined(FIGURE)
+    // a plant or leaf block right in front of the lens is only a wall of giant texels: the whole block of it goes
+    if (distance(cell + 0.5, Camera.xyz) < 3.5) {
         discard;
     }
 #endif

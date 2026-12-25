@@ -659,7 +659,7 @@ public final class TitleMenu {
 		RESTYLED.add(widget);
 	}
 
-	private static final int RED = 0xFFE8283C;
+	private static final int RED = 0xFFEE243E;
 
 	// The D1 mockup was drawn at 1600x900: everything here is in its pixels, times u (GUI units per mockup pixel). The
 	// text has its own fonts per size step (deckK: 8, 9, 10, 12 tenths) and GUI scale, so glyphs stay 1:1 on screen.

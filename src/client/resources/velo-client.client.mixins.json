@@ -17,6 +17,7 @@
 		"TabListCacheMixin",
 		"BlockOutlineCancelMixin",
 		"CameraFreeLookMixin",
+		"LiveStageEntityMixin",
 		"ChatHudMixin",
 		"ChatRefreshThreadMixin",
 		"ClientConnectionMixin",

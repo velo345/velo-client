@@ -919,7 +919,7 @@ fn ping_address(ui: &mut Ui, host: String, port: u16, row: PingRow, current: imp
     });
 }
 
-/// Width a MOTD line may take before its font shrinks: the game's 45 characters at 13 px.
+/// Width a MOTD line may take before its font shrinks.
 const MOTD_WIDTH: f64 = 390.0;
 
 fn motd_box(ui: &mut Ui, children: &[NodeId]) -> NodeId {
@@ -968,14 +968,15 @@ fn motd_split(segments: &[Segment]) -> Vec<(bool, Vec<Segment>)> {
         .collect()
 }
 
-/// One row per MOTD line, each segment its own styled `Text` run with Minecraft's quarter-brightness shadow.
+/// One row per MOTD line, each segment its own styled `Text` run. In the UI font: a pixel font smears at any size that
+/// is no whole multiple of its grid.
 fn motd_lines(ui: &mut Ui, segments: &[Segment]) -> Vec<NodeId> {
     motd_split(segments)
         .into_iter()
         .map(|(centred, line)| {
             let chars: usize = line.iter().map(|s| s.text.chars().count()).sum();
-            // Monocraft is two thirds of its size wide per character
-            let size = (MOTD_WIDTH * 1.5 / chars.max(1) as f64).clamp(9.0, 13.0);
+            // the UI font is a little over half its size wide per character
+            let size = (MOTD_WIDTH * 1.7 / chars.max(1) as f64).clamp(10.0, 13.0);
             let runs: Vec<NodeId> = line.iter().map(|segment| motd_run(ui, segment, size)).collect();
             let row = ui.hbox(0.0, &runs);
             ui.set_alignment(row, if centred { Pos::Center } else { Pos::CenterLeft });
@@ -994,12 +995,13 @@ fn motd_run(ui: &mut Ui, segment: &Segment, size: f64) -> NodeId {
     ui.set_style(
         text,
         &format!(
-            "-fx-font-family: 'Monocraft'; -fx-font-size: {size:.2}px; -fx-font-weight: {}; -fx-font-style: {};",
+            "-fx-font-family: '{}'; -fx-font-size: {size:.2}px; -fx-font-weight: {}; -fx-font-style: {};",
+            // only the SemiBold face is its own family; "Onest" is Regular, or SemiBold when bold
+            if segment.bold { "Onest" } else { "Onest SemiBold" },
             if segment.bold { "bold" } else { "normal" },
             if segment.italic { "italic" } else { "normal" }
         ),
     );
-    ui.set_effect(text, Some(Effect::Shadow(Shadow { inner: false, color: Rgba::rgb(r >> 2, g >> 2, b >> 2), radius: 0.0, spread: 0.0, dx: 1.5, dy: 1.5 })));
     ui.set_underline(text, segment.underlined);
     ui.set_strikethrough(text, segment.strikethrough);
     text

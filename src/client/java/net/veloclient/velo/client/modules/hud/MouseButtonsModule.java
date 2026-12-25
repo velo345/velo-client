@@ -189,15 +189,8 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 		int wheelX = x + half - 2;
 		int wheelY = y + 4;
 		VeloDraw.fillRounded(context, wheelX - 1, wheelY - 1, wheelW + 2, wheelH + 2, 3, styled ? 0x66000000 : (idleColor & 0x00FFFFFF) | 0xFF000000);
-		VeloDraw.fillRounded(context, wheelX, wheelY, wheelW, wheelH, 2, middle ? pressedColor | 0xFF000000 : 0xCCFFFFFF);
-		float glow = scrollGlow();
-		if (glow > 0f) {
-			// Scrolling: a small red chevron just above / below the wheel, pointing the way it turned.
-			int color = (pressedColor & 0x00FFFFFF) | Math.round(255 * glow) << 24;
-			boolean up = lastScrollDirection > 0;
-			float cy = up ? wheelY - 2.5f : wheelY + wheelH + 2.5f;
-			VeloDraw.chevron(context, wheelX + wheelW / 2f, cy, 6f, 1.4f, up ? 3 : 1, color);
-		}
+		int wheelColor = middle ? pressedColor | 0xFF000000 : blend(0xFFCCCCCC, pressedColor, scrollGlow());
+		VeloDraw.fillRounded(context, wheelX, wheelY, wheelW, wheelH, 2, wheelColor);
 		if (!styled) {
 			VeloDraw.strokeRounded(context, x, y, MOUSE_W, MOUSE_H, radius, 0x40FFFFFF);
 		}
@@ -222,41 +215,48 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 	private float wheel, middleTravel, leftTravel, rightTravel;
 	private long lastFrame;
 
+	private static int blend(int color, int with, float t) {
+		int out = 0xFF000000;
+		for (int shift = 0; shift <= 16; shift += 8) {
+			int a = color >> shift & 0xFF, b = with >> shift & 0xFF;
+			out |= Math.round(a + (b - a) * t) << shift;
+		}
+		return out;
+	}
+
 	/** A mouse seen from above: buttons that light up, a ridged wheel, two thumb buttons. */
 	private void renderReal(DrawContext context, int x, int y, boolean leftPressed, boolean rightPressed) {
 		int w = MOUSE_W, h = MOUSE_H, cx = x + w / 2, split = MOUSE_SPLIT;
 		int radius = w / 2 - 1;
 		int accent = net.veloclient.velo.client.hud.HudLook.own(pressedColor, 0xFFFF4444, net.veloclient.velo.client.hud.HudLook.accent()) | 0xFF000000;
 		int shell = idleColor != DEFAULT_IDLE_COLOR ? idleColor | 0xFF000000 : 0xFF30323C;
-		VeloDraw.fillRounded(context, x, y + 2, w, h, radius, 0x60000000);
-		VeloDraw.fillRounded(context, x - 2, y + 24, 5, 9, 2, 0xFF4A4D59);
-		VeloDraw.fillRounded(context, x - 2, y + 35, 5, 9, 2, 0xFF4A4D59);
-		VeloDraw.fillRounded(context, x, y, w, h, radius, 0xFF1C1D24);
-		VeloDraw.fillRounded(context, x + 1, y + 1, w - 2, h - 2, radius - 1, 0xFF52555F);
-		VeloDraw.fillRounded(context, x + 1f, y + 1.75f, w - 2f, h - 2.75f, radius - 1f, shell);
 		long now = System.nanoTime();
 		float ms = Math.min(100f, (now - lastFrame) / 1e6f);
 		lastFrame = now;
 		leftTravel = KeystrokesModule.travel(leftTravel, leftPressed, ms);
 		rightTravel = KeystrokesModule.travel(rightTravel, rightPressed, ms);
+		// drawn like the keycaps: dark base, then every click surface its own cap (lit side walls, lighter top face)
+		VeloDraw.fillRounded(context, x - 2, y + 24, 5, 9, 2, 0xFF5C5F6D);
+		VeloDraw.fillRounded(context, x - 2, y + 35, 5, 9, 2, 0xFF5C5F6D);
+		VeloDraw.fillRounded(context, x, y, w, h, radius, 0xFF1C1D24);
+		int face = idleColor != DEFAULT_IDLE_COLOR ? idleColor | 0xFF000000 : 0xFF4A4D5A;
 		for (int side = 0; side < 2; side++) {
 			float t = side == 0 ? leftTravel : rightTravel;
-			if (t <= 0f) {
-				continue;
-			}
-			// a pressed button sinks into the shell: a dark gap opens above it
-			int sunk = 0xFF000000;
-			for (int shift = 0; shift <= 16; shift += 8) {
-				int a = shell >> shift & 0xFF, b = accent >> shift & 0xFF;
-				sunk |= Math.round(a + (b - a) * 0.7f * t) << shift;
-			}
-			context.enableScissor(side == 0 ? x : cx, y, side == 0 ? cx : x + w, y + split);
-			VeloDraw.fillRounded(context, x + 1, y + 1, w - 2, h - 2, radius - 1, 0xFF121318);
-			VeloDraw.fillRounded(context, x + 1f, y + 1f + 2f * t, w - 2f, h - 2f, radius - 1f, sunk);
+			float off = 2f * t;
+			int from = side == 0 ? x : cx + 2;
+			int to = side == 0 ? cx - 1 : x + w;
+			context.enableScissor(from, y, to, y + split);
+			VeloDraw.fillRounded(context, x + 2f, y + 2f + off, w - 4f, h - 4f, radius - 2f, blend(0xFF727688, accent, t));
+			context.disableScissor();
+			context.enableScissor(side == 0 ? x : cx + 3, y, side == 0 ? cx - 2 : x + w, y + split - 3 + Math.round(off));
+			VeloDraw.fillRounded(context, x + 3f, y + 2.75f + off, w - 6f, h - 5f, radius - 3f, blend(face, accent, 0.8f * t));
 			context.disableScissor();
 		}
-		context.fill(cx, y + 1, cx + 1, y + split, 0xFF15161B);
-		context.fill(x + 1, y + split, x + w - 1, y + split + 1, 0xFF15161B);
+		// the palm rest under the buttons
+		context.enableScissor(x, y + split + 2, x + w, y + h);
+		VeloDraw.fillRounded(context, x + 2f, y + 2f, w - 4f, h - 4f, radius - 2f, 0xFF4A4D5A);
+		VeloDraw.fillRounded(context, x + 3f, y + 2f, w - 6f, h - 6f, radius - 3f, 0xFF33353F);
+		context.disableScissor();
 		VeloDraw.fillRounded(context, cx - 3, y + 4, 7, 15, 3, 0xFF0E0F13);
 		// the wheel: it sinks when pressed, its ridges roll with the scrolling
 		middleTravel = KeystrokesModule.travel(middleTravel, middlePressed(MinecraftClient.getInstance()), ms);
@@ -278,11 +278,11 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 		VeloDraw.fillRounded(context, cx - 6, y + h - 9, 12, 2, 1, accent);
 		if (showCps) {
 			// each button carries its own number and takes it down with it
-			int textY = y + 13;
-			String left = String.valueOf(CpsTracker.leftCps());
-			String right = String.valueOf(CpsTracker.rightCps());
-			net.veloclient.velo.client.hud.HudLook.draw(context, left, x + w / 4 - net.veloclient.velo.client.hud.HudLook.measure(left) / 2, textY + Math.round(2 * leftTravel), textColor);
-			net.veloclient.velo.client.hud.HudLook.draw(context, right, x + 3 * w / 4 + 1 - net.veloclient.velo.client.hud.HudLook.measure(right) / 2, textY + Math.round(2 * rightTravel), textColor);
+			float textY = y + 17f;
+			var legendL = net.veloclient.velo.client.hud.HudLook.legend(String.valueOf(CpsTracker.leftCps()));
+			var legendR = net.veloclient.velo.client.hud.HudLook.legend(String.valueOf(CpsTracker.rightCps()));
+			net.veloclient.velo.client.hud.HudLook.legendCentred(context, legendL, x + w / 4f + 0.5f, textY + 2f * leftTravel, w / 2f - 7f, textColor);
+			net.veloclient.velo.client.hud.HudLook.legendCentred(context, legendR, x + 3f * w / 4f, textY + 2f * rightTravel, w / 2f - 7f, textColor);
 		}
 	}
 

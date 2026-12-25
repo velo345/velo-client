@@ -72,7 +72,7 @@ public final class LiveStage {
 				|| client.player.isSleeping() || client.player.getVehicle() != null || client.player.isInvisible()) {
 			return false;
 		}
-		return active || room(bestAngle(bodyYaw(client))) >= 0.6;
+		return active || room(bestAngle(bodyYaw(client)), false) >= 0.6;
 	}
 
 	/** The way your body faces (it lags behind your head), so you're seen from the front. */
@@ -84,17 +84,17 @@ public final class LiveStage {
 		*///?}
 	}
 
-	/** The first angle with all the room it needs, else the roomiest one. */
+	/** The first angle where not even a flower is in the way, else the one with the most room. */
 	private static float bestAngle(float yaw) {
 		facing = yaw;
 		zoom = 1f;
 		float best = 0f;
 		double most = -1;
 		for (float angle : ANGLES) {
-			double room = room(angle);
-			if (room >= 0.95) {
+			if (room(angle, true) >= 0.95) {
 				return angle;
 			}
+			double room = room(angle, false);
 			if (room > most) {
 				most = room;
 				best = angle;
@@ -103,31 +103,84 @@ public final class LiveStage {
 		return best;
 	}
 
-	/** How much of the way to the camera is free at this angle (0..1), seen from your head and from your legs. */
-	private static double room(float angle) {
+	/** How much of the way to the camera is free at this angle (0..1); {@code outline} counts grass and the like too. */
+	private static double room(float angle, boolean outline) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		double[] offset = offset(facing + 180f + angle, 7f, 0, 1);
+		return freeShare(client.player, 1f, offset, outline);
+	}
+
+	/**
+	 * How far (0..1) the camera can go towards eyes + {@code offset} with nothing between it and you: looked at from your
+	 * head, body and legs, each in the middle and at both sides.
+	 */
+	//? if <26.1 {
+	public static double freeShare(net.minecraft.entity.Entity who, float tickDelta, double[] offset, boolean outline) {
+	//?} else {
+	/*public static double freeShare(net.minecraft.world.entity.Entity who, float tickDelta, double[] offset, boolean outline) {
+	*///?}
+		MinecraftClient client = MinecraftClient.getInstance();
 		double keep = 1.0;
-		for (double drop : new double[] {0.0, 1.1}) {
-			//? if <26.1 {
-			Vec3d from = client.player.getCameraPosVec(1f).add(0, -drop, 0);
-			Vec3d to = client.player.getCameraPosVec(1f).add(offset[0], offset[1], offset[2]);
-			HitResult hit = client.world.raycast(new RaycastContext(from, to,
-					RaycastContext.ShapeType.VISUAL, RaycastContext.FluidHandling.NONE, client.player));
-			if (hit.getType() != HitResult.Type.MISS) {
-				keep = Math.min(keep, from.distanceTo(hit.getPos()) / Math.max(0.01, from.distanceTo(to)));
+		double length = Math.hypot(offset[0], offset[2]);
+		double sideX = length < 0.01 ? 0 : -offset[2] / length * 0.3;
+		double sideZ = length < 0.01 ? 0 : offset[0] / length * 0.3;
+		//? if <26.1 {
+		Vec3d eyes = who.getCameraPosVec(tickDelta);
+		double height = eyes.y - who.getY();
+		Vec3d to = eyes.add(offset[0], offset[1], offset[2]);
+		//?} else {
+		/*Vec3 eyes = who.getEyePosition(tickDelta);
+		double height = eyes.y - who.getY();
+		Vec3 to = eyes.add(offset[0], offset[1], offset[2]);
+		*///?}
+		for (double drop : new double[] {0.0, 0.4, 0.8}) {
+			for (int side = -1; side <= 1; side++) {
+				//? if <26.1 {
+				Vec3d from = eyes.add(sideX * side, -height * drop, sideZ * side);
+				HitResult hit = client.world.raycast(new RaycastContext(from, to,
+						outline ? RaycastContext.ShapeType.OUTLINE : RaycastContext.ShapeType.VISUAL, RaycastContext.FluidHandling.NONE, who));
+				if (hit.getType() != HitResult.Type.MISS) {
+					keep = Math.min(keep, (from.distanceTo(hit.getPos()) - 0.1) / Math.max(0.01, from.distanceTo(to)));
+				}
+				//?} else {
+				/*Vec3 from = eyes.add(sideX * side, -height * drop, sideZ * side);
+				HitResult hit = client.level.clip(new ClipContext(from, to,
+						outline ? ClipContext.Block.OUTLINE : ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, who));
+				if (hit.getType() != HitResult.Type.MISS) {
+					keep = Math.min(keep, (from.distanceTo(hit.getLocation()) - 0.1) / Math.max(0.01, from.distanceTo(to)));
+				}
+				*///?}
 			}
-			//?} else {
-			/*Vec3 from = client.player.getEyePosition(1f).add(0, -drop, 0);
-			Vec3 to = client.player.getEyePosition(1f).add(offset[0], offset[1], offset[2]);
-			HitResult hit = client.level.clip(new ClipContext(from, to,
-					ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, client.player));
-			if (hit.getType() != HitResult.Type.MISS) {
-				keep = Math.min(keep, from.distanceTo(hit.getLocation()) / Math.max(0.01, from.distanceTo(to)));
-			}
-			*///?}
 		}
-		return keep;
+		return Math.max(0, keep);
+	}
+
+	/** Whether something other than you stands between the camera and you: it is not drawn while the stage is up. */
+	public static boolean hides(Object entity, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+			double cameraX, double cameraY, double cameraZ) {
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (!active || client.player == null || entity == client.player) {
+			return false;
+		}
+		double px = client.player.getX();
+		double py = client.player.getY();
+		double pz = client.player.getZ();
+		double pad = 0.6; // about your own half width plus a name or two
+		for (int i = 0; i <= 30; i++) {
+			double t = i / 32.0; // stops short of you, so what stands behind stays
+			double x = cameraX + (px - cameraX) * t;
+			double z = cameraZ + (pz - cameraZ) * t;
+			if (x < minX - pad || x > maxX + pad || z < minZ - pad || z > maxZ + pad) {
+				continue;
+			}
+			// From your feet to your head as seen from the camera.
+			double low = cameraY + (py - cameraY) * t;
+			double high = cameraY + (py + 2.0 - cameraY) * t;
+			if (maxY + 0.3 >= low && minY - 0.3 <= high) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public static boolean active() {

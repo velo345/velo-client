@@ -34,10 +34,10 @@ final class LobbyPlayer {
 
 	/** A drag in screen pixels: left and right circles you, up and down raises and lowers the camera. Render thread. */
 	static void drag(float dx, float dy) {
-		// a drag across half a wide screen turns you about an eighth round; one event never counts for more than a
-		// short flick (a jumping pointer must not whirl the camera)
-		goalTurn += Math.max(-MOST, Math.min(MOST, dx)) * 0.0012f;
-		goalUp = Math.max(-0.7f, Math.min(3.5f, goalUp + Math.max(-MOST, Math.min(MOST, dy)) * 0.0025f));
+		// the launcher's speed; one event never counts for more than a short flick (a jumping pointer must not whirl
+		// the camera)
+		goalTurn -= Math.max(-MOST, Math.min(MOST, dx)) * 0.009f;
+		goalUp = Math.max(-0.7f, Math.min(3.5f, goalUp + Math.max(-MOST, Math.min(MOST, dy)) * 0.012f));
 	}
 
 	/** Back to the first view. Render thread. */
@@ -76,7 +76,7 @@ final class LobbyPlayer {
 
 	// ---- the camera ----
 
-	/** {@code eye} and {@code to} for the screen's picture: in front of the player, drifting around them a few degrees. */
+	/** {@code eye} and {@code to} for the screen's picture: the launcher's home shot, still until you drag it. */
 	static void shot(SceneData data, Full full, float seconds, float[] eye, float[] to) {
 		orbit(data, seconds, eye, to);
 		float raise = lift, near = pull;
@@ -104,15 +104,16 @@ final class LobbyPlayer {
 
 	// the camera before it dodges blocks; returns eye
 	private static float[] orbit(SceneData data, float seconds, float[] eye, float[] to) {
-		double yaw = Math.toRadians(data.yaw) + 0.09 * Math.sin(seconds * 0.11) + 0.03 * Math.sin(seconds * 0.043 + 2);
+		// no idle drift: it made grass and flowers shimmer
+		double yaw = Math.toRadians(data.yaw);
 		float fx = (float) -Math.sin(yaw), fz = (float) Math.cos(yaw), rx = -fz, rz = fx;
-		float ex = -fx * 6.2f - rx * 0.7f, ez = -fz * 6.2f - rz * 0.7f;
+		float ex = -fx * 6.4f - rx * 0.25f, ez = -fz * 6.4f - rz * 0.25f;
 		float cos = (float) Math.cos(turn), sin = (float) Math.sin(turn);
 		eye[0] = data.x + ex * cos + ez * sin;
-		eye[1] = data.y + 1.6f + up;
+		eye[1] = data.y + 1.2f + up;
 		eye[2] = data.z - ex * sin + ez * cos;
 		to[0] = data.x;
-		to[1] = data.y + 1.25f;
+		to[1] = data.y + 1f;
 		to[2] = data.z;
 		return eye;
 	}
@@ -121,7 +122,12 @@ final class LobbyPlayer {
 	private static float[] clear(SceneData data, Full full, float[] eye) {
 		float best = -1, raise = 0;
 		for (float l : new float[] {0, 0.5f, 1.1f, 1.9f, 2.9f}) {
-			float k = free(full, data, eye[0], eye[1] + l, eye[2]);
+			float k = seen(full, data, eye[0], eye[1] + l, eye[2]);
+			// ground rising right under the lens fills the lower picture with giant texels: that height counts as worse
+			int x = (int) Math.floor(eye[0]), y = (int) Math.floor(Math.max(eye[1] + l - 1f, data.y + 0.2f)), z = (int) Math.floor(eye[2]);
+			if (SceneData.inside(x, y, z) && full.at(x, y, z)) {
+				k *= 0.6f;
+			}
 			if (k >= 0.95f) {
 				best = 1;
 				raise = l;
@@ -135,14 +141,24 @@ final class LobbyPlayer {
 		return new float[] {raise, Math.max(0.3f, best)};
 	}
 
-	// how much of the way from the player's head to the camera is free of full blocks
-	private static float free(Full full, SceneData data, float ex, float ey, float ez) {
-		float dx = ex - data.x, dy = ey - (data.y + 1.5f), dz = ez - data.z;
+	// the whole figure must be seen (feet, body, head, both sides), not only its head
+	private static float seen(Full full, SceneData data, float ex, float ey, float ez) {
+		float ax = ex - data.x, az = ez - data.z, across = Math.max(0.01f, (float) Math.sqrt(ax * ax + az * az));
+		float sx = -az / across * 0.38f, sz = ax / across * 0.38f, least = 1;
+		for (float[] p : new float[][] {{0, 0.2f, 0}, {0, 1, 0}, {0, 1.75f, 0}, {sx, 0.55f, sz}, {-sx, 0.55f, -sz}, {sx, 1.3f, sz}, {-sx, 1.3f, -sz}}) {
+			least = Math.min(least, free(full, data.x + p[0], data.y + p[1], data.z + p[2], ex, ey, ez));
+		}
+		return least;
+	}
+
+	// how much of the way from a point of the figure to the camera is free of full blocks
+	private static float free(Full full, float px, float py, float pz, float ex, float ey, float ez) {
+		float dx = ex - px, dy = ey - py, dz = ez - pz;
 		float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
 		int steps = (int) Math.ceil(length * 8);
 		for (int i = 1; i <= steps; i++) {
 			float t = i / (float) steps;
-			int x = (int) Math.floor(data.x + dx * t), y = (int) Math.floor(data.y + 1.5f + dy * t), z = (int) Math.floor(data.z + dz * t);
+			int x = (int) Math.floor(px + dx * t), y = (int) Math.floor(py + dy * t), z = (int) Math.floor(pz + dz * t);
 			if (SceneData.inside(x, y, z) && full.at(x, y, z)) {
 				return Math.max(0, t - 0.4f / Math.max(length, 0.5f));
 			}

@@ -191,8 +191,8 @@ final class SceneStore {
 	static synchronized int style() {
 		Integer chosen = choice().titlePlace;
 		if (chosen == null) {
-			// the Glass title stands you in the place; Classic keeps its still picture until asked
-			return net.veloclient.velo.client.gui.widget.VeloStyle.glass() ? 1 : 0;
+			// the title stands in the launcher's 3D place, in either menu theme
+			return 1;
 		}
 		return chosen < 0 || chosen > 3 ? 0 : chosen;
 	}
@@ -212,8 +212,8 @@ final class SceneStore {
 	}
 
 	/**
-	 * The id to show now: the one picked in game; else the launcher's (its fixed world, or in match mode its scene until
-	 * you have played somewhere this session); without a launcher the newest, else Velo's own. Never null.
+	 * The id to show now, the same place as the launcher's home: the one picked in game; else the launcher's fixed world if
+	 * one was chosen there; else the one the launcher handed over; else the launcher's bundled grove. Never null.
 	 */
 	static synchronized String current() {
 		String picked = selected();
@@ -223,9 +223,9 @@ final class SceneStore {
 		if (info(FIXED) != null) {
 			return FIXED;
 		}
-		if (info(MATCH) != null && (list().isEmpty() || list().get(0).savedAt() < STARTED)) {
+		if (info(MATCH) != null) {
 			return MATCH;
 		}
-		return list().isEmpty() ? BUNDLED : list().get(0).id();
+		return BUNDLED;
 	}
 }

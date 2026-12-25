@@ -150,6 +150,9 @@ public abstract class VeloWindow extends Screen {
 		if (stage == null) {
 			MenuScene.behindMenu(context, width, height);   // a page over all of the place: you walk out of it, as for Modules
 		} else {
+			if (!(stageScene && sceneStandsPlayer())) {
+				MenuScene.ownFigure();
+			}
 			MenuScene.draw(context, width, height, focus);
 		}
 		if (titleLayout()) {
@@ -227,7 +230,7 @@ public abstract class VeloWindow extends Screen {
 
 	/** The height of a stage page's bottom panel (name, loadouts) under the player; 0: none. */
 	protected int bottomPanelHeight() {
-		return 66;
+		return net.veloclient.velo.client.gui.CapeEquipScreen.loadoutBottomHeight();
 	}
 
 	// ---- the menu's one surface, and its split into the Locker's / Store's three panels ----
@@ -415,10 +418,12 @@ public abstract class VeloWindow extends Screen {
 			}
 			boolean on = i == active;
 			boolean hovered = !on && net.veloclient.velo.client.gui.title.MenuKit.inside(mouseX, mouseY, r[0], r[1], r[2], r[3]);
+			float t = net.veloclient.velo.client.gui.title.MenuKit.hover("column:" + this.title.getString() + i, hovered);
 			if (!on) {
-				net.veloclient.velo.client.gui.title.MenuKit.glassRow(context, r[0], r[1], r[2], r[3], hovered);
+				net.veloclient.velo.client.gui.title.MenuKit.glassRow(context, r[0], r[1], r[2], r[3], t);
 			}
-			int ink = VeloUi.withAlpha(on ? net.veloclient.velo.client.gui.title.MenuKit.onAccent() : hovered ? 0xFFFFFFFF : VeloStyle.glassOr(0xFFC8C2C3, 0xFFF4F1F1), alpha);
+			int ink = VeloUi.withAlpha(on ? net.veloclient.velo.client.gui.title.MenuKit.onAccent()
+					: net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(VeloStyle.glassOr(0xFFC8C2C3, 0xFFF4F1F1), 0xFFFFFFFF, t), alpha);
 			net.veloclient.velo.client.gui.title.MenuKit.icon(context, headerTabIcon(i), r[0] + 8, r[1] + (r[3] - 12) / 2, 12, ink);
 			net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer,
 					net.veloclient.velo.client.gui.title.MenuKit.fit(this.textRenderer, net.veloclient.velo.client.gui.title.MenuKit.uiBold(tabs[i]), r[2] - 30),
@@ -440,6 +445,40 @@ public abstract class VeloWindow extends Screen {
 
 	private boolean turningStage;
 
+	/** The stage's panels are frosted like every other menu - only when the sharp world can be put back around them. */
+	private boolean frostsStage() {
+		return glassLook() && net.veloclient.velo.client.gui.glass.SharpFrame.prepareBoth();
+	}
+
+	/** Frosted glass behind the stage's split panels, the game everywhere else as it is. */
+	private void frostPanels(DrawContext context, float x0, float x1, float t, boolean fresh) {
+		java.util.List<int[]> panels = new java.util.ArrayList<>();
+		int radius = Math.round(net.veloclient.velo.client.gui.glass.GlassPrefs.radius(14f));
+		if (framed()) {
+			radius = net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.frameRadius(Math.round(this.height / dense()), dense());
+		}
+		float[][] regions = t > 0.001f && splitSeams != null
+				? splitRegions(x0, windowY, x1, windowY + windowHeight, 1f / dense(), t)
+				: new float[][] {{x0, windowY, x1, windowY + windowHeight}};
+		for (int i = 0; i < Math.min(3, regions.length); i++) {
+			float[] r = regions[i];
+			int x = Math.round(r[0]);
+			int y = Math.round(r[1]);
+			int w = Math.round(r[2]) - x;
+			int h = Math.round(r[3]) - y;
+			if (w >= 1 && h >= 1) {
+				panels.add(new int[] {x, y, w, h, Math.min(radius, Math.min(w, h) / 2)});
+			}
+		}
+		if (fresh) {
+			net.veloclient.velo.client.gui.glass.SharpFrame.drawSharpExcept(context, this.width, this.height, panels);
+		} else {
+			for (int[] p : panels) {
+				net.veloclient.velo.client.gui.glass.SharpFrame.drawBlurredInside(context, this.width, this.height, p[0], p[1], p[2], p[3], p[4]);
+			}
+		}
+	}
+
 	// 2026-11-24 glass: in a world, the game's own blur behind the window - not vanilla's dark gradient on top of it
 	//? if >=1.21.5 && <26.1 {
 	@Override
@@ -449,7 +488,7 @@ public abstract class VeloWindow extends Screen {
 			return;
 		}
 		if (MinecraftClient.getInstance().world != null) {
-			if (VeloStyle.classic() || liveStage()) {
+			if (VeloStyle.classic() || liveStage() && !frostsStage()) {
 				return;   // Classic: solid window, no blur - the dim below darkens the game instead
 			}
 			if (reuseBlur()) {
@@ -474,7 +513,7 @@ public abstract class VeloWindow extends Screen {
 			return;
 		}
 		if (net.minecraft.client.Minecraft.getInstance().level != null) {
-			if (VeloStyle.classic() || liveStage()) {
+			if (VeloStyle.classic() || liveStage() && !frostsStage()) {
 				return;   // Classic: solid window, no blur - the dim below darkens the game instead
 			}
 			if (reuseBlur()) {
@@ -843,6 +882,7 @@ public abstract class VeloWindow extends Screen {
 					renderContentLayer(context, mouseX, mouseY, delta);
 					super.render(context, mouseX, mouseY, delta);
 					renderOverlayLayer(context, mouseX, mouseY, delta);
+					fadeInItems(context);
 				}
 			} finally {
 				context.getMatrices().popMatrix();
@@ -882,7 +922,8 @@ public abstract class VeloWindow extends Screen {
 			// window just stays put and the new page fades in, instead of the whole menu bouncing on every switch.
 			openDecided = true;
 			boolean tab = switchingTabs && !warming;
-			if (tab || frameNanos - lastWindowFrameNanos < 250_000_000L) {
+			// (built right at a hand-off counts too: a page that takes long to set up must not replay its entrance)
+			if (tab || frameNanos - lastWindowFrameNanos < 250_000_000L || Math.abs(createdNanos - lastWindowFrameNanos) < 250_000_000L) {
 				handedOff = true;
 				openProgress = 1f;
 				restartPageIn();
@@ -942,6 +983,12 @@ public abstract class VeloWindow extends Screen {
 		int navWidth = framed() ? navWidth() : 0;
 		windowX -= navWidth;
 		windowWidth += navWidth;
+		boolean frostStage = liveStage() && (blurredNow || reusingBlur);
+		boolean freshBlur = blurredNow;
+		if (frostStage) {
+			blurredNow = false;
+			reusingBlur = false;
+		}
 		if (blurredNow) {
 			blurredNow = false;
 			if (glassLook() && net.veloclient.velo.client.gui.glass.SharpFrame.prepareBoth()) {
@@ -971,6 +1018,9 @@ public abstract class VeloWindow extends Screen {
 		}
 		if (open != null && !bare && !overScene()) {
 			rememberSeams(open);
+		}
+		if (frostStage) {
+			frostPanels(context, windowX, windowX + windowWidth, splitNow, freshBlur);
 		}
 		if (splitNow > 0.001f) {
 			hole = null;
@@ -1434,6 +1484,11 @@ public abstract class VeloWindow extends Screen {
 				headerTab(), mouseX / f, mouseY / f, (windowX + shift) / f, windowY / f, (windowWidth - shift) / f, f, alpha / 255f);
 		minimizeBox = boxes[n + 1];
 		if (headerSearch()) {
+			float cut = stagePanelLeft() / f - boxes[n + 2][0];
+			if (cut > 0f) {
+				boxes[n + 2][0] += cut;
+				boxes[n + 2][2] = Math.max(0f, boxes[n + 2][2] - cut);
+			}
 			net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.drawSearchShortcut(context, boxes[n + 2], mouseX / f, mouseY / f, f, alpha / 255f);
 		}
 		tabX = new int[n];
@@ -1456,7 +1511,19 @@ public abstract class VeloWindow extends Screen {
 	protected int[] headerSearchRect() {
 		float u = pageUnit();
 		int w = Math.round(Math.max(90f, Math.min(170f, windowWidth / u * 0.3f)) * u);
-		return new int[] {closeButtonX() - Math.round(37f * u) - w, closeButtonY(), w, closeSize()};
+		int x = closeButtonX() - Math.round(37f * u) - w;
+		int min = stagePanelLeft();
+		if (x < min) {
+			w = Math.max(0, w - (min - x));
+			x = min;
+		}
+		return new int[] {x, closeButtonY(), w, closeSize()};
+	}
+
+	/** Where the content of a stage page's right panel begins (window units): nothing of that panel reaches further left. */
+	private int stagePanelLeft() {
+		int[] stage = liveStage() || hasStage() ? stageRect() : null;
+		return stage == null ? Integer.MIN_VALUE / 2 : stage[0] + stage[2] + STAGE_GAP + 4;
 	}
 
 	/** How far (window units) the folding sidebar still reaches past its final width. */
@@ -1474,10 +1541,9 @@ public abstract class VeloWindow extends Screen {
 		float f = dense();
 		float[] m = minimizeBox;
 		if (m != null && mouseX >= m[0] * f && mouseX < (m[0] + m[2]) * f && mouseY >= m[1] * f && mouseY < (m[1] + m[3]) * f) {
-			net.veloclient.velo.client.gui.drawer.VeloDrawerScreen.toggleSidebar();
-			net.veloclient.velo.client.sound.VeloUiSounds.tab();
-			this.clearChildren();
-			this.init();
+			markHandoff();
+			net.veloclient.velo.client.sound.VeloUiSounds.collapse();
+			this.client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().panel());
 			return true;
 		}
 		int[] r = headerSearchRect();
@@ -1625,6 +1691,19 @@ public abstract class VeloWindow extends Screen {
 			}
 		}
 		return false;
+	}
+
+	/** Stage pages don't glide (the world stands still): after a tab switch the right panel's content fades in instead. */
+	private void fadeInItems(DrawContext context) {
+		float left = 1f - pageIn();
+		int[] stage = handedOff && liveStage() ? stageRect() : null;
+		if (stage == null || left <= 0.01f) {
+			return;
+		}
+		int x = stage[0] + stage[2] + STAGE_GAP;
+		int color = menuPanel();
+		VeloDraw.fillRounded(context, x, stage[1], contentX() + contentWidth() - x, stage[3], 8,
+				VeloUi.withAlpha(color, Math.round(230 * left)));
 	}
 
 	/** When the current page appeared - pages fade/slide in from this (see {@link #pageIn()}). */

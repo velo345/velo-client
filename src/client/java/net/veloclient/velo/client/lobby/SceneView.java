@@ -199,8 +199,9 @@ final class SceneView {
 		if (!SceneData.inside(x, y, z)) {
 			return false;
 		}
-		float[] shape = shapes[data.blocks[SceneData.index(x, y, z)]];
-		return shape != null && shape.length == 0;
+		int id = data.blocks[SceneData.index(x, y, z)];
+		float[] shape = shapes[id];
+		return leaves[id] || shape != null && shape.length == 0;
 	}
 
 	// Draws over the whole main picture. {@code seconds}: time since the screen opened; {@code shift}: lens shift, -1..1.
@@ -228,7 +229,7 @@ final class SceneView {
 		float[] u = cross(r, f);
 
 		float aspect = width / (float) height;
-		float tanX = Math.min(0.404f * aspect, 1.1f), tanY = tanX / aspect;
+		float tanX = Math.min(0.384f * aspect, 1.1f), tanY = tanX / aspect;
 		float[] light = lightDirection(look, data.yaw);
 
 		ByteBuffer ubo = MemoryUtil.memAlloc(UNIFORM_BYTES);
@@ -586,8 +587,9 @@ final class SceneView {
 		if (!SceneData.inside(x, y, z)) {
 			return false;
 		}
-		float[] shape = shapes[data.blocks[SceneData.index(x, y, z)]];
-		return shape != null && shape.length == 0;
+		int id = data.blocks[SceneData.index(x, y, z)];
+		float[] shape = shapes[id];
+		return leaves[id] || shape != null && shape.length == 0;
 	}
 
 	// Draws over the whole main picture. {@code seconds}: time since the screen opened; {@code shift}: lens shift, -1..1.
@@ -615,7 +617,7 @@ final class SceneView {
 		float[] u = cross(r, f);
 
 		float aspect = width / (float) height;
-		float tanX = Math.min(0.404f * aspect, 1.1f), tanY = tanX / aspect;
+		float tanX = Math.min(0.384f * aspect, 1.1f), tanY = tanX / aspect;
 		float[] light = lightDirection(look, data.yaw);
 
 		ByteBuffer ubo = MemoryUtil.memAlloc(UNIFORM_BYTES);

@@ -432,7 +432,7 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 	static Frame menuFrame(Object screen) {
 		PetsModule m = instance;
 		String shown = preview != null ? preview : pet;
-		if (m == null || screen == null || screen != menuScreen || !m.isEnabled() || shown.isEmpty() || preview == null && !owns(shown)) {
+		if (m == null || screen == null || screen != menuScreen || !m.isEnabled() && preview == null || shown.isEmpty() || preview == null && !owns(shown)) {
 			return null;
 		}
 		if (menuBrain == null || !menuBrain.model.id.equals(shown)) {
@@ -611,10 +611,38 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 	record Frame(PetBrain brain, double x, double y, double z, float ox, float oy, float oz, Object skin) {
 	}
 
+	private static PetBrain stageBrain;
+	private static long stageNanos;
+
+	/** The Locker's look at you: the pet stands beside you, on the side the camera sees as right, playing its idle. */
+	private static Frame stageFrame(PetsModule m, LivingEntity self, String id) {
+		if (stageBrain == null || !stageBrain.model.id.equals(id)) {
+			PetModel model = PetModel.load(id);
+			if (model == null) {
+				return null;
+			}
+			stageBrain = new PetBrain(model);
+		}
+		long now = System.nanoTime();
+		float dt = stageNanos == 0 ? 0.016f : Math.min(0.1f, (now - stageNanos) / 1e9f);
+		stageNanos = now;
+		double yaw = Math.toRadians(net.veloclient.velo.client.gui.window.LiveStage.cameraYaw());
+		double away = 0.8 + 0.3 * m.size;
+		double[] feet = PvpCompat.renderPos(self);
+		double x = feet[0] - Math.cos(yaw) * away;
+		double y = feet[1];
+		double z = feet[2] - Math.sin(yaw) * away;
+		stageBrain.ride(0f, 0f, 0f); // "riding" = stand exactly there and play the idle loop
+		stageBrain.update(dt, x, y, z, bodyYaw(self), bodyYaw(self), 1f, y, m, (float) m.size);
+		double[] cam = PvpCompat.cameraPos();
+		return new Frame(stageBrain, x, y, z, (float) (x - cam[0]), (float) (y - cam[1]), (float) (z - cam[2]),
+				id.startsWith("mini") ? skinTexture(self) : null);
+	}
+
 	/** Advances your pet to this frame; null when there's nothing to draw. Render thread. */
 	static Frame frame() {
 		PetsModule m = instance;
-		if (m == null || !m.isEnabled()) {
+		if (m == null || !m.isEnabled() && preview == null) { // a Locker preview shows with Pets off, too
 			return null;
 		}
 		LivingEntity self = PvpCompat.localPlayer();
@@ -635,6 +663,9 @@ public final class PetsModule extends AbstractModule implements Configurable, Pe
 		if (tourPerch) {
 			tourPerch = false;
 			m.brain.tourHold("perch");
+		}
+		if (net.veloclient.velo.client.gui.window.LiveStage.active()) {
+			return stageFrame(m, self, id);
 		}
 		long now = System.nanoTime();
 		// Hidden in first person (not riding): nobody sees the pose, it only has to keep following - 60 Hz is plenty

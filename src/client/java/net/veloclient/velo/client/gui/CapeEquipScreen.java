@@ -325,7 +325,6 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	static final int KINDS_W = STAGE_COLUMN;
 	static final int KIND_ROW = 24;
 	static final int CATALOG_PAD = 10;
-	static final int LOADOUT_PANEL_H = 66;
 
 	/** Every Locker screen calls this with its content box before laying out or drawing. */
 	public static void frame(int contentX, int contentY, int contentWidth, int contentBottom) {
@@ -345,7 +344,18 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 	}
 
 	public static int stageBottom() {
-		return frameBottom - LOADOUT_PANEL_H - STAGE_GAP;
+		return frameBottom - loadoutBottomHeight() - STAGE_GAP;
+	}
+
+	/** The loadouts panel sized to its chips: {@code PADDING} of it is the window's own margin below the content. */
+	public static int loadoutBottomHeight() {
+		int rows = 1;
+		var chips = loadoutRows(net.minecraft.client.MinecraftClient.getInstance().textRenderer);
+		if (!chips.isEmpty()) {
+			rows = chips.get(chips.size() - 1)[1] / (LOADOUT_H + 4) + 1;
+		}
+		// 10 above the title, 16 for the title line, the rows, 10 below
+		return 10 + 16 + rows * LOADOUT_H + (rows - 1) * 4 + 10 - net.veloclient.velo.client.gui.window.VeloWindow.PADDING;
 	}
 
 	/** The kinds list, left of the stage. */
@@ -487,6 +497,9 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		return rows;
 	}
 
+	private static float kindPill;
+	private static long kindPillAt;
+
 	private static void drawSlotsInPlace(DrawContext context, net.minecraft.client.font.TextRenderer font, int activeTab, int mouseX, int mouseY) {
 		String[][] rows = kindRows();
 		String tip = null;
@@ -507,6 +520,15 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 				headingY += kindRowH();
 			}
 		}
+		// the picked row glides from the category you came from (every category is its own screen)
+		if (!net.veloclient.velo.client.gui.title.TitleKit.floating && activeTab >= 0 && activeTab < Math.min(rows.length, kindCount())) {
+			int[] r = kindBox(activeTab);
+			long now = System.nanoTime();
+			float dt = (now - kindPillAt) / 1e9f;
+			kindPill = dt > 0.4f ? r[1] : kindPill + (r[1] - kindPill) * (1f - (float) Math.exp(-Math.max(0f, dt) * 16f));
+			kindPillAt = now;
+			MenuKit.pickedRow(context, r[0], kindPill, r[2], r[3], 255);
+		}
 		for (int i = 0; i < rows.length && i < kindCount(); i++) {
 			int[] r = kindBox(i);
 			boolean active = activeTab == i;
@@ -518,13 +540,13 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 				}
 				continue;
 			}
-			if (active) {
-				MenuKit.pickedRow(context, r[0], r[1], r[2], r[3], 255);
-			} else {
-				MenuKit.glassRow(context, r[0], r[1], r[2], r[3], hovered);
+			float t = MenuKit.hover("kindrow:" + i, hovered && !active);
+			if (!active) {
+				MenuKit.glassRow(context, r[0], r[1], r[2], r[3], t);
 			}
 			boolean none = rows[i][1].equals("None");
-			int ink = active ? MenuKit.onAccent() : hovered ? MenuKit.TEXT : net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(none ? MenuKit.TEXT_3 : 0xFFC8C2C3, none ? 0xFFBDB7B9 : 0xFFF4F1F1);
+			int ink = active ? MenuKit.onAccent() : net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(
+					net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(none ? MenuKit.TEXT_3 : 0xFFC8C2C3, none ? 0xFFBDB7B9 : 0xFFF4F1F1), MenuKit.TEXT, t);
 			MenuKit.icon(context, rows[i][2], r[0] + 8, r[1] + (r[3] - 12) / 2, 12, ink);
 			MenuKit.text(context, font, MenuKit.fit(font, MenuKit.uiBold(rows[i][0]), r[2] - 30), r[0] + 26, r[1] + (r[3] - 8) / 2 + 1, ink);
 			if (hovered) {
@@ -549,21 +571,30 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 
 	/** Chip boxes {x, y, w, h, index} for the looks that fit, then the "+ Save current" chip (index -1). */
 	private static java.util.List<int[]> loadoutChips(net.minecraft.client.font.TextRenderer font) {
+		var out = loadoutRows(font);
+		int top = stageBottom() + STAGE_GAP + 26;
+		for (int[] c : out) {
+			c[1] += top;
+		}
+		return out;
+	}
+
+	/** The chips with y counted from the first row; at most three rows. The panel is inset 2 from the stage. */
+	private static java.util.List<int[]> loadoutRows(net.minecraft.client.font.TextRenderer font) {
 		var looks = net.veloclient.velo.client.cosmetics.Loadouts.all();
 		java.util.List<int[]> out = new java.util.ArrayList<>();
-		int left = stageX() + 8;
-		int right = stageX() + showcaseW() - 8;
+		int left = stageX() + 12;
+		int right = stageX() + showcaseW() - 12;
 		int x = left;
-		int y = stageBottom() + STAGE_GAP + 26;
-		int maxY = frameBottom - 4;
+		int y = 0;
 		for (int i = 0; i <= looks.size(); i++) {
 			String label = i < looks.size() ? looks.get(i).name() : "+ Save current";
 			int w = Math.min(right - left, MenuKit.width(font, MenuKit.uiBold(label)) + 14);
-			if (x + w > right) {
+			if (x + w > right && x > left) {
 				x = left;
 				y += LOADOUT_H + 4;
 			}
-			if (y + LOADOUT_H > maxY) {
+			if (y > 2 * (LOADOUT_H + 4)) {
 				break;
 			}
 			out.add(new int[] {x, y, w, LOADOUT_H, i < looks.size() ? i : -1});
@@ -622,7 +653,7 @@ public final class CapeEquipScreen extends VeloWindow implements net.veloclient.
 		if (net.veloclient.velo.client.gui.title.TitleKit.floating || net.veloclient.velo.client.gui.window.MenuScene.available()) {
 			VeloDraw.fillRounded(context, px, py, showcaseW(), frameBottom + PADDING - py, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x8C14161C));
 		}
-		MenuKit.text(context, font, MenuKit.uiBold("Loadouts"), px + 10, py + 9, MenuKit.TEXT);
+		MenuKit.text(context, font, MenuKit.uiBold("Loadouts"), px + 12, py + 10, MenuKit.TEXT);
 		for (int[] c : loadoutChips(font)) {
 			boolean hovered = MenuKit.inside(mouseX, mouseY, c[0], c[1], c[2], c[3]);
 			boolean worn = c[4] >= 0 && looks.get(c[4]).isWorn();

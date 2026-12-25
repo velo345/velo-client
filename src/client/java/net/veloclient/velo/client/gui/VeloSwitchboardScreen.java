@@ -152,9 +152,21 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 
 	private boolean timed;
 
+	@Override
+	protected boolean contentReady() {
+		return viewing != null || LiveSwitchBridge.scanned() || !LiveSwitchBridge.usable();
+	}
+
 	private void refresh() {
 		if (viewing == null) {
-			mods = LiveSwitchBridge.mods();
+			mods = LiveSwitchBridge.cached();
+			if (!LiveSwitchBridge.current() || LiveSwitchBridge.age() > 1000) {
+				LiveSwitchBridge.refreshAsync(() -> {
+					if (viewing == null) {
+						mods = LiveSwitchBridge.cached();
+					}
+				});
+			}
 			// the files behind them, for icons of mods the game hasn't loaded
 			FolderRead read = readFolder(gameMods());
 			if (read != null && read.stamp() != runningStamp) {

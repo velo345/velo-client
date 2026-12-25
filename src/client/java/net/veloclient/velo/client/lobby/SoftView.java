@@ -81,7 +81,7 @@ final class SoftView {
 		double ax = to[0] - eye[0], ay = to[1] - eye[1], az = to[2] - eye[2], al = Math.sqrt(ax * ax + ay * ay + az * az), flat = Math.sqrt(ax * ax + az * az);
 		final double[] f = {ax / al, ay / al, az / al}, r = {-az / flat, 0, ax / flat};
 		final double[] up = {r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]};
-		final double tanY = 0.404, tanX = tanY * W / H;
+		final double tanY = 0.384, tanX = tanY * W / H;
 		final float[] sun = sunDirection(look, d.yaw);
 		final float[] depth = new float[W * H];
 		IntStream.range(0, H).parallel().forEach(py -> {

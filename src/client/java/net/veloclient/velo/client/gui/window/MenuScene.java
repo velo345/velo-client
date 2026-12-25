@@ -53,6 +53,13 @@ public final class MenuScene {
 		player(context, width, height, new int[] {from, 0, width - from, height});
 	}
 
+	private static boolean inPlace = true;
+
+	/** For the next picture only: the screen draws its own figure, so the place leaves you out. */
+	public static void ownFigure() {
+		inPlace = false;
+	}
+
 	/**
 	 * The place behind a menu that covers it (the module menu from the title screen): the same picture as before, and you
 	 * walk out of it to the right. You walk back in on the next screen that shows you.
@@ -60,7 +67,9 @@ public final class MenuScene {
 	public static void behindMenu(DrawContext context, int width, int height) {
 		place(context, width, height, Float.NaN, true);
 		if (EntityPreviewWidget.STANDING && !"image".equals(ScreenLook.title().background)) {
-			TitleFigure.draw(context, width, height, Math.round(height * 0.6f), -1, -1, 1f);
+			if (!Lobby.ready()) {
+				TitleFigure.draw(context, width, height, Math.round(height * 0.6f), -1, -1, 1f);
+			}
 		}
 	}
 
@@ -70,8 +79,9 @@ public final class MenuScene {
 			return;
 		}
 		Lobby.open();
-		// you are drawn by the screen itself (with everything you wear) - or not at all behind a window
-		Lobby.figureOutside(EntityPreviewWidget.STANDING);
+		// you stand inside the place, unless the screen draws its own figure; behind a window you walk out of it
+		Lobby.figureOutside(!EntityPreviewWidget.STANDING || !inPlace && !leaving);
+		inPlace = true;
 		Lobby.leave(leaving);
 		if (Lobby.ready()) {
 			if (!Float.isNaN(focus)) {
@@ -98,8 +108,8 @@ public final class MenuScene {
 
 	/** {@link #player} on a screen that darkens the place behind you to {@code shade} of its light: you darken with it. */
 	public static void player(DrawContext context, int width, int height, int[] stage, float shade) {
-		if (!EntityPreviewWidget.STANDING) {
-			return;
+		if (!EntityPreviewWidget.STANDING || Lobby.ready() && !"image".equals(ScreenLook.title().background)) {
+			return; // the place shows you itself
 		}
 		float half = MenuAvatar.HEIGHT / 2f;
 		boolean picture = "image".equals(ScreenLook.title().background);

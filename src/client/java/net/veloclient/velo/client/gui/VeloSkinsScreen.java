@@ -54,10 +54,17 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	private boolean busy;
 	/** The skins list: wheel, a draggable scrollbar (it had none, only the wheel) and eased scrolling. */
 	private net.veloclient.velo.client.gui.widget.VeloScrollRegion list;
-	/** Skin shown in the 3D preview (clicked card); hovering a card previews it temporarily. */
-	private String selectedId;
-	private SkinLibrary.Skin hoveredSkin;
-	private boolean hoveringCurrent;
+/** The last clicked skin that isn't on the account yet (render thread only, like the rest of these). */
+	private static SkinLibrary.Skin wanted;
+	/** The skin being uploaded (or waiting for its turn). */
+	private static boolean uploading;
+	private static long uploadedAt;
+	private static String applyNote = "";
+	/** What you wore before the clicks, to go back to when an upload fails. */
+	private static Identifier keptTexture;
+	private static boolean keptSlim;
+	/** Mojang rate-limits skin changes: clicks in between only replace the skin that is next. */
+	private static final long UPLOAD_GAP_MS = 6000;
 	private net.minecraft.client.gui.widget.ClickableWidget preview;
 
 	public VeloSkinsScreen(Screen parent) {
@@ -114,7 +121,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 
 	@Override
 	public int stageFloor() {
-		return CapeEquipScreen.stageBottom() - 40; // the button
+		return CapeEquipScreen.stageBottom() - 30;
 	}
 
 	@Override
@@ -134,37 +141,83 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		int x = showcaseX() + 6;
 		int y = contentY() + 6;
 		int w = CapeEquipScreen.showcaseW() - 12;
-		int h = CapeEquipScreen.stageBottom() - contentY() - 44;
-		// Your player wearing the skin, with your cape, wings and aura (on the title screen too).
+		int h = CapeEquipScreen.stageBottom() - contentY() - 12;
+		// Only where the real player can't stand on the stage: you, drawn.
 		preview = new net.veloclient.velo.client.gui.widget.EntityPreviewWidget(x, y, w, h).noStage().zoom(1.35f).spin(0f, 20f);
 		addDrawableChild(preview);
 	}
 
 	@Override
 	protected boolean sceneStandsPlayer() {
-		return showsRealPlayer();
+		return liveStage();
 	}
 
-	/** The real player on the stage already wears what's previewed (the account's skin or the equipped one). */
-	private boolean showsRealPlayer() {
-		SkinLibrary.Skin skin = previewSkin();
-		return liveStage() && (skin == null || skin.id().equals(SkinLibrary.equippedId()));
+	/** One click: the skin is on you at once and goes to your account. Fast clicking uploads only the last one. */
+	private static void apply(SkinLibrary.Skin skin) {
+		Identifier tex = texture(skin);
+		if (tex == null) {
+			applyNote = "Couldn't read " + skin.name();
+			return;
+		}
+		if (!uploading) {
+			keptTexture = net.veloclient.velo.client.skins.SkinTryOn.equippedTexture();
+			keptSlim = net.veloclient.velo.client.skins.SkinTryOn.equippedSlim();
+		}
+		net.veloclient.velo.client.skins.SkinTryOn.setEquipped(tex, skin.slim());
+		wanted = skin;
+		applyNote = "Applying " + skin.name() + "...";
+		if (!uploading) {
+			uploadNext();
+		}
 	}
 
-	private SkinLibrary.Skin previewSkin() {
-		if (hoveredSkin != null) {
-			return hoveredSkin;
+	private static void uploadNext() {
+		SkinLibrary.Skin next = wanted;
+		if (next == null || next.id().equals(SkinLibrary.equippedId())) {
+			wanted = null;
+			uploading = false;
+			applyNote = "";
+			return;
 		}
-		if (hoveringCurrent || selectedId == null) {
-			// null = the skin your account has right now.
-			return null;
+		uploading = true;
+		long wait = uploadedAt + UPLOAD_GAP_MS - System.currentTimeMillis();
+		if (wait > 0) {
+			java.util.concurrent.CompletableFuture.delayedExecutor(wait, java.util.concurrent.TimeUnit.MILLISECONDS)
+					.execute(() -> MinecraftClient.getInstance().execute(VeloSkinsScreen::uploadNext));
+			return;
 		}
-		for (SkinLibrary.Skin skin : SkinLibrary.all()) {
-			if (skin.id().equals(selectedId)) {
-				return skin;
+		wanted = null;
+		uploadedAt = System.currentTimeMillis();
+		Executors.newVirtualThreadPerTaskExecutor().submit(() -> {
+			String failed = null;
+			try {
+				upload(next);
+			} catch (Exception e) {
+				failed = e.getMessage() == null ? "Something went wrong" : e.getMessage();
 			}
+			String error = failed;
+			MinecraftClient.getInstance().execute(() -> uploaded(next, error));
+		});
+	}
+
+	private static void uploaded(SkinLibrary.Skin skin, String error) {
+		if (error == null) {
+			keptTexture = texture(skin);
+			keptSlim = skin.slim();
 		}
-		return null;
+		if (wanted != null) {
+			// clicked on meanwhile: keep showing that one while it waits for its turn
+			net.veloclient.velo.client.skins.SkinTryOn.setEquipped(texture(wanted), wanted.slim());
+			uploadNext();
+			return;
+		}
+		uploading = false;
+		if (error == null) {
+			applyNote = "Skin changed - others see it once you rejoin.";
+		} else {
+			net.veloclient.velo.client.skins.SkinTryOn.setEquipped(keptTexture, keptSlim);
+			applyNote = error;
+		}
 	}
 
 	/** Dev-only (screenshot tour): wears the Locker's equipped skin on your own player, like after equipping it. */
@@ -261,8 +314,6 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	@Override
 	protected void renderContentLayer(DrawContext context, int mouseX, int mouseY, float delta) {
 		hits.clear();
-		hoveredSkin = null;
-		hoveringCurrent = false;
 		float push = panelPush();
 		CapeEquipScreen.drawSlots(context, this.textRenderer, contentX(), contentY(), 0, mouseX, mouseY);
 		CapeEquipScreen.drawLoadouts(context, this.textRenderer, contentX(), contentY(), contentBottom(), mouseX, mouseY);
@@ -270,14 +321,9 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		context.getMatrices().translate(-push, 0f);
 		renderGrid(context, mouseX, mouseY);
 		context.getMatrices().popMatrix();
-		// Try the hovered / selected skin on your player for the live preview.
-		SkinLibrary.Skin shown = previewSkin();
-		if (shown == null) {
-			net.veloclient.velo.client.skins.SkinTryOn.clear();
-		} else {
-			net.veloclient.velo.client.skins.SkinTryOn.set(texture(shown), shown.slim());
+		if (preview != null) {
+			((net.veloclient.velo.client.gui.widget.EntityPreviewWidget) preview).show(!liveStage());
 		}
-		renderShowcase(context, mouseX, mouseY);
 		CapeEquipScreen.drawArmorToggle(context, this.textRenderer, mouseX, mouseY);
 	}
 
@@ -326,15 +372,9 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 				continue;
 			}
 			boolean hovered = VeloUi.inside(mouseX, mouseY, cx, cy, cardW, CARD_H) && mouseY >= top && mouseY < bottom;
-			boolean selected = skin == null ? selectedId == null : skin.id().equals(selectedId);
 			boolean isEquipped = skin != null && skin.id().equals(equipped);
-			if (hovered) {
-				if (skin == null) {
-					hoveringCurrent = true;
-				} else {
-					hoveredSkin = skin;
-				}
-			}
+			boolean pending = skin != null && wanted != null && skin.id().equals(wanted.id());
+			boolean selected = pending || wanted == null && isEquipped;
 			float t = MenuKit.hover(skin == null ? "skin:current" : "skin:" + skin.id(), hovered);
 			int edge = selected ? MenuKit.accent() : VeloAnim.lerpArgb(0x17FFFFFF, 0x38FFFFFF, t);
 			VeloDraw.fillRounded(context, cx, cy, cardW, CARD_H, 9, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(VeloAnim.lerpArgb(0xFF18191B, 0xFF212225, t), VeloAnim.lerpArgb(0x12FFFFFF, 0x22FFFFFF, t)));
@@ -368,7 +408,6 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 						}
 					}));
 				}
-				hits.add(new VeloUi.Hit(cx, ay, cardW, ah, () -> selectedId = null));
 				continue;
 			}
 			if (hovered && !isEquipped) {
@@ -382,11 +421,11 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 									}
 								}))));
 			}
-			hits.add(new VeloUi.Hit(cx, ay, cardW, ah, () -> selectedId = skin.id()));
+			hits.add(new VeloUi.Hit(cx, ay, cardW, ah, () -> apply(skin)));
 		}
 		context.disableScissor();
 		list.manualScrollbar(context, contentH);
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(status), width), x, contentBottom() - 9, MenuKit.TEXT_3);
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(applyNote.isEmpty() ? status : applyNote), width), x, contentBottom() - 9, MenuKit.TEXT_3);
 	}
 
 	/** Round badge in a card's corner: + (save a copy) or × (delete). */
@@ -416,42 +455,10 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		return new VeloUi.Hit(x, y, w, 24, action);
 	}
 
-	/** The stage with the live preview and the Equip button. */
-	private void renderShowcase(DrawContext context, int mouseX, int mouseY) {
-		int x = showcaseX();
-		int y = contentY();
-		int w = CapeEquipScreen.showcaseW();
-		int h = CapeEquipScreen.stageBottom() - y;
-		boolean world = showsRealPlayer();
-		if (preview != null) {
-			((net.veloclient.velo.client.gui.widget.EntityPreviewWidget) preview).show(!world);
-		}
-		if (!world) {
-			VeloDraw.fillRounded(context, x, y, w, h, 10, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF121315, 0x12FFFFFF));
-			VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);
-		}
-		SkinLibrary.Skin skin = previewSkin();
-		int by = CapeEquipScreen.stageBottom() - 32; // 8 below it, like the sides
-		if (skin == null) {
-			VeloDraw.fillRounded(context, x + 8, by, w - 16, 24, 7, 0xC014161C);   // it stands over the world: the sky is bright
-			hits.add(button(context, x + 8, by, w - 16, busy ? "Saving..." : "Save a copy", false, mouseX, mouseY, () -> {
-				if (!busy) {
-					saveCurrent();
-				}
-			}));
-			return;
-		}
-		boolean isEquipped = skin.id().equals(SkinLibrary.equippedId());
-		hits.add(button(context, x + 8, by, w - 16, isEquipped ? "Equipped" : busy ? "Uploading..." : "Equip this skin", !isEquipped, mouseX, mouseY, () -> {
-			if (!isEquipped && !busy) {
-				equip(skin);
-			}
-		}));
-	}
-
 	/** Copies your current skin into the library (so you can switch back to it later). */
 	private void saveCurrent() {
 		busy = true;
+		applyNote = "";
 		status = "Saving your current skin...";
 		//? if <26.1 {
 		String name = MinecraftClient.getInstance().getSession().getUsername();
@@ -492,6 +499,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	}
 
 	private void addPlayer() {
+		applyNote = "";
 		String query = playerBox.getText().trim();
 		if (query.isEmpty() || busy) {
 			status = "Type a username or UUID first.";
@@ -534,19 +542,6 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		} catch (java.io.IOException e) {
 			return false; // addPng says what is wrong with the file
 		}
-	}
-
-	private void equip(SkinLibrary.Skin skin) {
-		busy = true;
-		status = "Uploading " + skin.name() + "...";
-		Executors.newVirtualThreadPerTaskExecutor().submit(() -> {
-			try {
-				upload(skin);
-				done("Skin changed to " + skin.name() + " - others see it once you rejoin.");
-			} catch (Exception e) {
-				done(e.getMessage());
-			}
-		});
 	}
 
 	/**

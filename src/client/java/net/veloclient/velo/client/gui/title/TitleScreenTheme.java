@@ -404,9 +404,8 @@ public final class TitleScreenTheme {
 				TITLE_PICTURE.release();
 				// the place you last played, in 3D (Settings > Title place); the panorama while there is none yet
 				net.veloclient.velo.client.lobby.Lobby.open();
-				// Glass title: you are drawn over the place with everything you wear, so the place leaves its own figure out
-				boolean ownFigure = glassTitle() && net.veloclient.velo.client.gui.widget.EntityPreviewWidget.STANDING;
-				net.veloclient.velo.client.lobby.Lobby.figureOutside(ownFigure);
+				// you stand inside the place, lit and shaded with it
+				net.veloclient.velo.client.lobby.Lobby.figureOutside(false);
 				if (!glassTitle()) {
 					net.veloclient.velo.client.lobby.Lobby.rest();
 				}

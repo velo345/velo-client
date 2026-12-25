@@ -33,7 +33,7 @@ import java.util.Map;
  */
 final class GlassTitle {
 
-	private static final int RED = 0xFFE8283C;
+	private static final int RED = 0xFFEE243E;
 	private static final int ICON_SRC = 64;
 
 	private static HotspotButton modules, locker, guide, songPrev, songPlay, songNext;
@@ -116,7 +116,7 @@ final class GlassTitle {
 	private static void sheet(DrawContext context, int x, int y, int w, int h, int radius, int fill) {
 		VeloDraw.fillRounded(context, x, y, w, h, radius, fill);
 		float line = 1f / Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());   // one screen pixel
-		VeloDraw.fillRounded(context, (float) (x + radius), (float) y, (float) (w - 2 * radius), line, 0f, 0x1EFFFFFF);
+		VeloDraw.fillRounded(context, (float) (x + radius), (float) y, (float) (w - 2 * radius), line, 0f, TitleKit.GLASS_EDGE);
 	}
 
 	private static void panel(int x, int y, int w, int h, int radius) {
@@ -164,12 +164,9 @@ final class GlassTitle {
 		MenuKit.hGradient(context, 0, 0, half, height, 0x8C06080E, 0x0D06080E);
 		MenuKit.hGradient(context, half, 0, width - half, height, 0x0D06080E, 0x4006080E);
 		String name = MenuInfo.username();
-		if (EntityPreviewWidget.STANDING) {
-			if (TitleScreenTheme.lobbyShown()) {
-				TitleFigure.draw(context, width, height, Math.round(height * 0.6f), mouseX, mouseY);
-			} else {
-				figure(context, width, height);
-			}
+		// in the 3D place you are part of its picture; a flat figure only stands in front of a flat background
+		if (EntityPreviewWidget.STANDING && !TitleScreenTheme.lobbyShown() && !net.veloclient.velo.client.lobby.Lobby.loading()) {
+			figure(context, width, height);
 		}
 
 		ClickableWidget single = TitleMenu.deckButton(byKey, "menu.singleplayer", essential);
@@ -229,7 +226,7 @@ final class GlassTitle {
 			ws[i] = w;
 			TitleMenu.deckPlace(widget, x, y, w, rowH);
 			panel(x, y, w, rowH, rowR);
-			PAINT.add(() -> sheet(context, x, y, w, rowH, rowR, 0x7511131A));
+			PAINT.add(() -> sheet(context, x, y, w, rowH, rowR, 0x80000000 | TitleKit.GLASS));
 		}
 		int on = active;
 		boolean pointed = entries[on] != null && TitleMenu.hovered(mouseX, mouseY, entries[on]);
@@ -311,7 +308,7 @@ final class GlassTitle {
 			Identifier picture = VeloNavIcons.of(extra.key());
 			panel(x, y, square, square, radius);
 			PAINT.add(() -> {
-				sheet(context, x, y, square, square, radius, hover ? 0x33FFFFFF : 0x8011131A);
+				sheet(context, x, y, square, square, radius, hover ? 0xC0000000 | TitleKit.RED_GLOW : 0x88000000 | TitleKit.GLASS);
 				TitleMenu.d1Icon(context, picture, 1024, x + square / 2f, y + square / 2f, m(20), white);
 			});
 			ex += square + r(11);
@@ -347,7 +344,7 @@ final class GlassTitle {
 		boolean chipHover = TitleMenu.hovered(mouseX, mouseY, TitleMenu.accountPill);
 		panel(cx, ty, chipW, square, radius);
 		PAINT.add(() -> {
-			sheet(context, cx, ty, chipW, square, radius, chipHover ? 0x33FFFFFF : 0x8011131A);
+			sheet(context, cx, ty, chipW, square, radius, chipHover ? 0xC0000000 | TitleKit.RED_GLOW : 0x88000000 | TitleKit.GLASS);
 			if (name != null && !name.isEmpty()) {
 				PlayerHeads.draw(context, MenuInfo.uuid(), name, cx + r(6), ty + r(6), r(32));
 			}
@@ -487,7 +484,7 @@ final class GlassTitle {
 		panel(x, y, w, h, radius);
 		Text label = words == null ? null : MenuKit.fit(renderer, font(words, "label"), Math.round(w - m(picture == null ? 16 : 44)));
 		PAINT.add(() -> {
-			sheet(context, x, y, w, h, radius, hover ? 0x33FFFFFF : 0x8011131A);
+			sheet(context, x, y, w, h, radius, hover ? 0xC0000000 | TitleKit.RED_GLOW : 0x88000000 | TitleKit.GLASS);
 			float iconW = picture == null ? 0 : m(20);
 			float gap = picture == null || label == null ? 0 : m(9);
 			float start = x + (w - iconW - gap - (label == null ? 0 : MenuKit.width(renderer, label))) / 2f;
@@ -510,7 +507,7 @@ final class GlassTitle {
 		boolean hover = TitleMenu.hovered(mouseX, mouseY, widget);
 		panel(x, y, size, size, radius);
 		PAINT.add(() -> {
-			sheet(context, x, y, size, size, radius, hover ? 0x33FFFFFF : 0x8011131A);
+			sheet(context, x, y, size, size, radius, hover ? 0xC0000000 | TitleKit.RED_GLOW : 0x88000000 | TitleKit.GLASS);
 			icon(context, picture, x + size / 2f, y + size / 2f, m(20), 0xFFFFFFFF);
 		});
 	}
@@ -531,7 +528,7 @@ final class GlassTitle {
 		int online = LastServer.online();
 		Text join = font("Join", "menu");
 		PAINT.add(() -> {
-			sheet(context, x, y, w, h, radius, 0x8011131A);
+			sheet(context, x, y, w, h, radius, 0x88000000 | TitleKit.GLASS);
 			if (favicon != null) {
 				TitleMenu.d1Icon(context, favicon, 64, x + r(14) + iconSize / 2f, y + h / 2f, iconSize, 0xFFFFFFFF);
 			}
@@ -572,7 +569,7 @@ final class GlassTitle {
 		Text at = font(NowPlaying.time(now), "small");
 		Text length = font(NowPlaying.time(song.lengthMs()), "small");
 		PAINT.add(() -> {
-			sheet(context, x, y, w, h, radius, 0x8011131A);
+			sheet(context, x, y, w, h, radius, 0x88000000 | TitleKit.GLASS);
 			int coverY = y + (h - cover) / 2;
 			VeloDraw.fillRounded(context, x + pad, coverY, cover, cover, r(9), 0x26FFFFFF);
 			if (CoverArt.has()) {

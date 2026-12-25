@@ -374,6 +374,12 @@ public final class MenuKit {
 		VeloDraw.fillRounded(context, x + 7, y, w - 14, 0.5f, 0f, 0x1EFFFFFF);
 	}
 
+	/** {@link #glassRow} eased: {@code t} is the hover fade (0..1). */
+	public static void glassRow(DrawContext context, int x, int y, int w, int h, float t) {
+		VeloDraw.fillRounded(context, x, y, w, h, 7, net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(0x0CFFFFFF, 0x1FFFFFFF, t));
+		VeloDraw.fillRounded(context, x + 7, y, w - 14, 0.5f, 0f, 0x1EFFFFFF);
+	}
+
 	/** The picked navigation row: the same slight glass, brighter and tinted with the accent - never a solid slab. */
 	public static void pickedRow(DrawContext context, int x, float y, int w, int h, int alpha) {
 		VeloDraw.fillRounded(context, x, y, w, h, 7, 0x00FFFFFF | (alpha * 0x1F / 255) << 24);

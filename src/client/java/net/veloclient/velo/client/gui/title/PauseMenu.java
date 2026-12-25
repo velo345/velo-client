@@ -390,30 +390,23 @@ public final class PauseMenu {
 		MenuKit.text(context, renderer, where, rightSide ? colX + colW - MenuKit.width(renderer, where) : colX, y, MenuKit.TEXT_2);
 		y += lineH;
 
+		// Resume, the rows and leaving, one list with the title screen's hover
+		List<Line> lines = new ArrayList<>();
 		if (back != null) {
-			// the main action, filled like the title's first button
-			place(back, colX, y, colW, backH);
-			float hover = MenuKit.hover(back, hovered(mouseX, mouseY, back));
-			float round = Math.min(backH / 2f, 8f);
-			TitleKit.sheet(context, colX, y, colW, backH, round, 0xE6000000 | TitleKit.accent() & 0xFFFFFF);
-			VeloDraw.fillRounded(context, colX, y, colW, backH, round, Math.round(hover * 0x30) << 24 | 0xFFFFFF);
-			int ink = TitleKit.ink(TitleKit.accent());
-			MenuKit.icon(context, "play", colX + 8, y + (backH - 10) / 2, 10, ink);
-			MenuKit.text(context, renderer, MenuKit.uiBold("Resume"), colX + 25, y + (backH - 7) / 2, ink);
+			lines.add(new Line(new Row(back, "Resume", "play", null), y, backH, false));
 			y += backH + gap;
 		}
-
 		for (Row row : rows) {
-			drawRow(context, renderer, row, colX, y, colW, rowH, rightSide, mouseX, mouseY);
+			lines.add(new Line(row, y, rowH, false));
 			y += rowH + space;
 		}
 		y += gap;
-
 		if (leave != null) {
 			int ly = Math.min(y, height - 4 - rowH);
-			drawRow(context, renderer, new Row(leave, label(leave), "", null), colX, ly, colW, rowH, rightSide, mouseX, mouseY, true);
+			lines.add(new Line(new Row(leave, label(leave), "logout", null), ly, rowH, true));
 			y = ly + rowH;
 		}
+		drawList(context, renderer, lines, colX, colW, rightSide, mouseX, mouseY);
 
 		// Everything secondary: plain icons in the other bottom corner (with Essential, whose menu is there, under the list).
 		int iconSize = compact ? 16 : 20;
@@ -434,7 +427,7 @@ public final class PauseMenu {
 			place(widget, ix, iy, iconSize, iconSize);
 			boolean over = hovered(mouseX, mouseY, widget);
 			float hover = MenuKit.hover(widget, widget.active && over);
-			TitleKit.sheet(context, ix, iy, iconSize, iconSize, 6, VeloAnim.lerpArgb(0x9C11131A, 0xE62A2D38, hover));
+			TitleKit.sheet(context, ix, iy, iconSize, iconSize, 6, VeloAnim.lerpArgb(0x8C000000 | TitleKit.GLASS, 0xE6000000 | TitleKit.RED_GLOW, hover));
 			boolean stop = row.icon().equals("record_stop") || row.icon().equals("record_cancel");
 			int color = !widget.active ? 0xFF66666E : stop ? 0xFFFF7A7E : VeloAnim.lerpArgb(0xFFD6D4CF, 0xFFFFFFFF, hover);
 			MenuKit.icon(context, row.icon(), ix + (iconSize - 10) / 2, iy + (iconSize - 10) / 2, 10, color);
@@ -514,34 +507,92 @@ public final class PauseMenu {
 		}
 	}
 
-	private static void drawRow(DrawContext context, TextRenderer renderer, Row row, int x, int y, int w, int h, boolean rightSide,
-			int mouseX, int mouseY) {
-		drawRow(context, renderer, row, x, y, w, h, rightSide, mouseX, mouseY, false);
+	/** A row of the list where it stands this frame. */
+	private record Line(Row row, int y, int h, boolean leave) {
 	}
 
-	/** One row of the list, the title screen's glass: its icon, the words, and a note (key, friends online) at the far end. */
-	private static void drawRow(DrawContext context, TextRenderer renderer, Row row, int x, int y, int w, int h, boolean rightSide,
-			int mouseX, int mouseY, boolean leave) {
-		ClickableWidget widget = row.widget();
-		place(widget, x, y, w, h);
-		float hover = MenuKit.hover(widget, widget.active && hovered(mouseX, mouseY, widget));
-		float round = Math.min(h / 2f, 7f);
-		TitleKit.sheet(context, x, y, w, h, round, 0x9C11131A);
-		if (hover > 0.01f) {
-			int tint = leave ? MenuKit.RED_TEXT & 0xFFFFFF : TitleKit.accent() & 0xFFFFFF;
-			VeloDraw.fillRounded(context, x, y, w, h, round, Math.round(hover * (leave ? 0x48 : 0x90)) << 24 | tint);
+	// the highlight's top and bottom edge: the one ahead runs, the one behind catches up
+	private static float pillTop, pillBottom;
+	private static long pillAt;
+	private static int heldLine;
+	private static final Identifier ARROW = Identifier.of("velo-client", "textures/icon/title/arrow.png");
+
+	/**
+	 * The title screen's glass and hover: the row under the pointer grows, pushes its words along and shows an arrow,
+	 * and the accent pill flows to it. It rests on the first row (Resume).
+	 */
+	private static void drawList(DrawContext context, TextRenderer renderer, List<Line> lines, int colX, int colW, boolean rightSide,
+			int mouseX, int mouseY) {
+		if (lines.isEmpty()) {
+			return;
 		}
-		int color = leave ? VeloAnim.lerpArgb(MenuKit.RED_TEXT, 0xFFFFC0C2, hover)
-				: widget.active ? VeloAnim.lerpArgb(navColor, TitleKit.ink(TitleKit.accent()), hover) : 0xFF6E6E78;
-		String icon = leave ? "logout" : row.icon();
-		MenuKit.icon(context, icon == null || icon.isEmpty() ? "menu" : icon, x + 8, y + (h - 10) / 2, 10, color);
-		Text hint = row.key() == null ? null : MenuKit.small(row.key());
-		int hintW = hint == null ? 0 : MenuKit.width(renderer, hint) + 8;
-		Text word = MenuKit.fit(renderer, MenuKit.uiBold(row.label().replace("...", "")), w - 32 - hintW);
-		int ty = y + (h - 7) / 2;
-		MenuKit.text(context, renderer, word, x + 25, ty, color);
-		if (hint != null) {
-			MenuKit.text(context, renderer, hint, x + w - hintW, ty + 1, hover > 0.5f ? color : MenuKit.TEXT_2);
+		int extra = Math.round(colW * 0.11f);
+		int left = rightSide ? colX - extra : colX, right = rightSide ? colX + colW : colX + colW + extra;
+		Line first = lines.get(0), last = lines.get(lines.size() - 1);
+		boolean among = mouseX >= left && mouseX < right && mouseY >= first.y() && mouseY < last.y() + last.h();
+		int active = among && heldLine < lines.size() ? heldLine : 0;
+		for (int i = 0; i < lines.size(); i++) {
+			Line line = lines.get(i);
+			if (mouseX >= left && mouseX < right && mouseY >= line.y() && mouseY < line.y() + line.h() && line.row().widget().active) {
+				active = i;
+			}
+		}
+		heldLine = active;
+		Line on = lines.get(active);
+		long now = System.nanoTime();
+		float dt = Math.min(0.05f, (now - pillAt) / 1e9f);
+		if (now - pillAt > 250_000_000L) {
+			pillTop = on.y();
+			pillBottom = on.y() + on.h();
+		}
+		pillAt = now;
+		boolean down = on.y() > pillTop;
+		pillTop += (on.y() - pillTop) * (1 - (float) Math.exp(-dt * (down ? 12 : 24)));
+		pillBottom += (on.y() + on.h() - pillBottom) * (1 - (float) Math.exp(-dt * (down ? 24 : 12)));
+
+		float[] grows = new float[lines.size()];
+		boolean pointed = false;
+		for (int i = 0; i < lines.size(); i++) {
+			Line line = lines.get(i);
+			ClickableWidget widget = line.row().widget();
+			boolean over = hovered(mouseX, mouseY, widget);
+			pointed |= i == active && over;
+			grows[i] = MenuKit.hover(widget, widget.active && i == active && (among || over));
+			int w = colW + Math.round(extra * grows[i]);
+			int x = rightSide ? colX + colW - w : colX;
+			place(widget, x, line.y(), w, line.h());
+			TitleKit.sheet(context, x, line.y(), w, line.h(), Math.min(line.h() / 2f, 7f), 0x8C000000 | TitleKit.GLASS);
+		}
+		int accent = TitleKit.accent() & 0xFFFFFF;
+		ClickableWidget onWidget = on.row().widget();
+		int pillY = Math.round(pillTop), pillH = Math.round(pillBottom - pillTop);
+		TitleKit.sheet(context, onWidget.getX(), pillY, onWidget.getWidth(), pillH, Math.min(on.h() / 2f, 7f),
+				(pointed ? 0xE6000000 : 0xAD000000) | accent);
+
+		for (int i = 0; i < lines.size(); i++) {
+			Line line = lines.get(i);
+			Row row = line.row();
+			ClickableWidget widget = row.widget();
+			float grow = grows[i];
+			int x = widget.getX(), y = line.y(), w = widget.getWidth(), h = line.h();
+			boolean underPill = y + h / 2 >= pillY && y + h / 2 <= pillY + pillH;
+			int color = !widget.active ? 0xFF6E6E78 : underPill ? TitleKit.ink(TitleKit.accent())
+					: line.leave() ? 0xFFFFB0B6 : navColor;
+			int push = Math.round(5 * grow);
+			MenuKit.icon(context, row.icon() == null || row.icon().isEmpty() ? "menu" : row.icon(), x + 8 + push, y + (h - 10) / 2, 10, color);
+			Text hint = row.key() == null ? null : MenuKit.small(row.key());
+			int hintW = hint == null ? 0 : MenuKit.width(renderer, hint) + 8;
+			Text word = MenuKit.fit(renderer, MenuKit.uiBold(row.label().replace("...", "")), w - 32 - hintW - Math.round(16 * grow));
+			MenuKit.text(context, renderer, word, x + 25 + Math.round(8 * grow), y + (h - 7) / 2, color);
+			float arrow = hint == null ? grow : 0;
+			if (hint != null) {
+				MenuKit.text(context, renderer, hint, x + w - hintW, y + (h - 7) / 2 + 1, underPill ? color : MenuKit.TEXT_2);
+			}
+			if (arrow > 0.05f) {
+				int ax = x + w - 17 - Math.round(8 * (1 - arrow));
+				context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, ARROW, ax, y + (h - 9) / 2, 0f, 0f, 9, 9, 64, 64, 64, 64,
+						Math.round(arrow * 255) << 24 | (color & 0xFFFFFF));
+			}
 		}
 	}
 

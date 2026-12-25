@@ -152,6 +152,12 @@ public final class SharpFrame {
 	public static boolean prepareBoth() {
 		return false;
 	}
+
+	public static void newHudFrame() {
+	}
+
+	public static void frost(DrawContext context, float x, float y, float w, float h, float radius) {
+	}
 	*///?} else {
 	/** Called while a menu records its frame: makes sure the copy target matches the screen. False when not possible. */
 	public static boolean prepare() {
@@ -188,6 +194,89 @@ public final class SharpFrame {
 			return false;
 		}
 	}
+
+	// ---- frost behind the glass HUD panels: one plain copy of the world per HUD pass, blurred by the shader per panel
+
+	private static final Identifier HUD_ID = Identifier.of("velo-client", "glass/hud_frame");
+	private static Object hudTex;
+	private static int hudW;
+	private static int hudH;
+	private static boolean hudCopied;
+
+	/** The HUD starts a new pass: the next frost copies the frame again. */
+	public static void newHudFrame() {
+		hudCopied = false;
+	}
+
+	private static boolean copyHudFrame() {
+		var main = main();
+		if (main == null) {
+			return false;
+		}
+		int w = main.getWidth(0);
+		int h = main.getHeight(0);
+		if (hudTex == null || w != hudW || h != hudH) {
+			var gpu = com.mojang.blaze3d.systems.RenderSystem.getDevice().createTexture(() -> "Velo HUD frost",
+					GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, main.getFormat(), w, h, 1, 1);
+			Tex made = new Tex(gpu);
+			MinecraftClient.getInstance().getTextureManager().registerTexture(HUD_ID, made);
+			hudTex = made;
+			hudW = w;
+			hudH = h;
+			hudCopied = false;
+		}
+		if (!hudCopied) {
+			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(main, ((Tex) hudTex).gpu(), 0, 0, 0, 0, 0, w, h);
+			hudCopied = true;
+		}
+		return true;
+	}
+
+	/** Draws the blurred world into the rounded rect {x, y, w, h} (gui pixels of the whole screen, no matrix). */
+	public static void frost(DrawContext context, float x, float y, float w, float h, float radius) {
+		// 26.4 builds GUI pipelines another way: no HUD frost there, the plate alone
+		//? if <26.4 {
+		if (VULKANMOD) {
+			return;
+		}
+		try {
+			if (!copyHudFrame()) {
+				return;
+			}
+		} catch (RuntimeException e) {
+			return;
+		}
+		float s = guiScale();
+		int x1 = Math.round(x * s);
+		int y1 = Math.round(y * s);
+		int wide = Math.round((x + w) * s) - x1;
+		int high = Math.round((y + h) * s) - y1;
+		int r = Math.max(0, Math.min(Math.round(radius * s), Math.min(wide, high) / 2));
+		context.getMatrices().pushMatrix();
+		context.getMatrices().identity();
+		context.getMatrices().scale(1f / s, 1f / s);
+		for (int i = 0; i < r; ) {
+			int inset = inset(r, i);
+			int rows = 1;
+			while (i + rows < r && inset(r, i + rows) == inset) {
+				rows++;
+			}
+			frostPiece(context, x1 + inset, y1 + i, wide - 2 * inset, rows);
+			frostPiece(context, x1 + inset, y1 + high - i - rows, wide - 2 * inset, rows);
+			i += rows;
+		}
+		frostPiece(context, x1, y1 + r, wide, high - 2 * r);
+		context.getMatrices().popMatrix();
+		//?}
+	}
+
+	//? if <26.4 {
+	private static void frostPiece(DrawContext context, int x, int y, int w, int h) {
+		if (w > 0 && h > 0) {
+			context.drawTexture(frostPipeline(), HUD_ID, x, y, x, hudH - y, w, h, w, -h, hudW, hudH, 0xFFFFFFFF);
+		}
+	}
+	//?}
 
 	/** Like {@link #prepare}, and also keeps the blurred frame (for menus with several glass panels: {@link #drawSharpExcept}). */
 	public static boolean prepareBoth() {
@@ -429,6 +518,28 @@ public final class SharpFrame {
 	//?}
 
 	/** Frame pixels per gui pixel, across. */
+	//? if >=1.21.5 && <26.4 {
+	private static com.mojang.blaze3d.pipeline.RenderPipeline frost;
+
+	private static com.mojang.blaze3d.pipeline.RenderPipeline frostPipeline() {
+		if (frost == null) {
+			//? if >=26.1 {
+			/*frost = com.mojang.blaze3d.pipeline.RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+			*///?} else {
+			frost = com.mojang.blaze3d.pipeline.RenderPipeline.builder(RenderPipelines.POSITION_TEX_COLOR_SNIPPET)
+			//?}
+					.withLocation(Identifier.of("velo-client", "pipeline/hud_frost"))
+					//? if >=26.3 {
+					/*.withFragmentShader(Identifier.of("velo-client", "core/frost_263"))
+					*///?} else {
+					.withFragmentShader(Identifier.of("velo-client", "core/frost"))
+					//?}
+					.build();
+		}
+		return frost;
+	}
+	//?}
+
 	private static float scaleX(int screenW) {
 		// frame pixels per gui pixel: exactly the GUI scale. The rounded-up gui size doesn't divide the frame evenly when the
 		// window isn't a multiple of the scale (1009 px tall at scale 4 = 253 gui px -> 3.988): the copy came out stretched

@@ -30,6 +30,13 @@ public abstract class PauseBlurPaceMixin {
 		if ((Object) this instanceof net.minecraft.client.gui.screens.PauseScreen && net.veloclient.velo.client.gui.title.PauseMenu.skipBlur()) {
 			ci.cancel();
 		}
+		// vanilla's panorama and blur would go over the 3D place the list draws behind itself (and you would vanish)
+		if (((Object) this instanceof net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
+				|| (Object) this instanceof net.minecraft.client.gui.screens.worldselection.SelectWorldScreen)
+				&& net.veloclient.velo.client.gui.window.MenuScene.available()
+				&& "velo".equals(net.veloclient.velo.client.gui.title.ScreenLook.lists().background)) {
+			ci.cancel();
+		}
 	}
 }
 *///?} else {

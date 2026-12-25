@@ -113,7 +113,7 @@ public final class Lobby {
 		screenShift = shift;
 		var window = net.minecraft.client.Minecraft.getInstance().getWindow();
 		float aspect = window.getWidth() / (float) Math.max(1, window.getHeight());
-		tanX = Math.min(0.404f * aspect, 1.1f);
+		tanX = Math.min(0.384f * aspect, 1.1f);
 		tanY = tanX / aspect;
 		arrived = presence(view);
 		*///?} else if <26 {
@@ -127,7 +127,7 @@ public final class Lobby {
 		System.arraycopy(c, 0, eye, 0, 3);
 		System.arraycopy(c, 3, to, 0, 3);
 		screenShift = c[6];
-		tanY = 0.404f;
+		tanY = 0.384f;
 		tanX = tanY * SoftView.W / SoftView.H;
 		float scale = Math.max(width / (float) SoftView.W, height / (float) SoftView.H);
 		picW = Math.round(SoftView.W * scale);

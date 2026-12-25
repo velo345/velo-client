@@ -15,7 +15,8 @@ import java.util.Set;
  * LiveSwitch by urivo (preinstalled with Velo, turns mods on and off while the game runs). Velo only talks to its public
  * API ({@code dev.liveswitch.api}), and by reflection: the mod is not part of this repository, may be missing, and gets
  * its own updates. Anything unexpected - another API version, an exception - switches Velo's use of it off for the
- * session and the plain Mods page takes over. All calls on the render thread.
+ * session and the plain Mods page takes over. All calls on the render thread, except the mod list: LiveSwitch reads every
+ * jar in the mods folder for it, so pages use the snapshot from {@link #refreshAsync}.
  */
 public final class LiveSwitchBridge {
 
@@ -23,7 +24,7 @@ public final class LiveSwitchBridge {
 
 	/** Mods Velo itself works with: it decides things about them at start, so they only change from the launcher. */
 	private static final Set<String> VELOS_OWN = Set.of("velo-client", "velo-addons", "sodium", "iris", "vulkanmod", "nvidium",
-			"distanthorizons", "essential", "essential-container", "essential-loader", "gnetum", "immediatelyfast", "ixeris");
+			"liveswitch", "distanthorizons", "essential", "essential-container", "essential-loader", "gnetum", "immediatelyfast", "ixeris");
 
 	public static final String VELOS_REASON = "Velo works with this mod - switch it in the launcher while the game is closed.";
 
@@ -54,7 +55,7 @@ public final class LiveSwitchBridge {
 
 	private static Class<?> apiClass;
 	private static Object api;
-	private static boolean broken;
+	private static volatile boolean broken;
 	private static boolean guarded;
 
 	private LiveSwitchBridge() {
@@ -128,16 +129,87 @@ public final class LiveSwitchBridge {
 		return (Boolean) ask(false, "isLiveAvailable", new Class<?>[0]);
 	}
 
+	/** A scan right now, on this thread: it reads every jar, so only for something the player just clicked. */
 	public static List<Entry> mods() {
-		List<Entry> out = new ArrayList<>();
 		try {
-			for (Object s : (List<?>) ask(List.of(), "mods", new Class<?>[0])) {
-				out.add(new Entry(text(s, "id"), text(s, "name"), text(s, "version"), text(s, "description"), String.valueOf(read(s, "state")),
-						(Boolean) read(s, "live"), texts(s, "reasons"), (Boolean) read(s, "library"), texts(s, "dependencies"),
-						texts(s, "dependents"), false));
-			}
+			return read((List<?>) ask(List.of(), "mods", new Class<?>[0]));
 		} catch (Throwable t) {
 			fail(t);
+			return List.of();
+		}
+	}
+
+	// ---- the mod list, off the render thread ----
+
+	private static volatile List<Entry> snapshot = List.of();
+	private static volatile long snapshotAt;
+	/** Counts switches: a snapshot scanned before the last one is out of date. */
+	private static volatile int switches;
+	private static volatile int scannedAt = -1;
+	private static final java.util.concurrent.atomic.AtomicBoolean SCANNING = new java.util.concurrent.atomic.AtomicBoolean();
+	private static final java.util.concurrent.ConcurrentLinkedQueue<Runnable> WAITING = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+	/** The last scanned list; empty until the first scan is in (see {@link #scanned()}). */
+	public static List<Entry> cached() {
+		return snapshot;
+	}
+
+	public static boolean scanned() {
+		return snapshotAt != 0;
+	}
+
+	/** Whether {@link #cached()} was scanned after the last switch. */
+	public static boolean current() {
+		return scannedAt == switches;
+	}
+
+	public static long age() {
+		return System.currentTimeMillis() - snapshotAt;
+	}
+
+	/** Scans in the background; {@code done} runs on the render thread once a list is in (may be null). */
+	public static void refreshAsync(Runnable done) {
+		if (!usable()) {
+			return;
+		}
+		if (done != null) {
+			WAITING.add(done);
+		}
+		if (!SCANNING.compareAndSet(false, true)) {
+			return;
+		}
+		Thread.ofVirtual().name("velo-liveswitch-scan").start(() -> {
+			try {
+				int before;
+				do {
+					before = switches;
+					List<Entry> read = read((List<?>) apiClass.getMethod("mods").invoke(api));
+					snapshot = read;
+					scannedAt = before;
+				} while (before != switches);
+			} catch (Throwable t) {
+				// not fail(): a clash with a switch running right now must not turn LiveSwitch off for the session
+				VeloClient.LOGGER.warn("[Velo] Couldn't read LiveSwitch's mod list", t);
+				scannedAt = switches;   // keep the old list; try again when it is old, not every frame
+			} finally {
+				snapshotAt = System.currentTimeMillis();
+				SCANNING.set(false);
+				net.minecraft.client.MinecraftClient.getInstance().execute(() -> {
+					Runnable next;
+					while ((next = WAITING.poll()) != null) {
+						next.run();
+					}
+				});
+			}
+		});
+	}
+
+	private static List<Entry> read(List<?> statuses) throws ReflectiveOperationException {
+		List<Entry> out = new ArrayList<>(statuses.size());
+		for (Object s : statuses) {
+			out.add(new Entry(text(s, "id"), text(s, "name"), text(s, "version"), text(s, "description"), String.valueOf(read(s, "state")),
+					(Boolean) read(s, "live"), texts(s, "reasons"), (Boolean) read(s, "library"), texts(s, "dependencies"),
+					texts(s, "dependents"), false));
 		}
 		return out;
 	}
@@ -157,6 +229,7 @@ public final class LiveSwitchBridge {
 
 	public static Result turn(boolean on, Collection<String> ids) {
 		try {
+			switches++;
 			Object r = ask(null, on ? "turnOn" : "turnOff", new Class<?>[] {Collection.class}, ids);
 			if (r != null) {
 				return new Result((Boolean) read(r, "ok"), String.valueOf(read(r, "mode")), texts(r, "errors"));
@@ -187,6 +260,7 @@ public final class LiveSwitchBridge {
 	/** A line saying what applying the profile did. */
 	public static String applyProfile(String name) {
 		try {
+			switches++;
 			Object answer = ask(Optional.empty(), "applyProfile", new Class<?>[] {String.class}, name);
 			if (answer instanceof Optional<?> o && o.isPresent()) {
 				Object r = o.get();
@@ -207,6 +281,7 @@ public final class LiveSwitchBridge {
 	/** A line saying what happened to the dropped jars. */
 	public static String addJars(List<Path> jars) {
 		try {
+			switches++;
 			Object r = ask(null, "addJars", new Class<?>[] {List.class}, jars);
 			if (r != null) {
 				List<String> errors = texts(r, "errors");

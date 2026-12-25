@@ -22,7 +22,7 @@ public final class HudLook {
 	private static final int SOLID = 0xF0141418;
 
 	/** The Velo plate: flat ink, no edge. The slanted accent only separates the members of a card. */
-	private static final int PLATE = 0xC80E0F14;
+	private static final int PLATE = 0xEA0E0F14;
 	private static final int HAIRLINE = 0x18FFFFFF;
 
 	/** Members of a card draw no plate of their own: the card already has one. */
@@ -176,6 +176,22 @@ public final class HudLook {
 		return preview(font(), s);
 	}
 
+	/** Legends on keycaps and the realistic mouse: always a Velo font, also with HUD Style off or on "Minecraft". */
+	public static Text legend(String s) {
+		return fontActive() ? value(s) : MenuKit.inFont(Text.literal(s), false);
+	}
+
+	/** Draws a {@link #legend} centred on {@code cx}, flat (no text shadow), its capitals centred on {@code cy}. */
+	public static void legendCentred(DrawContext context, Text t, float cx, float cy, float maxWidth, int color) {
+		float w = exactWidth(t);
+		float scale = w > maxWidth ? maxWidth / w : 1f;
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(cx - w * scale / 2f, cy - 3.5f * scale);
+		context.getMatrices().scale(scale, scale);
+		MenuKit.text(context, MinecraftClient.getInstance().textRenderer, t, 0, 0, color);
+		context.getMatrices().popMatrix();
+	}
+
 	/** Secondary text (units, names) in the HUD font (Inter next to Sora, as before). */
 	public static Text label(String s) {
 		return shared(false, s);
@@ -310,14 +326,14 @@ public final class HudLook {
 		net.minecraft.client.font.TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
 		Prepared p = prepared(text);
 		if (p != null) {
-			if (style == null || style.shadow()) {
+			if (style == null || style.shadow() && !velo()) {
 				context.drawTextWithShadow(textRenderer, p.ordered(), x, y, color);
 			} else {
 				MenuKit.textOrdered(context, textRenderer, p.ordered(), x, y, color);
 			}
 			return;
 		}
-		if (style == null || style.shadow()) {
+		if (style == null || style.shadow() && !velo()) {
 			context.drawTextWithShadow(textRenderer, text, x, y, color);
 		} else {
 			MenuKit.text(context, textRenderer, text, x, y, color);
@@ -327,7 +343,20 @@ public final class HudLook {
 	/** The menus' glass, for the HUD: a light tint over real blur (the blur goes behind every glass panel - see HudManager). */
 	public static void glassPanel(DrawContext context, int x, int y, int w, int h, int radius) {
 		record(context, x, y, w, h, radius);
+		if (glassBlur()) {
+			frost(context, x, y, w, h, radius);
+		}
 		VeloDraw.fillRounded(context, x, y, w, h, radius, 0x5C141418);
+	}
+
+	private static void frost(DrawContext context, int x, int y, int w, int h, int radius) {
+		//? if >=1.21.5 {
+		var m = context.getMatrices();
+		org.joml.Vector2f a = m.transformPosition(x, y, new org.joml.Vector2f());
+		org.joml.Vector2f b = m.transformPosition(x + w, y + h, new org.joml.Vector2f());
+		float scale = Math.abs(b.x - a.x) / Math.max(1, w);
+		net.veloclient.velo.client.gui.glass.SharpFrame.frost(context, Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y), radius * scale);
+		//?}
 	}
 
 	// ---- where the glass panels are (screen pixels), collected while the HUD draws; the blur goes behind them next frame
@@ -335,6 +364,7 @@ public final class HudLook {
 	private static java.util.List<int[]> lastRects = java.util.List.of();
 
 	public static void beginRects() {
+		net.veloclient.velo.client.gui.glass.SharpFrame.newHudFrame();
 		rectSink = new java.util.ArrayList<>();
 	}
 

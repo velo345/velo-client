@@ -165,6 +165,8 @@ final class SceneMesher {
 						fluids.tesselate(level, pos, output, state, fluid);
 					}
 					if (state.getRenderShape() != net.minecraft.world.level.block.RenderShape.INVISIBLE) {
+						twins.clear();
+						leafAt = state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock ? pos : null;
 						emission = state.getLightEmission() >= 7 ? state.getLightEmission() : 0;
 						renderer.tesselateBlock(this::put, x, y, z, level, pos, state, models.get(state), state.getSeed(pos));
 					}
@@ -189,6 +191,35 @@ final class SceneMesher {
 				|| block instanceof net.minecraft.world.level.block.DecoratedPotBlock;
 	}
 
+	// the see-through faces of the block being meshed: {corner sum, normal}
+	private final java.util.List<float[]> twins = new java.util.ArrayList<>();
+	private net.minecraft.core.BlockPos leafAt;
+
+	// Nothing is culled here, so a face that shares its place with one facing the other way would flicker through it:
+	// plant crosses come with both sides, and two leaf blocks both bring the face between them. One of the two is enough.
+	private boolean twin(net.minecraft.client.resources.model.geometry.BakedQuad quad) {
+		var side = quad.direction();
+		if (leafAt != null && side.getStepX() + side.getStepY() + side.getStepZ() < 0
+				&& level.getBlockState(leafAt.relative(side)).getBlock() instanceof net.minecraft.world.level.block.LeavesBlock) {
+			return true;
+		}
+		var a = quad.position(0);
+		var b = quad.position(1);
+		var c = quad.position(2);
+		var d = quad.position(3);
+		float ux = b.x() - a.x(), uy = b.y() - a.y(), uz = b.z() - a.z(), vx = c.x() - a.x(), vy = c.y() - a.y(), vz = c.z() - a.z();
+		float[] face = {a.x() + b.x() + c.x() + d.x(), a.y() + b.y() + c.y() + d.y(), a.z() + b.z() + c.z() + d.z(),
+				uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx};
+		for (float[] o : twins) {
+			if (Math.abs(o[0] - face[0]) < 0.01f && Math.abs(o[1] - face[1]) < 0.01f && Math.abs(o[2] - face[2]) < 0.01f
+					&& o[3] * face[3] + o[4] * face[4] + o[5] * face[5] < 0) {
+				return true;
+			}
+		}
+		twins.add(face);
+		return false;
+	}
+
 	private void put(float x, float y, float z, net.minecraft.client.resources.model.geometry.BakedQuad quad, com.mojang.blaze3d.vertex.QuadInstance look) {
 		var material = quad.materialInfo();
 		Mesh mesh = switch (material.layer()) {
@@ -199,6 +230,9 @@ final class SceneMesher {
 		// flat things on the ground (petals, leaf litter, lily pads) have a second face underneath in the same plane: nothing
 		// is culled here, so the two would flicker through each other
 		if (mesh != solid && quad.direction() == net.minecraft.core.Direction.DOWN && quad.position(0).y() > 0.001f && quad.position(0).y() < 0.5f) {
+			return;
+		}
+		if (mesh != solid && twin(quad)) {
 			return;
 		}
 		float nx = 0, ny = 1, nz = 0;

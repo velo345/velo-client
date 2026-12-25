@@ -153,6 +153,7 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 
 	@Override
 	public void removed() {
+		PetsModule.preview = null;
 		saveSize();
 		super.removed();
 	}
@@ -175,7 +176,7 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		hits.clear();
 		CapeEquipScreen.drawSlots(context, this.textRenderer, contentX(), contentY(), tabIndex, mouseX, mouseY);
 		CapeEquipScreen.drawLoadouts(context, this.textRenderer, contentX(), contentY(), contentBottom(), mouseX, mouseY);
-		renderStage(context, hoveredId != null ? hoveredId : selected);
+		showOnStage(hoveredId);
 		hoveredId = null;
 
 		// Launcher layout: the heading and the pets right under the kind cards. One click wears a pet (or puts it away
@@ -213,43 +214,13 @@ public final class PetsLockerScreen extends VeloWindow implements net.veloclient
 		}
 	}
 
-	private void renderStage(DrawContext context, String selected) {
-		int x = stageX();
-		int y = contentY();
-		int w = CapeEquipScreen.showcaseW();
-		int h = CapeEquipScreen.stageBottom() - y;
-		if (selected.isEmpty()) {
-			return;   // no pet: you, in the world, with nothing painted over you
+	/** The pet is shown in 3D beside you: the hovered one while you point at it, else the one you have out. */
+	private void showOnStage(String hovered) {
+		PetsModule.preview = hovered;
+		if (!net.veloclient.velo.client.gui.window.LiveStage.active()) {
+			PetsModule.besideMenuAvatar(this); // on the title screen: beside the menu avatar
 		}
-		VeloDraw.fillRounded(context, x, y, w, h, 8, 0xFF100D0D);
-		VeloDraw.strokeRounded(context, x, y, w, h, 8, 0x10FFFFFF);
-		// Drawn at the pet's size (the slider on the right): the largest size fills the stage, so you see it grow and shrink.
-		int full = Math.min(w - 20, h - 40);
-		shownSize += (float) (PetsModule.size() - shownSize) * 0.25f;
-		int size = Math.round(full * shownSize / (float) PetsModule.SIZE_MAX);
-		int floor = y + (h + full) / 2 - 8;   // it stands on the same spot at every size
-		// The turntable once its sheet is in (the still picture until then). The sheet's frames have their own lit
-		// background: its square edges fade into the stage, so a smaller pet doesn't sit in a visible box.
-		int fx = x + (w - size) / 2;
-		int fy = floor - size;
-		if (PetPreviews.draw(context, selected, fx, fy, size, true)) {
-			int ring = Math.max(4, size / 4);
-			for (int i = 0; i < ring; i++) {
-				float k = 1f - i / (float) ring;
-				VeloDraw.strokeRect(context, fx + i, fy + i, size - 2 * i, size - 2 * i, VeloUi.withAlpha(0xFF100D0D, Math.round(255 * k * k)));
-			}
-		} else {
-			Identifier picture = thumb(selected);
-			if (picture != null) {
-				MenuKit.texture(context, picture, fx, fy, size, THUMB);
-			}
-		}
-		String label = name(selected);
-		MenuKit.text(context, this.textRenderer, MenuKit.uiBold(label), x + (w - this.textRenderer.getWidth(MenuKit.uiBold(label))) / 2, y + h - 22, MenuKit.TEXT);
 	}
-
-	/** The size the stage shows, easing after the slider. */
-	private float shownSize = (float) PetsModule.size();
 
 	/** The pet under the mouse: shown on the stage while hovered (launcher behaviour). */
 	private String hoveredId;

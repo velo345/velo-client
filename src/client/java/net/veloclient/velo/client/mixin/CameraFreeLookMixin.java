@@ -65,11 +65,7 @@ public abstract class CameraFreeLookMixin {
 			// The Locker's stage: in front of you, pulled in at walls like the orbit below.
 			double[] stage = LiveStage.cameraOffset();
 			Vec3d eyes = focusedEntity.getCameraPosVec(tickDelta);
-			Vec3d wanted = eyes.add(stage[0], stage[1], stage[2]);
-			BlockHitResult wall = area.raycast(new RaycastContext(eyes, wanted,
-					RaycastContext.ShapeType.VISUAL, RaycastContext.FluidHandling.NONE, focusedEntity));
-			double keep = wall.getType() == HitResult.Type.MISS ? 1.0
-					: Math.max(0.2, (eyes.distanceTo(wall.getPos()) - 0.1) / Math.max(0.01, eyes.distanceTo(wanted)));
+			double keep = Math.max(0.2, LiveStage.freeShare(focusedEntity, tickDelta, stage, false));
 			this.setPos(eyes.x + stage[0] * keep, eyes.y + stage[1] * keep, eyes.z + stage[2] * keep);
 			this.setRotation(LiveStage.cameraYaw(), LiveStage.cameraPitch());
 			return;
@@ -130,11 +126,7 @@ public abstract class CameraFreeLookMixin {
 			// The Locker's stage: in front of you, pulled in at walls like the orbit below.
 			double[] stage = LiveStage.cameraOffset();
 			Vec3 eyes = focusedEntity.getEyePosition(tickDelta);
-			Vec3 wanted = eyes.add(stage[0], stage[1], stage[2]);
-			BlockHitResult wall = this.level.clip(new ClipContext(eyes, wanted,
-					ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, focusedEntity));
-			double keep = wall.getType() == HitResult.Type.MISS ? 1.0
-					: Math.max(0.2, (eyes.distanceTo(wall.getLocation()) - 0.1) / Math.max(0.01, eyes.distanceTo(wanted)));
+			double keep = Math.max(0.2, LiveStage.freeShare(focusedEntity, tickDelta, stage, false));
 			this.setPosition(eyes.x + stage[0] * keep, eyes.y + stage[1] * keep, eyes.z + stage[2] * keep);
 			this.setRotation(LiveStage.cameraYaw(), LiveStage.cameraPitch());
 			return;
