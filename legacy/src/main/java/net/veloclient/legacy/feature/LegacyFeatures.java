@@ -282,12 +282,8 @@ final class LegacyFeatures {
 			int kw = 3 * s + 2 * g;
 			boolean buttons = mouse.value.equals("Buttons");
 			int kh = 2 * s + g + (buttons ? g + s - 3 : 0) + g + 13;
-			int pad = real ? 4 : 0;
-			int width = kw + 2 * pad, height = kh + 2 * pad;
-			if (real) {
-				HudKit.keyCase(x, y, width, height);
-			}
-			int kx = x + pad, ky = y + pad;
+			int width = kw, height = kh;
+			int kx = x, ky = y;
 			key(mc, "W", kx + s + g, ky, s, s, mc.options.forwardKey.isPressed());
 			key(mc, "A", kx, ky + s + g, s, s, mc.options.leftKey.isPressed());
 			key(mc, "S", kx + s + g, ky + s + g, s, s, mc.options.backKey.isPressed());
@@ -301,9 +297,9 @@ final class LegacyFeatures {
 			}
 			key(mc, "", kx, row, kw, 13, mc.options.jumpKey.isPressed());
 			if (mouse.value.equals("Mouse")) {
-				int mx = x + width + 5, my = y + (height - 52) / 2;
+				int mx = x + width + 6, my = y + (height - 52) / 2;
 				HudKit.mouse(mx, my, mc.options.attackKey.isPressed(), mc.options.useKey.isPressed(), org.lwjgl.input.Mouse.isButtonDown(2));
-				width += 5 + 34;
+				width += 6 + 34;
 			}
 			return new int[] {width, height};
 		}

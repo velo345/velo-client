@@ -34,8 +34,6 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 	private static final List<String> STYLES = List.of("Keycaps", "Boxes", "Glass", "Outline", "Minecraft");
 
 	private String style = "Keycaps";
-	/** Room between the Keycaps case and its keys. */
-	private static final int CASE = 4;
 	private boolean showLabels = true;
 	private boolean showExtendedKeys = true;
 	private static final int DEFAULT_PRESSED = 0xFFFF4444;
@@ -74,11 +72,6 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 	@Override
 	public void render(DrawContext context, int x, int y, float tickDelta) {
 		GameOptions options = MinecraftClient.getInstance().options;
-		if (keycaps()) {
-			keyCase(context, x, y, width(), height());
-			x += CASE;
-			y += CASE;
-		}
 		int wasdWidth = 3 * (KEY_SIZE + GAP) - GAP;
 		int mid = x + (wasdWidth - KEY_SIZE) / 2;
 		int row2 = y + KEY_SIZE + GAP;
@@ -268,13 +261,6 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 		return "Keycaps".equals(style);
 	}
 
-	/** The dark case the keycaps sit in. */
-	private static void keyCase(DrawContext context, int x, int y, int w, int h) {
-		VeloDraw.fillRounded(context, x, y + 2, w, h, 6, 0x55000000);
-		VeloDraw.fillRounded(context, x, y, w, h, 6, 0xEE101116);
-		VeloDraw.strokeRounded(context, x, y, w, h, 6, 0x30FFFFFF);
-	}
-
 	/** A real-looking keycap: side walls, a top face with a lit edge and a front lip that shrinks as it goes down. */
 	private void keycap(DrawContext context, int x, int y, int kw, int kh, boolean pressed) {
 		int off = pressed ? 2 : 0;
@@ -299,15 +285,11 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 
 	@Override
 	public int width() {
-		return 3 * (KEY_SIZE + GAP) - GAP + (keycaps() ? 2 * CASE : 0);
+		return 3 * (KEY_SIZE + GAP) - GAP;
 	}
 
 	@Override
 	public int height() {
-		return keysHeight() + (keycaps() ? 2 * CASE : 0);
-	}
-
-	private int keysHeight() {
 		int h = 2 * (KEY_SIZE + GAP) - GAP;
 		if (showExtendedKeys && wideSpace()) {
 			return h + (showSneakSprint ? KEY_SIZE + GAP : 0) + GAP + (int) spaceHeight;

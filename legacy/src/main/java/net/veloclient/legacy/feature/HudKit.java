@@ -268,13 +268,6 @@ public final class HudKit {
 		}
 	}
 
-	/** The dark case the keycaps sit in. */
-	public static void keyCase(float x, float y, float w, float h) {
-		Gfx.round(x, y + 1.5f, w, h, 6f, 0x55000000);
-		Gfx.round(x, y, w, h, 6f, 0xEE101116);
-		Gfx.stroke(x, y, w, h, 6f, 0.75f, 0x30FFFFFF);
-	}
-
 	/** A real-looking keycap: side walls, a top face with a lit edge and a front lip that shrinks as it goes down. */
 	public static void keycap(float x, float y, float w, float h, boolean down) {
 		float off = down ? 2f : 0f;
