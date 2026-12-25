@@ -53,6 +53,11 @@ public final class BenchScene {
 			if (ticks > 80 && ticks % 2 == 0) {
 				server.execute(() -> run(server, "execute at @p run particle minecraft:end_rod ~ ~3 ~8 1 1 1 0.02 12 force"));
 			}
+			// -Dvelo.benchShot=<png>: one picture of the scene with the HUD, just before the recording
+			String shot = System.getProperty("velo.benchShot");
+			if (shot != null && ticks == at - 20) {
+				screenshot(client, java.nio.file.Path.of(shot));
+			}
 			if (ticks == at) {
 				MoveBench.recordOnly();
 				server.execute(() -> {
@@ -77,6 +82,46 @@ public final class BenchScene {
 			}
 		});
 	}
+
+	//? if >=26.2 {
+	/*private static void screenshot(net.minecraft.client.Minecraft client, java.nio.file.Path file) {
+		net.minecraft.client.Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> {
+			try (image) {
+				image.writeToFile(file);
+			} catch (java.io.IOException e) {
+				net.veloclient.velo.VeloClient.LOGGER.warn("bench screenshot failed", e);
+			}
+		});
+	}
+	*///?} else if >=26.1 {
+	/*private static void screenshot(net.minecraft.client.Minecraft client, java.nio.file.Path file) {
+		net.minecraft.client.Screenshot.takeScreenshot(client.getMainRenderTarget(), image -> {
+			try (image) {
+				image.writeToFile(file);
+			} catch (java.io.IOException e) {
+				net.veloclient.velo.VeloClient.LOGGER.warn("bench screenshot failed", e);
+			}
+		});
+	}
+	*///?} else if >=1.21.5 {
+	private static void screenshot(net.minecraft.client.MinecraftClient client, java.nio.file.Path file) {
+		net.minecraft.client.util.ScreenshotRecorder.takeScreenshot(client.getFramebuffer(), image -> {
+			try (image) {
+				image.writeTo(file);
+			} catch (java.io.IOException e) {
+				net.veloclient.velo.VeloClient.LOGGER.warn("bench screenshot failed", e);
+			}
+		});
+	}
+	//?} else {
+	/*private static void screenshot(net.minecraft.client.MinecraftClient client, java.nio.file.Path file) {
+		try (var image = net.minecraft.client.util.ScreenshotRecorder.takeScreenshot(client.getFramebuffer())) {
+			image.writeTo(file);
+		} catch (java.io.IOException e) {
+			net.veloclient.velo.VeloClient.LOGGER.warn("bench screenshot failed", e);
+		}
+	}
+	*///?}
 
 	private static void run(net.minecraft.server.MinecraftServer server, String command) {
 		//? if >=26.1 {
