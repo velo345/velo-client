@@ -140,6 +140,10 @@ fn main() {
         Startup::Exit => return,
     };
     velo_ui::perf::mark("startup_done");
+    if started.safe_graphics {
+        // the last run crashed inside the graphics driver: draw on the CPU until the next launcher version
+        velo_ui::present::force();
+    }
     let boot = app::Boot {
         env,
         net,

@@ -15,9 +15,18 @@ use winit::event_loop::ActiveEventLoop;
 use winit::event_loop::OwnedDisplayHandle;
 use winit::window::Window;
 
-/// `VELO_SOFTWARE=1` or `-Dvelo.software=true` (as the Java launcher's own switches): no OpenGL at all.
+static FORCED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Safe graphics mode (the last run died in the graphics driver, BUG-258): no OpenGL for this run. Before the
+/// first window.
+pub fn force() {
+    FORCED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `VELO_SOFTWARE=1` or `-Dvelo.software=true` (as the Java launcher's own switches), or [`force`]: no OpenGL at all.
 pub fn forced() -> bool {
-    std::env::var_os("VELO_SOFTWARE").is_some_and(|v| v == "1" || v == "true")
+    FORCED.load(std::sync::atomic::Ordering::Relaxed)
+        || std::env::var_os("VELO_SOFTWARE").is_some_and(|v| v == "1" || v == "true")
         || std::env::args().any(|a| a == "-Dvelo.software=true" || a == "-Dvelo.software")
 }
 

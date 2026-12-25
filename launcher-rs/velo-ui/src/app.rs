@@ -322,7 +322,7 @@ impl App {
         let attributes = self.attributes(id);
         crate::perf::mark("opening_window");
         if !self.software && crate::present::forced() {
-            eprintln!("[ui] software rendering forced (VELO_SOFTWARE)");
+            eprintln!("[ui] software rendering forced (VELO_SOFTWARE or safe graphics mode)");
             self.software = true;
         }
         let (window, surface, raster) = if self.software {
