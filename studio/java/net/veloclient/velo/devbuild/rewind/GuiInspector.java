@@ -2,6 +2,7 @@ package net.veloclient.velo.devbuild.rewind;
 
 import net.veloclient.velo.devbuild.rewind.studio.Anim;
 import net.veloclient.velo.devbuild.rewind.studio.BuildPlan;
+import net.veloclient.velo.devbuild.rewind.studio.Cut;
 import net.veloclient.velo.devbuild.rewind.studio.Ease;
 import net.veloclient.velo.devbuild.rewind.studio.Items;
 import net.veloclient.velo.devbuild.rewind.studio.Look;
@@ -237,7 +238,7 @@ final class GuiInspector {
 				}
 			}
 			case REWIND -> {
-				switch (tabs("rewind", "Clip", "Camera", "Look")) {
+				switch (tabs("rewind", "Clip", "Camera", "Cut-out", "Look")) {
 					case 0 -> body("clip " + i.kind, () -> {
 						time(i);
 						r.gap(4);
@@ -252,6 +253,7 @@ final class GuiInspector {
 						r.all(t, tracks("Audio"));
 					});
 					case 1 -> body("camera", () -> camera(i));
+					case 2 -> body("cut-out", () -> cutOut(i));
 					default -> body("look", () -> look(StudioGui.look(i), i.look));
 				}
 			}
@@ -673,6 +675,81 @@ final class GuiInspector {
 	}
 
 	private static double buildSeconds = 5;
+
+	// ---- cut-out ----
+
+	private void cutOut(Item i) {
+		Cut cut = i.cut;
+		r.toggle("Cut out", cut != null && cut.on, v -> {
+			if (i.cut == null) {
+				i.cut = new Cut();
+				i.cut.style(Cut.styles().get("Sticker"));
+			}
+			i.cut.on = v;
+		});
+		if (cut == null || !cut.on) {
+			r.note("Lifts players off the world: another background, an outline, a glow or a shadow. Texts and pictures can go behind them with \"Behind the players\".");
+			return;
+		}
+		r.choice("Who", Cut.STAY.get(cut.stay), Cut.STAY, v -> cut.stay = Cut.STAY.indexOf(v));
+		if (cut.stay == Cut.CHOSEN) {
+			if (StudioWorld.here()) {
+				for (var e : StudioWorld.entities()) {
+					if (StudioWorld.living(e)) {
+						String id = StudioWorld.uuid(e).toString();
+						r.toggle(StudioWorld.name(e), cut.who.contains(id), v -> {
+							if (v) {
+								cut.who.add(id);
+							} else {
+								cut.who.remove(id);
+							}
+						});
+					}
+				}
+			}
+			r.gap(4);
+		}
+		r.choice("Behind them", Cut.BACKS.get(cut.back), Cut.BACKS, v -> {
+			cut.back = Cut.BACKS.indexOf(v);
+			if (cut.back == Cut.MEDIA && cut.media == null) {
+				background(i);
+			}
+		});
+		r.toggle("Hide name tags", i.clip.hideNames, v -> i.clip.hideNames = v);
+		if (cut.stay == Cut.SKY && cut.back != Cut.WORLD) {
+			r.note("Only the sky is replaced.");
+		}
+		if (cut.back == Cut.CLEAR) {
+			r.note("Thumbnails are saved with a see-through background. Videos can't be: use a green screen there.");
+		}
+		if (cut.back == Cut.MEDIA && r.button("image", cut.media == null ? "Choose a file.." : cut.media.name, cut.media == null, true)) {
+			background(i);
+		}
+		r.gap(4);
+		r.choice("Style", cut.style(), new ArrayList<>(Cut.styles().keySet()), v -> cut.style(Cut.styles().get(v)));
+		Target t = StudioGui.cutOut(i);
+		List<Param> l = Cut.PARAMS.stream().filter(p -> switch (p.group()) {
+			case "Color" -> cut.back == Cut.COLOR;
+			case "Background" -> cut.back != Cut.GREEN && cut.back != Cut.BLUE && cut.back != Cut.CLEAR;
+			default -> true;
+		}).toList();
+		r.all(t, l, "Color", "Outline");
+		if (cut.back == Cut.MEDIA && cut.media != null) {
+			r.head("Placing the background");
+			r.all(StudioGui.props(cut.media), Items.params(cut.media.kind).stream()
+					.filter(p -> List.of("Place", "Look").contains(p.group()) && !p.id().equals("behind") && !p.id().equals("blend")).toList());
+		}
+	}
+
+	private void background(Item i) {
+		String id = i.id;
+		StudioGui.pickFiles(files -> {
+			Item to = Studio.project == null ? null : Studio.project.item(id);
+			if (to != null && to.cut != null && !files.isEmpty()) {
+				Studio.background(to, files.get(0));
+			}
+		});
+	}
 
 	// ---- camera ----
 

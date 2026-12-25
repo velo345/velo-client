@@ -465,7 +465,7 @@ public final class StudioExport {
 		if (tail) {
 			int k = tailFrame - ringFirst;
 			if (k % ringStep == 0) {
-				ring[k / ringStep] = StudioPass.copyAll(null);
+				ring[k / ringStep] = Studio.tail(want, at);
 			}
 			if (!poster) {
 				float[] sound = sound(want, p.shot(at), at, tailFrame);
@@ -514,15 +514,23 @@ public final class StudioExport {
 		return (tail ? tailFrame : frame) / (double) Math.max(1, fps);
 	}
 
-	/** From {@link Studio#draw}, when the picture is complete. */
-	static void capture() {
-		if (captured) {
-			return;
+	/** Whether a thumbnail is being made. */
+	static boolean poster() {
+		return active() && poster;
+	}
+
+	/**
+	 * From {@link Studio#draw}, when the picture is complete; true when it was taken. A see-through thumbnail comes twice:
+	 * {@code side} 1 on black, then 2 on white.
+	 */
+	static boolean capture(int side) {
+		if (captured != (side == 2)) {
+			return false;
 		}
 		captured = FrameCapture.grab((rgba, w, h) -> {
 			try {
 				while (!aborted && (state == State.RENDERING || state == State.FINISHING)) {
-					if (QUEUE.offer(new Object[] {rgba, w, h}, 200, TimeUnit.MILLISECONDS)) {
+					if (QUEUE.offer(new Object[] {rgba, w, h, side}, 200, TimeUnit.MILLISECONDS)) {
 						return;
 					}
 				}
@@ -530,6 +538,7 @@ public final class StudioExport {
 			}
 			FrameCapture.release(rgba);
 		}, 8192);
+		return captured;
 	}
 
 	private static void settle(boolean jump) {
@@ -676,6 +685,7 @@ public final class StudioExport {
 
 	private static void write() {
 		int done = 0;
+		BufferedImage onBlack = null;
 		try {
 			while (!aborted && (state == State.RENDERING || !QUEUE.isEmpty() || state == State.FINISHING && done < framesDone())) {
 				Object[] f = QUEUE.poll(200, TimeUnit.MILLISECONDS);
@@ -688,6 +698,13 @@ public final class StudioExport {
 				try {
 					if (poster) {
 						BufferedImage img = picture(rgba, w, h, outW, outH);
+						if ((int) f[3] == 1) {
+							onBlack = img;
+							continue;
+						}
+						if ((int) f[3] == 2 && onBlack != null) {
+							img = clear(onBlack, img);
+						}
 						javax.imageio.ImageIO.write(img, "png", output.toFile());
 						preview = img;
 						previewNo++;
@@ -715,6 +732,28 @@ public final class StudioExport {
 				fail("Writing the video failed: " + e.getMessage(), e);
 			}
 		}
+	}
+
+	// The same picture on black and on white: how much the two differ is how much shows through.
+	private static BufferedImage clear(BufferedImage black, BufferedImage white) {
+		BufferedImage out = new BufferedImage(black.getWidth(), black.getHeight(), BufferedImage.TYPE_INT_ARGB);
+		for (int y = 0; y < out.getHeight(); y++) {
+			for (int x = 0; x < out.getWidth(); x++) {
+				int b = black.getRGB(x, y);
+				int w = white.getRGB(x, y);
+				int through = 0;
+				for (int s = 0; s <= 16; s += 8) {
+					through += Math.max(0, (w >> s & 0xFF) - (b >> s & 0xFF));
+				}
+				int a = 255 - Math.min(255, Math.round(through / 3f));
+				int c = 0;
+				for (int s = 0; a > 0 && s <= 16; s += 8) {
+					c |= Math.min(255, Math.round((b >> s & 0xFF) * 255f / a)) << s;
+				}
+				out.setRGB(x, y, a << 24 | c);
+			}
+		}
+		return out;
 	}
 
 	/** Rows from the bottom up, the frame cut out of the window's picture. */

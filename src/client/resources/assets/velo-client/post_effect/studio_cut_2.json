@@ -1,0 +1,79 @@
+{
+    "targets": {
+        "swap": {}
+    },
+    "passes": [
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "velo-client:post/velo_studio_cut",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "minecraft:main",
+                    "bilinear": true
+                },
+                {
+                    "sampler_name": "Frame",
+                    "location": "velo-client:studio_cut_f",
+                    "width": 16,
+                    "height": 16,
+                    "bilinear": false
+                },
+                {
+                    "sampler_name": "Data",
+                    "location": "velo-client:studio_cut_d",
+                    "width": 16,
+                    "height": 16,
+                    "bilinear": false
+                },
+                {
+                    "sampler_name": "Depth",
+                    "location": "velo-client:studio_cut_a",
+                    "width": 16,
+                    "height": 16,
+                    "bilinear": false
+                },
+                {
+                    "sampler_name": "Before",
+                    "location": "velo-client:studio_cut_b",
+                    "width": 16,
+                    "height": 16,
+                    "bilinear": false
+                },
+                {
+                    "sampler_name": "Params",
+                    "location": "velo-client:studio_cut_2_p",
+                    "width": 128,
+                    "height": 1,
+                    "bilinear": false
+                }
+            ],
+            "output": "swap"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "minecraft:post/blit",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "swap"
+                }
+            ],
+            "output": "minecraft:main",
+            "uniforms": {
+                "BlitConfig": [
+                    {
+                        "name": "ColorModulate",
+                        "type": "vec4",
+                        "value": [
+                            1.0,
+                            1.0,
+                            1.0,
+                            1.0
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

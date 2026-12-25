@@ -72,6 +72,9 @@ public final class StudioProject {
 		}
 	}
 
+	/** Ends the id of a cut-out's own background item. */
+	public static final String BACK = ":back";
+
 	public static final class Item {
 		public String id = newId();
 		public Kind kind;
@@ -99,6 +102,8 @@ public final class StudioProject {
 		public RewindEdits.Clip clip;
 		/** REWIND: what was put into the scene. Times are the recording's own seconds, so cutting never moves them. */
 		public Scene scene;
+		/** REWIND: who is lifted off the world, what is behind them, their outline. */
+		public Cut cut;
 
 		public double end() {
 			return start + length;

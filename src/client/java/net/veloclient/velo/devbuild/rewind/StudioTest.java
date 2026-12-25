@@ -111,6 +111,25 @@ final class StudioTest {
 				item(a[1]).props.set(a[2], 0, Double.parseDouble(a[3]));
 				yield "";
 			}
+			case "cut" -> {
+				Item i = item(a[1]);
+				if (i.cut == null) {
+					i.cut = new net.veloclient.velo.devbuild.rewind.studio.Cut();
+				}
+				i.cut.on = true;
+				switch (a[2]) {
+					case "on" -> i.cut.on = Double.parseDouble(a[3]) > 0;
+					case "stay" -> i.cut.stay = Integer.parseInt(a[3]);
+					case "back" -> i.cut.back = Integer.parseInt(a[3]);
+					case "style" -> i.cut.style(net.veloclient.velo.devbuild.rewind.studio.Cut.styles().get(a[3].replace('_', ' ')));
+					default -> i.cut.values.set(a[2], 0, Double.parseDouble(a[3]));
+				}
+				yield i.cut.style();
+			}
+			case "cutback" -> {
+				Studio.background(item(a[1]), java.nio.file.Path.of(a[2]));
+				yield "";
+			}
 			case "len" -> {
 				item(a[1]).length = Double.parseDouble(a[2]);
 				item(a[1]).clip = item(a[1]).clip;

@@ -22,8 +22,8 @@ import java.util.function.Supplier;
  */
 final class StudioPass {
 
-	private static final int MIXES = 7;
-	private static final int FIT = 7;
+	private static final int MIXES = 15;
+	private static final int FIT = 15;
 	private static final int LOOKS = 4;
 	/** How many lights and texts of one frame can light the world. */
 	static final int LIGHTS = 8;
@@ -270,6 +270,15 @@ final class StudioPass {
 	private static final Picture[] IN_DA = new Picture[MIXES + 1];
 	private static final Picture[] IN_DB = new Picture[MIXES + 1];
 	private static Picture depthValues;
+	private static final Picture[] CUT_VALUES = new Picture[5];
+	/** The world's frame and how far every pixel is from the edge of those who are cut out. */
+	private static final Picture FRAME = new Picture();
+	private static final Picture EDGES = new Picture();
+	/** The depth before anybody was drawn: as the GPU has it, and as distances. */
+	private static final Picture RAW = new Picture();
+	private static final Picture BEFORE = new Picture();
+	private static boolean rawKept;
+	static boolean beforeKept;
 	private static Picture before;
 	/** This frame's depth and camera, when something needs them. */
 	static final Picture DEPTH = new Picture();
@@ -320,6 +329,17 @@ final class StudioPass {
 		}
 		depthValues = values();
 		slot("studio_depth_0_p", () -> depthValues, false, null, 0);
+		slot("studio_depth_1_p", () -> depthValues, false, null, 0);
+		slot("studio_depth_1_d", () -> live(RAW), false, null, 0);
+		slot("studio_cut_f", () -> live(FRAME), false, null, 0);
+		slot("studio_cut_d", () -> live(EDGES), false, null, 0);
+		slot("studio_cut_a", () -> live(DEPTH), false, null, 0);
+		slot("studio_cut_b", () -> live(BEFORE), false, null, 0);
+		for (int i = 0; i < CUT_VALUES.length; i++) {
+			int n = i;
+			CUT_VALUES[i] = values();
+			slot("studio_cut_" + i + "_p", () -> CUT_VALUES[n], false, null, i);
+		}
 		nothing = none;
 	}
 
@@ -479,6 +499,9 @@ final class StudioPass {
 	/** After the world and before its depth is thrown away: keeps how far away everything is. Leaves the frame as it was. */
 	static void keepDepth(double[] camera, double near, double far, boolean reversed) {
 		geo = null;
+		beforeKept = false;
+		boolean raw = rawKept;
+		rawKept = false;
 		if (camera == null || failures > 20 || net.veloclient.velo.client.util.ClientCompat.reloadingResources()) {
 			return;
 		}
@@ -497,10 +520,62 @@ final class StudioPass {
 		if (failures == failed) {
 			copyFrame(DEPTH);
 			geo = camera;
+			if (raw) {
+				run("studio_depth_1");
+				if (failures == failed) {
+					copyFrame(BEFORE);
+					beforeKept = true;
+				}
+			}
 		}
 		var main = net.veloclient.velo.client.gui.glass.SharpFrame.main();
 		com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(before.frame.gpu(), main, 0, 0, 0, 0, 0,
 				before.width, before.height);
+	}
+
+	/** While the world is drawn, before anybody is in it. */
+	static void keepBefore() {
+		var depth = net.veloclient.velo.client.gui.glass.SharpFrame.mainDepth();
+		if (depth != null && failures <= 20) {
+			copy(depth, RAW);
+			rawKept = true;
+		}
+	}
+
+	static void keepFrame() {
+		copyFrame(FRAME);
+	}
+
+	static void keepEdges() {
+		copyFrame(EDGES);
+	}
+
+	/** The world's frame again, as it was at {@link #keepFrame}. */
+	static void putFrame() {
+		var main = net.veloclient.velo.client.gui.glass.SharpFrame.main();
+		if (main != null && FRAME.frame != null) {
+			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(FRAME.frame.gpu(), main, 0, 0, 0, 0, 0,
+					FRAME.width, FRAME.height);
+		}
+	}
+
+	/** One step of a cut-out, values as velo_studio_cut wants them; {@code boxes}: five values for each of those it is about. */
+	static void cut(int stage, double[] values, double[] boxes) {
+		NativeImage v = CUT_VALUES[stage].texture.getImage();
+		for (int k = 1; k < 72; k++) {
+			switch (k) {
+				case 16, 18, 19, 22, 23, 27, 30, 35, 40 -> color(v, k, (int) values[k]);
+				default -> put(v, k, values[k]);
+			}
+		}
+		put(v, 0, stage);
+		frame(v);
+		geometry(v, 72, geo);
+		for (int k = 0; boxes != null && k < boxes.length; k++) {
+			put(v, 88 + k, boxes[k]);
+		}
+		CUT_VALUES[stage].texture.upload();
+		run("studio_cut_" + stage);
 	}
 
 	private static int source(Picture p, int slot) {

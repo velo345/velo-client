@@ -111,13 +111,25 @@ public final class SharpFrame {
 	public static GpuTexture main() {
 		return MinecraftClient.getInstance().getFramebuffer().getColorAttachment();
 	}
+
+	public static GpuTexture mainDepth() {
+		return MinecraftClient.getInstance().getFramebuffer().getDepthAttachment();
+	}
 	//?} else if >=26.1 && <26.2 {
 	/*public static GpuTexture main() {
 		return net.minecraft.client.Minecraft.getInstance().getMainRenderTarget().getColorTexture();
 	}
+
+	public static GpuTexture mainDepth() {
+		return net.minecraft.client.Minecraft.getInstance().getMainRenderTarget().getDepthTexture();
+	}
 	*///?} else if >=26.2 {
 	/*public static GpuTexture main() {
 		return net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTexture();
+	}
+
+	public static GpuTexture mainDepth() {
+		return net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget().getDepthTexture();
 	}
 	*///?}
 

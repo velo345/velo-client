@@ -29,7 +29,8 @@ public final class Items {
 			Param.pct("crop_r", "Crop right", "Shape", 0),
 			Param.pct("crop_b", "Crop bottom", "Shape", 0),
 			Param.pct("key", "Green screen", "Green screen", 0),
-			Param.color("key_color", "Screen color", "Green screen", 0x00FF00));
+			Param.color("key_color", "Screen color", "Green screen", 0x00FF00),
+			Param.toggle("behind", "Behind the players", "Place", false));
 
 	public static final List<Param> SOUND = List.of(
 			Param.num("volume", "Volume", "Sound", 0, 3, 0.01, 1, "%"),

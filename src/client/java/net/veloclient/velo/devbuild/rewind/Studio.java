@@ -573,7 +573,16 @@ public final class Studio {
 		try {
 			compose(t);
 			if (StudioExport.active()) {
-				StudioExport.capture();
+				boolean clear = StudioExport.poster() && StudioCut.clear();
+				if (StudioExport.capture(clear ? 1 : 0) && clear) {
+					StudioCut.again = true;
+					try {
+						compose(t);
+					} finally {
+						StudioCut.again = false;
+					}
+					StudioExport.capture(2);
+				}
 			}
 			if (view != null) {
 				StudioPass.fit(view[0], view[1], view[2], view[3], viewColor);
@@ -610,6 +619,7 @@ public final class Studio {
 	private static final Map<String, StudioPass.Picture[]> STILLS = new HashMap<>();
 	private static final StudioPass.Picture[] SHOT = new StudioPass.Picture[1];
 	private static StudioPass.Picture black;
+	private static StudioPass.Picture white;
 	/** Export: the other side's true picture for this very frame. */
 	static StudioPass.Picture other;
 
@@ -623,7 +633,7 @@ public final class Studio {
 		Item live = wanted(s);
 		boolean there = live != null && live.id.equals(liveId) && !waiting && !BROKEN.containsKey(live.media);
 		if (there) {
-			StudioType.lights();
+			world(live, t);
 		}
 		if (there && !StudioExport.active()) {
 			still(live, t);
@@ -640,6 +650,9 @@ public final class Studio {
 		}
 		look(s, t);
 		for (Item i : project.overlays(t)) {
+			if (there && StudioCut.drawn(i)) {
+				continue;
+			}
 			if (i.kind == Kind.LOOK) {
 				double[] v = lookValues(i.look, t - i.start);
 				fade(v, Math.max(0, Math.min(1, Items.pose(i, t - i.start).alpha)));
@@ -673,7 +686,27 @@ public final class Studio {
 		}
 	}
 
-	private static double now() {
+	// What belongs to the world itself: its lights and shadows, then whoever is cut out of it.
+	private static void world(Item live, double t) {
+		if (!StudioCut.again) {
+			StudioType.lights();
+		}
+		StudioCut.apply(live, t);
+	}
+
+	/** Export: the other side of a transition as it will be needed later. */
+	static StudioPass.Picture tail(Item live, double t) {
+		if (!StudioPass.begin()) {
+			return StudioPass.copyAll(null);
+		}
+		frameRect();
+		world(live, t);
+		StudioPass.Picture p = StudioPass.copyAll(null);
+		StudioPass.end();
+		return p;
+	}
+
+	static double now() {
 		return StudioExport.active() ? StudioExport.at() : time;
 	}
 
@@ -711,7 +744,7 @@ public final class Studio {
 	}
 
 	private static boolean deep(Item i, double t) {
-		if (StudioType.lit()) {
+		if (StudioType.lit() || StudioCut.needs(i, t)) {
 			return true;
 		}
 		StudioProject.Shot s = project.shot(t);
@@ -796,18 +829,29 @@ public final class Studio {
 	}
 
 	private static void black() {
-		if (black == null) {
-			black = new StudioPass.Picture();
+		flat(false);
+	}
+
+	/** The whole frame black or white. */
+	static void flat(boolean bright) {
+		StudioPass.Picture plain = bright ? white : black;
+		if (plain == null) {
+			plain = new StudioPass.Picture();
 			BufferedImage i = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);
 			for (int k = 0; k < 16; k++) {
-				i.setRGB(k % 4, k / 4, 0xFF000000);
+				i.setRGB(k % 4, k / 4, bright ? 0xFFFFFFFF : 0xFF000000);
 			}
-			black.put(i, false);
+			plain.put(i, false);
+			if (bright) {
+				white = plain;
+			} else {
+				black = plain;
+			}
 		}
 		StudioPass.Place p = new StudioPass.Place();
 		p.w = aspect() + 0.01;
 		p.h = 1.01;
-		StudioPass.layer(black, p, aspect());
+		StudioPass.layer(plain, p, aspect());
 	}
 
 	static double[] lookValues(Anim a, double t) {
@@ -902,6 +946,10 @@ public final class Studio {
 		if (s.b() != null) {
 			all.add(s.b());
 		}
+		Item back = StudioCut.media(live(), t);
+		if (back != null) {
+			all.add(back);
+		}
 		for (Item i : all) {
 			if (i.kind == Kind.IMAGE || i.kind == Kind.VIDEO) {
 				Media m = MEDIA.get(i.id);
@@ -916,7 +964,7 @@ public final class Studio {
 	/** After an export: the videos go back to their small preview size. */
 	static void cleanMedia() {
 		MEDIA.entrySet().removeIf(e -> {
-			if (project != null && project.item(e.getKey()) != null) {
+			if (project != null && project.item(e.getKey().replace(StudioProject.BACK, "")) != null) {
 				return false;
 			}
 			e.getValue().close();
@@ -991,7 +1039,7 @@ public final class Studio {
 		return out;
 	}
 
-	private static void item(Item i, double t) {
+	static void item(Item i, double t) {
 		double at = t - i.start;
 		switch (i.kind) {
 			case IMAGE -> {
@@ -1098,7 +1146,10 @@ public final class Studio {
 		double a = aspect();
 		StudioPass.Place p = base(i, at);
 		Items.Pose pose = Items.pose(i, at);
-		double h = Math.min(1, a * m.h / m.w) * i.prop("scale", at) * pose.scale;
+		boolean back = i.id.endsWith(StudioProject.BACK);
+		double fit = a * m.h / m.w;
+		// a background covers the frame, everything else fits into it
+		double h = (back ? Math.max(1, fit) : Math.min(1, fit)) * i.prop("scale", at) * pose.scale;
 		p.h = h;
 		p.w = h * m.w / m.h;
 		p.x += pose.dx / a;
@@ -1113,7 +1164,9 @@ public final class Studio {
 		p.cropB = i.prop("crop_b", at);
 		p.key = i.prop("key", at);
 		p.keyColor = (int) i.prop("key_color", at);
-		BOUNDS.add(new Bound(i, p.x, p.y, p.w, p.h, p.rot));
+		if (!back) {
+			BOUNDS.add(new Bound(i, p.x, p.y, p.w, p.h, p.rot));
+		}
 		StudioPass.layer(m.picture, p, a);
 	}
 
@@ -1211,6 +1264,28 @@ public final class Studio {
 	static final List<String> IMAGES = List.of("png", "jpg", "jpeg", "bmp", "webp");
 	static final List<String> VIDEOS = List.of("mp4", "mov", "mkv", "webm", "avi", "m4v", "gif");
 	static final List<String> SOUNDS = List.of("mp3", "wav", "ogg", "flac", "m4a", "aac", "opus");
+
+	/** A picture or video behind the players of a recording. */
+	static void background(Item to, Path f) {
+		Kind k = kindOf(f);
+		if (k != Kind.IMAGE && k != Kind.VIDEO) {
+			say("Choose a picture or a video");
+			return;
+		}
+		Item m = new Item();
+		m.kind = k;
+		m.media = f.toAbsolutePath().toString();
+		String n = f.getFileName().toString();
+		m.name = n.contains(".") ? n.substring(0, n.lastIndexOf('.')) : n;
+		m.muted = true;
+		if (to.cut == null) {
+			to.cut = new net.veloclient.velo.devbuild.rewind.studio.Cut();
+		}
+		to.cut.on = true;
+		to.cut.back = net.veloclient.velo.devbuild.rewind.studio.Cut.MEDIA;
+		to.cut.media = m;
+		commit();
+	}
 
 	static Kind kindOf(Path f) {
 		String n = f.getFileName().toString().toLowerCase(Locale.ROOT);

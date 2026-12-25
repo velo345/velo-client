@@ -1,7 +1,7 @@
 # Writes the SPIR-V copies of the studio's post shaders (26.3+) and all of its effect files. Run it after changing one.
 import re,json,glob,os
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../src/client/resources/assets/velo-client'))
-for n in ('mix','look','depth','light'):
+for n in ('mix','look','depth','light','cut'):
     s=open(f'shaders/post/velo_studio_{n}.fsh').read()
     s=s.replace('#version 330\n','#version 330\n#extension GL_ARB_separate_shader_objects : require\n',1).replace('\nin vec2 texCoord','\nlayout(location = 0) in vec2 texCoord').replace('\nout vec4 fragColor','\nlayout(location = 0) out vec4 fragColor')
     open(f'shaders/post/velo_studio_{n}_spirv.fsh','w').write(s)
@@ -12,7 +12,9 @@ def write(kind,i,sp):
     if kind=='mix': ins+=[tex("LayerA",f"studio_mix_{i}_a",16,16,True),tex("LayerB",f"studio_mix_{i}_b",16,16,True)]
     if kind=='mix': ins+=[tex("DepthA",f"studio_mix_{i}_da",16,16,False),tex("DepthB",f"studio_mix_{i}_db",16,16,False)]
     if kind=='light': ins+=[tex("Depth",f"studio_light_{i}_d",16,16,False),tex("Shape",f"studio_light_{i}_s",16,16,True)]
-    if kind=='depth': ins.append({"sampler_name":"InDepth","target":"minecraft:main","use_depth_buffer":True})
+    if kind=='cut': ins+=[tex("Frame",f"studio_cut_f",16,16,False),tex("Data",f"studio_cut_d",16,16,False),tex("Depth",f"studio_cut_a",16,16,False),tex("Before",f"studio_cut_b",16,16,False)]
+    if kind=='depth' and i==1: ins.append(tex("InDepth","studio_depth_1_d",16,16,False))
+    elif kind=='depth': ins.append({"sampler_name":"InDepth","target":"minecraft:main","use_depth_buffer":True})
     ins.append(tex("Params",f"studio_{kind}_{i}_p",128,1,False))
     suf='_spirv' if sp else ''
     d={"targets":{"swap":{}},"passes":[
@@ -21,7 +23,8 @@ def write(kind,i,sp):
       "uniforms":{"BlitConfig":[{"name":"ColorModulate","type":"vec4","value":[1.0,1.0,1.0,1.0]}]}}]}
     json.dump(d,open(f'post_effect/studio_{kind}_{i}{suf}.json','w'),indent=4)
 for sp in (0,1):
-    for i in range(8): write('mix',i,sp)
+    for i in range(16): write('mix',i,sp)
     for i in range(4): write('look',i,sp)
-    write('depth',0,sp)
+    for i in range(2): write('depth',i,sp)
+    for i in range(5): write('cut',i,sp)
     for i in range(8): write('light',i,sp)

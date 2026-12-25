@@ -24,6 +24,7 @@
 		"ShieldHolderMixin",
 		"ShieldSoundMixin",
 		"ShieldTintMixin",
+		"StudioCutMixin",
 		"StudioDepthMixin",
 		"StudioEntityMixin",
 		"StudioHandMixin",

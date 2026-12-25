@@ -303,6 +303,9 @@ public final class RewindApply {
 	// ---- backgrounds (RewindBackgroundMixin / RewindChunkMixin / RewindSodiumChunkMixin, every frame) ----
 
 	private static String background() {
+		if (StudioCut.replaces()) {
+			return "Black";
+		}
 		RewindPlayer p = RewindPlayer.current();
 		if (p == null) {
 			return "World";
@@ -352,7 +355,7 @@ public final class RewindApply {
 	// Hidden entities: drawn (outlined red) while editing, left out of the exported video. Name holograms of players
 	// whose names are hidden: never drawn.
 	public static boolean renderEntity(Entity e) {
-		if (StudioCamera.hides(e) || StudioScene.hides(e)) {
+		if (StudioCamera.hides(e) || StudioScene.hides(e) || StudioCut.hides(e)) {
 			return false;
 		}
 		if (!RewindPlayer.active()) {
@@ -953,6 +956,9 @@ public final class RewindApply {
 	// ---- backgrounds (RewindBackgroundMixin / RewindChunkMixin / RewindSodiumChunkMixin, every frame) ----
 
 	private static String background() {
+		if (StudioCut.replaces()) {
+			return "Black";
+		}
 		RewindPlayer p = RewindPlayer.current();
 		if (p == null) {
 			return "World";
@@ -1002,7 +1008,7 @@ public final class RewindApply {
 	// Hidden entities: drawn (outlined red) while editing, left out of the exported video. Name holograms of players
 	// whose names are hidden: never drawn.
 	public static boolean renderEntity(Entity e) {
-		if (StudioCamera.hides(e) || StudioScene.hides(e)) {
+		if (StudioCamera.hides(e) || StudioScene.hides(e) || StudioCut.hides(e)) {
 			return false;
 		}
 		if (!RewindPlayer.active()) {

@@ -473,6 +473,11 @@ final class StudioGui {
 		return new Target.Of(i.name, i.props, id -> Items.param(i.kind, id), () -> Studio.time - i.start, t -> t + i.start, t -> t - i.start);
 	}
 
+	static Target.Of cutOut(Item i) {
+		return new Target.Of(i.name + " · cut-out", i.cut.values, net.veloclient.velo.devbuild.rewind.studio.Cut::param, () -> Studio.time - i.start, t -> t + i.start,
+				t -> t - i.start);
+	}
+
 	static Target.Of look(Item i) {
 		return new Target.Of(i.name + " · look", i.look, LOOK::get, () -> Studio.time - i.start, t -> t + i.start, t -> t - i.start);
 	}
@@ -536,6 +541,9 @@ final class StudioGui {
 				}
 				if (i.kind == Kind.REWIND && space != COLOR) {
 					l.add(tracks(i));
+					if (i.cut != null && i.cut.on) {
+						l.add(cutOut(i));
+					}
 				}
 			}
 			if (space == COLOR && l.isEmpty()) {
