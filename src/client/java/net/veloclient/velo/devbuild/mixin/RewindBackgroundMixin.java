@@ -55,7 +55,7 @@ public abstract class RewindBackgroundMixin {
 		}
 	}
 }
-*///?} else {
+*///?} else if <26.4 {
 /*@Mixin(net.minecraft.client.renderer.LevelRenderer.class)
 public abstract class RewindBackgroundMixin {
 
@@ -68,7 +68,37 @@ public abstract class RewindBackgroundMixin {
 		return fog;
 	}
 
-	@org.spongepowered.asm.mixin.injection.Inject(method = {"addSkyPass", "addCloudsPass", "addWeatherPass"},
+	@org.spongepowered.asm.mixin.injection.Inject(method = {"addSkyPass", "addCloudsPass", "addWeatherPass", "blitClouds"},
+			at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true)
+	private void velo$rewindNoSky(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		if (net.veloclient.velo.devbuild.rewind.RewindApply.backgroundColor() >= 0) {
+			ci.cancel();
+		}
+	}
+}
+*///?} else {
+/*@Mixin(net.minecraft.client.renderer.LevelRenderer.class)
+public abstract class RewindBackgroundMixin {
+
+	// 26.4 clears with the fog colour of the camera state instead of a render argument
+	@org.spongepowered.asm.mixin.injection.Inject(method = "render", at = @org.spongepowered.asm.mixin.injection.At("HEAD"))
+	private void velo$rewindClear(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci,
+			@com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.minecraft.client.renderer.state.level.CameraRenderState camera) {
+		int rgb = net.veloclient.velo.devbuild.rewind.RewindApply.backgroundColor();
+		if (rgb >= 0 && camera.fogData != null) {
+			camera.fogData.color.set((rgb >> 16 & 0xFF) / 255f, (rgb >> 8 & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1f);
+		}
+	}
+
+	// without a sky the game fills the sky target with that colour
+	@org.spongepowered.asm.mixin.injection.Inject(method = "shouldRenderSky", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true)
+	private void velo$rewindFlatSky(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
+		if (net.veloclient.velo.devbuild.rewind.RewindApply.backgroundColor() >= 0) {
+			cir.setReturnValue(false);
+		}
+	}
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = {"addCloudsPass", "blitClouds"},
 			at = @org.spongepowered.asm.mixin.injection.At("HEAD"), cancellable = true)
 	private void velo$rewindNoSky(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		if (net.veloclient.velo.devbuild.rewind.RewindApply.backgroundColor() >= 0) {

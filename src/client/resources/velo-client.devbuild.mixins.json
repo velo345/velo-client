@@ -7,6 +7,7 @@
 		"HiddenWindowMouseMixin",
 		"NumberedSlotMixin",
 		"RewindBackgroundMixin",
+		"RewindWeatherMixin",
 		"RewindBlockEntityMixin",
 		"RewindCameraMixin",
 		"RewindChunkMixin",

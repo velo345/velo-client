@@ -320,7 +320,9 @@ public final class StudioScene {
 		//?} else {
 		/*var own = (net.minecraft.client.renderer.entity.state.EntityRenderState) state;
 		*///?}
-		StudioBuilds.draw(queue, at, own.x, own.y, own.z);
+		if (!StudioCut.replaces()) { // without the world there is no build either
+			StudioBuilds.draw(queue, at, own.x, own.y, own.z);
+		}
 		StudioType.draw(queue, at, own.x, own.y, own.z);
 	}
 

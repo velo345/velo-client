@@ -148,6 +148,10 @@ final class StudioTest {
 				}
 				yield i.cut.style();
 			}
+			case "flat" -> { // the recording's own background: World, Green_screen, Black ...
+				RewindPlayer.current().edits.clip().background = a[1].replace('_', ' ');
+				yield "";
+			}
 			case "cutback" -> {
 				Studio.background(item(a[1]), java.nio.file.Path.of(a[2]));
 				yield "";
@@ -408,6 +412,18 @@ final class StudioTest {
 					out.append(p.name()).append(", ");
 				}
 				yield out;
+			}
+			case "turn" -> { // quarter turns of the picked build
+				((net.veloclient.velo.devbuild.rewind.studio.Scene.Build) StudioScreen.gui().picked()).turn = Integer.parseInt(a[1]);
+				yield "";
+			}
+			case "clips" -> { // on | save: the normal clip recorder, which shares its frame reader with the exports
+				if (a[1].equals("on")) {
+					net.veloclient.velo.client.clips.ClipRecorder.configure(true, 30, 720, 20, 0.85f);
+				} else {
+					net.veloclient.velo.client.clips.ClipRecorder.save("test", null, 0, f -> Studio.LOG.info("Studio test: clip {}", f));
+				}
+				yield net.veloclient.velo.client.clips.ClipRecorder.active() + " " + net.veloclient.velo.client.clips.ClipRecorder.bufferedSeconds();
 			}
 			case "quit" -> {
 				//? if <26.1 {
