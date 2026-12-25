@@ -223,6 +223,7 @@ public final class StudioExport {
 		fps = Math.max(1, frameRate);
 		quality = q;
 		poster = posterAt >= 0;
+		job++;
 		state = State.PREPARING;
 		message = "Getting FFmpeg ready";
 		aborted = false;
@@ -376,6 +377,8 @@ public final class StudioExport {
 	// ---- frames ----
 
 	private static boolean settling;
+	/** Counts up with every export: a frame that arrives late never ends up in the next one. */
+	private static volatile int job;
 	private static boolean jumped;
 	private static long since;
 	private static long waitMedia;
@@ -531,9 +534,10 @@ public final class StudioExport {
 		if (captured != (side == 2)) {
 			return false;
 		}
+		int mine = job;
 		captured = FrameCapture.grab((rgba, w, h) -> {
 			try {
-				while (!aborted && (state == State.RENDERING || state == State.FINISHING)) {
+				while (mine == job && !aborted && (state == State.RENDERING || state == State.FINISHING)) {
 					if (QUEUE.offer(new Object[] {rgba, w, h, side}, 200, TimeUnit.MILLISECONDS)) {
 						return;
 					}

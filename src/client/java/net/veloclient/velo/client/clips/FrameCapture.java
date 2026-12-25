@@ -17,6 +17,11 @@ public final class FrameCapture {
 		return FrameGrabber.grab(sink::accept, maxHeight);
 	}
 
+	/** Render thread, every frame: hands on what has arrived. 26.4 has no callback, so the last frame would wait for another grab. */
+	public static void poll() {
+		FrameGrabber.drainDone();
+	}
+
 	public static void release(ByteBuffer buffer) {
 		FrameGrabber.release(buffer);
 	}

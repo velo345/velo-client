@@ -605,6 +605,9 @@ final class GuiTimeline {
 				}
 			}
 		}
+		if (i.captions == null) {
+			fades(i, bx, cy, bw, ch); // before the name, which stays readable
+		}
 		double nx = Math.max(bx, tx) + 5;
 		if (visW > 26 && !lines) {
 			double ty = ch > 26 ? cy + 6.8 : cy + ch / 2;
@@ -619,9 +622,6 @@ final class GuiTimeline {
 			if (problem != null && !ghost) {
 				ui.tip(problem, vis, cy, visW, ch);
 			}
-		}
-		if (i.captions == null) {
-			fades(i, bx, cy, bw, ch);
 		}
 		// the clip's own keyframes
 		if (!i.props.keys.isEmpty() || !i.look.keys.isEmpty()) {

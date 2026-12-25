@@ -89,7 +89,8 @@ public final class Poses {
 			int dot = id.lastIndexOf('.');
 			String p = find(id.substring(0, dot), parts);
 			if (p != null && !(p.equals("arms") && (id.startsWith("left") || !id.endsWith(".rx")))) {
-				out.put(p + id.substring(dot), v);
+				// joined arms sit in front of the chest: a full raise would end inside the head
+				out.put(p + id.substring(dot), p.equals("arms") && !id.startsWith("arms.") ? v * 0.33 : v);
 			}
 		});
 		return out;

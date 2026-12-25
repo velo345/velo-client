@@ -544,6 +544,7 @@ public final class Studio {
 
 	/** Every frame after the world and before the GUI, also on the title screen. */
 	static void beforeGui() {
+		net.veloclient.velo.client.clips.FrameCapture.poll();
 		long now = System.nanoTime();
 		double dt = Math.min(0.1, (now - lastFrame) / 1e9);
 		lastFrame = now;

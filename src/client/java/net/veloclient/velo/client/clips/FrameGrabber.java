@@ -406,7 +406,7 @@ final class FrameGrabber {
 	}
 
 	/** Render thread: unmaps and hands back the buffers of finished copies. */
-	private static void drainDone() {
+	static void drainDone() {
 		//? if >=26.4 {
 		/*drainReadbacks();
 		*///?}
