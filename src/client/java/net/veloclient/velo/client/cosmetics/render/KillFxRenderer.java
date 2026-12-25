@@ -43,7 +43,7 @@ public final class KillFxRenderer {
 	/** Starts an effect with the victim's feet at (x, y, z). */
 	public static synchronized void spawn(KillFxEffects.Kind kind, AuraEffects.Settings settings, double x, double y, double z) {
 		double[] cam = net.veloclient.velo.client.pvp.PvpCompat.cameraPos();
-		KillFxEffects.Burst burst = new KillFxEffects.Burst(kind, System.nanoTime()).facing(cam[0] - x, cam[2] - z);
+		KillFxEffects.Burst burst = new KillFxEffects.Burst(kind, net.veloclient.velo.devbuild.rewind.RewindExport.nanos()).facing(cam[0] - x, cam[2] - z);
 		if (ACTIVE.size() >= MAX_ACTIVE) {
 			ACTIVE.remove(0);
 		}
@@ -55,7 +55,8 @@ public final class KillFxRenderer {
 		if (ACTIVE.isEmpty()) {
 			return List.of();
 		}
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
+		double[] cam = net.veloclient.velo.client.pvp.PvpCompat.cameraPos();
 		List<Object[]> out = new ArrayList<>();
 		for (int i = ACTIVE.size() - 1; i >= 0; i--) {
 			Active a = ACTIVE.get(i);
@@ -67,6 +68,11 @@ public final class KillFxRenderer {
 				continue;
 			}
 			AuraFeatureRenderer.Mesh mesh = new AuraFeatureRenderer.Mesh();
+			// The viewer from the victim's feet: which sides of a box show, and which box is in front (the voxel effects).
+			mesh.camX = (float) (cam[0] - a.x);
+			mesh.camY = (float) (cam[1] - a.y);
+			mesh.camZ = (float) (cam[2] - a.z);
+			a.burst.viewer(cam[0] - a.x, cam[1] - a.y, cam[2] - a.z);
 			a.burst.draw(a.settings, mesh);
 			if (mesh.size > 0) {
 				out.add(new Object[] {java.util.Arrays.copyOf(mesh.data, mesh.size), a});

@@ -2,7 +2,7 @@
 
 // Velo Custom Skybox: wherever the depth buffer still holds its clear value (nothing was drawn there - the sky), the
 // pixel becomes the skybox panorama (equirectangular, 2:1) seen in that direction. Terrain, clouds, water, entities and
-// the hand stay in front. Per-frame values (camera axes, fov, rotation, opacity...) come from the 12x1 ParamsSampler.
+// the hand stay in front. Per-frame values (camera axes, fov, rotation, opacity...) come from the 14x1 ParamsSampler.
 
 uniform sampler2D InSampler;
 uniform sampler2D InDepthSampler;
@@ -18,7 +18,7 @@ float s16(vec2 hl) {
 }
 
 // the per-frame values, read once per pixel (each texel holds two) - it was one texelFetch per value
-vec4 P[12];
+vec4 P[14];
 
 float val(int i) {
     vec4 p = P[i / 2];
@@ -122,7 +122,7 @@ float stars(vec3 dir, float cells, float density, float pxAngle, float time) {
 }
 
 void main() {
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 14; i++) {
         P[i] = texelFetch(ParamsSampler, ivec2(i, 0), 0);
     }
     vec4 orig = texture(InSampler, texCoord);
@@ -152,7 +152,11 @@ void main() {
     // derivatives of the continuous longitude: fract() jumps 1 -> 0 at one meridian, and the hardware read that jump as a
     // huge texel step there - a thin vertical line through the sky (owner, 2026-11-25)
     vec2 smoothUv = vec2(lon, uv.y);
-    vec3 sky = textureGrad(SkySampler, uv, dFdx(smoothUv), dFdy(smoothUv)).rgb * bright;
+    vec3 sky = textureGrad(SkySampler, uv, dFdx(smoothUv), dFdy(smoothUv)).rgb;
+    // saturation (0..2, 1 = as painted) and tint of the panorama itself - stars, sun and moon keep their own colours
+    float saturation = val(23) + 1.0;
+    vec3 tint = vec3(val(24), val(25), val(26)) * 0.5 + 0.5;
+    sky = max(mix(vec3(dot(sky, vec3(0.299, 0.587, 0.114))), sky, saturation), 0.0) * tint * bright;
     float starAmount = (val(17) + 1.0) * 0.5;
     if (starAmount > 0.0) {
         float time = (val(16) + 1.0) * 30.0;

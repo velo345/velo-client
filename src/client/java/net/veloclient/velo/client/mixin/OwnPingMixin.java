@@ -12,9 +12,8 @@ public abstract class OwnPingMixin {
 
 	@Inject(method = "onPingResult", at = @At("HEAD"), require = 0)
 	private void velo$ownPing(net.minecraft.network.packet.s2c.query.PingResultS2CPacket packet, CallbackInfo ci) {
-		if (net.minecraft.client.MinecraftClient.getInstance().isOnThread()) {
-			net.veloclient.velo.client.util.OwnPing.answered(packet.startTime());
-		}
+		// Vanilla handles the answer right on the network thread (no hop to the game thread), so no thread check here.
+		net.veloclient.velo.client.util.OwnPing.answered(packet.startTime());
 	}
 }
 //?} else {
@@ -23,9 +22,7 @@ public abstract class OwnPingMixin {
 
 	@Inject(method = "handlePongResponse", at = @At("HEAD"), require = 0)
 	private void velo$ownPing(net.minecraft.network.protocol.ping.ClientboundPongResponsePacket packet, CallbackInfo ci) {
-		if (net.minecraft.client.Minecraft.getInstance().isSameThread()) {
-			net.veloclient.velo.client.util.OwnPing.answered(packet.time());
-		}
+		net.veloclient.velo.client.util.OwnPing.answered(packet.time());
 	}
 }
 *///?}

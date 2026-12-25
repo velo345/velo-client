@@ -200,6 +200,18 @@ public final class RmHud {
 	 * frame on the normal slot is hidden meanwhile (see {@code SpriteTints}).
 	 */
 	private static void hotbarIcon(DrawContext context, int w, int h) {
+		// next to the hotbar wherever Hotbar Layout put it
+		boolean moved = net.veloclient.velo.client.modules.hud.HotbarLayoutModule.push(context);
+		try {
+			hotbarSlot(context, w, h);
+		} finally {
+			if (moved) {
+				net.veloclient.velo.client.modules.hud.HotbarLayoutModule.pop(context);
+			}
+		}
+	}
+
+	private static void hotbarSlot(DrawContext context, int w, int h) {
 		int x = w / 2 + 91 + 6;
 		int y = h - 22;
 		Identifier bar = Identifier.of("minecraft", "hud/hotbar");

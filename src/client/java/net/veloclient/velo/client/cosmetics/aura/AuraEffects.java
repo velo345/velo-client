@@ -74,7 +74,23 @@ public final class AuraEffects {
 		/** Bedtime: a crescent moon rocking over your head, a ring of stars twinkling round it, sleepy Zzz floating up, little clouds at your feet. */
 		PYJAMA,
 		/** LuckySMP: lucky blocks circling you, each popping now and then in a shower of spinning gold coins, over a golden glow. */
-		LUCKY
+		LUCKY,
+		/** Voxel: pixel banknotes fluttering down around you and a few winding round you. */
+		PAYDAY,
+		/** Voxel: a tilted band of tiny star cubes round your waist, comets with cube tails, a little cube moon. */
+		COSMOS,
+		/** Voxel: four runes circling you, motes streaming in, a rune circle lighting up at your feet. */
+		RUNES,
+		/** Voxel: little slime cubes hopping round you, squashing flat as they land in a splash of drops. */
+		TOXIC,
+		/** Voxel: pieces of four blocks winding round you, turning in quarter steps, coming apart and snapping together. */
+		STACKER,
+		/** Voxel: a little satellite - a body and two solar panels - circling you on a tilted orbit, a dotted trail behind it. */
+		SATELLITE,
+		/** Voxel: a ring of dominoes round your feet toppling one after another, the wave running round, then standing up again behind it. */
+		DOMINOES,
+		/** Voxel: tiny floating islands with grass tops bobbing round your feet, one with a tree, crumbs falling. */
+		ISLES
 	}
 
 	/** Sprite shapes: a soft glowing ball, a four-pointed star, a flat glow on the ground plane, a heart, a leaf. */
@@ -125,6 +141,27 @@ public final class AuraEffects {
 	/** An isometric lucky block (tint it gold) and its "?" marks and studs (tint them lavender, drawn on top). */
 	public static final int LUCKY_BLOCK = 29;
 	public static final int LUCKY_MARKS = 30;
+	/**
+	 * The voxel auras' pixel-art sprites (tools/cosmetics/aura_pixel_art.py), in atlas order from {@link #PIXEL_SHAPES}:
+	 * a block face and a pixel glint (both tinted), a banknote, a cash bundle's face, a ringed planet, a moon, a spiral
+	 * galaxy, six runes (tinted), four rune block faces, a slime face, a drip and a puddle (tinted), the banknote again in grey (tinted).
+	 */
+	public static final int PIXEL_SHAPES = 40;
+	public static final int BLOCK = 40;
+	public static final int PSPARK = 41;
+	public static final int BILL = 42;
+	public static final int CASH_FACE = 43;
+	public static final int PLANET = 44;
+	public static final int MOONLET = 45;
+	public static final int SPIRAL = 46;
+	public static final int RUNE = 47;
+	public static final int RUNE_FACE = 53;
+	public static final int SLIME_FACE = 57;
+	public static final int DRIP = 58;
+	public static final int SPLAT = 59;
+	/** The banknote in grey, for a chosen colour. */
+	public static final int BILL_TINT = 60;
+
 	/** Added to a shape: only its ground-plane quad (a ring lying flat) / only its two upright quads (a flame standing up). */
 	public static final int FLAT = 1 << 8;
 	public static final int UPRIGHT = 1 << 9;
@@ -139,6 +176,34 @@ public final class AuraEffects {
 	public static final int ATLAS_CELL = 256;
 	public static final int ATLAS_COLUMNS = 8;
 	public static final int ATLAS_ROWS = 8;
+
+	/**
+	 * Cells from here on are pixel-art sub-cells: the atlas as a 16 x 16 grid of {@link #PIXEL_CELL_SIZE} px squares,
+	 * the art in the middle {@link #PIXEL_ART_SIZE} px of each (see {@link #cellX}).
+	 */
+	public static final int PIXEL_CELLS = 256;
+	public static final int PIXEL_CELL_SIZE = 128;
+	public static final int PIXEL_ART_SIZE = 112;
+	/**
+	 * Added to an {@link Out#quad} cell: the quad only shows from its front - the side its corners run anticlockwise on
+	 * (top-left, bottom-left, bottom-right, top-right). Boxes are six of these, so their far sides never draw over the near ones.
+	 */
+	public static final int ONE_SIDED = 1 << 16;
+
+	/** Left edge (atlas pixels) of what {@code cell} shows; {@link #cellY} its top, {@link #cellSize} its width and height. */
+	public static int cellX(int cell) {
+		int c = cell & 0xFFFF;
+		return c >= PIXEL_CELLS ? ((c - PIXEL_CELLS) % 16) * PIXEL_CELL_SIZE + (PIXEL_CELL_SIZE - PIXEL_ART_SIZE) / 2 : (c % ATLAS_COLUMNS) * ATLAS_CELL;
+	}
+
+	public static int cellY(int cell) {
+		int c = cell & 0xFFFF;
+		return c >= PIXEL_CELLS ? ((c - PIXEL_CELLS) / 16) * PIXEL_CELL_SIZE + (PIXEL_CELL_SIZE - PIXEL_ART_SIZE) / 2 : (c / ATLAS_COLUMNS) * ATLAS_CELL;
+	}
+
+	public static int cellSize(int cell) {
+		return (cell & 0xFFFF) >= PIXEL_CELLS ? PIXEL_ART_SIZE : ATLAS_CELL;
+	}
 
 	/** Atlas cells (8 x 8 grid, see tools/cosmetics/make_aura_atlas.py) for {@link Out#panel}. */
 	public static final int CELL_CURTAIN = 5;
@@ -283,6 +348,11 @@ public final class AuraEffects {
 
 	/** The atlas cell a sprite shape (with or without {@link #FLAT} / {@link #UPRIGHT}) is drawn with. */
 	public static int cell(int shape) {
+		int n = (shape & 0xFF) - PIXEL_SHAPES;
+		if (n >= 0) {
+			// the free cells 50-63 as sub-cells: the right 12 of sub-rows 12-13, then sub-rows 14-15
+			return PIXEL_CELLS + (n < 24 ? (12 + n / 12) * 16 + 4 + n % 12 : (14 + (n - 24) / 16) * 16 + (n - 24) % 16);
+		}
 		return switch (shape & 0xFF) {
 			case STAR -> 1;
 			case HEART -> 3;
@@ -366,6 +436,14 @@ public final class AuraEffects {
 			case "chrono" -> Kind.CHRONO;
 			case "pyjama" -> Kind.PYJAMA;
 			case "lucky" -> Kind.LUCKY;
+			case "payday" -> Kind.PAYDAY;
+			case "cosmos" -> Kind.COSMOS;
+			case "runes" -> Kind.RUNES;
+			case "toxic" -> Kind.TOXIC;
+			case "stacker" -> Kind.STACKER;
+			case "satellite" -> Kind.SATELLITE;
+			case "dominoes" -> Kind.DOMINOES;
+			case "isles" -> Kind.ISLES;
 			default -> null;
 		};
 	}
@@ -404,6 +482,14 @@ public final class AuraEffects {
 			case CHRONO -> new int[] {0xFFE3A3, 0x4DD8FF};
 			case PYJAMA -> new int[] {0xFFE9A8, 0x7C8CFF};
 			case LUCKY -> new int[] {0xFFD23F, 0xC9B0FF};
+			case PAYDAY -> new int[] {0xA6EE9A, 0x3FBF5F};
+			case COSMOS -> new int[] {0xFFE9A8, 0x8C7BFF};
+			case RUNES -> new int[] {0x9CFBFF, 0xC77DFF};
+			case TOXIC -> new int[] {0xB6FF4D, 0x3FBF2E};
+			case STACKER -> new int[] {0x35D6F2, 0xF7D038};
+			case SATELLITE -> new int[] {0x7FE3FF, 0x2F6BD9};
+			case DOMINOES -> new int[] {0x35D6F2, 0xB06BFF};
+			case ISLES -> new int[] {0x6CC24A, 0x3F9E3A};
 		};
 	}
 
@@ -597,6 +683,7 @@ public final class AuraEffects {
 				case CHRONO -> emitChrono(t, s, px, py, pz);
 				case PYJAMA -> emitPyjama(t, s, px, py, pz);
 				case LUCKY -> emitLucky(t, s, px, py, pz);
+				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> emitVoxel(t, s, px, py, pz);
 			}
 			for (int i = particles.size() - 1; i >= 0; i--) {
 				P p = particles.get(i);
@@ -1052,6 +1139,7 @@ public final class AuraEffects {
 				case CHRONO -> drawChrono(s, out);
 				case PYJAMA -> drawPyjama(s, out);
 				case LUCKY -> drawLucky(s, out);
+				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> drawVoxel(s, out);
 			}
 			for (P p : particles) {
 				float f = p.age / p.life;
@@ -1900,6 +1988,7 @@ public final class AuraEffects {
 						p.vz *= drag;
 					}
 				}
+				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> moveVoxel(p, t, px, pz);
 				default -> {
 				}
 			}
@@ -2010,6 +2099,7 @@ public final class AuraEffects {
 						out.sprite(x, y, z, p.size, color(kind, s, p.seed, p.seed, time), fade(p, 3, 2) * twinkle(p, 7), STAR);
 					}
 				}
+				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> drawVoxelParticle(p, s, x, y, z, f, out);
 				default -> {
 				}
 			}
@@ -2876,6 +2966,385 @@ public final class AuraEffects {
 				float r = rnd(0.3f, 1.0f) * s.size();
 				P p = spawn(px + Math.cos(a) * r, py + 0.1, pz + Math.sin(a) * r, rnd(1.6f, 2.4f), rnd(0.025f, 0.045f) * s.size(), random.nextBoolean() ? SPARKLE : GLOW);
 				p.vy = rnd(0.3f, 0.6f);
+			}
+		}
+
+		// ---- The voxel auras: pixel-art sprites and real little boxes ----
+
+		private static final int ROLE_VBIT = 1011;
+		private static final int ROLE_VPUDDLE = 1012;
+		/** A slime's hop. */
+		private static final float SLIME_HOP = 0.95f;
+		/** Half the size of a 14-pixel sprite: a pixel is about 1/32 block, like the pixels of a player's skin halved. */
+		private static final float PIX = 0.2f;
+		/** Stacker's five pieces: four blocks each, x and y in block steps about the piece's middle. */
+		private static final float[] STACK = {-1.5f, 0f, -0.5f, 0f, 0.5f, 0f, 1.5f, 0f, -0.5f, -0.5f, 0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f, -1f, -0.5f, 0f, -0.5f, 1f, -0.5f, 0f, 0.5f,
+				-0.5f, -1f, -0.5f, 0f, -0.5f, 1f, 0.5f, -1f, -1f, -0.5f, 0f, -0.5f, 0f, 0.5f, 1f, 0.5f};
+		private static final int[] STACK_COLORS = {0x35D6F2, 0xF7D038, 0xA85CF0, 0xF58A2C, 0x5BD65B};
+		private float voxelLast;
+
+		/** One side of a box: centre + n, spanned by u (to the right, seen from outside) and v (up); darker the less it faces up. */
+		private static void face(Out out, float x, float y, float z, float nx, float ny, float nz, float ux, float uy, float uz, float vx, float vy, float vz,
+				int cell, int rgb, float alpha) {
+			float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+			if (len < 1e-5f) {
+				return;
+			}
+			float light = Math.max(0.45f, Math.min(1f, 0.72f + 0.28f * ny / len + 0.12f * nx / len));
+			float cx = x + nx;
+			float cy = y + ny;
+			float cz = z + nz;
+			out.quad(new float[] {cx - ux + vx, cy - uy + vy, cz - uz + vz, cx - ux - vx, cy - uy - vy, cz - uz - vz, cx + ux - vx, cy + uy - vy, cz + uz - vz,
+					cx + ux + vx, cy + uy + vy, cz + uz + vz}, cell | ONE_SIDED, mix(0x000000, rgb, light), alpha);
+		}
+
+		/**
+		 * A real box (half sizes hx, hy, hz) turned by {@code yaw} about the vertical and tipped by {@code tilt}, every side
+		 * showing {@code shape}, shaded like a block: top bright, sides dimmer.
+		 */
+		public static void cube(Out out, float x, float y, float z, float hx, float hy, float hz, float yaw, float tilt, int shape, int rgb, float alpha) {
+			if (alpha <= 0.01f) {
+				return;
+			}
+			float cy = cos(yaw);
+			float sy = sin(yaw);
+			float ct = cos(tilt);
+			float st = sin(tilt);
+			// The box's own axes, scaled to its half sizes.
+			float ax = cy * hx;
+			float az = -sy * hx;
+			float bx = sy * st * hy;
+			float by = ct * hy;
+			float bz = cy * st * hy;
+			float cx = sy * ct * hz;
+			float cyy = -st * hz;
+			float cz = cy * ct * hz;
+			int cell = cell(shape);
+			face(out, x, y, z, cx, cyy, cz, ax, 0, az, bx, by, bz, cell, rgb, alpha);
+			face(out, x, y, z, ax, 0, az, -cx, -cyy, -cz, bx, by, bz, cell, rgb, alpha);
+			face(out, x, y, z, -cx, -cyy, -cz, -ax, 0, -az, bx, by, bz, cell, rgb, alpha);
+			face(out, x, y, z, -ax, 0, -az, cx, cyy, cz, bx, by, bz, cell, rgb, alpha);
+			face(out, x, y, z, bx, by, bz, ax, 0, az, -cx, -cyy, -cz, cell, rgb, alpha);
+			face(out, x, y, z, -bx, -by, -bz, ax, 0, az, cx, cyy, cz, cell, rgb, alpha);
+		}
+
+		private static void cube(Out out, float x, float y, float z, float half, float yaw, float tilt, int shape, int rgb, float alpha) {
+			cube(out, x, y, z, half, half, half, yaw, tilt, shape, rgb, alpha);
+		}
+
+		/**
+		 * A sprite as a card free in space, seen from both sides: its width runs level along {@code yaw}, {@code flip} turns
+		 * it about that line (0 standing upright, a quarter turn lying flat).
+		 */
+		private static void card(Out out, float x, float y, float z, float size, float yaw, float flip, int shape, int rgb, float alpha) {
+			float ax = cos(yaw) * size;
+			float az = sin(yaw) * size;
+			float bx = -sin(yaw) * sin(flip) * size;
+			float by = cos(flip) * size;
+			float bz = cos(yaw) * sin(flip) * size;
+			out.quad(new float[] {x - ax + bx, y + by, z - az + bz, x - ax - bx, y - by, z - az - bz, x + ax - bx, y - by, z + az - bz, x + ax + bx, y + by,
+					z + az + bz}, cell(shape), rgb, alpha);
+		}
+
+		/** White (a sprite's own colours) unless a colour was chosen: then a wash of it. */
+		private int wash(Settings s, float f, float hueSeed) {
+			return s.color() == 0 ? 0xFFFFFF : mix(color(kind, s, f, hueSeed, time), 0xFFFFFF, 0.1f);
+		}
+
+		private static float frac(float v) {
+			return v - (float) Math.floor(v);
+		}
+
+		/** Where slime {@code i} is at {@code at}: {x, height of its underside, z, how far through its hop (0..1)}. */
+		private static float[] slime(int i, float at, float sz) {
+			float u = at / SLIME_HOP + i / 3f;
+			float f = frac(u);
+			float g = Math.min(1f, f / 0.7f);
+			float a = ((float) Math.floor(u) + ease(g)) * 0.8f + i * TAU / 3;
+			float r = 0.6f * sz;
+			return new float[] {r * cos(a), 0.3f * 4 * g * (1 - g) * sz, r * sin(a), f};
+		}
+
+		/** Where island {@code i} floats at {@code at}: {x, y of its grass top, z, half width}. */
+		private static float[] isle(int i, float at, float sz) {
+			float a = i * TAU / 5 + 0.25f * at;
+			float r = (0.6f + 0.06f * (i % 2)) * sz;
+			return new float[] {r * cos(a), (0.26f + 0.085f * ((i * 3) % 5) + 0.035f * sin(at * 1.3f + i * 1.9f)) * sz, r * sin(a), (0.075f + 0.012f * ((i * 2) % 3)) * sz};
+		}
+
+		private void emitVoxel(float t, Settings s, double px, double py, double pz) {
+			float sz = s.size();
+			float before = voxelLast;
+			voxelLast = time;
+			switch (kind) {
+				case PAYDAY -> {
+					for (int k = count(t, 3.2f * s.density()); k > 0; k--) {
+						float a = rnd(0, TAU);
+						float r = (0.3f + 0.34f * random.nextFloat()) * sz;
+						P p = spawn(px + Math.cos(a) * r, py + 2.15 + rnd(0, 0.25f), pz + Math.sin(a) * r, rnd(2.9f, 3.3f), PIX * sz, BILL);
+						p.vy = -rnd(0.6f, 0.75f);
+						p.rot = rnd(0, TAU);
+						p.spin = rnd(2.6f, 4.6f) * (random.nextBoolean() ? 1 : -1);
+					}
+				}
+				case RUNES -> {
+					for (int k = count(t, 7 * s.density()); k > 0; k--) {
+						float a = rnd(0, TAU);
+						float r = 1.0f * sz;
+						P p = spawn(px + Math.cos(a) * r, py + rnd(0.3f, 1.9f), pz + Math.sin(a) * r, rnd(0.8f, 1f), rnd(0.012f, 0.02f) * sz, BLOCK);
+						// where it is drawn to: your chest
+						p.spin = (float) (py + 1.1);
+					}
+				}
+				case TOXIC -> {
+					for (int i = 0; i < 3; i++) {
+						float now = slime(i, time, sz)[3];
+						float was = before <= 0 ? now : slime(i, before, sz)[3];
+						if (was < 0.7f && now >= 0.7f) {
+							// It just landed: a puddle and a few flying drops.
+							float[] at = slime(i, time, sz);
+							P puddle = spawn(px + at[0], py + 0.04, pz + at[2], 1.5f, 0.13f * sz, ROLE_VPUDDLE);
+							puddle.rot = rnd(0, TAU);
+							for (int k = Math.max(2, Math.round(3 * s.density())); k > 0; k--) {
+								P p = spawn(px + at[0], py + 0.06, pz + at[2], rnd(0.3f, 0.45f), rnd(0.012f, 0.02f) * sz, ROLE_VBIT);
+								p.vx = rnd(-0.6f, 0.6f);
+								p.vy = rnd(0.9f, 1.5f);
+								p.vz = rnd(-0.6f, 0.6f);
+							}
+						}
+					}
+				}
+				case ISLES -> {
+					// Now and then a crumb of earth comes loose under an island.
+					for (int k = count(t, 2.2f * s.density()); k > 0; k--) {
+						float[] at = isle(random.nextInt(5), time, sz);
+						P p = spawn(px + at[0] + rnd(-0.5f, 0.5f) * at[3], py + at[1] - 0.09f * sz, pz + at[2] + rnd(-0.5f, 0.5f) * at[3], rnd(0.5f, 0.7f), rnd(0.008f, 0.013f) * sz, BLOCK);
+						p.rot = rnd(0, TAU);
+					}
+				}
+				default -> {
+				}
+			}
+		}
+
+		private void moveVoxel(P p, float t, double px, double pz) {
+			if (p.shape == ROLE_VBIT) {
+				p.vy -= 5.5f * t;
+				return;
+			}
+			switch (kind) {
+				case PAYDAY -> {
+					// A note seesaws down like a falling leaf, turning over and over.
+					float phase = p.age * 2.3f + p.seed * 20;
+					float axis = p.seed * TAU;
+					p.vx = cos(axis) * cos(phase) * 0.3f;
+					p.vz = sin(axis) * cos(phase) * 0.3f;
+					p.rot += p.spin * t;
+				}
+				case RUNES -> {
+					// Drawn in towards the chest, swirling.
+					float dx = (float) (px - p.x);
+					float dy = p.spin - (float) p.y;
+					float dz = (float) (pz - p.z);
+					float d = Math.max(0.05f, (float) Math.sqrt(dx * dx + dy * dy + dz * dz));
+					p.vx = dx / d * 0.95f - dz / d * 0.9f;
+					p.vy = dy / d * 0.95f;
+					p.vz = dz / d * 0.95f + dx / d * 0.9f;
+				}
+				case ISLES -> p.vy -= 1.6f * t;
+				default -> {
+				}
+			}
+		}
+
+		private void drawVoxelParticle(P p, Settings s, float x, float y, float z, float f, Out out) {
+			switch (kind) {
+				case PAYDAY -> {
+					// Paper catching the light as it turns over.
+					float lit = 0.62f + 0.38f * Math.abs(cos(p.rot));
+					card(out, x, y, z, p.size, p.seed * TAU + p.age * 0.7f, p.rot, s.color() == 0 ? BILL : BILL_TINT, mix(0x000000, wash(s, 0.4f, p.seed), lit), fade(p, 5, 2.5f));
+				}
+				case RUNES -> cube(out, x, y, z, p.size, p.age * 6 + p.seed * 6, p.age * 5, BLOCK, mix(color(kind, s, f, p.seed, time), 0xFFFFFF, 0.25f), fade(p, 6, 4));
+				case TOXIC -> {
+					int c = color(kind, s, 0.1f + 0.5f * p.seed, p.seed, time);
+					if (p.shape == ROLE_VPUDDLE) {
+						out.sprite(x, y, z, p.size * (0.5f + 0.5f * Math.min(1, p.age * 6)), mix(c, 0x000000, 0.25f), fade(p, 12, 1.2f) * 0.85f, SPLAT | FLAT, p.rot);
+					} else {
+						cube(out, x, y, z, p.size, p.age * 9 + p.seed * 6, p.age * 7, BLOCK, c, fade(p, 20, 4));
+					}
+				}
+				case ISLES -> cube(out, x, y, z, p.size, p.rot, 0, BLOCK, p.seed < 0.3f ? 0x7D7F86 : 0x8A5A3C, fade(p, 20, 3));
+				default -> {
+				}
+			}
+		}
+
+		private void drawVoxel(Settings s, Out out) {
+			float sz = s.size();
+			switch (kind) {
+				case PAYDAY -> {
+					// A few notes winding round you, rocking on their way.
+					for (int i = 0; i < 5; i++) {
+						float a = 0.9f * time + i * TAU / 5;
+						float r = 0.56f * sz;
+						float y = 0.72f + 0.17f * i + 0.06f * sin(time * 2.2f + i * 1.9f);
+						float flip = 0.45f * sin(time * 2.6f + i * 2.3f);
+						card(out, r * cos(a), y, r * sin(a), PIX * sz, a + TAU / 4, flip, s.color() == 0 ? BILL : BILL_TINT, mix(0x000000, wash(s, 0.3f, i / 5f), 0.8f + 0.2f * cos(flip * 2)), 1f);
+					}
+				}
+				case COSMOS -> {
+					// A tilted band of star dust round your waist: tiny cubes, each on its own orbit.
+					for (int i = 0; i < 26; i++) {
+						float a = hash(i, 1) * TAU + time * (0.5f + 0.35f * hash(i, 2));
+						float r = (0.42f + 0.3f * hash(i, 3)) * sz;
+						float y = 0.98f + 0.16f * sin(a + 0.6f) * r / 0.6f + 0.04f * sin(time * 1.3f + i);
+						int c = s.color() == 0 ? (i % 4 == 0 ? 0xF4F0FF : i % 4 == 1 ? 0x8C7BFF : i % 4 == 2 ? 0xC77DFF : 0x5A8CFF) : color(kind, s, hash(i, 4), i / 26f, time);
+						float blink = hash(i, 5 + (int) (time * 2 + hash(i, 6) * 8) % 64) > 0.25f ? 1f : 0.35f;
+						cube(out, r * cos(a), y, r * sin(a), (0.012f + 0.012f * hash(i, 7)) * sz, time * 2 + i, time * 1.3f + i, BLOCK, c, blink);
+					}
+					// Comets: a white head, a tail of shrinking cubes strung out behind it.
+					for (int i = 0; i < 3; i++) {
+						float dir = i == 1 ? -1 : 1;
+						for (int k = 0; k < 7; k++) {
+							float a = dir * (time * (1.5f + 0.2f * i) - k * 0.075f) + i * 2.1f;
+							float r = (0.5f + 0.06f * i) * sz;
+							float y = 1.05f + (0.5f + 0.1f * i) * sin(a * 0.9f + i * 2.2f);
+							int c = k == 0 ? 0xFFFFFF : mix(color(kind, s, 0.2f, i / 3f, time), color(kind, s, 1f, i / 3f, time), k / 6f);
+							cube(out, r * cos(a), y, r * sin(a), (k == 0 ? 0.026f : 0.02f - 0.0022f * k) * sz, a, 0, BLOCK, c, 1 - k * 0.11f);
+						}
+					}
+					// A little cube moon going round with the band.
+					float a = time * 0.45f;
+					float r = 0.66f * sz;
+					cube(out, r * cos(a), 0.98f + 0.16f * sin(a + 0.6f) * 1.1f, r * sin(a), 0.034f * sz, time * 0.6f, 0.3f, BLOCK,
+							s.color() == 0 ? 0xD8D4EC : mix(color(kind, s, 0.3f, 0.2f, time), 0xFFFFFF, 0.5f), 1f);
+				}
+				case RUNES -> {
+					// The circle at your feet: runes lighting up one after another.
+					for (int i = 0; i < 8; i++) {
+						float a = i * TAU / 8 - time * 0.22f;
+						float r = 0.62f * sz;
+						float wave = Math.max(0, sin(time * 2.4f - i * TAU / 8));
+						out.sprite(r * cos(a), 0.05f, r * sin(a), 0.085f * sz, mix(color(kind, s, 1 - wave, i / 8f, time), 0xFFFFFF, 0.5f * wave), 0.5f + 0.5f * wave * wave, (RUNE + i % 6) | FLAT,
+								-a - TAU / 4);
+					}
+					// Four runes circling you at chest height.
+					for (int i = 0; i < 4; i++) {
+						float a = time * 0.8f + i * TAU / 4;
+						float r = 0.58f * sz;
+						out.sprite(r * cos(a), 1.1f + 0.14f * sin(time * 1.4f + i * 1.7f), r * sin(a), 0.11f * sz, color(kind, s, 0.15f + 0.25f * i, i / 4f, time), 1f,
+								(RUNE + (i * 2 + 1) % 6) | FACING);
+					}
+				}
+				case TOXIC -> {
+					// Three slimes hopping round: stretched in the air, squashed flat for a moment where they land.
+					for (int i = 0; i < 3; i++) {
+						float[] at = slime(i, time, sz);
+						float g = Math.min(1f, at[3] / 0.7f);
+						float squash = at[3] > 0.7f ? 0.38f * sin((at[3] - 0.7f) / 0.3f * (float) Math.PI) : -0.2f * sin(g * (float) Math.PI);
+						float h = (0.085f - 0.012f * i) * sz;
+						float hy = h * (1 - squash);
+						float hx = h * (1 + squash * 0.7f);
+						float yaw = (float) -Math.atan2(at[2], at[0]);
+						int c = color(kind, s, 0.15f + 0.2f * i, i / 3f, time);
+						out.sprite(at[0], 0.04f, at[2], 0.1f * sz * (1 - at[1]), mix(c, 0x000000, 0.45f), 0.6f, SPLAT | FLAT, i * 2f);
+						cube(out, at[0], at[1] + hy, at[2], hx, hy, hx, yaw, 0, SLIME_FACE, c, 0.96f);
+					}
+				}
+				case STACKER -> {
+					// Five pieces of four blocks wind round you, one above the other. Each turns in quarter steps, and one
+					// after another comes apart into its blocks and snaps together again.
+					for (int i = 0; i < 5; i++) {
+						float a = 0.7f * time + i * TAU / 5;
+						float r = 0.6f * sz;
+						float y = 0.5f + 0.26f * i + 0.05f * sin(time * 1.6f + i * 2.1f);
+						float u = time * 0.55f + i * 0.37f;
+						float turn = ((float) Math.floor(u) + ease(Math.min(1f, frac(u) / 0.35f))) * TAU / 4;
+						float v = frac(time / 6f - i / 5f) * 5f;
+						float apart = v < 1f ? sin(v * (float) Math.PI) : 0f;
+						int c = s.color() == 0 ? STACK_COLORS[i] : color(kind, s, i / 4f, i / 5f, time);
+						float step = 0.066f * sz * (1 + 1.2f * apart);
+						for (int k = 0; k < 4; k++) {
+							float gx = STACK[i * 8 + k * 2];
+							float gy = STACK[i * 8 + k * 2 + 1];
+							float lx = (gx * cos(turn) - gy * sin(turn)) * step;
+							float ly = (gx * sin(turn) + gy * cos(turn)) * step;
+							cube(out, r * cos(a) - sin(a) * lx, y + ly, r * sin(a) + cos(a) * lx, 0.03f * sz, -(a + TAU / 4) + apart * (1.5f + k), apart * (k - 1.5f), BLOCK, c, 1f);
+						}
+					}
+				}
+				case SATELLITE -> {
+					// One satellite on a tilted circle round you, a row of evenly spaced dots fading out behind it.
+					float a = 1.2f * time;
+					float r = 0.62f * sz;
+					for (int k = 1; k <= 14; k++) {
+						float b = a - 0.115f * k;
+						cube(out, r * cos(b), 1.15f + 0.38f * sin(b), r * sin(b), 0.011f * sz, -b, 0, BLOCK, mix(0xFFFFFF, color(kind, s, k / 14f, 0, time), 0.35f + 0.65f * k / 14f),
+								1f - k / 15f);
+					}
+					float x = r * cos(a);
+					float y = 1.15f + 0.38f * sin(a);
+					float z = r * sin(a);
+					float yaw = -(a + TAU / 4);
+					float u = 1.5f * sz;
+					// the body, a light on top, and a solar panel to either side
+					cube(out, x, y, z, 0.03f * u, 0.03f * u, 0.03f * u, yaw, 0, BLOCK, 0xD9DEE8, 1f);
+					cube(out, x, y + 0.038f * u, z, 0.009f * u, yaw, 0, BLOCK, frac(time * 1.2f) < 0.5f ? 0xFF3B3B : 0x7A2222, 1f);
+					float tilt = 0.6f;
+					for (int w = -1; w <= 1; w += 2) {
+						float d = w * 0.082f * u;
+						cube(out, x + d * sin(yaw) * cos(tilt), y - d * sin(tilt), z + d * cos(yaw) * cos(tilt), 0.028f * u, 0.004f * u, 0.046f * u, yaw, tilt, BLOCK,
+								s.color() == 0 ? 0x2F6BD9 : color(kind, s, 1f, 0, time), 1f);
+					}
+				}
+				case DOMINOES -> {
+					// Twenty-four dominoes standing in a ring round your feet. A wave runs round: each falls against the
+					// next, lies there for half a round, and is stood up again by the second wave.
+					for (int i = 0; i < 24; i++) {
+						float a = i * TAU / 24;
+						float r = 0.56f * sz;
+						float v = frac(time / 4.2f - i / 24f);
+						float tilt = 1.2f * (v < 0.5f ? ease(Math.min(1f, v / 0.05f)) : 1 - ease(Math.min(1f, (v - 0.5f) / 0.08f)));
+						float hy = 0.075f * sz;
+						float yaw = -a;
+						int c = color(kind, s, i < 12 ? i / 11f : (23 - i) / 11f, i / 24f, time);
+						float x = r * cos(a) + sin(yaw) * sin(tilt) * hy;
+						float y = 0.01f + cos(tilt) * hy;
+						float z = r * sin(a) + cos(yaw) * sin(tilt) * hy;
+						cube(out, x, y, z, 0.036f * sz, hy, 0.011f * sz, yaw, tilt, BLOCK, c, 1f);
+						// the line across its middle
+						cube(out, x, y, z, 0.037f * sz, 0.006f * sz, 0.013f * sz, yaw, tilt, BLOCK, 0xFFFFFF, 1f);
+					}
+				}
+				case ISLES -> {
+					// Five little islands floating round your feet: grass on earth on a tip of stone.
+					for (int i = 0; i < 5; i++) {
+						float[] at = isle(i, time, sz);
+						float h = at[3];
+						float yaw = i * 1.3f + 0.2f * time * (i % 2 == 0 ? 1 : -1);
+						int grass = s.color() == 0 ? 0x6CC24A : color(kind, s, 0.2f, i / 5f, time);
+						int leaves = s.color() == 0 ? 0x3F9E3A : color(kind, s, 0.9f, i / 5f, time);
+						cube(out, at[0], at[1] - 0.012f * sz, at[2], h, 0.012f * sz, h, yaw, 0, BLOCK, grass, 1f);
+						cube(out, at[0], at[1] - 0.05f * sz, at[2], h * 0.92f, 0.026f * sz, h * 0.92f, yaw, 0, BLOCK, 0x8A5A3C, 1f);
+						cube(out, at[0], at[1] - 0.1f * sz, at[2], h * 0.58f, 0.024f * sz, h * 0.58f, yaw, 0, BLOCK, 0x73492F, 1f);
+						cube(out, at[0], at[1] - 0.142f * sz, at[2], h * 0.28f, 0.018f * sz, h * 0.28f, yaw, 0, BLOCK, 0x7D7F86, 1f);
+						if (i % 2 == 0) {
+							// a tree
+							cube(out, at[0], at[1] + 0.03f * sz, at[2], 0.011f * sz, 0.03f * sz, 0.011f * sz, yaw, 0, BLOCK, 0x6B4A2B, 1f);
+							cube(out, at[0], at[1] + 0.085f * sz, at[2], 0.04f * sz, 0.03f * sz, 0.04f * sz, yaw, 0, BLOCK, leaves, 1f);
+							cube(out, at[0], at[1] + 0.128f * sz, at[2], 0.022f * sz, 0.014f * sz, 0.022f * sz, yaw, 0, BLOCK, leaves, 1f);
+						} else if (i == 1) {
+							// a boulder
+							cube(out, at[0] + 0.3f * h * cos(yaw), at[1] + 0.018f * sz, at[2] + 0.3f * h * sin(yaw), 0.022f * sz, 0.018f * sz, 0.022f * sz, yaw, 0, BLOCK, 0x8C8E96, 1f);
+						} else {
+							// two flowers
+							cube(out, at[0] + 0.4f * h * cos(yaw), at[1] + 0.012f * sz, at[2] + 0.4f * h * sin(yaw), 0.009f * sz, yaw, 0, BLOCK, 0xF2D43A, 1f);
+							cube(out, at[0] - 0.35f * h * cos(yaw), at[1] + 0.012f * sz, at[2] + 0.3f * h * sin(yaw), 0.009f * sz, yaw, 0, BLOCK, 0xE5484D, 1f);
+						}
+					}
+				}
+				default -> {
+				}
 			}
 		}
 	}

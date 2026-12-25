@@ -1,0 +1,28 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "net.veloclient.velo.vk.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"plugin": "net.veloclient.velo.vk.mixin.VkMixinPlugin",
+	"client": [
+		"BackendListMixin",
+		"GlStateSettersMixin",
+		"LowLatencyVkMixin",
+		"RedirectClientMixin",
+		"RedirectRenderSystemMixin",
+		"RedirectTrenderScissorsMixin",
+		"RedirectTrenderScreenMixin",
+		"RedirectWindowMixin",
+		"VertexFormatAlignMixin",
+		"WindowFallbackMixin",
+		"sodium.GlContextInfoMixin",
+		"sodium.MappedStagingBufferMixin",
+		"sodium.RedirectGlBufferMixin",
+		"sodium.RedirectRenderDeviceMixin",
+		"sodium.RedirectSodiumConfigMixin",
+		"sodium.ShaderChunkRendererMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

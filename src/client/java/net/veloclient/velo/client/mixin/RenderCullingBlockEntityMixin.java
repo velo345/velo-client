@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * field name in every supported version), so it follows a detached/free camera correctly.
  * Beacons and end gateways are left alone - their beams are meant to be seen from afar.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// 1.21.1: this feature hooks a render system that came later - left out on 1.21.1.
 @Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class RenderCullingBlockEntityMixin {
@@ -35,7 +35,7 @@ public abstract class RenderCullingBlockEntityMixin {
 			return;
 		}
 		net.minecraft.block.entity.BlockEntityType<?> type = blockEntity.getType();
-		if (type == net.minecraft.block.entity.BlockEntityType.BEACON || type == net.minecraft.block.entity.BlockEntityType.END_GATEWAY) {
+		if (type == net.minecraft.block.entity.BlockEntityType.BEACON || type == net.minecraft.block.entity.BlockEntityType.END_GATEWAY || type == net.minecraft.block.entity.BlockEntityType.PISTON) {
 			return;
 		}
 		boolean sign = type == net.minecraft.block.entity.BlockEntityType.SIGN || type == net.minecraft.block.entity.BlockEntityType.HANGING_SIGN;
@@ -67,7 +67,7 @@ public abstract class RenderCullingBlockEntityMixin {
 			return;
 		}
 		net.minecraft.world.level.block.entity.BlockEntityType<?> type = blockEntity.getType();
-		if (type == net.minecraft.world.level.block.entity.BlockEntityType.BEACON || type == net.minecraft.world.level.block.entity.BlockEntityType.END_GATEWAY) {
+		if (type == net.minecraft.world.level.block.entity.BlockEntityType.BEACON || type == net.minecraft.world.level.block.entity.BlockEntityType.END_GATEWAY || type == net.minecraft.world.level.block.entity.BlockEntityType.PISTON) {
 			return;
 		}
 		boolean sign = type == net.minecraft.world.level.block.entity.BlockEntityType.SIGN || type == net.minecraft.world.level.block.entity.BlockEntityType.HANGING_SIGN;
@@ -95,7 +95,7 @@ public abstract class RenderCullingBlockEntityMixin {
 			return;
 		}
 		net.minecraft.world.level.block.entity.BlockEntityType<?> type = blockEntity.getType();
-		if (type == net.minecraft.world.level.block.entity.BlockEntityTypes.BEACON || type == net.minecraft.world.level.block.entity.BlockEntityTypes.END_GATEWAY) {
+		if (type == net.minecraft.world.level.block.entity.BlockEntityTypes.BEACON || type == net.minecraft.world.level.block.entity.BlockEntityTypes.END_GATEWAY || type == net.minecraft.world.level.block.entity.BlockEntityTypes.PISTON) {
 			return;
 		}
 		boolean sign = type == net.minecraft.world.level.block.entity.BlockEntityTypes.SIGN || type == net.minecraft.world.level.block.entity.BlockEntityTypes.HANGING_SIGN;

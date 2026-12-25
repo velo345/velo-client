@@ -4,10 +4,14 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.text.Text;
+import net.veloclient.velo.client.gui.input.KeyLegends;
+import net.veloclient.velo.client.gui.input.KeyLook;
+import net.veloclient.velo.client.gui.input.KeyboardDeck;
+import net.veloclient.velo.client.gui.input.MouseDeck;
 import net.veloclient.velo.client.gui.title.MenuKit;
-import net.veloclient.velo.client.gui.widget.VeloAnim;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.gui.widget.VeloUi;
+import net.veloclient.velo.client.input.InputDevices;
 import net.veloclient.velo.client.keybind.BindingAccess;
 
 import java.util.ArrayList;
@@ -17,11 +21,10 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The Controls screen's keyboard: every key where it sits on a real keyboard (labels from the player's own layout),
- * coloured by what uses it - Minecraft blue, Velo violet, other mods teal, red when two actions fight over it - and
- * free keys outlined in green, so you can see at a glance where it's safe to bind something. Click a key to see
- * what it does on the right; there you change or unbind it, move one side of a conflict to a free key nearby, or
- * bind something from "Not bound yet" to a free key.
+ * The Controls screen's keyboard and mouse: drawn as the player's own ({@link InputDevices}, {@link KeyboardDeck},
+ * {@link MouseDeck}), coloured by what uses each key - Minecraft blue, Velo violet, other mods teal, red when two
+ * actions fight over it - with free keys outlined in green. Click a key to see what it does below; there you change
+ * or unbind it, or move one side of a conflict to a free key nearby. Setup picks the board and mouse by hand.
  */
 final class KeyboardMapView {
 
@@ -31,41 +34,8 @@ final class KeyboardMapView {
 	private static final int CONFLICT = 0xFFFF5A5F;
 	private static final int FREE = 0xFF3DDC97;
 	private static final int BUILT_IN_COLOR = 0xFF8A8AA0;
-
-	/** One key cap: its key id, a short label when ours reads better than the game's, and its width in key units. */
-	private record Cap(String id, String label, float units) {
-	}
-
-	private static Cap k(String id) {
-		return new Cap("key.keyboard." + id, null, 1f);
-	}
-
-	private static Cap k(String id, String label, float units) {
-		return new Cap(id == null ? null : "key.keyboard." + id, label, units);
-	}
-
-	private static final List<List<Cap>> ROWS = List.of(
-			List.of(k("escape", "Esc", 1f), k(null, null, 0.5f), k("f1"), k("f2"), k("f3"), k("f4"), k(null, null, 0.4f), k("f5"), k("f6"), k("f7"), k("f8"),
-					k(null, null, 0.4f), k("f9"), k("f10"), k("f11"), k("f12")),
-			List.of(k("grave.accent"), k("1"), k("2"), k("3"), k("4"), k("5"), k("6"), k("7"), k("8"), k("9"), k("0"), k("minus"), k("equal"),
-					k("backspace", "⌫", 2f)),
-			List.of(k("tab", "Tab", 1.5f), k("q"), k("w"), k("e"), k("r"), k("t"), k("y"), k("u"), k("i"), k("o"), k("p"), k("left.bracket"),
-					k("right.bracket"), k("backslash", null, 1.5f)),
-			List.of(k("caps.lock", "Caps", 1.75f), k("a"), k("s"), k("d"), k("f"), k("g"), k("h"), k("j"), k("k"), k("l"), k("semicolon"),
-					k("apostrophe"), k("enter", "Enter", 2.25f)),
-			List.of(k("left.shift", "Shift", 1.25f), k("world.2", "<", 1f), k("z"), k("x"), k("c"), k("v"), k("b"), k("n"), k("m"), k("comma"), k("period"),
-					k("slash"), k("right.shift", "R-Shift", 2.75f)),
-			List.of(k("left.control", "Ctrl", 1.5f), k("left.win", "Win", 1.25f), k("left.alt", "Alt", 1.25f), k("space", "Space", 6.25f),
-					k("right.alt", "Alt Gr", 1.25f), k("right.control", "Ctrl", 1.5f)));
-
-	private static final List<List<Cap>> NAV = List.of(
-			List.of(k("insert", "Ins", 1f), k("home", "Home", 1f), k("page.up", "PgUp", 1f)),
-			List.of(k("delete", "Del", 1f), k("end", "End", 1f), k("page.down", "PgDn", 1f)),
-			List.of(k(null, null, 1f), k("up", "↑", 1f), k(null, null, 1f)),
-			List.of(k("left", "←", 1f), k("down", "↓", 1f), k("right", "→", 1f)));
-
-	private static final String[][] MOUSE = {{"key.mouse.left", "L"}, {"key.mouse.right", "R"}, {"key.mouse.middle", "M"}, {"key.mouse.4", "M4"},
-			{"key.mouse.5", "M5"}};
+	private static final int CARD = 0x10FFFFFF;
+	private static final int PANEL = 0x8C141417;
 
 	/** Keys the operating system takes before Minecraft sees them. */
 	private static final List<String> SYSTEM = List.of("key.keyboard.left.win", "key.keyboard.right.win");
@@ -87,6 +57,8 @@ final class KeyboardMapView {
 
 	private String selected = "key.keyboard.v";
 	private boolean showFree = true;
+	private boolean setupOpen;
+	private final KeyLegends legends = new KeyLegends();
 	/** Where each drawn key is this frame (for "free keys nearby"). */
 	private final Map<String, float[]> positions = new LinkedHashMap<>();
 
@@ -128,334 +100,344 @@ final class KeyboardMapView {
 		return bindings != null && bindings.size() > 1 && !BindingAccess.conflicts(bindings.get(0)).isEmpty();
 	}
 
+	/** Dev (UiShots): what is selected and whether Setup is open. */
+	void tour(String keyId, boolean setup) {
+		selected = keyId;
+		setupOpen = setup;
+	}
+
+	/** A key or button the player pressed while the screen was open: evidence of what they own. */
+	void observeKey(int code) {
+		String id = keyId(false, code);
+		if (id.startsWith("key.keyboard.keypad.")) {
+			InputDevices.sawNumpad();
+		}
+	}
+
+	void observeButton(int button) {
+		String id = keyId(true, button);
+		if (id.startsWith("key.mouse.") && id.length() == 11 && Character.isDigit(id.charAt(10))) {
+			InputDevices.sawButton(id.charAt(10) - '1');
+			selected = id;
+		}
+	}
+
+	private static String keyId(boolean mouse, int code) {
+		//? if <26.1 {
+		var type = mouse ? net.minecraft.client.util.InputUtil.Type.MOUSE : net.minecraft.client.util.InputUtil.Type.KEYSYM;
+		return type.createFromCode(code).getTranslationKey();
+		//?} else {
+		/*var type = mouse ? com.mojang.blaze3d.platform.InputConstants.Type.MOUSE : com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM;
+		return type.getOrCreate(code).getName();
+		*///?}
+	}
+
+	private boolean iso() {
+		Boolean chosen = InputDevices.chosenIso();
+		return chosen != null ? chosen : legends.isoByDefault();
+	}
+
 	void render(DrawContext context, TextRenderer renderer, int x, int y, int w, int h, int mouseX, int mouseY, List<VeloUi.Hit> hits, Host host) {
+		InputDevices.refresh();
 		Map<String, List<KeyBinding>> map = byKey();
 		positions.clear();
-		int asideW = Math.max(120, Math.min(190, Math.round(w * 0.27f)));
-		int mapW = w - asideW - 10;
+		KeyboardDeck.Board board = KeyboardDeck.board(InputDevices.size(), iso(), legends.isoKey());
+		List<String> buttons = MouseDeck.buttons(InputDevices.mouseKind(), InputDevices.highestButton());
 
-		// ---- Toolbar: free keys toggle + legend ----
+		List<String> here = new ArrayList<>();
+		board.caps().forEach(c -> here.add(c.id()));
+		buttons.stream().filter(b -> !here.contains(b)).forEach(here::add);
 		int free = 0;
-		List<String> all = new ArrayList<>();
-		for (List<Cap> row : ROWS) {
-			row.stream().filter(c -> c.id() != null).forEach(c -> all.add(c.id()));
-		}
-		for (List<Cap> row : NAV) {
-			row.stream().filter(c -> c.id() != null).forEach(c -> all.add(c.id()));
-		}
-		for (String[] m : MOUSE) {
-			all.add(m[0]);
-		}
-		for (String id : all) {
-			if (!map.containsKey(id) && !reserved(id)) {
+		int bound = 0;
+		for (String id : here) {
+			if (map.containsKey(id)) {
+				bound++;
+			} else if (!reserved(id)) {
 				free++;
 			}
 		}
-		Text freeLabel = MenuKit.uiBold("Show free keys · " + free);
-		int fw = MenuKit.width(renderer, freeLabel) + 18;
-		VeloDraw.fillRounded(context, x, y, fw, 15, 5, showFree ? 0x1A3DDC97 : 0x0DFFFFFF);
-		VeloDraw.strokeRounded(context, x, y, fw, 15, 5, showFree ? 0x593DDC97 : 0x17FFFFFF);
-		VeloDraw.fillCircle(context, x + 7, y + 7.5f, 2.5f, showFree ? FREE : 0xFF6E6E78);
-		MenuKit.text(context, renderer, freeLabel, x + 13, y + 4, showFree ? 0xFFA6F0CF : MenuKit.TEXT_2);
-		hits.add(new VeloUi.Hit(x, y, fw, 15, () -> showFree = !showFree));
-		int lx = x + fw + 12;
-		for (Object[] legend : new Object[][] {{"Minecraft", MINECRAFT}, {"Velo", VELO}, {"Other mods", MODS}, {"Built in", BUILT_IN_COLOR}, {"Conflict", CONFLICT}}) {
-			Text label = MenuKit.ui((String) legend[0]);
-			int lw = MenuKit.width(renderer, label) + 12;
-			if (lx + lw > x + mapW) {
-				break;
+		List<String> elsewhere = map.keySet().stream().filter(id -> !here.contains(id)).sorted().toList();
+
+		// ---- The setup panel sits over the drawing: its clicks come first. ----
+		int panelW = Math.min(w, 330);
+		int panelH = 104;
+		int panelX = x + w - panelW;
+		int panelY = y + 19;
+		boolean overPanel = setupOpen && VeloUi.inside(mouseX, mouseY, panelX, panelY, panelW, panelH);
+		List<Runnable> panelDrawing = new ArrayList<>();
+		if (setupOpen) {
+			setupPanel(context, renderer, panelX, panelY, panelW, panelH, mouseX, mouseY, hits, panelDrawing);
+		}
+		int mx = overPanel ? -1000 : mouseX;
+		int my = overPanel ? -1000 : mouseY;
+
+		toolbar(context, renderer, x, y, w, free, mx, my, hits);
+
+		// ---- Keyboard and mouse ----
+		int stripH = h >= 190 ? 56 : 46;
+		int stageY = y + 21;
+		int stageH = h - 21 - stripH - 5;
+		int mouseW = Math.max(96, Math.min(240, Math.round(w * 0.23f)));
+		int boardW = w - mouseW - 6;
+		int boardH = stageH - (elsewhere.isEmpty() ? 0 : 31); // the case sticks out under its box
+		String query = host.query().trim().toLowerCase(Locale.ROOT);
+		KeyboardDeck.Placed placed = (id, px, py, pw, ph) -> positions.put(id, new float[] {px + pw / 2, py + ph / 2});
+		java.util.function.Function<String, KeyLook> look = id -> look(id, map, query);
+		java.util.function.Consumer<String> click = id -> selected = id;
+		KeyboardDeck.render(context, renderer, board, legends, x, stageY, boardW, boardH, mx, my, look, click, hits, placed);
+		MouseDeck.render(context, renderer, InputDevices.mouseKind(), InputDevices.highestButton(), x + boardW + 6, stageY, mouseW, stageH,
+				mx, my, look, click, hits, placed);
+		if (!elsewhere.isEmpty()) {
+			// Bound keys this drawing doesn't have (a numpad key on a compact board, a media key...).
+			Text title = MenuKit.small("NOT DRAWN");
+			int ex = x + 6;
+			int ey = stageY + stageH - 13;
+			MenuKit.text(context, renderer, title, ex, ey + 3, MenuKit.TEXT_3);
+			ex += MenuKit.width(renderer, title) + 7;
+			for (String id : elsewhere) {
+				Text label = MenuKit.ui(label(id));
+				int cw = MenuKit.width(renderer, label) + 10;
+				if (ex + cw > x + boardW) {
+					break;
+				}
+				VeloDraw.fillRounded(context, ex, ey, cw, 13, 5, id.equals(selected) ? 0x30FFFFFF : CARD);
+				MenuKit.text(context, renderer, label, ex + 5, ey + 3, MenuKit.TEXT);
+				hits.add(new VeloUi.Hit(ex, ey, cw, 13, () -> selected = id));
+				ex += cw + 3;
 			}
-			VeloDraw.fillRounded(context, lx, y + 4, 7, 7, 2, (int) legend[1]);
-			MenuKit.text(context, renderer, label, lx + 10, y + 4, MenuKit.TEXT_2);
-			lx += lw + 6;
 		}
 
-		// ---- Keyboard + nav cluster + mouse ----
-		float units = 15f + 0.6f + 3f + 0.6f + 2.6f;
-		// The whole height is the map now (the old "Not bound yet" list is gone - this view shows what's where).
-		float u = Math.min(mapW / units, (h - 24 - 16) / 6.5f);
-		float gap = Math.max(1f, u * 0.08f);
-		int top = y + 22;
-		String q = host.query().trim().toLowerCase(Locale.ROOT);
-		for (int r = 0; r < ROWS.size(); r++) {
-			float kx = x;
-			float ky = top + r * u + (r > 0 ? u * 0.25f : 0);
-			for (Cap cap : ROWS.get(r)) {
-				float cw = cap.units() * u;
-				if (cap.id() != null) {
-					drawKey(context, renderer, cap, kx, ky, cw - gap, u - gap, map, q, mouseX, mouseY, hits);
-				}
-				kx += cw;
-			}
-		}
-		float navX = x + 15.6f * u;
-		for (int r = 0; r < NAV.size(); r++) {
-			float ky = top + u * 0.25f + (r < 2 ? r * u : (r + 1) * u);
-			float kx = navX;
-			for (Cap cap : NAV.get(r)) {
-				if (cap.id() != null) {
-					drawKey(context, renderer, cap, kx, ky, u - gap, u - gap, map, q, mouseX, mouseY, hits);
-				}
-				kx += u;
-			}
-		}
-		// Mouse: a body with two buttons, the wheel, and side buttons.
-		float mx = x + 19.2f * u;
-		float my = top + u * 0.25f;
-		float mw = 2.4f * u;
-		float mh = 4.2f * u;
-		VeloDraw.fillRounded(context, mx, my, mw, mh, mw / 2.2f, 0x0AFFFFFF);
-		VeloDraw.strokeRounded(context, mx, my, mw, mh, mw / 2.2f, 1f, 0x17FFFFFF);
-		MenuKit.text(context, renderer, MenuKit.mono("MOUSE"), Math.round(mx), Math.round(my + mh + 4), MenuKit.TEXT_3);
-		// Every button inside the body: left / right either side of the wheel, the side buttons on the left flank.
-		float wheelW = u * 0.42f;
-		float split = mh * 0.44f;
-		drawMouseButton(context, renderer, MOUSE[0], mx + 2, my + 2, mw / 2 - wheelW / 2 - 3, split - 2, map, q, mouseX, mouseY, hits);
-		drawMouseButton(context, renderer, MOUSE[1], mx + mw / 2 + wheelW / 2 + 1, my + 2, mw / 2 - wheelW / 2 - 3, split - 2, map, q, mouseX, mouseY, hits);
-		drawMouseButton(context, renderer, MOUSE[2], mx + (mw - wheelW) / 2, my + mh * 0.1f, wheelW, split - mh * 0.14f, map, q, mouseX, mouseY, hits);
-		float sideW = mw * 0.34f;
-		float sideH = Math.min(u * 0.55f, mh * 0.16f);
-		drawMouseButton(context, renderer, MOUSE[3], mx + 3, my + split + mh * 0.08f, sideW, sideH, map, q, mouseX, mouseY, hits);
-		drawMouseButton(context, renderer, MOUSE[4], mx + 3, my + split + mh * 0.08f + sideH + 3, sideW, sideH, map, q, mouseX, mouseY, hits);
-
-		// ---- Details of the selected key ----
-		aside(context, renderer, x + w - asideW, y, asideW, h, map, mouseX, mouseY, hits, host);
+		details(context, renderer, x, y + h - stripH, w, stripH, map, bound, free, mx, my, hits, host);
+		panelDrawing.forEach(Runnable::run);
 	}
 
-	private String label(String id) {
-		for (List<List<Cap>> group : List.of(ROWS, NAV)) {
-			for (List<Cap> row : group) {
-				for (Cap cap : row) {
-					if (id.equals(cap.id()) && cap.label() != null) {
-						return cap.label();
-					}
-				}
-			}
-		}
-		for (String[] m : MOUSE) {
-			if (m[0].equals(id)) {
-				return switch (m[1]) {
-					case "L" -> "Left click";
-					case "R" -> "Right click";
-					case "M" -> "Middle click";
-					default -> "Mouse " + m[1].substring(1);
-				};
-			}
-		}
-		String text = BindingAccess.keyLabel(id);
-		if (text.equals("SS")) {
-			return "ß";
-		}
-		// Letters read as capitals like on the keycap - but "ß" mustn't become "SS".
-		return text.length() == 1 && Character.isLetter(text.charAt(0)) && Character.toUpperCase(text.charAt(0)) != text.charAt(0)
-				&& !text.equals("ß") ? text.toUpperCase(Locale.ROOT) : text;
-	}
-
-	private void drawKey(DrawContext context, TextRenderer renderer, Cap cap, float x, float y, float w, float h,
-			Map<String, List<KeyBinding>> map, String query, int mouseX, int mouseY, List<VeloUi.Hit> hits) {
-		String id = cap.id();
-		positions.put(id, new float[] {x + w / 2, y + h / 2});
+	private KeyLook look(String id, Map<String, List<KeyBinding>> map, String query) {
 		List<KeyBinding> bindings = map.get(id);
 		boolean builtIn = bindings == null && BUILT_IN.containsKey(id);
 		boolean system = SYSTEM.contains(id);
 		boolean conflict = conflict(bindings);
-		boolean hover = VeloUi.inside(mouseX, mouseY, Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 		boolean matches = query.isEmpty() || bindings != null && bindings.stream().anyMatch(b -> BindingAccess.name(b).toLowerCase(Locale.ROOT).contains(query))
 				|| label(id).toLowerCase(Locale.ROOT).equals(query);
-		float radius = Math.max(2f, h * 0.18f);
-		int fill;
-		int text;
-		if (system) {
-			fill = 0x14FFFFFF;
-			text = 0xFF6E6E78;
-		} else if (builtIn) {
-			fill = (BUILT_IN_COLOR & 0xFFFFFF) | 0x30000000;
-			text = MenuKit.TEXT;
-		} else if (bindings != null) {
-			fill = (colorOf(bindings.get(0)) & 0xFFFFFF) | 0x38000000;
-			text = MenuKit.TEXT;
-		} else {
-			fill = showFree ? 0x0D3DDC97 : 0x0BFFFFFF;
-			text = showFree ? 0xFFA6F0CF : 0xFF8A8A95;
-		}
-		if (!matches) {
-			fill = 0x08FFFFFF;
-			text = 0xFF4A4A52;
-		}
-		if (hover) {
-			fill = VeloAnim.lerpArgb(fill, 0x40FFFFFF, 0.35f);
-		}
-		VeloDraw.fillRounded(context, x, y, w, h, radius, fill);
-		if (conflict) {
-			VeloDraw.strokeRounded(context, x, y, w, h, radius, 1.2f, CONFLICT);
-		} else if (bindings == null && !system && !builtIn && showFree && matches) {
-			dashed(context, x, y, w, h, 0xB33DDC97);
-		}
-		if (id.equals(selected)) {
-			VeloDraw.strokeRounded(context, x - 1.5f, y - 1.5f, w + 3, h + 3, radius + 1.5f, 1.2f, 0xFFF4F4F6);
-		}
-		// The key's own name, scaled down to fit if it must - never cut short.
-		Text cap1 = MenuKit.uiBold(cap.label() != null ? cap.label() : label(id));
-		int tw = MenuKit.width(renderer, cap1);
-		boolean showTag = (bindings != null || builtIn) && w >= 34 && h >= 22;
-		float scale = Math.min(1f, (w - 3) / Math.max(1f, tw));
-		float ty = y + (showTag ? h * 0.18f : (h - MenuKit.H_UI * scale) / 2f);
-		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(x + (w - tw * scale) / 2f, ty);
-		context.getMatrices().scale(scale, scale);
-		MenuKit.text(context, renderer, cap1, 0, 0, text);
-		context.getMatrices().popMatrix();
-		if (showTag) {
-			// The action's name, only when it fits whole - never cut off.
-			String tag = builtIn ? BUILT_IN.get(id).split(" · ")[0] : conflict ? bindings.size() + " actions" : BindingAccess.name(bindings.get(0));
-			Text tagText = MenuKit.ui(tag);
-			if (MenuKit.width(renderer, tagText) <= w - 3) {
-				MenuKit.text(context, renderer, tagText, Math.round(x + (w - MenuKit.width(renderer, tagText)) / 2), Math.round(y + h * 0.58f),
-						conflict ? 0xFFFF9EA1 : 0xFFC9C9D1);
+		int tint = system ? 0 : builtIn ? BUILT_IN_COLOR : bindings != null ? colorOf(bindings.get(0)) : 0;
+		String tag = builtIn ? null : bindings == null ? null : conflict ? bindings.size() + " actions" : BindingAccess.name(bindings.get(0));
+		return new KeyLook(tint, conflict, id.equals(selected), showFree && bindings == null && !system && !builtIn && matches, system, !matches, tag);
+	}
+
+	private String label(String id) {
+		return switch (id) {
+			case "key.mouse.left" -> "Left click";
+			case "key.mouse.right" -> "Right click";
+			case "key.mouse.middle" -> "Middle click";
+			case "key.keyboard.left.shift" -> "Left Shift";
+			case "key.keyboard.right.shift" -> "Right Shift";
+			case "key.keyboard.left.control" -> "Left Ctrl";
+			case "key.keyboard.right.control" -> "Right Ctrl";
+			default -> {
+				if (id.startsWith("key.mouse.")) {
+					yield "Mouse " + id.substring(10);
+				}
+				if (id.startsWith("key.keyboard.keypad.")) {
+					yield "Num " + legends.main(id);
+				}
+				String text = legends.main(id);
+				yield text.isEmpty() ? BindingAccess.keyLabel(id) : text;
 			}
-		}
-		hits.add(new VeloUi.Hit(Math.round(x), Math.round(y), Math.round(w), Math.round(h), () -> selected = id));
+		};
 	}
 
-	private void drawMouseButton(DrawContext context, TextRenderer renderer, String[] button, float x, float y, float w, float h,
-			Map<String, List<KeyBinding>> map, String query, int mouseX, int mouseY, List<VeloUi.Hit> hits) {
-		drawKey(context, renderer, new Cap(button[0], button[1], 1f), x, y, w, h, map, query, mouseX, mouseY, hits);
+	private void toolbar(DrawContext context, TextRenderer renderer, int x, int y, int w, int free, int mouseX, int mouseY,
+			List<VeloUi.Hit> hits) {
+		Text freeLabel = MenuKit.uiBold("Free keys  " + free);
+		int fw = MenuKit.width(renderer, freeLabel) + 20;
+		VeloDraw.fillRounded(context, x, y, fw, 16, 8, showFree ? 0x223DDC97 : CARD);
+		VeloDraw.fillCircle(context, x + 9, y + 8f, 2.5f, showFree ? FREE : 0xFF6E6E78);
+		MenuKit.text(context, renderer, freeLabel, x + 15, y + 4, showFree ? 0xFFA6F0CF : MenuKit.TEXT_2);
+		hits.add(new VeloUi.Hit(x, y, fw, 16, () -> showFree = !showFree));
+
+		// Setup, on the right: what is drawn, and why if you ask.
+		String what = InputDevices.size().label + " · " + (iso() ? "ISO" : "ANSI") + " · " + InputDevices.mouseKind().label;
+		Text setup = MenuKit.uiBold(what);
+		int sw = MenuKit.width(renderer, setup) + 24;
+		int sx = x + w - sw;
+		boolean hover = VeloUi.inside(mouseX, mouseY, sx, y, sw, 16);
+		VeloDraw.fillRounded(context, sx, y, sw, 16, 8, setupOpen || hover ? 0x28FFFFFF : CARD);
+		MenuKit.text(context, renderer, setup, sx + 9, y + 4, MenuKit.TEXT);
+		VeloDraw.chevron(context, sx + sw - 9, y + 8, 5, 1.2f, setupOpen ? 0 : 2, MenuKit.TEXT_2);
+		hits.add(new VeloUi.Hit(sx, y, sw, 16, () -> setupOpen = !setupOpen));
+
+		int lx = x + fw + 10;
+		for (Object[] legend : new Object[][] {{"Minecraft", MINECRAFT}, {"Velo", VELO}, {"Other mods", MODS}, {"Built in", BUILT_IN_COLOR}, {"Conflict", CONFLICT}}) {
+			Text label = MenuKit.ui((String) legend[0]);
+			int lw = MenuKit.width(renderer, label) + 11;
+			if (lx + lw > sx - 8) {
+				break;
+			}
+			VeloDraw.fillRounded(context, lx, y + 7, 8, 3, 1.5f, (int) legend[1]);
+			MenuKit.text(context, renderer, label, lx + 11, y + 4, MenuKit.TEXT_2);
+			lx += lw + 7;
+		}
 	}
 
-	/** A dashed rounded-ish outline (free keys). */
-	private static void dashed(DrawContext context, float x, float y, float w, float h, int color) {
-		int x0 = Math.round(x);
-		int y0 = Math.round(y);
-		int x1 = Math.round(x + w);
-		int y1 = Math.round(y + h);
-		for (int i = x0 + 2; i < x1 - 2; i += 4) {
-			context.fill(i, y0, Math.min(i + 2, x1 - 2), y0 + 1, color);
-			context.fill(i, y1 - 1, Math.min(i + 2, x1 - 2), y1, color);
+	/** Board size, Enter shape and mouse, by hand or on Auto. Hits are added now, the drawing runs last. */
+	private void setupPanel(DrawContext context, TextRenderer renderer, int x, int y, int w, int h, int mouseX, int mouseY,
+			List<VeloUi.Hit> hits, List<Runnable> drawing) {
+		drawing.add(() -> {
+			VeloDraw.shadow(context, x, y, w, h, 10, 10, 4, 0x90000000);
+			VeloDraw.fillRounded(context, x, y, w, h, 10, 0xFA17171B);
+			InputDevices.Detected found = InputDevices.detected();
+			String board = found.keyboard() != null ? found.keyboard() : InputDevices.scanning() ? "Looking..." : "Keyboard not identified";
+			String mouse = found.mouse() != null ? found.mouse() + (found.buttons() > 0 ? "  ·  " + found.buttons() + " buttons" : "")
+					: InputDevices.scanning() ? "Looking..." : "Mouse not identified";
+			MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.uiBold(board), w - 20), x + 10, y + 8, MenuKit.TEXT);
+			MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(mouse + "  ·  " + legends.family().label), w - 20), x + 10, y + 19,
+					MenuKit.TEXT_3);
+		});
+		List<Object[]> sizes = new ArrayList<>();
+		sizes.add(new Object[] {"Auto", InputDevices.chosenSize() == null, (Runnable) () -> InputDevices.chooseSize(null)});
+		for (InputDevices.Size size : InputDevices.Size.values()) {
+			sizes.add(new Object[] {size == InputDevices.Size.FULL ? "Full" : size.label, InputDevices.chosenSize() == size,
+					(Runnable) () -> InputDevices.chooseSize(size)});
 		}
-		for (int j = y0 + 2; j < y1 - 2; j += 4) {
-			context.fill(x0, j, x0 + 1, Math.min(j + 2, y1 - 2), color);
-			context.fill(x1 - 1, j, x1, Math.min(j + 2, y1 - 2), color);
+		Boolean iso = InputDevices.chosenIso();
+		List<Object[]> enters = new ArrayList<>();
+		enters.add(new Object[] {"Auto", iso == null, (Runnable) () -> InputDevices.chooseIso(null)});
+		enters.add(new Object[] {"ISO", Boolean.TRUE.equals(iso), (Runnable) () -> InputDevices.chooseIso(true)});
+		enters.add(new Object[] {"ANSI", Boolean.FALSE.equals(iso), (Runnable) () -> InputDevices.chooseIso(false)});
+		List<Object[]> mice = new ArrayList<>();
+		mice.add(new Object[] {"Auto", InputDevices.chosenMouse() == null, (Runnable) () -> InputDevices.chooseMouse(null)});
+		for (InputDevices.MouseKind kind : InputDevices.MouseKind.values()) {
+			mice.add(new Object[] {kind == InputDevices.MouseKind.PLAIN ? "Basic" : kind.label, InputDevices.chosenMouse() == kind,
+					(Runnable) () -> InputDevices.chooseMouse(kind)});
+		}
+		choices(context, renderer, "Size", sizes, x + 10, y + 36, mouseX, mouseY, hits, drawing);
+		choices(context, renderer, "Enter", enters, x + 10, y + 58, mouseX, mouseY, hits, drawing);
+		choices(context, renderer, "Mouse", mice, x + 10, y + 80, mouseX, mouseY, hits, drawing);
+		// nothing behind the panel takes its clicks
+		hits.add(new VeloUi.Hit(x, y, w, h, () -> { }));
+	}
+
+	private void choices(DrawContext context, TextRenderer renderer, String title, List<Object[]> options, int x, int y, int mouseX, int mouseY,
+			List<VeloUi.Hit> hits, List<Runnable> drawing) {
+		int cx = x + 34;
+		drawing.add(() -> MenuKit.text(context, renderer, MenuKit.ui(title), x, y + 4, MenuKit.TEXT_2));
+		for (Object[] option : options) {
+			Text label = MenuKit.small((String) option[0]);
+			int cw = MenuKit.width(renderer, label) + 9;
+			int at = cx;
+			boolean on = (boolean) option[1];
+			boolean hover = VeloUi.inside(mouseX, mouseY, at, y, cw, 16);
+			drawing.add(() -> {
+				VeloDraw.fillRounded(context, at, y, cw, 16, 6, on ? MenuKit.accent() : hover ? 0x2AFFFFFF : CARD);
+				MenuKit.text(context, renderer, label, at + 5, y + 4, on ? MenuKit.onAccent() : MenuKit.TEXT);
+			});
+			hits.add(new VeloUi.Hit(at, y, cw, 16, (Runnable) option[2]));
+			cx += cw + 2;
 		}
 	}
 
-	private void aside(DrawContext context, TextRenderer renderer, int x, int y, int w, int h, Map<String, List<KeyBinding>> map,
-			int mouseX, int mouseY, List<VeloUi.Hit> hits, Host host) {
-		MenuKit.panel(context, x, y, w, h, 9);
+	/** The strip below: the selected key, what's on it, and the ways out of a conflict. */
+	private void details(DrawContext context, TextRenderer renderer, int x, int y, int w, int h, Map<String, List<KeyBinding>> map,
+			int bound, int free, int mouseX, int mouseY, List<VeloUi.Hit> hits, Host host) {
+		VeloDraw.fillRounded(context, x, y, w, h, 10, PANEL);
 		List<KeyBinding> bindings = map.get(selected);
 		boolean system = SYSTEM.contains(selected);
 		boolean builtIn = bindings == null && BUILT_IN.containsKey(selected);
-		boolean free = bindings == null && !system && !builtIn;
+		boolean unused = bindings == null && !system && !builtIn;
 		boolean conflict = conflict(bindings);
-		String name = label(selected);
-		Text big = MenuKit.displaySm(name);
-		int capW = Math.max(28, MenuKit.width(renderer, big) + 14);
-		VeloDraw.fillRounded(context, x + 10, y + 10, capW, 28, 7, free ? 0x143DDC97 : 0x14FFFFFF);
-		VeloDraw.strokeRounded(context, x + 10, y + 10, capW, 28, 7, free ? FREE : conflict ? CONFLICT : 0x33FFFFFF);
-		MenuKit.text(context, renderer, big, x + 10 + (capW - MenuKit.width(renderer, big)) / 2, y + 10 + (28 - MenuKit.H_DISPLAY_SM) / 2, MenuKit.TEXT);
-		String state = free ? "Free · safe to bind" : system ? "Reserved by your system" : builtIn ? "Built into Minecraft" : conflict ? bindings.size() + " actions fight over this key"
-				: bindings.size() == 1 ? "1 action" : bindings.size() + " actions (Minecraft's own defaults)";
-		int stateColor = free ? FREE : conflict ? 0xFFFF7A7E : MenuKit.TEXT_2;
-		List<String> stateLines = VeloUi.wrap(state, w - 20 - capW - 8);
-		int sy = y + 13;
-		for (String line : stateLines) {
-			MenuKit.text(context, renderer, MenuKit.ui(line), x + 18 + capW, sy, stateColor);
-			sy += 10;
+
+		Text big = MenuKit.displaySm(label(selected));
+		int capH = h - 14;
+		int capW = Math.max(capH, MenuKit.width(renderer, big) + 16);
+		int ring = conflict ? CONFLICT : unused ? FREE : MenuKit.accent();
+		VeloDraw.fillRounded(context, x + 7, y + 7, capW, capH, 7, 0xFF0B0B0E);
+		VeloDraw.fillRounded(context, x + 8, y + 8, capW - 2, capH - 4, 6, 0xFF2C2C34);
+		VeloDraw.strokeRounded(context, x + 7, y + 7, capW, capH, 7, ring);
+		MenuKit.text(context, renderer, big, x + 7 + (capW - MenuKit.width(renderer, big)) / 2, y + 5 + (capH - MenuKit.H_DISPLAY_SM) / 2,
+				MenuKit.TEXT);
+
+		String state = unused ? "Free" : system ? "Reserved by your system" : builtIn ? "Built into Minecraft"
+				: conflict ? "Conflict" : bindings.size() == 1 ? "Bound" : "Shared by default";
+		String second = builtIn ? BUILT_IN.get(selected) : system ? "Never reaches the game" : unused ? "Safe to bind"
+				: bindings.size() == 1 ? "1 action" : bindings.size() + " actions";
+		int tx = x + capW + 15;
+		int stateW = Math.max(MenuKit.width(renderer, MenuKit.uiBold(state)), Math.min(builtIn ? 190 : 120, MenuKit.width(renderer, MenuKit.ui(second))));
+		int mid = y + h / 2;
+		MenuKit.text(context, renderer, MenuKit.uiBold(state), tx, mid - 10, unused ? FREE : conflict ? 0xFFFF7A7E : MenuKit.TEXT);
+		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(second), stateW), tx, mid + 2, MenuKit.TEXT_3);
+
+		// Right end: free keys close by for a conflict, else the totals.
+		int right = x + w - 9;
+		List<String> near = conflict ? nearestFree(map, w > 520 ? 3 : 2) : List.of();
+		if (!near.isEmpty()) {
+			KeyBinding mover = bindings.stream().filter(b -> !BindingAccess.categoryId(b).startsWith("minecraft:")).findFirst()
+					.orElse(bindings.get(bindings.size() - 1));
+			int bx = right;
+			for (int i = near.size() - 1; i >= 0; i--) {
+				String id = near.get(i);
+				Text label = MenuKit.uiBold(label(id));
+				int bw = Math.max(18, MenuKit.width(renderer, label) + 10);
+				bx -= bw;
+				int at = bx;
+				boolean hover = VeloUi.inside(mouseX, mouseY, at, mid - 2, bw, 16);
+				VeloDraw.fillRounded(context, at, mid - 2, bw, 16, 5, hover ? 0x403DDC97 : 0x203DDC97);
+				MenuKit.text(context, renderer, label, at + (bw - MenuKit.width(renderer, label)) / 2, mid + 2, 0xFFA6F0CF);
+				hits.add(new VeloUi.Hit(at, mid - 2, bw, 16, () -> {
+					BindingAccess.bindKeyId(mover, id);
+					selected = id;
+					host.status("Moved \"" + BindingAccess.name(mover) + "\" to " + label(id));
+				}));
+				bx -= 3;
+			}
+			Text title = MenuKit.small("MOVE TO");
+			MenuKit.text(context, renderer, title, right - MenuKit.width(renderer, title), mid - 12, FREE);
+			right = Math.min(bx, right - MenuKit.width(renderer, title)) - 6;
+		} else {
+			Text b = MenuKit.ui(bound + " bound");
+			Text f = MenuKit.ui(free + " free");
+			int cw = Math.max(MenuKit.width(renderer, b), MenuKit.width(renderer, f));
+			MenuKit.text(context, renderer, b, right - MenuKit.width(renderer, b), mid - 10, MenuKit.TEXT_2);
+			MenuKit.text(context, renderer, f, right - MenuKit.width(renderer, f), mid + 2, FREE);
+			right -= cw + 8;
 		}
-		int ry = y + 46;
-		if (bindings != null) {
-			for (KeyBinding binding : bindings) {
-				int rowH = 42;
-				if (ry + rowH > y + h - 30) {
-					break;
-				}
-				VeloDraw.fillRounded(context, x + 8, ry, w - 16, rowH, 6, 0x0AFFFFFF);
-				VeloDraw.strokeRounded(context, x + 8, ry, w - 16, rowH, 6, conflict ? 0x59FF5A5F : 0x0FFFFFFF);
-				VeloDraw.fillRounded(context, x + 14, ry + 7, 3, 9, 1, colorOf(binding));
-				MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.uiBold(BindingAccess.name(binding)), w - 36), x + 21, ry + 6, MenuKit.TEXT);
-				MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(sourceOf(binding)), w - 36), x + 21, ry + 16, MenuKit.TEXT_3);
-				int bx = x + 21;
-				for (String action : new String[] {"Change", "Unbind"}) {
-					Text label = MenuKit.uiBold(action);
-					int bw = MenuKit.width(renderer, label) + 10;
-					int buttonX = bx;
-					int buttonY = ry + rowH - 14;
-					boolean hover = VeloUi.inside(mouseX, mouseY, buttonX, buttonY, bw, 11);
-					if (bx + bw > x + w - 10) {
-						break;
-					}
-					MenuKit.text(context, renderer, label, buttonX + 5, buttonY + 2, hover ? 0xFFFFFFFF : MenuKit.accentText());
-					hits.add(new VeloUi.Hit(buttonX, buttonY, bw, 11, action.equals("Change") ? () -> host.listen(binding) : () -> {
-						BindingAccess.unbind(binding);
-						host.status("\"" + BindingAccess.name(binding) + "\" is now unbound");
-					}));
-					bx += bw + 2;
-				}
-				ry += rowH + 4;
-			}
+
+		// The actions on this key, side by side.
+		if (bindings == null) {
+			return;
 		}
-		if (conflict) {
-			// Move one side (Velo's or another mod's first, Minecraft's last) to a free key close by.
-			KeyBinding mover = bindings.stream().filter(b -> !BindingAccess.categoryId(b).startsWith("minecraft:")).findFirst().orElse(bindings.get(bindings.size() - 1));
-			List<String> near = nearestFree(map, 3);
-			if (!near.isEmpty() && ry + 40 < y + h) {
-				MenuKit.text(context, renderer, MenuKit.mono("FREE KEYS NEARBY"), x + 10, ry + 2, FREE);
-				int bx = x + 10;
-				for (String id : near) {
-					Text label = MenuKit.uiBold(label(id));
-					int bw = Math.max(20, MenuKit.width(renderer, label) + 12);
-					boolean hover = VeloUi.inside(mouseX, mouseY, bx, ry + 12, bw, 16);
-					VeloDraw.fillRounded(context, bx, ry + 12, bw, 16, 5, hover ? 0x263DDC97 : 0x143DDC97);
-					dashed(context, bx, ry + 12, bw, 16, 0xB33DDC97);
-					MenuKit.text(context, renderer, label, bx + (bw - MenuKit.width(renderer, label)) / 2, ry + 16, 0xFFA6F0CF);
-					hits.add(new VeloUi.Hit(bx, ry + 12, bw, 16, () -> {
-						BindingAccess.bindKeyId(mover, id);
-						selected = id;
-						host.status("Moved \"" + BindingAccess.name(mover) + "\" to " + label(id));
-					}));
-					bx += bw + 4;
-				}
-				List<String> lines = VeloUi.wrap("Moves " + BindingAccess.name(mover) + " there and clears the conflict.", w - 20);
-				int ly = ry + 32;
-				for (String line : lines) {
-					MenuKit.text(context, renderer, MenuKit.ui(line), x + 10, ly, MenuKit.TEXT_3);
-					ly += 10;
-				}
-			}
-		} else if (free) {
-			int ly = ry;
-			for (String line : VeloUi.wrap("Nothing uses this key, not even other mods - free for anything (in the list view, click an action's key and press this one).", w - 20)) {
-				MenuKit.text(context, renderer, MenuKit.ui(line), x + 10, ly, MenuKit.TEXT_2);
-				ly += 10;
-			}
-		} else if (builtIn) {
-			int ly = ry;
-			for (String line : VeloUi.wrap("Minecraft uses this key itself: " + BUILT_IN.get(selected) + ". Binding something else here would clash with it.", w - 20)) {
-				MenuKit.text(context, renderer, MenuKit.ui(line), x + 10, ly, MenuKit.TEXT_2);
-				ly += 10;
-			}
-		} else if (system) {
-			int ly = ry;
-			for (String line : VeloUi.wrap("Your operating system catches this key before Minecraft sees it.", w - 20)) {
-				MenuKit.text(context, renderer, MenuKit.ui(line), x + 10, ly, MenuKit.TEXT_2);
-				ly += 10;
-			}
+		int cx = tx + stateW + 12;
+		int count = bindings.size();
+		int fit = Math.max(1, Math.min(count, (right - cx + 4) / 104));
+		int cardW = Math.min(170, (right - cx - (fit - 1) * 4) / fit);
+		if (cardW < 70) {
+			return;
 		}
-		int bound = 0;
-		int freeCount = 0;
-		for (String id : positions.keySet()) {
-			if (map.containsKey(id)) {
-				bound++;
-			} else if (!reserved(id)) {
-				freeCount++;
+		for (int i = 0; i < fit; i++) {
+			KeyBinding binding = bindings.get(i);
+			int at = cx + i * (cardW + 4);
+			int top = y + 5;
+			int cardH = h - 10;
+			VeloDraw.fillRounded(context, at, top, cardW, cardH, 7, conflict ? 0x1CFF5A5F : CARD);
+			VeloDraw.fillRounded(context, at + 6, top + 6, 3, 8, 1.5f, colorOf(binding));
+			MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.uiBold(BindingAccess.name(binding)), cardW - 18), at + 13, top + 6,
+					MenuKit.TEXT);
+			if (cardH >= 40) {
+				String source = sourceOf(binding) + (i == fit - 1 && count > fit ? "  ·  +" + (count - fit) + " more" : "");
+				MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(source), cardW - 18), at + 13, top + 17, MenuKit.TEXT_3);
+			}
+			int bx = at + 8;
+			int by = top + cardH - 13;
+			for (String action : new String[] {"Change", "Unbind"}) {
+				Text label = MenuKit.uiBold(action);
+				int bw = MenuKit.width(renderer, label) + 10;
+				boolean hover = VeloUi.inside(mouseX, mouseY, bx, by, bw, 11);
+				MenuKit.text(context, renderer, label, bx + 5, by + 2, hover ? 0xFFFFFFFF : MenuKit.accentText());
+				hits.add(new VeloUi.Hit(bx, by, bw, 11, action.equals("Change") ? () -> host.listen(binding) : () -> {
+					BindingAccess.unbind(binding);
+					host.status("\"" + BindingAccess.name(binding) + "\" is now unbound");
+				}));
+				bx += bw + 2;
 			}
 		}
-		MenuKit.hairline(context, x + 10, y + h - 26, w - 20);
-		MenuKit.text(context, renderer, MenuKit.ui("Bound"), x + 10, y + h - 20, MenuKit.TEXT_3);
-		Text b = MenuKit.mono(String.valueOf(bound));
-		MenuKit.text(context, renderer, b, x + w - 10 - MenuKit.width(renderer, b), y + h - 20, MenuKit.TEXT);
-		MenuKit.text(context, renderer, MenuKit.ui("Free"), x + 10, y + h - 10, MenuKit.TEXT_3);
-		Text f = MenuKit.mono(String.valueOf(freeCount));
-		MenuKit.text(context, renderer, f, x + w - 10 - MenuKit.width(renderer, f), y + h - 10, FREE);
 	}
 
 	private List<String> nearestFree(Map<String, List<KeyBinding>> map, int count) {

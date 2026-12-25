@@ -10,7 +10,19 @@ import org.spongepowered.asm.mixin.injection.At;
  * GPU Utilization HUD: vanilla only times the GPU while F3's GPU line is showing (otherwise it
  * reports 0%) - it also times it while the HUD module is on.
  */
-//? if >=26.1 {
+//? if >=26.4 {
+/*@Mixin(targets = "net.minecraft.client.Minecraft")
+public abstract class GpuUtilizationTimingMixin {
+
+	@WrapOperation(method = {"runTick(Z)V", "renderFrame(Z)V"}, require = 1, at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/components/debug/DebugScreenEntryList;isCurrentlyEnabled(Lnet/minecraft/resources/ResourceKey;)Z"))
+	private boolean velo$timeGpu(net.minecraft.client.gui.components.debug.DebugScreenEntryList list,
+			net.minecraft.resources.ResourceKey<net.minecraft.client.gui.components.debug.DebugScreenEntry> id, Operation<Boolean> original) {
+		return original.call(list, id)
+				|| (GpuUtilizationModule.showing || net.veloclient.velo.client.util.PerfTelemetry.timingGpu()) && id.equals(net.minecraft.client.gui.components.debug.DebugScreenEntries.GPU_UTILIZATION);
+	}
+}
+*///?} else if >=26.1 {
 /*@Mixin(targets = "net.minecraft.client.Minecraft")
 public abstract class GpuUtilizationTimingMixin {
 
@@ -19,10 +31,10 @@ public abstract class GpuUtilizationTimingMixin {
 	private boolean velo$timeGpu(net.minecraft.client.gui.components.debug.DebugScreenEntryList list,
 			net.minecraft.resources.Identifier id, Operation<Boolean> original) {
 		return original.call(list, id)
-				|| GpuUtilizationModule.showing && id.equals(net.minecraft.client.gui.components.debug.DebugScreenEntries.GPU_UTILIZATION);
+				|| (GpuUtilizationModule.showing || net.veloclient.velo.client.util.PerfTelemetry.timingGpu()) && id.equals(net.minecraft.client.gui.components.debug.DebugScreenEntries.GPU_UTILIZATION);
 	}
 }
-*///?} else if >=1.21.2 {
+*///?} else if >=1.21.5 {
 @Mixin(targets = "net.minecraft.client.MinecraftClient")
 public abstract class GpuUtilizationTimingMixin {
 
@@ -31,7 +43,7 @@ public abstract class GpuUtilizationTimingMixin {
 	private boolean velo$timeGpu(net.minecraft.client.gui.hud.debug.DebugHudProfile list,
 			net.minecraft.util.Identifier id, Operation<Boolean> original) {
 		return original.call(list, id)
-				|| GpuUtilizationModule.showing && id.equals(net.minecraft.client.gui.hud.debug.DebugHudEntries.GPU_UTILIZATION);
+				|| (GpuUtilizationModule.showing || net.veloclient.velo.client.util.PerfTelemetry.timingGpu()) && id.equals(net.minecraft.client.gui.hud.debug.DebugHudEntries.GPU_UTILIZATION);
 	}
 
 	// Reported 2026-11-08 (1.21.11): "GlTimerQuery is closed" thrown from vanilla's read of the GPU timer - with timing

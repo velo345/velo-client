@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.compat;
 
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*import net.minecraft.client.model.Model;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;

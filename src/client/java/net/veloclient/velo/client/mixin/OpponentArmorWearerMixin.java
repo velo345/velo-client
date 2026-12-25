@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Opponent Armor: marks whose armor / elytra is being drawn, so {@code OpponentArmorTintMixin} tints only the pieces of
  * players that get the durability tint. Cleared right after, so nothing else picks it up.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// 1.21.1: OpponentArmorTintMixin knows the entity itself (renderArmor gets it) - nothing to mark here.
 @Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class OpponentArmorWearerMixin {

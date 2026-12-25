@@ -37,6 +37,9 @@ public final class TesterUpdate {
 		if (!AppVersion.DEV) {
 			return new Result(null, false, false, "Not a tester build");
 		}
+		// the engine switch: a tester build never runs the normal update check, so its policy answer (testerEngine, cached for the
+		// next start) is fetched here, before NativeHop.engine() is read below
+		UpdateService.policy();
 		JsonArray builds;
 		try {
 			builds = TesterApi.builds();
@@ -48,14 +51,26 @@ public final class TesterUpdate {
 		}
 		JsonObject newest = builds.get(0).getAsJsonObject();
 		String version = newest.get("version").getAsString();
-		if (UpdateService.compare(version, AppVersion.VERSION) <= 0) {
+		// the engine switch (docs/rust-launcher-switch.md): a native tester launcher is the same version as the Java one it
+		// replaces, so "not older" is enough, and its zip goes through NativeHop (launcher-native/), not launcher-app/
+		boolean nativeEngine = AppUpdate.supported() && NativeHop.engine() == NativeHop.Engine.NATIVE;
+		int order = UpdateService.compare(version, AppVersion.VERSION);
+		if (nativeEngine ? order < 0 : order <= 0) {
 			return new Result(newest, false, false, null);
 		}
-		if (version.equals(installed) || Files.isRegularFile(AppUpdate.root().resolve(version).resolve("launcher.jar"))) {
+		if (nativeEngine) {
+			if (NativeHop.isStaged(version)) {
+				installed = version;
+				return new Result(newest, true, true, null);
+			}
+			if (NativeHop.failed(version)) {
+				return new Result(newest, false, false, null); // it didn't start twice: stay on Java until a new build
+			}
+		} else if (version.equals(installed) || Files.isRegularFile(AppUpdate.root().resolve(version).resolve("launcher.jar"))) {
 			installed = version;
 			return new Result(newest, true, true, null);
 		}
-		String suffix = "-app-" + AppUpdate.platform() + ".zip";
+		String suffix = nativeEngine ? NativeHop.zipSuffix() : "-app-" + AppUpdate.platform() + ".zip";
 		String zipName = null;
 		long size = 0;
 		for (JsonElement f : newest.getAsJsonArray("files")) {
@@ -72,7 +87,11 @@ public final class TesterUpdate {
 			Path zip = UpdateService.updatesDir().resolve(zipName);
 			status.accept("Downloading tester build " + version + "...");
 			TesterApi.download(version, zipName, size, zip, progress);
-			AppUpdate.installZip(zip, version, status);
+			if (nativeEngine) {
+				NativeHop.installZip(zip, version, status);
+			} else {
+				AppUpdate.installZip(zip, version, status);
+			}
 			installed = version;
 			LauncherLog.info("Tester build " + version + " unpacked - starts with the next launch");
 			return new Result(newest, true, true, null);

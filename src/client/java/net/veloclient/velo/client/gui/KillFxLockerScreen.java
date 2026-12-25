@@ -9,6 +9,7 @@ import net.veloclient.velo.client.cosmetics.killfx.KillFxEffects;
 import net.veloclient.velo.client.cosmetics.killfx.KillFxManager;
 import net.veloclient.velo.client.emotes.EmoteSounds;
 import net.veloclient.velo.client.gui.title.MenuKit;
+import net.veloclient.velo.client.gui.widget.FreeKillFxPreview;
 import net.veloclient.velo.client.gui.widget.KillFxGuiRenderer;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.gui.widget.VeloSlider;
@@ -26,6 +27,11 @@ import java.util.Map;
  * you pick it); "Try it" plays it for real in front of you. When it plays is the Kill Effects module's setting.
  */
 public final class KillFxLockerScreen extends VeloWindow implements net.veloclient.velo.client.gui.window.MenuPage {
+
+	@Override
+	protected boolean sceneLayout() {
+		return true; // on the title screen the whole Locker is the windowless title layout, never one tab in a window
+	}
 
 	@Override
 	public String railId() {
@@ -50,7 +56,8 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 	private boolean soundArmed;
 	private EmoteSounds.Handle playing;
 	private String status = "";
-	private double scroll;
+	/** The effects list: wheel, a draggable scrollbar (it had none, only the wheel) and eased scrolling. */
+	private net.veloclient.velo.client.gui.widget.VeloScrollRegion list;
 
 	public KillFxLockerScreen(Screen parent) {
 		super(Text.literal("Locker"), 940, 580);
@@ -87,6 +94,11 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 
 	private int panelX() {
 		return CapeEquipScreen.rightX();
+	}
+
+	@Override
+	protected boolean hasStage() {
+		return true;
 	}
 
 	@Override
@@ -224,18 +236,24 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 	private void renderStage(DrawContext context) {
 		int x = stageX();
 		int y = contentY();
-		int w = CapeEquipScreen.SHOWCASE_WIDTH;
+		int w = CapeEquipScreen.showcaseW();
 		int h = CapeEquipScreen.stageBottom() - y;
-		VeloDraw.fillRounded(context, x, y, w, h, 10, 0xFF0E0E14);
-		VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);
+		if (!liveStage()) {
+			VeloDraw.fillRounded(context, x, y, w, h, 10, 0xFF0E0E14);
+			VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);
+		}
 		if (KillFxManager.IDS.contains(selected)) {
 			context.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
 			KillFxGuiRenderer.draw(context, loop(selected), KillFxManager.settings(selected), x + w / 2f, y + h * 0.72f, Math.min(w / 5.2f, h / 5.4f),
 					0.45 + System.currentTimeMillis() / 9000.0);
 			context.disableScissor();
-		} else {
-			String line = selected.isEmpty() ? "No kill effect" : "Vanilla particles";
-			String hint = selected.isEmpty() ? "Pick one on the right" : "Press \"Try it in the world\"";
+		} else if (KillFxManager.FREE.containsKey(selected)) {
+			context.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
+			FreeKillFxPreview.draw(context, selected, x + w / 2f, y + h * 0.72f, Math.min(w / 5.2f, h / 5.4f), 0.5);
+			context.disableScissor();
+		} else if (!liveStage()) {
+			String line = "No kill effect";
+			String hint = "Pick one on the right";
 			MenuKit.icon(context, "skull", x + w / 2 - 12, y + h / 2 - 30, 24, MenuKit.TEXT_3);
 			MenuKit.text(context, this.textRenderer, MenuKit.uiBold(line), x + (w - this.textRenderer.getWidth(MenuKit.uiBold(line))) / 2, y + h / 2 + 2, MenuKit.TEXT_2);
 			MenuKit.text(context, this.textRenderer, MenuKit.ui(hint), x + (w - this.textRenderer.getWidth(MenuKit.ui(hint))) / 2, y + h / 2 + 14, MenuKit.TEXT_3);
@@ -256,20 +274,22 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 				ids.add(t.id());
 			}
 		}
-		int columns = Math.max(1, (pw + TILE_GAP) / (TILE + TILE_GAP));
+		list = net.veloclient.velo.client.gui.widget.VeloScrollRegion.manual(list, px, gy, pw, contentBottom() - gy);
+		int columns = list.columnsFor(TILE, TILE_GAP);
 		int rows = (ids.size() + columns - 1) / columns;
-		int maxScroll = Math.max(0, rows * (TILE + 14 + TILE_GAP) - (contentBottom() - gy));
-		scroll = Math.max(0, Math.min(scroll, maxScroll));
+		int contentH = rows * (TILE + 14 + TILE_GAP) - TILE_GAP;
+		int scroll = list.manualOffset(contentH);
 		context.enableScissor(px, gy, px + pw, contentBottom());
 		for (int i = 0; i < ids.size(); i++) {
 			int tx = px + (i % columns) * (TILE + TILE_GAP);
-			int ty = gy + (i / columns) * (TILE + 14 + TILE_GAP) - (int) scroll;
+			int ty = gy + (i / columns) * (TILE + 14 + TILE_GAP) - scroll;
 			if (ty + TILE + 14 < gy || ty > contentBottom()) {
 				continue;
 			}
 			drawTile(context, ids.get(i), tx, ty, mouseX, mouseY, gy);
 		}
 		context.disableScissor();
+		list.manualScrollbar(context, contentH);
 	}
 
 	private void drawTile(DrawContext context, String id, int x, int y, int mouseX, int mouseY, int clipTop) {
@@ -286,11 +306,13 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 			KillFxGuiRenderer.draw(context, loop("tile:" + id, id), owned ? KillFxManager.settings(id) : AuraEffects.Settings.DEFAULT, x + TILE / 2f, y + TILE * 0.78f,
 					TILE / 5.4f, 0.5);
 			context.disableScissor();
+		} else if (id.isEmpty()) {
+			MenuKit.icon(context, "close", x + TILE / 2 - 9, y + TILE / 2 - 9, 18, MenuKit.TEXT_3);
 		} else {
-			MenuKit.icon(context, freeIcon(id), x + TILE / 2 - 9, y + TILE / 2 - 12, 18, id.isEmpty() ? MenuKit.TEXT_3 : MenuKit.TEXT_2);
-			if (!id.isEmpty()) {
-				context.drawTextWithShadow(this.textRenderer, "FREE", x + (TILE - this.textRenderer.getWidth("FREE")) / 2, y + TILE - 14, 0xFF7BE07B);
-			}
+			context.enableScissor(x + 1, Math.max(y + 1, clipTop), x + TILE - 1, y + TILE - 1);
+			FreeKillFxPreview.draw(context, id, x + TILE / 2f, y + TILE * 0.78f, TILE / 5.4f, 0.5);
+			context.disableScissor();
+			context.drawTextWithShadow(this.textRenderer, "FREE", x + TILE - 4 - this.textRenderer.getWidth("FREE"), y + 4, 0xFF7BE07B);
 		}
 		if (worn) {
 			VeloDraw.fillCircle(context, x + 8f, y + 8f, 3f, MenuKit.GREEN);
@@ -299,23 +321,17 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 			VeloDraw.fillRounded(context, x, y, TILE, TILE, 8, 0x55000000);
 			context.drawTextWithShadow(this.textRenderer, "Store", x + TILE - 4 - this.textRenderer.getWidth("Store"), y + 4, 0xFFFFD24A);
 		}
-		String name = MenuKit.fit(this.textRenderer, MenuKit.ui(KillFxManager.name(id.isEmpty() ? null : id)), TILE).getString();
-		context.drawTextWithShadow(this.textRenderer, name, x + (TILE - this.textRenderer.getWidth(name)) / 2, y + TILE + 3, owned ? 0xFFE8E8F0 : 0xFF8A8A95);
+		// a long name is set a little smaller, never cut
+		net.minecraft.text.Text name = MenuKit.ui(KillFxManager.name(id.isEmpty() ? null : id));
+		int nameW = this.textRenderer.getWidth(name);
+		float fit = Math.min(1f, (TILE + TILE_GAP - 2) / (float) Math.max(1, nameW));
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(x + (TILE - nameW * fit) / 2f, y + TILE + 3);
+		context.getMatrices().scale(fit, fit);
+		context.drawTextWithShadow(this.textRenderer, name, 0, 0, owned ? 0xFFE8E8F0 : 0xFF8A8A95);
+		context.getMatrices().popMatrix();
 		int top = Math.max(y, clipTop);
 		hits.add(new Hit(x, top, TILE, Math.max(0, y + TILE + 14 - top), () -> select(id)));
-	}
-
-	private static String freeIcon(String id) {
-		return switch (id) {
-			case "" -> "close";
-			case "free_lightning", "free_surge" -> "bolt";
-			case "free_burst" -> "theme_editor";
-			case "free_totem" -> "trophy";
-			case "free_firework" -> "party";
-			case "free_void" -> "teleport";
-			case "free_confetti" -> "gift";
-			default -> "skull";
-		};
 	}
 
 	/** A small looping preview per tile (its own loop, apart from the stage's). */
@@ -356,6 +372,10 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		// the list's scrollbar first: it sits beside the tiles, never under one
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+			return true;
+		}
 		if (CapeEquipScreen.loadoutClick(click.x(), click.y(), click.button(), contentX(), contentY(), contentBottom())) {
 			return true;
 		}
@@ -375,8 +395,8 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-		if (mouseX >= panelX()) {
-			scroll -= vertical * 24;
+		if (mouseX >= panelX() && list != null) {
+			list.wheel(vertical);   // anywhere over the panel, as before
 			return true;
 		}
 		return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);

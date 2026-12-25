@@ -534,6 +534,7 @@ public final class CosmeticsView {
 	/** The loadout being worn (picked or saved last); changes to its items' settings are saved into it. */
 	private static String activeLoadout;
 	private static String activeLoadoutAccount;
+	private static long activeLoadoutStamp = Long.MIN_VALUE;
 	private static boolean syncInstalled;
 
 	private static Path activeLoadoutFile() {
@@ -541,6 +542,18 @@ public final class CosmeticsView {
 	}
 
 	private static String activeLoadout() {
+		// read again when the game wore a loadout meanwhile (it writes the same file) - a kept copy showed the old one
+		java.nio.file.Path file = activeLoadoutFile();
+		long stamp;
+		try {
+			stamp = Files.exists(file) ? Files.getLastModifiedTime(file).toMillis() ^ Files.size(file) << 40 : 0;
+		} catch (java.io.IOException e) {
+			stamp = -1;
+		}
+		if (stamp != activeLoadoutStamp) {
+			activeLoadoutStamp = stamp;
+			activeLoadout = null;
+		}
 		if (activeLoadout == null || !java.util.Objects.equals(activeLoadoutAccount, VeloPaths.account())) {
 			activeLoadoutAccount = VeloPaths.account();
 			try {
@@ -555,7 +568,7 @@ public final class CosmeticsView {
 	private static void setActiveLoadout(String name) {
 		activeLoadout = name == null ? "" : name;
 		try {
-			Files.writeString(activeLoadoutFile(), activeLoadout, StandardCharsets.UTF_8);
+			net.veloclient.launcher.data.LockerFiles.write(activeLoadoutFile(), activeLoadout);
 		} catch (java.io.IOException ignored) {
 			// Only the live sync misses it after a restart.
 		}

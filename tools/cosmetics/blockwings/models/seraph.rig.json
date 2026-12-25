@@ -1,0 +1,10 @@
+{
+	"name": "Seraph Wings",
+	"description": "White flight feathers laid like roof tiles under three rows of coverts, a fine gold line along the arm.",
+	"price": 2500,
+	"accent": "#f2d27a",
+	"style": "feathered",
+	"glow": "none",
+	"scale": 1.0,
+	"bones": {}
+}

@@ -1,0 +1,19 @@
+# step | actions | dwell ms.   (see velo-app/src/perf.rs start_lag_tour)
+warmup | nav:locker; wait:2500; click:text:Done | 13000
+open-locker | nav:locker | 2500
+tab-emotes | click:class:locker-tab-name#4 | 2500
+emotes-hover | move:class:locker-cell#1; wait:400; move:class:locker-cell#4; wait:400; move:class:locker-cell#9 | 1500
+emotes-scroll | move:class:locker-cell#3; scroll:-60:40:16 | 1000
+emotes-scroll-up | scroll:60:40:16 | 1000
+tab-cloaks | click:class:locker-tab-name#1 | 2500
+cloaks-hover | move:class:locker-cell#2; wait:400; move:class:locker-cell#6 | 1500
+cloaks-scroll | move:class:locker-cell#3; scroll:-60:60:16 | 1000
+tab-wings | click:class:locker-tab-name#2 | 2500
+wings-hover | move:class:locker-cell#2; wait:400; move:class:locker-cell#6 | 1500
+wings-scroll | scroll:-60:40:16 | 1000
+tab-bodywear | click:class:locker-tab-name#6 | 2500
+tab-auras | click:class:locker-tab-name#3 | 2500
+auras-hover | move:class:locker-cell#2; wait:400; move:class:locker-cell#5 | 1500
+tab-pets | click:class:locker-tab-name#7 | 2500
+tab-killfx | click:class:locker-tab-name#5 | 2500
+tab-skins | click:class:locker-tab-name#0 | 2500

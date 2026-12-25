@@ -385,11 +385,8 @@
 		stone: ["stone", "cobblestone", "smooth_stone", "andesite", "diorite", "granite", "polished_andesite", "polished_diorite", "polished_granite", "deepslate", "cobbled_deepslate", "tuff", "calcite", "blackstone", "basalt", "sandstone", "red_sandstone", "end_stone", "quartz_block", "obsidian"],
 		bright: ["gold_block", "diamond_block", "emerald_block", "lapis_block", "redstone_block", "iron_block", "copper_block", "amethyst_block", "glowstone", "sea_lantern", "shroomlight", "ochre_froglight", "verdant_froglight", "pearlescent_froglight", "honeycomb_block", "slime_block"],
 	};
-	async function blockColor(id, face) {
-		const f = await fetch("/v2/blockfaces?ids=" + id).then((r) => r.json()).catch(() => ({}));
-		const info = f[id];
-		if (!info) return null;
-		const tex = face === "top" ? info.top : info.side;
+	/** Average colour of one block texture (null when it can't be loaded - not cached, so a later run tries again). */
+	function texColor(tex) {
 		return new Promise((res) => {
 			const im = new Image();
 			im.crossOrigin = "anonymous";
@@ -415,11 +412,17 @@
 			const ids = [...new Set([...st.sets].flatMap((s) => SETS[s]))];
 			const face = st.orient === "floor" ? "top" : "side";
 			const out = [];
-			await Promise.all(ids.map(async (id) => {
-				const k = id + "|" + face;
-				if (!(k in colorCache)) colorCache[k] = await blockColor(id, face);
-				if (colorCache[k]) out.push({ block: id, rgb: colorCache[k], lab: lab(colorCache[k]) });
-			}));
+			// one /v2/blockfaces call for every block not known yet (not one per block - the API is rate limited)
+			const missing = ids.filter((id) => !colorCache[id + "|" + face]);
+			if (missing.length) {
+				const faces = await fetch("/v2/blockfaces?ids=" + encodeURIComponent(missing.join(","))).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+				await Promise.all(missing.map(async (id) => {
+					const info = faces[id];
+					const rgb = info && await texColor(face === "top" ? info.top : info.side);
+					if (rgb) colorCache[id + "|" + face] = rgb;
+				}));
+			}
+			for (const id of ids) { const c = colorCache[id + "|" + face]; if (c) out.push({ block: id, rgb: c, lab: lab(c) }); }
 			return out.sort((a, b) => a.block.localeCompare(b.block));
 		}
 		function textImage() {
@@ -457,7 +460,7 @@
 				W = st.width; H = Math.max(1, Math.round(st.width * image.height / image.width));
 				if (W * H > 256 * 256) { toast("Up to 256 × 256 blocks"); return; }
 				pal = await palette();
-				if (!pal.length) { toast("Pick at least one block set"); return; }
+				if (!pal.length) { toast(st.sets.size ? "Couldn't load the block colours - try again in a minute" : "Pick at least one block set"); return; }
 				q = quantize(scaled(image, W, H, "stretch"), W, H, pal, st.dither);
 			}
 			// preview with block textures (top or side) - drawn off screen, shown only if no newer run started meanwhile

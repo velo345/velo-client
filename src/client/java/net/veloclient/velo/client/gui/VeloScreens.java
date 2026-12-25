@@ -110,6 +110,9 @@ public final class VeloScreens {
 	}
 
 	private static synchronized void save() {
+		// a switch flipped in the game is the player's choice: without it the launcher's one-time question (or its
+		// silent default) still counted as unanswered and put every screen back to Velo's at the next start (VELO-258)
+		data().chosen = true;
 		try {
 			Files.createDirectories(file().getParent());
 			Path tmp = file().resolveSibling("velo-screens.json.tmp");

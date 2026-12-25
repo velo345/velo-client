@@ -108,20 +108,14 @@ public final class AuraCatalog {
 	}
 
 	private static JsonObject read() {
-		try {
-			if (Files.exists(file())) {
-				return JsonParser.parseString(Files.readString(file(), StandardCharsets.UTF_8)).getAsJsonObject();
-			}
-		} catch (Exception ignored) {
-			// Start over.
-		}
-		return new JsonObject();
+		// shared with a running game: a file it's writing right now is read again, not taken as {}
+		return LockerFiles.readObject(file());
 	}
 
 	private static void write(JsonObject o) {
 		try {
 			VeloPaths.ensureDirectories();
-			Files.writeString(file(), GSON.toJson(o), StandardCharsets.UTF_8);
+			LockerFiles.write(file(), GSON.toJson(o));
 		} catch (Exception e) {
 			throw new RuntimeException("Couldn't save the aura settings", e);
 		}
@@ -138,6 +132,7 @@ public final class AuraCatalog {
 
 	/** Equips an aura (null takes it off) - the game picks it up the next time it starts. */
 	public static void equip(String id) {
+		LockerFiles.requestShow(id == null ? null : "aura");
 		JsonObject o = read();
 		if (id == null) {
 			o.add("auraId", com.google.gson.JsonNull.INSTANCE);

@@ -1,5 +1,6 @@
 package net.veloclient.velo.client.gui.glass;
 
+import net.veloclient.velo.client.gui.window.ModuleScenes;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
@@ -7,7 +8,7 @@ import net.minecraft.util.Identifier;
 //? if >=26.3 {
 /*import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTexture;
-*///?} else if >=1.21.2 {
+*///?} else if >=1.21.5 {
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTexture;
 //?}
@@ -53,7 +54,7 @@ public final class SharpFrame {
 			return this.glTexture;
 		}
 	}
-	//?} else if >=1.21.2 && <1.21.11 {
+	//?} else if >=1.21.5 && <1.21.11 {
 	/*private static final class Tex extends net.minecraft.client.texture.AbstractTexture {
 		Tex(GpuTexture texture) {
 			this.glTexture = texture;
@@ -66,7 +67,7 @@ public final class SharpFrame {
 			return this.glTexture;
 		}
 	}
-	*///?} else if >=26.1 {
+	*///?} else if >=26.1 && <26.4 {
 	/*private static final class Tex extends net.minecraft.client.renderer.texture.AbstractTexture {
 		Tex(GpuTexture texture) {
 			this.texture = texture;
@@ -78,9 +79,35 @@ public final class SharpFrame {
 			return this.texture;
 		}
 	}
+	*///?} else if >=26.4 {
+	/*private static final class Tex implements net.minecraft.client.renderer.texture.TextureHandle {
+		private final GpuTexture texture;
+		private final com.mojang.renderpearl.api.textures.GpuTextureView view;
+		private final com.mojang.renderpearl.api.textures.GpuSampler samp;
+
+		Tex(GpuTexture texture) {
+			this.texture = texture;
+			this.view = com.mojang.blaze3d.systems.RenderSystem.getDevice().createTextureView(texture);
+			this.samp = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+		}
+
+		GpuTexture gpu() {
+			return this.texture;
+		}
+
+		@Override
+		public com.mojang.renderpearl.api.textures.GpuTextureView textureView() {
+			return view;
+		}
+
+		@Override
+		public com.mojang.renderpearl.api.textures.GpuSampler sampler() {
+			return samp;
+		}
+	}
 	*///?}
 
-	//? if >=1.21.2 && <26.1 {
+	//? if >=1.21.5 && <26.1 {
 	static GpuTexture main() {
 		return MinecraftClient.getInstance().getFramebuffer().getColorAttachment();
 	}
@@ -111,7 +138,7 @@ public final class SharpFrame {
 		}
 	}
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*public static boolean prepare() {
 		return false;
 	}
@@ -124,6 +151,12 @@ public final class SharpFrame {
 
 	public static boolean prepareBoth() {
 		return false;
+	}
+
+	public static void newHudFrame() {
+	}
+
+	public static void frost(DrawContext context, float x, float y, float w, float h, float radius) {
 	}
 	*///?} else {
 	/** Called while a menu records its frame: makes sure the copy target matches the screen. False when not possible. */
@@ -161,6 +194,89 @@ public final class SharpFrame {
 			return false;
 		}
 	}
+
+	// ---- frost behind the glass HUD panels: one plain copy of the world per HUD pass, blurred by the shader per panel
+
+	private static final Identifier HUD_ID = Identifier.of("velo-client", "glass/hud_frame");
+	private static Object hudTex;
+	private static int hudW;
+	private static int hudH;
+	private static boolean hudCopied;
+
+	/** The HUD starts a new pass: the next frost copies the frame again. */
+	public static void newHudFrame() {
+		hudCopied = false;
+	}
+
+	private static boolean copyHudFrame() {
+		var main = main();
+		if (main == null) {
+			return false;
+		}
+		int w = main.getWidth(0);
+		int h = main.getHeight(0);
+		if (hudTex == null || w != hudW || h != hudH) {
+			var gpu = com.mojang.blaze3d.systems.RenderSystem.getDevice().createTexture(() -> "Velo HUD frost",
+					GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, main.getFormat(), w, h, 1, 1);
+			Tex made = new Tex(gpu);
+			MinecraftClient.getInstance().getTextureManager().registerTexture(HUD_ID, made);
+			hudTex = made;
+			hudW = w;
+			hudH = h;
+			hudCopied = false;
+		}
+		if (!hudCopied) {
+			com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(main, ((Tex) hudTex).gpu(), 0, 0, 0, 0, 0, w, h);
+			hudCopied = true;
+		}
+		return true;
+	}
+
+	/** Draws the blurred world into the rounded rect {x, y, w, h} (gui pixels of the whole screen, no matrix). */
+	public static void frost(DrawContext context, float x, float y, float w, float h, float radius) {
+		// 26.4 builds GUI pipelines another way: no HUD frost there, the plate alone
+		//? if <26.4 {
+		if (VULKANMOD) {
+			return;
+		}
+		try {
+			if (!copyHudFrame()) {
+				return;
+			}
+		} catch (RuntimeException e) {
+			return;
+		}
+		float s = guiScale();
+		int x1 = Math.round(x * s);
+		int y1 = Math.round(y * s);
+		int wide = Math.round((x + w) * s) - x1;
+		int high = Math.round((y + h) * s) - y1;
+		int r = Math.max(0, Math.min(Math.round(radius * s), Math.min(wide, high) / 2));
+		context.getMatrices().pushMatrix();
+		context.getMatrices().identity();
+		context.getMatrices().scale(1f / s, 1f / s);
+		for (int i = 0; i < r; ) {
+			int inset = inset(r, i);
+			int rows = 1;
+			while (i + rows < r && inset(r, i + rows) == inset) {
+				rows++;
+			}
+			frostPiece(context, x1 + inset, y1 + i, wide - 2 * inset, rows);
+			frostPiece(context, x1 + inset, y1 + high - i - rows, wide - 2 * inset, rows);
+			i += rows;
+		}
+		frostPiece(context, x1, y1 + r, wide, high - 2 * r);
+		context.getMatrices().popMatrix();
+		//?}
+	}
+
+	//? if <26.4 {
+	private static void frostPiece(DrawContext context, int x, int y, int w, int h) {
+		if (w > 0 && h > 0) {
+			context.drawTexture(frostPipeline(), HUD_ID, x, y, x, hudH - y, w, h, w, -h, hudW, hudH, 0xFFFFFFFF);
+		}
+	}
+	//?}
 
 	/** Like {@link #prepare}, and also keeps the blurred frame (for menus with several glass panels: {@link #drawSharpExcept}). */
 	public static boolean prepareBoth() {
@@ -208,19 +324,25 @@ public final class SharpFrame {
 	}
 
 	/** Like {@link #drawOutside(DrawContext, int, int, int, int, int, int)} for a rounded menu: the corners outside its curve stay sharp too. */
-	public static void drawOutside(DrawContext context, int screenW, int screenH, int x, int y, int w, int h, int radius) {
+	public static void drawOutside(DrawContext context, int screenW, int screenH, float x, float y, float w, float h, float radius) {
 		if (texW == 0 || screenW <= 0 || screenH <= 0) {
 			return;
 		}
-		corners(context, ID, screenW, screenH, x, y, w, h, radius);
-		x = Math.max(0, Math.min(screenW, x));
-		y = Math.max(0, Math.min(screenH, y));
-		int x2 = Math.max(x, Math.min(screenW, x + w));
-		int y2 = Math.max(y, Math.min(screenH, y + h));
-		strip(context, screenW, screenH, 0, 0, screenW, y);
-		strip(context, screenW, screenH, 0, y2, screenW, screenH - y2);
-		strip(context, screenW, screenH, 0, y, x, y2 - y);
-		strip(context, screenW, screenH, x2, y, screenW - x2, y2 - y);
+		// cut in frame pixels: in gui pixels the curve was a staircase of GUI-scale sized blocks, and a moving glass
+		// (R-Shift opening) jumped against it
+		float sx = scaleX(screenW);
+		float sy = scaleY(screenH);
+		int x1 = clamp(Math.round(x * sx), texW);
+		int y1 = clamp(Math.round(y * sy), texH);
+		int x2 = Math.max(x1, clamp(Math.round((x + w) * sx), texW));
+		int y2 = Math.max(y1, clamp(Math.round((y + h) * sy), texH));
+		framePixels(context, sx, sy);
+		corners(context, ID, x1, y1, x2 - x1, y2 - y1, Math.round(radius * sx));
+		piece(context, ID, 0, 0, texW, y1);
+		piece(context, ID, 0, y2, texW, texH - y2);
+		piece(context, ID, 0, y1, x1, y2 - y1);
+		piece(context, ID, x2, y1, texW - x2, y2 - y1);
+		ModuleScenes.pop(context);
 	}
 
 	/**
@@ -247,7 +369,7 @@ public final class SharpFrame {
 			return false;
 		}
 		// after a resize the copy is the old size (stretched, stale): blur for real first
-		//? if >=1.21.2 {
+		//? if >=1.21.5 {
 		var main = main();
 		return main != null && main.getWidth(0) == texW && main.getHeight(0) == texH;
 		//?} else {
@@ -259,27 +381,37 @@ public final class SharpFrame {
 	 * The blurred copy of an earlier frame inside a rounded rect (gui pixels) - for the frames between two real blurs:
 	 * the live game stays everywhere else, no blur pass and no copy this frame (2026-11-26, R-Shift cost ~0.5 ms/frame).
 	 */
-	public static void drawBlurredInside(DrawContext context, int screenW, int screenH, int x, int y, int w, int h, int radius) {
+	public static void drawBlurredInside(DrawContext context, int screenW, int screenH, float x, float y, float w, float h, float radius) {
 		if (!hasBlurred() || screenW <= 0 || screenH <= 0 || w <= 0 || h <= 0) {
 			return;
 		}
-		int r = Math.min(radius, Math.min(w, h) / 2);
-		// the rounded ends row by row, the middle in one piece
-		// in 2-pixel steps (the glass edge sits over them): half the elements of row-by-row
-		for (int i = 0; i < r; i += 2) {
-			int rows = Math.min(2, r - i);
-			double dy = r - i - rows / 2.0;
-			int inset = (int) Math.round(r - Math.sqrt(Math.max(0, (double) r * r - dy * dy)));
-			strip(context, BLURRED_ID, screenW, screenH, x + inset, y + i, w - 2 * inset, rows);
-			strip(context, BLURRED_ID, screenW, screenH, x + inset, y + h - i - rows, w - 2 * inset, rows);
+		float sx = scaleX(screenW);
+		float sy = scaleY(screenH);
+		int x1 = Math.round(x * sx);
+		int y1 = Math.round(y * sy);
+		int wide = Math.round((x + w) * sx) - x1;
+		int high = Math.round((y + h) * sy) - y1;
+		int r = Math.max(0, Math.min(Math.round(radius * sx), Math.min(wide, high) / 2));
+		framePixels(context, sx, sy);
+		// the rounded ends row by row (equal rows in one piece), the middle in one
+		for (int i = 0; i < r; ) {
+			int inset = inset(r, i);
+			int rows = 1;
+			while (i + rows < r && inset(r, i + rows) == inset) {
+				rows++;
+			}
+			piece(context, BLURRED_ID, x1 + inset, y1 + i, wide - 2 * inset, rows);
+			piece(context, BLURRED_ID, x1 + inset, y1 + high - i - rows, wide - 2 * inset, rows);
+			i += rows;
 		}
-		strip(context, BLURRED_ID, screenW, screenH, x, y + r, w, h - 2 * r);
+		piece(context, BLURRED_ID, x1, y1 + r, wide, high - 2 * r);
+		ModuleScenes.pop(context);
 	}
 
 	/** Runs the menu blur at this point of the GUI (everything drawn before gets blurred). */
 	public static void blurHere(DrawContext context) {
 		newLayer(context);
-		//? if >=1.21.2 && <26.1 {
+		//? if >=1.21.5 && <26.1 {
 		context.applyBlur();
 		//?} else if >=26.1 {
 		/*context.blurBeforeThisStratum();
@@ -291,7 +423,7 @@ public final class SharpFrame {
 	 * blurred (and be in the sharp copy) has to be drawn before this.
 	 */
 	public static void newLayer(DrawContext context) {
-		//? if >=1.21.2 && <26.1 {
+		//? if >=1.21.5 && <26.1 {
 		context.createNewRootLayer();
 		//?} else if >=26.1 {
 		/*context.nextStratum();
@@ -314,32 +446,58 @@ public final class SharpFrame {
 			int y2 = Math.min(screenH, r[1] + r[3]);
 			strip(context, BLURRED_ID, screenW, screenH, x, y, x2 - x, y2 - y);
 			if (r.length > 4) {
-				corners(context, ID, screenW, screenH, r[0], r[1], r[2], r[3], r[4]);   // rounded: sharp again outside the curve
+				float sx = scaleX(screenW);
+				float sy = scaleY(screenH);
+				framePixels(context, sx, sy);
+				corners(context, ID, Math.round(r[0] * sx), Math.round(r[1] * sy), Math.round(r[2] * sx), Math.round(r[3] * sy),
+						Math.round(r[4] * sx));   // rounded: sharp again outside the curve
+				ModuleScenes.pop(context);
 			}
 		}
 	}
 
-	/** The four corner areas outside a rounded rect's curve, row by row, from texture {@code id}. */
-	private static void corners(DrawContext context, Identifier id, int screenW, int screenH, int x, int y, int w, int h, int radius) {
+	/** The four corner areas outside a rounded rect's curve (frame pixels), from texture {@code id}. */
+	private static void corners(DrawContext context, Identifier id, int x, int y, int w, int h, int radius) {
 		int r = Math.min(radius, Math.min(w, h) / 2);
-		for (int i = 0; i < r; i++) {
-			double dy = r - i - 0.5;
-			int inset = (int) Math.round(r - Math.sqrt(Math.max(0, (double) r * r - dy * dy)));
-			if (inset <= 0) {
-				continue;
+		for (int i = 0; i < r; ) {
+			int inset = inset(r, i);
+			int rows = 1;
+			while (i + rows < r && inset(r, i + rows) == inset) {
+				rows++;
 			}
-			strip(context, id, screenW, screenH, x, y + i, inset, 1);
-			strip(context, id, screenW, screenH, x + w - inset, y + i, inset, 1);
-			strip(context, id, screenW, screenH, x, y + h - 1 - i, inset, 1);
-			strip(context, id, screenW, screenH, x + w - inset, y + h - 1 - i, inset, 1);
+			if (inset > 0) {
+				piece(context, id, x, y + i, inset, rows);
+				piece(context, id, x + w - inset, y + i, inset, rows);
+				piece(context, id, x, y + h - i - rows, inset, rows);
+				piece(context, id, x + w - inset, y + h - i - rows, inset, rows);
+			}
+			i += rows;
 		}
 	}
 
-	//? if >=1.21.2 {
+	private static int inset(int r, int row) {
+		double dy = r - row - 0.5;
+		return (int) Math.round(r - Math.sqrt(Math.max(0, (double) r * r - dy * dy)));
+	}
+
+	private static int clamp(int v, int max) {
+		return Math.max(0, Math.min(max, v));
+	}
+
+	/** Until the matching pop, one unit is one frame pixel. */
+	private static void framePixels(DrawContext context, float sx, float sy) {
+		ModuleScenes.push(context);
+		ModuleScenes.scale(context, 1f / sx, 1f / sy);
+	}
+
+	//? if >=1.21.5 {
 	private static com.mojang.blaze3d.pipeline.RenderPipeline copyPipeline;
 
 	/** The GUI's textured pipeline with a shader that takes the copy's colour only, so it replaces what's there. */
 	private static com.mojang.blaze3d.pipeline.RenderPipeline opaque() {
+		//? if >=26.4 {
+		/*return net.minecraft.client.gui.GuiPipeline.TEXTURED;
+		*///?} else {
 		if (copyPipeline == null) {
 			//? if >=26.1 {
 			/*copyPipeline = com.mojang.blaze3d.pipeline.RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
@@ -355,17 +513,34 @@ public final class SharpFrame {
 					.build();
 		}
 		return copyPipeline;
+		//?}
 	}
 	//?}
 
-	private static void strip(DrawContext context, int screenW, int screenH, int gx, int gy, int gw, int gh) {
-		strip(context, ID, screenW, screenH, gx, gy, gw, gh);
-	}
+	/** Frame pixels per gui pixel, across. */
+	//? if >=1.21.5 && <26.4 {
+	private static com.mojang.blaze3d.pipeline.RenderPipeline frost;
 
-	private static void strip(DrawContext context, Identifier id, int screenW, int screenH, int gx, int gy, int gw, int gh) {
-		if (gw <= 0 || gh <= 0) {
-			return;
+	private static com.mojang.blaze3d.pipeline.RenderPipeline frostPipeline() {
+		if (frost == null) {
+			//? if >=26.1 {
+			/*frost = com.mojang.blaze3d.pipeline.RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+			*///?} else {
+			frost = com.mojang.blaze3d.pipeline.RenderPipeline.builder(RenderPipelines.POSITION_TEX_COLOR_SNIPPET)
+			//?}
+					.withLocation(Identifier.of("velo-client", "pipeline/hud_frost"))
+					//? if >=26.3 {
+					/*.withFragmentShader(Identifier.of("velo-client", "core/frost_263"))
+					*///?} else {
+					.withFragmentShader(Identifier.of("velo-client", "core/frost"))
+					//?}
+					.build();
 		}
+		return frost;
+	}
+	//?}
+
+	private static float scaleX(int screenW) {
 		// frame pixels per gui pixel: exactly the GUI scale. The rounded-up gui size doesn't divide the frame evenly when the
 		// window isn't a multiple of the scale (1009 px tall at scale 4 = 253 gui px -> 3.988): the copy came out stretched
 		// by up to 3 px, and every other frame (live game / copy, the blur pacer) the game behind the menu jumped up and
@@ -379,22 +554,49 @@ public final class SharpFrame {
 		// GUI scale ran past the frame's edges (the stripes)
 		float scale = net.veloclient.velo.client.gui.window.DenseGui.active() ? net.veloclient.velo.client.gui.window.DenseGui.effectiveScale()
 				: net.veloclient.velo.client.util.ClientCompat.guiScale();
-		boolean fitsW = texW > (screenW - 1) * scale && texW <= screenW * scale;
-		boolean fitsH = texH > (screenH - 1) * scale && texH <= screenH * scale;
-		float sx = fitsW ? scale : texW / (float) screenW;
-		float sy = fitsH ? scale : texH / (float) screenH;
-		int rw = Math.round(gw * sx);
-		int rh = Math.round(gh * sy);
+		return texW > (screenW - 1) * guiScale() && texW <= screenW * guiScale() ? guiScale() : texW / (float) screenW;
+	}
+
+	private static float scaleY(int screenH) {
+		return texH > (screenH - 1) * guiScale() && texH <= screenH * guiScale() ? guiScale() : texH / (float) screenH;
+	}
+
+	private static float guiScale() {
+		return net.veloclient.velo.client.gui.window.DenseGui.active() ? net.veloclient.velo.client.gui.window.DenseGui.effectiveScale()
+				: net.veloclient.velo.client.util.ClientCompat.guiScale();
+	}
+
+	private static void strip(DrawContext context, int screenW, int screenH, int gx, int gy, int gw, int gh) {
+		strip(context, ID, screenW, screenH, gx, gy, gw, gh);
+	}
+
+	/** A gui rect of the copy. */
+	private static void strip(DrawContext context, Identifier id, int screenW, int screenH, int gx, int gy, int gw, int gh) {
+		if (gw <= 0 || gh <= 0) {
+			return;
+		}
+		float sx = scaleX(screenW);
+		float sy = scaleY(screenH);
+		framePixels(context, sx, sy);
+		piece(context, id, Math.round(gx * sx), Math.round(gy * sy), Math.round(gw * sx), Math.round(gh * sy));
+		ModuleScenes.pop(context);
+	}
+
+	/** A rect of the copy in frame pixels; call between {@link #framePixels} and its pop. */
+	private static void piece(DrawContext context, Identifier id, int x, int y, int w, int h) {
+		if (w <= 0 || h <= 0) {
+			return;
+		}
 		// the copied render target is stored bottom-up: sample it flipped. Drawn without blending: the frame's alpha isn't
 		// 1 everywhere (sky, fog, vignette, above all with server packs) and blending let the blurred frame show through there -
 		// the sky looked blurred and tinted behind Esc / R-Shift (reported 2026-11-26). Vanilla's opaque textured pipeline wasn't
 		// enough: its shader discards alpha-0 pixels, and the world clears to alpha 0 - wherever no sky disc or block covered
 		// it (toward the horizon, the far fog) the blurred frame stayed: frost in the distance (2026-12-01, 1.6.2). frame_copy
 		// takes the colour only.
-		//? if >=1.21.2 {
-		context.drawTexture(opaque(), id, gx, gy, gx * sx, texH - gy * sy, gw, gh, rw, -rh, texW, texH, 0xFFFFFFFF);
+		//? if >=1.21.5 {
+		context.drawTexture(opaque(), id, x, y, x, texH - y, w, h, w, -h, texW, texH, 0xFFFFFFFF);
 		//?} else {
-		/*context.drawTexture(RenderPipelines.GUI_TEXTURED, id, gx, gy, gx * sx, texH - gy * sy, gw, gh, rw, -rh, texW, texH, 0xFFFFFFFF);
+		/*context.drawTexture(RenderPipelines.GUI_TEXTURED, id, x, y, x, texH - y, w, h, w, -h, texW, texH, 0xFFFFFFFF);
 		*///?}
 	}
 }

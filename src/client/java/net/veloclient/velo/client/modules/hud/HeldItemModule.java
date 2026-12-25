@@ -64,8 +64,8 @@ public final class HeldItemModule extends AbstractModule implements HudModule, C
 				+ (!countLabel.isEmpty() && !name.isEmpty() ? 6 : 0) + (name.isEmpty() ? 0 : net.veloclient.velo.client.hud.HudLook.measure(name));
 		int boxWidth = 4 + 16 + (hasText ? 4 + textWidth + 6 : 4);
 		lastWidth = boxWidth;
-		if (showBackground) {
-			VeloDraw.fillRounded(context, x, y, boxWidth, 22, 6, 0x90101014);
+		if (showBackground || net.veloclient.velo.client.hud.HudLook.hasBackground()) {
+			net.veloclient.velo.client.hud.HudLook.box(context, x, y, boxWidth, 22, 6);
 		}
 		context.drawItemWithoutEntity(stack, x + 4, y + 3);
 		int textX = x + 24;

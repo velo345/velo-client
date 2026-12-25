@@ -41,6 +41,8 @@ final class CrashAnalyzer {
 	private static final Pattern MISSING_CLASS = Pattern.compile("(?:NoClassDefFoundError|ClassNotFoundException): ([\\w/$.]+)");
 	private static final Pattern CLASS_VERSION = Pattern.compile("([\\w/$.]+) has been compiled by a more recent version of the Java Runtime \\(class file version (\\d+)");
 	private static final Pattern VULKAN = Pattern.compile("(?i)(VK_ERROR_\\w+|vkCreate\\w+ failed|Vulkan (?:device|instance|initiali[sz]ation) (?:lost|failed)|VulkanException)");
+	/** A crash inside Velo's own Vulkan renderer (1.21.11): its stack frames or its failure messages. */
+	private static final Pattern OWN_VULKAN = Pattern.compile("net\\.veloclient\\.velo\\.vk\\.(?:mc|core)\\.|Vulkan [\\w ]+ failed: -\\d+");
 	private static final Pattern OPENGL_DRIVER = Pattern.compile("(?i)(GLFW error 6554[23]|WGL: The driver does not appear to support OpenGL|OpenGL 3\\.\\d+ (?:is )?not supported|Couldn't set pixel format)");
 
 	private static final Pattern ENTRYPOINT = Pattern.compile("entrypoint stage '\\w+' due to errors, provided by '([a-z0-9_\\-]+)'");
@@ -199,7 +201,11 @@ final class CrashAnalyzer {
 			}
 		}
 
-		if (VULKAN.matcher(text).find() && GraphicsApi.supported(s.instance().mcVersion()) && !GraphicsApi.OPENGL.equals(s.graphicsApi())) {
+		// a mod calling OpenGL while Velo's Vulkan renderer runs ends the process with LWJGL's "No context is current"
+		boolean ownVulkanCrash = OWN_VULKAN.matcher(trace).find()
+				|| text.contains("Rendering with Velo's Vulkan renderer") && text.contains("No context is current");
+		if ((VULKAN.matcher(text).find() || ownVulkanCrash) && GraphicsApi.supported(s.instance().mcVersion())
+				&& !GraphicsApi.OPENGL.equals(s.graphicsApi())) {
 			issues.add(new Issue("vulkan-crash", Severity.CRASH, "Vulkan failed on your graphics card",
 					"The graphics driver stopped working with Vulkan. OpenGL usually runs fine on the same PC.",
 					List.of(new Fix("Switch to OpenGL", "Applies on the next start", List.of(new Action.SetGraphicsApi(GraphicsApi.OPENGL)))), List.of()));

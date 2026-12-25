@@ -19,7 +19,7 @@ public abstract class PetRideCameraMixin {
 	protected abstract void setPos(double x, double y, double z);
 
 	@Shadow
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*public abstract net.minecraft.util.math.Vec3d getPos();
 
 	private net.minecraft.util.math.Vec3d getCameraPos() {

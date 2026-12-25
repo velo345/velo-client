@@ -72,8 +72,14 @@ public final class CapeCosmeticsModule extends AbstractModule implements Configu
 	}
 
 	@Override
+	public void onEnable() {
+		net.veloclient.velo.client.network.VeloServerClient.syncSoon();
+	}
+
+	@Override
 	public void onDisable() {
-		CapeManager.unequip();
+		// Off hides the cloak (renderCape) and stops sending it (VeloServerClient) - the Locker's choice stays.
+		net.veloclient.velo.client.network.VeloServerClient.syncSoon();
 	}
 
 	@Override

@@ -7,7 +7,7 @@ import net.minecraft.text.Text;
 import net.veloclient.velo.client.emotes.EmoteCatalog;
 import net.veloclient.velo.client.emotes.Emotes;
 import net.veloclient.velo.client.gui.title.MenuKit;
-import net.veloclient.velo.client.gui.widget.EmoteFigure;
+import net.veloclient.velo.client.gui.widget.EmoteStage;
 import net.veloclient.velo.client.gui.widget.EntityPreviewWidget;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.gui.widget.VeloUi;
@@ -22,6 +22,11 @@ import java.util.List;
  * their Store page. The wheel is what holding B in game offers.
  */
 public final class EmoteLockerScreen extends VeloWindow implements net.veloclient.velo.client.gui.window.MenuPage {
+
+	@Override
+	protected boolean sceneLayout() {
+		return true; // on the title screen the whole Locker is the windowless title layout, never one tab in a window
+	}
 
 	@Override
 	public String railId() {
@@ -42,7 +47,8 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 	private int selectedSlot;
 	private String previewing;
 	private String status = "";
-	private double scroll;
+	/** The emotes list: wheel, a draggable scrollbar (it had none, only the wheel) and eased scrolling. */
+	private net.veloclient.velo.client.gui.widget.VeloScrollRegion list;
 
 	public EmoteLockerScreen(Screen parent) {
 		super(Text.literal("Locker"), 940, 580);
@@ -81,10 +87,17 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 	}
 
 	@Override
+	protected boolean hasStage() {
+		return true;
+	}
+
+	@Override
 	protected void layoutContent() {
 		CapeEquipScreen.frame(contentX(), contentY(), contentWidth(), contentBottom());
 		this.clearChildren();
-		addDrawableChild(new EntityPreviewWidget(stageX(), contentY(), CapeEquipScreen.SHOWCASE_WIDTH, CapeEquipScreen.stageBottom() - contentY()).spin(0f, 20f));
+		if (!liveStage()) {
+			addDrawableChild(new EntityPreviewWidget(stageX(), contentY(), CapeEquipScreen.showcaseW(), CapeEquipScreen.stageBottom() - contentY()).spin(0f, 20f));
+		}
 	}
 
 	private void preview(String id) {
@@ -103,33 +116,35 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 		int px = panelX();
 		int pw = CapeEquipScreen.rightW();
 		int y = CapeEquipScreen.rightTop();
-		MenuKit.text(context, this.textRenderer, MenuKit.small("YOUR EMOTE WHEEL"), px, y, MenuKit.TEXT_3);
+		MenuKit.text(context, this.textRenderer, MenuKit.small("YOUR EMOTE WHEEL"), px, y, MenuKit.TEXT_2);
 		MenuKit.text(context, this.textRenderer, MenuKit.ui("Hold B in game · pick a slot, then an emote"), px, y + 11, MenuKit.TEXT_2);
-		drawWheel(context, px + 70, y + 98, mouseX, mouseY);
+		drawWheel(context, px + 63, y + 98, mouseX, mouseY);
 
 		// the selected slot's emote and what to do
 		String inSlot = EmoteCatalog.slot(selectedSlot);
-		int ix = px + 152;
-		MenuKit.text(context, this.textRenderer, MenuKit.small("SLOT " + (selectedSlot + 1)), ix, y + 40, MenuKit.TEXT_3);
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(inSlot == null ? "Empty" : EmoteCatalog.name(inSlot)), pw - 152),
+		int ix = px + 134;
+		int buttonW = Math.min(96, pw - 134);
+		MenuKit.text(context, this.textRenderer, MenuKit.small("SLOT " + (selectedSlot + 1)), ix, y + 40, MenuKit.TEXT_2);
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(inSlot == null ? "Empty" : EmoteCatalog.name(inSlot)), pw - 134),
 				ix, y + 52, inSlot == null ? MenuKit.TEXT_2 : MenuKit.TEXT);
 		if (inSlot != null) {
-			button(context, ix, y + 68, 96, "Clear slot", mouseX, mouseY, () -> {
+			button(context, ix, y + 68, buttonW, "Clear slot", mouseX, mouseY, () -> {
 				EmoteCatalog.setSlot(selectedSlot, null);
 				status = "Slot " + (selectedSlot + 1) + " cleared";
 			});
 		}
-		button(context, ix, y + 92, 96, "Get more", mouseX, mouseY, () -> {
+		button(context, ix, y + 92, buttonW, "Get more", mouseX, mouseY, () -> {
 			Emotes.setPreview(null);
 			net.veloclient.velo.client.gui.store.StoreScreen.showEmotes();
 			this.client.setScreen(new net.veloclient.velo.client.gui.store.StoreScreen(this));
 		});
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(status), pw - 152), ix, y + 122, MenuKit.TEXT_2);
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(status), pw - 134), ix, y + 122, MenuKit.TEXT_2);
 
 		// your emotes, then the ones to get
 		int gy = y + 188;
-		MenuKit.text(context, this.textRenderer, MenuKit.small("EMOTES"), px, gy - 14, MenuKit.TEXT_3);
-		int columns = Math.max(1, (pw + TILE_GAP) / (TILE + TILE_GAP));
+		MenuKit.text(context, this.textRenderer, MenuKit.small("EMOTES"), px, gy - 14, MenuKit.TEXT_2);
+		list = net.veloclient.velo.client.gui.widget.VeloScrollRegion.manual(list, px, gy, pw, contentBottom() - gy);
+		int columns = list.columnsFor(TILE, TILE_GAP);
 		List<EmoteCatalog.EmoteType> all = new ArrayList<>();
 		for (var t : EmoteCatalog.catalog()) {
 			if (EmoteCatalog.owns(t.id())) {
@@ -142,20 +157,20 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 			}
 		}
 		int rows = (all.size() + columns - 1) / columns;
-		int visibleH = contentBottom() - gy;
-		int maxScroll = Math.max(0, rows * (TILE + 14 + TILE_GAP) - visibleH);
-		scroll = Math.max(0, Math.min(scroll, maxScroll));
+		int contentH = rows * (TILE + 14 + TILE_GAP) - TILE_GAP;
+		int scroll = list.manualOffset(contentH);
 		context.enableScissor(px, gy, px + pw, contentBottom());
 		for (int i = 0; i < all.size(); i++) {
 			var t = all.get(i);
 			int tx = px + (i % columns) * (TILE + TILE_GAP);
-			int ty = gy + (i / columns) * (TILE + 14 + TILE_GAP) - (int) scroll;
+			int ty = gy + (i / columns) * (TILE + 14 + TILE_GAP) - scroll;
 			if (ty + TILE + 14 < gy || ty > contentBottom()) {
 				continue;
 			}
 			drawTile(context, t, tx, ty, mouseX, mouseY, gy);
 		}
 		context.disableScissor();
+		list.manualScrollbar(context, contentH);
 		if (all.isEmpty()) {
 			MenuKit.text(context, this.textRenderer, MenuKit.ui("No emotes yet - get some in the Store."), px, gy + 4, MenuKit.TEXT_2);
 		}
@@ -218,7 +233,7 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 		if (active) {
 			VeloDraw.strokeRounded(context, x, y, TILE, TILE, 10, MenuKit.accent());
 		}
-		EmoteFigure.draw(context, t, t.id(), x + TILE / 2f, y + TILE - 5, (TILE - 12) / 34f, owned ? t.accent() : 0xFF55555F);
+		EmoteStage.draw(context, t, t.id(), x + 3, y + 3, x + TILE - 3, y + TILE - 2, hovered || active);
 		if (slot >= 0 && owned) {
 			VeloDraw.fillRounded(context, x + 4, y + 4, 13, 13, 6.5f, MenuKit.accent());
 			net.minecraft.text.Text n = MenuKit.uiBold(String.valueOf(slot + 1));
@@ -254,6 +269,10 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		// the list's scrollbar first: it sits beside the tiles, never under one
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+			return true;
+		}
 		if (CapeEquipScreen.loadoutClick(click.x(), click.y(), click.button(), contentX(), contentY(), contentBottom())) {
 			return true;
 		}
@@ -273,8 +292,8 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-		if (mouseX >= panelX()) {
-			scroll -= vertical * 24;
+		if (mouseX >= panelX() && list != null) {
+			list.wheel(vertical);   // anywhere over the panel, as before
 			return true;
 		}
 		return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);

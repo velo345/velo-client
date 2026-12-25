@@ -96,6 +96,8 @@ public final class TimeWeatherFogModule extends AbstractModule implements Config
 		if (wantDisabled != vanillaFogCurrentlyDisabledByUs) {
 			//? if <1.21.2 {
 			/*// (1.21.1: vanilla fog stays)
+			*///?} else if <1.21.5 {
+			/*net.minecraft.client.render.BackgroundRenderer.toggleFog();
 			*///?} else {
 			FogRenderer.toggleFog();
 			//?}
@@ -182,11 +184,19 @@ public final class TimeWeatherFogModule extends AbstractModule implements Config
 
 	/** Read from {@code AtmosphericFogMixin} - whether to override the atmospheric fog color this frame. */
 	public static boolean isFogColorOverrideActive() {
+		return customFog() || SkyboxModule.fogFromSkyActive();
+	}
+
+	/** This module's own Fog Mode "Custom" (colour and thickness). */
+	private static boolean customFog() {
 		TimeWeatherFogModule module = instance;
 		return module != null && module.isEnabled() && "Custom".equals(module.fogMode);
 	}
 
 	public static int fogColorOverrideValue() {
+		if (!customFog() && SkyboxModule.fogFromSkyActive()) {
+			return SkyboxModule.fogColor();   // Custom Skybox "Fog Matches Sky"
+		}
 		TimeWeatherFogModule module = instance;
 		return module != null ? module.fogColor : 0xFFFFFFFF;
 	}
@@ -196,7 +206,7 @@ public final class TimeWeatherFogModule extends AbstractModule implements Config
 
 	/** Read from {@code AtmosphericFogMixin} - whether to rescale the atmospheric fog start/end distances this frame. */
 	public static boolean isFogDistanceOverrideActive() {
-		return externalFogThickness != null || isFogColorOverrideActive();
+		return externalFogThickness != null || customFog();
 	}
 
 	/** Higher = thicker/closer fog (distances are divided by this). */

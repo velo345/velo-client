@@ -39,11 +39,6 @@ public final class FightRecapScreen extends VeloWindow implements net.veloclient
 		return "fight_recap";
 	}
 
-	@Override
-	public int shellMaxContentWidth() {
-		return 680;
-	}
-
 
 	private static final Gson GSON = new Gson();
 	private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH).withZone(ZoneId.systemDefault());
@@ -56,7 +51,7 @@ public final class FightRecapScreen extends VeloWindow implements net.veloclient
 	private String status;
 
 	public FightRecapScreen(Screen parent) {
-		super(Text.literal("Fight Recap"), 640, 380);
+		super(Text.literal("Clips"), 820, 500);
 		returnTo(parent);
 		recaps = FightTracker.recaps();
 	}
@@ -79,8 +74,8 @@ public final class FightRecapScreen extends VeloWindow implements net.veloclient
 		int width = contentWidth();
 		int bottom = contentBottom();
 		if (recaps.isEmpty()) {
-			context.drawCenteredTextWithShadow(this.textRenderer, "No fights yet - recaps appear here after you fight a player.",
-					x + width / 2, y + 80, VeloUi.muted());
+			net.veloclient.velo.client.gui.title.MenuKit.emptyState(context, this.textRenderer, "fight_recap", "No fights yet",
+					"", x + width / 2, y + 50, width - 24);
 			return;
 		}
 		// Fight list
@@ -188,4 +183,22 @@ public final class FightRecapScreen extends VeloWindow implements net.veloclient
 		}
 		return super.mouseClicked(click, doubled);
 	}
+
+	@Override
+	protected String[] headerTabs() {
+		return net.veloclient.velo.client.gui.window.PageTabs.CLIPS.labels();
+	}
+
+	@Override
+	protected int headerTab() {
+		return 2;
+	}
+
+	@Override
+	protected void selectHeaderTab(int index) {
+		if (index != 2) {
+			net.veloclient.velo.client.gui.window.PageTabs.CLIPS.open(this, index);
+		}
+	}
+
 }

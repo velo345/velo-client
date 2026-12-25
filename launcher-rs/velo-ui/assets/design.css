@@ -1,0 +1,283 @@
+/* The design pass (after redesign.css, so equal selectors win): spacing 4/8/12/16/24, radii 8/10/14, few borders,
+   solid cards; glass only where the world shows through. Theme tokens only. */
+.card { -fx-background-color: -v-s1; -fx-background-radius: 14; -fx-border-color: transparent; -fx-border-width: 0; }
+.card-2 { -fx-background-color: -v-s2; -fx-background-radius: 10; -fx-border-color: transparent; -fx-border-width: 0; }
+
+/* Home: hero type */
+.v-home-name { -fx-font-size: 46px; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 16, 0.15, 0, 3); }
+.v-home-meta { -fx-font-size: 13.5px; -fx-text-fill: rgba(255,255,255,0.78); }
+.v-home-mods { -fx-background-color: rgba(0,0,0,0.34); -fx-background-radius: 8; -fx-padding: 5 11 5 11; -fx-font-size: 12.5px; }
+.v-quick { -fx-background-color: rgba(0,0,0,0.34); }
+.v-quick:hover { -fx-background-color: rgba(0,0,0,0.5); }
+
+/* Home: the right column is solid cards */
+.home-card { -fx-background-color: -v-s1; -fx-background-radius: 14; -fx-border-color: transparent; -fx-border-width: 0; }
+.home-card-title { -fx-font-family: "Onest SemiBold"; -fx-font-size: 13px; -fx-font-weight: normal; -fx-text-fill: -v-text; }
+.home-card-note { -fx-font-family: "Onest"; -fx-font-size: 12px; -fx-text-fill: -v-dim; }
+.home-card-empty { -fx-font-size: 12.5px; -fx-text-fill: -v-mute; }
+.run-row { -fx-background-color: -v-s2; -fx-background-radius: 10; -fx-padding: 10 10 10 12; }
+.run-row:hover { -fx-background-color: -v-s3; -fx-border-color: transparent; }
+.run-name { -fx-text-fill: -v-text; }
+.run-sub { -fx-text-fill: -v-mute; }
+.run-icon { -fx-background-radius: 8; }
+.run-icon-plain { -fx-background-color: transparent; }
+.run-icon-plain:hover { -fx-background-color: -v-s3; }
+.run-track { -fx-background-color: -v-s3; }
+.run-fill { -fx-background-color: -v-red; }
+.mini-join { -fx-background-color: -v-s3; -fx-background-radius: 8; -fx-text-fill: -v-text; -fx-padding: 4 12 4 12; }
+.mini-join:hover { -fx-background-color: -v-line2; }
+.friend-mini { -fx-padding: 6 4 6 4; }
+
+/* ---- the side navigation (nav_rail.rs): compact, calm, radii 10/12, theme tokens only ---- */
+.v-side { -fx-background-color: -v-side; -fx-border-color: transparent; -fx-border-width: 0; -fx-padding: 14 12 12 12; }
+.v-nav { -fx-background-radius: 10; -fx-padding: 0 10 0 10; -fx-min-height: 38; -fx-pref-height: 38; -fx-max-height: 38; }
+.v-nav-pill { -fx-background-color: -v-s2; -fx-background-radius: 10; }
+.v-nav:hover { -fx-background-color: -v-s1; }
+.v-nav-on, .v-nav-on:hover { -fx-background-color: transparent; -fx-text-fill: -v-text; -fx-font-family: "Onest SemiBold"; }
+.v-nav-dot { -fx-background-color: -v-red; -fx-background-radius: 4; -fx-min-width: 7; -fx-min-height: 7; -fx-max-width: 7; -fx-max-height: 7; }
+.v-side-row { -fx-background-radius: 10; -fx-padding: 0 8 0 8; }
+.v-side-row:hover { -fx-background-color: -v-s1; }
+.v-dock { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-padding: 8; -fx-min-height: 56; -fx-pref-height: 56; -fx-max-height: 56; -fx-spacing: 10; }
+.v-dock-play { -fx-background-color: -v-red; -fx-background-radius: 20; }
+.v-dock-play:hover { -fx-background-color: -v-red-hover; }
+.v-dock-play:pressed { -fx-background-color: -v-red-press; }
+.v-dock-play .vicon SVGPath { -fx-stroke: -v-on-red; -fx-fill: -v-on-red; }
+.v-stop-square { -fx-background-color: -v-on-red; -fx-background-radius: 2; }
+.v-quick-face { -fx-background-color: rgba(0,0,0,0.45); -fx-background-radius: 10; -fx-alignment: center; }
+
+/* ---- Friends: list and chat as two flat cards under the stage ---- */
+.fr-card { -fx-background-color: -v-s1; -fx-background-radius: 14; -fx-padding: 8; }
+
+/* servers page: section labels with counts, pinned star */
+.v-sec-title { -fx-font-family: "Onest SemiBold"; -fx-font-size: 11px; -fx-text-fill: -v-dim; }
+.v-sec-count { -fx-font-family: "Onest SemiBold"; -fx-font-size: 11px; -fx-text-fill: -v-mute; }
+.v-fav-on .vicon SVGPath { -fx-fill: -v-gold; -fx-stroke: -v-gold; }
+/* the party caption and the chat are the few translucent panels on this page */
+.fr-floor { -fx-background-color: rgba(10,9,11,0.62); -fx-border-color: rgba(255,255,255,0.10); -fx-border-width: 1; -fx-border-radius: 12; -fx-background-radius: 12; -fx-padding: 4 6 4 12; }
+.fr-card-chat { -fx-background-color: rgba(10,9,11,0.60); -fx-border-color: rgba(255,255,255,0.08); -fx-border-width: 1; -fx-border-radius: 14; }
+
+/* Home: one wide Play, a clear Mods & packs button */
+.v-play, .v-play-left { -fx-background-radius: 12; -fx-border-radius: 12; }
+.v-home-mods { -fx-background-color: rgba(14,12,16,0.62); -fx-background-radius: 10; -fx-border-color: rgba(255,255,255,0.14); -fx-border-radius: 10; -fx-border-width: 1; -fx-padding: 0 16 0 14; -fx-font-size: 14px; -fx-graphic-text-gap: 9; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.35), 14, 0.0, 0, 4); }
+.v-home-mods:hover { -fx-background-color: rgba(30,27,34,0.78); -fx-border-color: rgba(255,255,255,0.24); }
+
+/* A few glass spots (translucent dark panel, light hairline, soft shadow) */
+.popover, .context-menu, .menu-button .context-menu { -fx-background-color: -v-solid; -fx-border-color: rgba(255,255,255,0.12); }
+.dialog-pane.velo-dialog { -fx-background-color: -v-solid; -fx-border-color: rgba(255,255,255,0.12); }
+.v-veil { -fx-background-color: rgba(6,5,7,0.62); }
+.v-tl { -fx-border-width: 0; -fx-padding: 4; }
+.v-tl-dot, .v-tl-dot-new { -fx-background-radius: 10; }
+.v-tl-dot { -fx-background-color: -v-mute; }
+.v-tl-dot-new { -fx-background-color: -v-red; }
+.clip-controls { -fx-background-color: rgba(15,14,20,0.76); -fx-background-radius: 12; -fx-border-color: rgba(255,255,255,0.12); -fx-border-radius: 12; -fx-border-width: 1; }
+.settings-toc { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-border-width: 0; }
+.settings-toc-btn { -fx-padding: 11 12; -fx-border-width: 0; -fx-background-radius: 8; -fx-font-size: 13px; }
+.settings-toc-btn:hover { -fx-background-color: -v-s2; }
+
+/* ---- the calm pass: one red action per view, neutral picked states, no glows; glass only over the place behind Home ---- */
+.v-home-name { -fx-font-size: 40px; -fx-effect: null; }
+.v-home-meta { -fx-text-fill: rgba(255,255,255,0.86); -fx-effect: null; }
+.home-shade { -fx-background-color: linear-gradient(to bottom, rgba(9,9,11,0) 48%, rgba(9,9,11,0.72) 100%); }
+.home-card, .v-bar-plate { -fx-background-color: -v-solid; -fx-border-color: rgba(255,255,255,0.10); -fx-border-width: 1; -fx-effect: null; }
+.home-card { -fx-background-radius: 12; -fx-border-radius: 12; }
+.v-bar-plate { -fx-background-radius: 10; -fx-border-radius: 10; }
+.home-card-empty { -fx-text-fill: rgba(255,255,255,0.72); }
+.v-home-mods, .v-quick, .v-quick-face, .home-advent { -fx-background-color: -v-solid; -fx-border-color: rgba(255,255,255,0.12); -fx-border-width: 1; -fx-effect: null; }
+.v-quick-face { -fx-background-color: transparent; -fx-border-width: 0; }
+.v-home-mods:hover, .v-quick:hover, .home-advent:hover { -fx-background-color: -v-glass-hi; -fx-border-color: rgba(255,255,255,0.24); }
+.home-advent { -fx-font-family: "Onest SemiBold"; -fx-font-size: 12.5px; -fx-font-weight: normal; -fx-text-fill: -v-text; -fx-background-radius: 10; -fx-border-radius: 10; -fx-padding: 8 13 8 11; }
+.settings-toc-btn { -fx-font-family: "Onest Medium"; -fx-padding: 9 12 9 12; -fx-text-fill: -v-mute; }
+.settings-toc-on, .settings-toc-on:hover { -fx-background-color: -v-s3; -fx-text-fill: -v-text; }
+.server-card, .partner-card { -fx-background-color: -v-s1; -fx-background-radius: 12; -fx-border-width: 0; -fx-border-color: transparent; -fx-padding: 14 16 14 14; }
+.server-card:hover, .partner-card:hover { -fx-background-color: -v-s2; -fx-border-color: transparent; }
+.server-stat { -fx-border-width: 0; -fx-border-color: transparent; -fx-background-color: transparent; }
+.v-cell-ft-on { -fx-background-color: -v-s3; }
+.v-cell-name-on { -fx-text-fill: -v-text; }
+.v-cell-ft-on .locker-worn { -fx-text-fill: -v-mute; }
+.t-mono { -fx-font-family: "Onest"; }
+.fr-floor, .fr-card-chat { -fx-background-color: -v-glass; }
+.v-quick.on, .v-quick.on:hover { -fx-border-color: rgba(255,255,255,0.90); -fx-border-width: 2; }
+.v-quick-add { -fx-background-color: -v-solid; }
+.partner-perks { -fx-font-family: "Onest"; -fx-font-size: 12px; }
+.home-player-shadow { -fx-background-color: transparent; -fx-effect: null; }
+
+/* ---- redesign: the place behind everything, a bar at the bottom, glass chips over the world ---- */
+.v-glass { -fx-background-color: -v-glass; -fx-background-radius: 10; }
+.v-brand-chip { -fx-background-color: -v-glass; -fx-background-radius: 10; -fx-padding: 0 14 0 11; -fx-min-height: 40; -fx-pref-height: 40; -fx-max-height: 40; -fx-cursor: hand; }
+.button.v-back, .button.v-back:focused { -fx-background-color: -v-glass; -fx-background-insets: 0; -fx-background-radius: 10; -fx-border-width: 0; -fx-padding: 0; -fx-min-width: 40; -fx-pref-width: 40; -fx-max-width: 40; -fx-min-height: 40; -fx-pref-height: 40; -fx-max-height: 40; -fx-cursor: hand; }
+.button.v-back:hover, .button.v-back:focused:hover { -fx-background-color: -v-glass-hi; }
+.button.v-back:pressed, .button.v-back:armed { -fx-background-color: rgba(18,19,20,0.82); }
+.v-brand { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 21px; -fx-text-fill: -v-text; }
+.v-bar { -fx-padding: 0 20 0 24; }
+.v-bar .v-bar-right { -fx-background-color: -v-glass; -fx-background-radius: 10; -fx-border-color: transparent; -fx-border-width: 0; }
+.v-bar .v-bar-right .v-side-row { -fx-min-height: 34; -fx-pref-height: 34; -fx-max-height: 34; -fx-padding: 0 9 0 7; -fx-max-width: -1; }
+.v-slots { -fx-background-color: -v-solid; -fx-background-radius: 14; -fx-border-color: rgba(255,255,255,0.10); -fx-border-radius: 14; -fx-border-width: 1; -fx-padding: 5; }
+.v-slot { -fx-background-color: transparent; -fx-background-radius: 10; -fx-border-width: 0; -fx-border-color: transparent; -fx-effect: null; -fx-min-width: 54; -fx-min-height: 46; -fx-pref-height: 46; -fx-max-height: 46; -fx-padding: 0 16 0 16; -fx-graphic-text-gap: 9; -fx-font-family: "Onest SemiBold"; -fx-font-weight: normal; -fx-font-size: 15px; -fx-text-fill: #161718; -fx-cursor: hand; }
+.v-slot:hover { -fx-background-color: rgba(255,255,255,0.08); }
+.v-slot .vicon SVGPath { -fx-stroke: #cfccc5; }
+.v-slot:hover .vicon SVGPath { -fx-stroke: #ffffff; }
+.v-slot-on, .v-slot-on:hover { -fx-background-color: -v-text; }
+.v-slot-new, .v-slot-new:hover { -fx-background-color: -v-red; }
+.v-slot-new .vicon SVGPath, .v-slot-new:hover .vicon SVGPath { -fx-stroke: #ffffff; }
+.v-slot-on .vicon SVGPath, .v-slot-on:hover .vicon SVGPath { -fx-stroke: #161718; }
+.v-page { -fx-background-color: -v-solid; -fx-background-radius: 14; -fx-border-color: rgba(255,255,255,0.10); -fx-border-radius: 14; -fx-border-width: 1; }
+.v-where { -fx-font-family: "Onest Medium"; -fx-font-size: 15px; -fx-text-fill: -v-text; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 8, 0.2, 0, 1); }
+.v-place { -fx-font-family: "Gabarito ExtraBold"; -fx-font-size: 86px; -fx-text-fill: -v-text; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.45), 18, 0.1, 0, 3); }
+.v-place-long { -fx-font-size: 56px; }
+.v-quicks { -fx-background-color: rgba(18,19,20,0.58); -fx-background-radius: 12; -fx-padding: 6; }
+.v-quicks .v-quick, .v-quicks .v-quick-add { -fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 9; -fx-border-radius: 10; -fx-border-width: 2.5; -fx-border-color: transparent; -fx-min-width: 56; -fx-pref-width: 56; -fx-max-width: 56; -fx-min-height: 56; -fx-pref-height: 56; -fx-max-height: 56; -fx-padding: 0; -fx-text-fill: -v-text; -fx-font-family: "Gabarito"; -fx-font-size: 18px; }
+.v-quicks .v-quick:hover, .v-quicks .v-quick-add:hover { -fx-background-color: rgba(255,255,255,0.18); }
+.v-quicks .v-quick.on, .v-quicks .v-quick.on:hover { -fx-border-color: #ffffff; }
+.v-quicks .v-quick.on-title, .v-quicks .v-quick.on-title:hover { -fx-background-color: -v-text; }
+.v-quicks .v-quick.on-title .vicon SVGPath { -fx-stroke: #161718; }
+.v-play { -fx-font-family: "Gabarito"; -fx-font-weight: bold; -fx-font-size: 23px; -fx-background-radius: 9; -fx-min-height: 62; -fx-pref-height: 62; -fx-max-height: 62; -fx-graphic-text-gap: 13; }
+.v-profile-chip { -fx-background-color: rgba(18,19,20,0.62); -fx-background-radius: 11; -fx-padding: 0 14 0 12; -fx-min-height: 62; -fx-pref-height: 62; -fx-max-height: 62; -fx-cursor: hand; }
+.v-profile-chip:hover { -fx-background-color: rgba(18,19,20,0.82); }
+.v-profile-name { -fx-font-family: "Onest SemiBold"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
+.v-profile-meta { -fx-font-family: "Onest"; -fx-font-size: 12.5px; -fx-text-fill: #cbc8c0; }
+.v-profile-icon { -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 8; }
+.v-mods-tile { -fx-background-color: rgba(18,19,20,0.62); -fx-background-radius: 11; -fx-border-width: 0; -fx-border-color: transparent; -fx-effect: null; -fx-min-width: 62; -fx-pref-width: 62; -fx-max-width: 62; -fx-min-height: 62; -fx-pref-height: 62; -fx-max-height: 62; -fx-padding: 0; -fx-cursor: hand; }
+.v-mods-tile:hover { -fx-background-color: rgba(18,19,20,0.84); }
+.v-count { -fx-background-color: -v-text; -fx-background-radius: 9; -fx-text-fill: #161718; -fx-font-family: "Onest SemiBold"; -fx-font-size: 11px; -fx-padding: 0 5 0 5; -fx-min-width: 17; -fx-min-height: 17; -fx-max-height: 17; -fx-alignment: center; }
+/* Clear from 48% on: the shade starts below the bar, and darkness reaching its top edge showed as a hard line there. */
+.home-shade { -fx-background-color: linear-gradient(to top right, rgba(10,10,12,0.70) 0%, rgba(10,10,12,0.32) 26%, rgba(10,10,12,0) 48%); }
+
+.v-page.server-page { -fx-background-color: rgba(15,18,24,0.44); -fx-border-color: rgba(255,255,255,0.20); }
+
+/* Round 3: no coloured ring stays on a button or tab after a click; keyboard focus gets a quiet one. */
+.button:focused, .toggle-button:focused { -fx-border-color: transparent; }
+.button:focused:focus-visible { -fx-border-color: -v-line2; }
+/* The slim chat line: one quiet pill with the send arrow inside. */
+.fr-compose { -fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 17; -fx-padding: 0 3 0 14; -fx-min-height: 34; -fx-pref-height: 34; -fx-max-height: 34; }
+.fr-compose .text-field, .fr-compose .text-field:hover, .fr-compose .text-field:focused { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; -fx-font-size: 13px; -fx-effect: null; }
+.fr-send, .fr-send:focused { -fx-background-radius: 14; -fx-min-width: 28; -fx-pref-width: 28; -fx-max-width: 28; -fx-min-height: 28; -fx-pref-height: 28; -fx-max-height: 28; -fx-padding: 0; }
+.py-block { -fx-background-color: rgba(255,255,255,0.045); -fx-background-radius: 12; -fx-padding: 10 12 10 12; }
+
+/* ---- frosted panels over the 3D place (paint.rs draws the blurred place under them) ---- */
+.v-page, .v-page.server-page, .v-float, .v-locker .locker-items.v-float, .v-dock, .v-slots, .home-card, .v-bar-plate, .v-profile-chip, .v-mods-tile {
+    -fx-background-color: -v-glass; -fx-border-color: rgba(255,255,255,0.10);
+}
+.v-page .card, .v-page .card-2, .v-page .server-card, .v-page .partner-card, .v-page .aside-card, .v-page .settings-card,
+.v-page .friend-group, .v-page .news-card, .v-page .search-card, .v-page .store-cat, .v-page .mod-table, .v-page .glass-on {
+    -fx-background-color: rgba(255,255,255,0.055);
+}
+.v-page .settings-card { -fx-background-color: transparent; }
+.popover { -fx-background-color: -v-solid; }
+.toast { -fx-background-color: -v-solid; }
+
+/* Servers: no page panel, the cards and buttons float over the place as frosted glass */
+.v-page.server-page { -fx-background-color: transparent; -fx-border-color: transparent; }
+/* A date field is one box, as tall as the fields beside it. */
+.date-picker { -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; }
+.date-picker .text-field, .date-picker .text-field:hover, .date-picker .text-field:focused { -fx-background-color: transparent; -fx-border-color: transparent; }
+.date-picker { -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 8; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 8; }
+.date-picker > .arrow-button { -fx-background-color: transparent; }
+
+/* ---- offline chip beside the logo ---- */
+.offline-chip { -fx-background-color: -v-glass; -fx-background-radius: 12; -fx-border-color: rgba(255,194,92,0.38); -fx-border-radius: 12; -fx-border-width: 1; -fx-padding: 0 5 0 5; -fx-min-height: 40; -fx-pref-height: 40; -fx-max-height: 40; }
+.offline-badge { -fx-background-color: rgba(255,194,92,0.16); -fx-background-radius: 8; -fx-min-width: 30; -fx-pref-width: 30; -fx-max-width: 30; -fx-min-height: 30; -fx-pref-height: 30; -fx-max-height: 30; }
+.offline-chip .offline-title { -fx-font-family: "Onest SemiBold"; -fx-font-weight: normal; -fx-font-size: 13.5px; -fx-text-fill: #ffd394; }
+.offline-chip .button.offline-retry, .offline-chip .button.offline-retry:focused { -fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 8; -fx-padding: 0; -fx-min-width: 30; -fx-pref-width: 30; -fx-max-width: 30; -fx-min-height: 30; -fx-pref-height: 30; -fx-max-height: 30; -fx-cursor: hand; }
+.offline-chip .button.offline-retry:hover { -fx-background-color: rgba(255,194,92,0.30); }
+
+/* ---- controls (agent): profile column buttons, switch screen drop-downs, server preview ---- */
+.pl-side .v-btn.pl-add { -fx-padding: 0 10 0 10; -fx-graphic-text-gap: 6; }
+.ci-drop { -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 8; -fx-border-color: rgba(255,255,255,0.12); -fx-border-radius: 8; -fx-min-height: 36; -fx-pref-height: 36; -fx-cursor: hand; }
+.ci-drop:hover { -fx-background-color: rgba(255,255,255,0.11); }
+.srv-motd-box { -fx-background-color: rgba(0,0,0,0.42); -fx-background-radius: 8; -fx-padding: 9 10 9 10; }
+
+/* ---- panels: running games ---- */
+.home-card.run-card { -fx-background-color: -v-solid; -fx-border-color: rgba(255,255,255,0.14); }
+.run-card .run-row { -fx-background-color: #23252b; -fx-padding: 9 5 9 11; -fx-border-color: transparent; -fx-border-width: 1; }
+.run-card .run-icon { -fx-border-color: transparent; -fx-border-width: 1; }
+.run-card .run-row:hover { -fx-background-color: #2b2e35; }
+.lk-look { -fx-background-radius: 6; -fx-padding: 0 6 0 10; }
+.lk-look:hover { -fx-background-color: rgba(255,255,255,0.09); }
+.lk-look .lk-look-name { -fx-text-fill: #f5f3ee; -fx-font-size: 13px; }
+.lk-look-save { -fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 9; -fx-text-fill: #f5f3ee; -fx-font-size: 13px; -fx-cursor: hand; }
+.lk-look-save:hover { -fx-background-color: rgba(255,255,255,0.15); }
+.lk-look .lk-bin { -fx-background-color: transparent; -fx-border-color: transparent; -fx-border-width: 1; -fx-background-radius: 5; -fx-padding: 0; -fx-min-width: 26; -fx-pref-width: 26; -fx-min-height: 26; -fx-pref-height: 26; }
+.lk-look .lk-bin:hover { -fx-background-color: rgba(255,90,106,0.18); }
+.lk-look .lk-yes, .lk-look .lk-no { -fx-font-size: 12px; -fx-background-radius: 5; -fx-border-color: transparent; -fx-border-width: 1; -fx-padding: 3 9 3 9; -fx-text-fill: #ffffff; }
+.lk-look .lk-yes { -fx-background-color: #c2303f; }
+.lk-look .lk-no { -fx-background-color: rgba(255,255,255,0.12); }
+.run-card .run-name { -fx-text-fill: #ffffff; }
+.run-card .run-sub { -fx-text-fill: #b9bcc4; }
+.run-card .run-icon { -fx-padding: 0; -fx-min-width: 28; -fx-pref-width: 28; -fx-min-height: 28; -fx-pref-height: 28; }
+
+/* ---- home (agent): block-like materials - solid sheets for content, glass only for chrome ---- */
+/* Home: the headline over the player, a hotbar and the Play row at the bottom left */
+.home-shade { -fx-background-color: linear-gradient(to bottom, rgba(10,10,12,0) 58%, rgba(10,10,12,0.62) 100%); }
+.v-place.home-headline { -fx-font-size: 58px; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.65), 14, 0.2, 0, 3); }
+.v-place.v-place-long.home-headline { -fx-font-size: 44px; }
+.v-quicks { -fx-background-color: -v-solid; -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.16) rgba(0,0,0,0.55) rgba(0,0,0,0.6) rgba(255,255,255,0.09); -fx-border-width: 1 1 3 1; -fx-border-radius: 6; -fx-padding: 5; }
+.v-quicks .v-quick, .v-quicks .v-quick-add { -fx-background-radius: 3; -fx-border-radius: 4; -fx-border-width: 2; -fx-min-width: 52; -fx-pref-width: 52; -fx-max-width: 52; -fx-min-height: 52; -fx-pref-height: 52; -fx-max-height: 52; }
+.v-play { -fx-background-radius: 5; -fx-border-color: rgba(255,255,255,0.28) rgba(0,0,0,0.3) rgba(0,0,0,0.42) rgba(255,255,255,0.14); -fx-border-width: 1 1 4 1; -fx-border-radius: 5; }
+.v-profile-chip, .v-mods-tile, .v-profile-chip:hover, .v-mods-tile:hover { -fx-background-color: -v-solid; -fx-background-radius: 5; -fx-border-color: rgba(255,255,255,0.15) rgba(0,0,0,0.55) rgba(0,0,0,0.6) rgba(255,255,255,0.08); -fx-border-width: 1 1 4 1; -fx-border-radius: 5; }
+.v-profile-chip:hover, .v-mods-tile:hover { -fx-background-color: -v-solid-hi; }
+.v-profile-icon { -fx-background-radius: 3; }
+
+/* Full-window panels: nearly solid, square-ish, lit from above */
+.v-page, .v-float, .v-locker .locker-items.v-float {
+    -fx-background-color: -v-solid; -fx-background-radius: 7; -fx-border-radius: 7;
+    -fx-border-color: rgba(255,255,255,0.13) rgba(255,255,255,0.05) rgba(0,0,0,0.55) rgba(255,255,255,0.05); -fx-border-width: 1 1 3 1;
+}
+/* Servers has no pane at all: glass cards straight on the place */
+.v-page.server-page { -fx-background-color: transparent; -fx-border-color: transparent; }
+.server-page .srv-row.server-glass, .server-page .v-search.frost, .server-page .v-seg.frost, .server-page .srv-refresh.frost,
+.server-page .partner-card.frost, .server-page .srv-note.frost { -fx-background-color: rgba(12,14,20,0.80); }
+
+/* Profiles: one window; its list column is slightly see-through, the open profile opaque beside it */
+.pf-split .pl-side { -fx-background-color: -v-side; -fx-background-radius: 10 0 0 10; -fx-border-radius: 10 0 0 10; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.09); -fx-padding: 16 10 10 10; }
+.pf-split .pf-main { -fx-background-color: -v-s1; -fx-background-radius: 0 10 10 0; -fx-border-radius: 0 10 10 0; -fx-border-width: 1 1 1 0; -fx-border-color: rgba(255,255,255,0.09); -fx-padding: 0; }
+.pf-split .pf-main .pf-chrome { -fx-padding: 16 20 0 20; -fx-border-width: 0 0 1 0; -fx-border-color: transparent transparent rgba(255,255,255,0.09) transparent; }
+.pf-split .pf-body { -fx-padding: 12 20 12 20; }
+.pf-split .pf-title { -fx-font-size: 27px; }
+.pf-split .pf-version { -fx-font-size: 12.5px; -fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 4; -fx-padding: 2 8 2 8; }
+.pf-split .pf-tool, .pf-split .pf-tool:focused { -fx-background-color: transparent; }
+.pf-split .pf-tool:hover { -fx-background-color: rgba(255,255,255,0.10); }
+.pf-split .pl-row, .pf-split .pl-row:hover { -fx-background-radius: 6; -fx-border-radius: 6; -fx-border-width: 0 0 0 3; -fx-border-color: transparent; }
+.pf-split .pl-row-on, .pf-split .pl-row-on:hover { -fx-background-color: rgba(255,255,255,0.10); -fx-border-color: transparent transparent transparent -velo-accent; }
+.pf-split .pl-foot { -fx-padding: 10 0 0 0; -fx-border-width: 1 0 0 0; -fx-border-color: rgba(255,255,255,0.09) transparent transparent transparent; }
+.pf-split .pf-tool, .pf-split .pf-play, .pf-split .v-btn, .pf-split .v-search, .pf-split .view-switch { -fx-background-radius: 4; -fx-border-radius: 4; }
+/* one tab row: a straight bar under the open tab, the counts as plain numbers */
+.pf-split .pf-tabs .snav, .pf-split .pf-tabs .snav:focused, .pf-split .pf-tabs .snav:hover { -fx-background-color: transparent; -fx-background-radius: 0; -fx-border-radius: 0; -fx-border-width: 0 0 2 0; -fx-border-color: transparent; -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36; }
+.pf-split .pf-tabs .snav-active, .pf-split .pf-tabs .snav-active:hover, .pf-split .pf-tabs .snav-active:focused { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -v-text; }
+.pf-split .pf-underline { -fx-background-color: -v-text; -fx-background-radius: 1; }
+.pf-split .pf-tabs .snav .snav-count, .pf-split .pf-tabs .snav-active .snav-count { -fx-background-color: transparent; -fx-text-fill: -v-mute; -fx-padding: 0; -fx-min-width: 0; }
+.pf-split .pf-tabs .snav .snav-count.pf-warn { -fx-background-color: transparent; -fx-text-fill: #ffc56b; -fx-padding: 0; }
+/* what the Doctor found: one slim line with a link */
+.pf-split .pf-note { -fx-background-color: transparent; -fx-padding: 0 0 0 2; }
+.pf-split .pf-note-show, .pf-split .pf-note-show:focused { -fx-background-color: transparent; -fx-padding: 0 2 0 2; -fx-text-fill: #ffd394; -fx-underline: true; -fx-cursor: hand; }
+.pf-split .pf-note-show:hover { -fx-text-fill: -v-text; }
+.pf-split .pk-update-all, .pf-split .pk-update-all:focused { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -v-mute; }
+.pf-split .pk-update-all:hover { -fx-background-color: rgba(255,255,255,0.08); -fx-text-fill: -v-text; }
+/* the list: flat rows, thin dividers, actions on hover */
+.pf-split .pf-main .mod-row, .pf-split .pf-main .mod-row:hover { -fx-background-color: transparent; -fx-background-radius: 0; -fx-border-radius: 0; -fx-border-width: 0 0 1 0; -fx-border-color: transparent transparent rgba(255,255,255,0.07) transparent; -fx-padding: 9 6 9 6; }
+.pf-split .pf-main .mod-row:hover { -fx-background-color: rgba(255,255,255,0.04); }
+.pf-split .pf-main .mod-row-selected, .pf-split .pf-main .mod-row-selected:hover { -fx-background-color: rgba(255,255,255,0.09); }
+.pf-split .pf-main .mod-row .mod-actions { -fx-opacity: 0; }
+.pf-split .pf-main .mod-row:hover .mod-actions { -fx-opacity: 1; }
+.pf-split .pk-new { -fx-font-family: "Onest SemiBold"; -fx-font-size: 12.5px; -fx-text-fill: -v-text; }
+.pf-split .pf-main .mod-row .pk-update, .pf-split .pf-main .mod-row .pk-update:focused { -fx-min-width: 28; -fx-pref-width: 28; -fx-min-height: 28; -fx-pref-height: 28; -fx-max-height: 28; -fx-padding: 0; -fx-background-radius: 4; -fx-border-radius: 4; }
+.pf-split .pk-hit, .pf-split .pk-hit:hover, .pf-split .pf-main .mod-card { -fx-background-color: -v-s2; -fx-background-radius: 5; -fx-border-radius: 5; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.06); }
+.pf-split .pk-hit:hover, .pf-split .pf-main .mod-card:hover { -fx-background-color: -v-s3; }
+.pf-split .pf-main .mod-card.mod-row-selected { -fx-border-color: rgba(255,255,255,0.55); }
+
+/* ---- home (agent): Discover - one window per partner, built like Profiles ---- */
+.disc-card .disc-side { -fx-background-color: -v-side; -fx-background-radius: 10 0 0 10; -fx-border-radius: 10 0 0 10; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.09); -fx-padding: 24 20 20 20; }
+.disc-card .disc-main { -fx-background-color: -v-s1; -fx-background-radius: 0 10 10 0; -fx-border-radius: 0 10 10 0; -fx-border-width: 1 1 1 0; -fx-border-color: rgba(255,255,255,0.09); -fx-padding: 12; }
+.disc-card .disc-name { -fx-font-size: 34px; }
+.disc-card .disc-row { -fx-padding: 11 0 11 0; -fx-min-height: 56; -fx-border-width: 1 0 0 0; -fx-border-color: rgba(255,255,255,0.09) transparent transparent transparent; }
+.disc-card .disc-fact-word { -fx-font-family: "Onest"; -fx-font-size: 12px; -fx-text-fill: -v-mute; }
+.disc-card .disc-fact { -fx-font-family: "Onest Medium"; -fx-font-size: 14px; -fx-text-fill: -v-text; }
+.disc-card .disc-copy { -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 5; -fx-border-width: 0; -fx-padding: 0; -fx-min-width: 32; -fx-pref-width: 32; -fx-max-width: 32; -fx-min-height: 32; -fx-pref-height: 32; -fx-max-height: 32; -fx-cursor: hand; }
+.disc-card .disc-copy:hover { -fx-background-color: rgba(255,255,255,0.14); }
+.disc-card .disc-thumb { -fx-background-radius: 5; -fx-border-radius: 5; -fx-border-width: 2; -fx-padding: 1; -fx-border-color: transparent; }
+.disc-card .disc-thumb:hover { -fx-border-color: rgba(255,255,255,0.45); }
+.disc-card .disc-thumb-on, .disc-card .disc-thumb-on:hover { -fx-border-color: #ffffff; }
+.disc-card .disc-join { -fx-background-radius: 5; -fx-border-radius: 5; -fx-border-color: rgba(255,255,255,0.28) rgba(0,0,0,0.3) rgba(0,0,0,0.42) rgba(255,255,255,0.14); -fx-border-width: 1 1 4 1; -fx-min-height: 54; -fx-pref-height: 54; -fx-max-height: 54; }
+.server-page .partner-card.disc-world, .partner-card.disc-world:hover { -fx-background-color: -v-s1; -fx-background-radius: 10; -fx-border-radius: 10; -fx-border-width: 1; -fx-border-color: rgba(255,255,255,0.09); }
+.server-page .partner-card.disc-world:hover { -fx-background-color: -v-s2; }
+.bg-tile-plus { -fx-background-color: rgba(0,0,0,0.45); -fx-background-radius: 7; -fx-padding: 4 6 4 6; }
+.popover.fr-menu { -fx-background-color: rgb(26,24,27); }

@@ -25,6 +25,8 @@ public final class DustAnalyzer {
 	// 12 thin slices, one per tick (was 4 thick ones every 3rd tick): same 0.6 s for a full scan, a third of the work in
 	// any single tick frame - those tick frames are what the 1% lows are made of.
 	private static final int SLICES = 12;
+	/** -Dvelo.dustSectionSkip=false: read every block like before. */
+	private static final boolean SKIP_OFF = "false".equals(System.getProperty("velo.dustSectionSkip"));
 	private static final int[][] SIDES = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
 
 	private static volatile List<int[]> flagged = List.of();
@@ -73,7 +75,13 @@ public final class DustAnalyzer {
 		int x1 = Math.min(center[0] + RADIUS, x0 + width - 1);
 		for (int x = x0; x <= x1; x++) {
 			for (int z = center[2] - RADIUS; z <= center[2] + RADIUS; z++) {
-				for (int y = center[1] - HEIGHT; y <= center[1] + HEIGHT; y++) {
+				int yTop = center[1] + HEIGHT;
+				for (int y = center[1] - HEIGHT; y <= yTop; y++) {
+					// whole 16-block sections without dust in their palette are skipped (air, stone, water)
+					if (!SKIP_OFF && (y == center[1] - HEIGHT || (y & 15) == 0) && !RmWorld.sectionMayHaveWire(level, x, y, z)) {
+						y |= 15;
+						continue;
+					}
 					if (isWire(RmWorld.state(level, x, y, z))) {
 						SCAN.add(Wiring.key(x, y, z));
 					}

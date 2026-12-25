@@ -26,6 +26,9 @@ class PlusTest {
 	private static final String ME = "0123456789abcdef0123456789abcdef";
 	private static final String OWNER = "11111111111111111111111111111111";
 
+	/** A fixed "now" (a plain March day: no Advent, no sale, no leap day) so the tests don't depend on the date. */
+	private static final long NOW = java.time.Instant.parse("2027-03-10T12:00:00Z").toEpochMilli();
+
 	@TempDir
 	Path dir;
 	private StoreService store;
@@ -38,6 +41,7 @@ class PlusTest {
 		db = new StoreDatabase(dir.resolve("store.db"));
 		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null), Set.of(OWNER), null, null, q -> new String[] {q, "Player"});
 		store.setCosmetics(cosmetics);
+		store.setClock(java.time.Clock.fixed(java.time.Instant.ofEpochMilli(NOW), java.time.ZoneOffset.UTC));
 	}
 
 	@Test
@@ -45,7 +49,7 @@ class PlusTest {
 		assertFalse(store.isPlus(ME));
 		long until = store.grantPlus(ME, "Me", 30, "owner", null, null);
 		assertTrue(store.isPlus(ME));
-		assertTrue(until > System.currentTimeMillis() + 29L * 86_400_000L);
+		assertTrue(until > NOW + 29L * 86_400_000L);
 		assertEquals(store.config().plus.monthlyCoins, db.balance(ME), "the first month's coins come with the grant");
 		store.plusSweep();
 		store.plusSweep();
@@ -59,7 +63,7 @@ class PlusTest {
 	void freeTrialOnceWithoutCoinsThenPaidMonthsPayCoins() throws Exception {
 		assertTrue(store.trialAvailable(ME));
 		long until = store.startTrial(ME, "Me");
-		long left = until - System.currentTimeMillis();
+		long left = until - NOW;
 		assertTrue(store.isPlus(ME));
 		assertTrue(left > 6L * 86_400_000L && left <= 7L * 86_400_000L, "seven days");
 		store.plusSweep();
@@ -131,11 +135,11 @@ class PlusTest {
 		store.grantPlus(ME, "Me", 2, "tebex", "txn-1", null);
 		store.grantPlus(ME, "Me", 60, "advent", "advent:2026-12-06:" + ME, null);
 		long paidCoins = db.balance(ME);
-		db.markPlusCoins(ME, System.currentTimeMillis() - 31 * DAY);
+		db.markPlusCoins(ME, NOW - 31 * DAY);
 		// the subscription was cancelled: only calendar days are left past the paid month
 		try (var c = java.sql.DriverManager.getConnection("jdbc:sqlite:" + dir.resolve("store.db"));
 				var st = c.createStatement()) {
-			st.execute("UPDATE plus SET until = bonus + " + (System.currentTimeMillis() - DAY));
+			st.execute("UPDATE plus SET until = bonus + " + (NOW - DAY));
 		}
 		store.plusSweep();
 		assertEquals(paidCoins, db.balance(ME));
@@ -167,7 +171,7 @@ class PlusTest {
 	@Test
 	void ownerCanGiveTemporaryPlusByDays() throws Exception {
 		store.adminPlus(OWNER, "Owner", ME, 7);
-		long left = store.plusUntil(ME) - System.currentTimeMillis();
+		long left = store.plusUntil(ME) - NOW;
 		assertTrue(left > 6L * 86_400_000L && left <= 7L * 86_400_000L);
 		assertThrows(StoreService.StoreException.class, () -> store.adminPlus(ME, "Me", ME, 7), "only owners");
 		store.adminPlus(OWNER, "Owner", ME, 0);
@@ -223,7 +227,7 @@ class PlusTest {
 		var addonPayload = JsonParser.parseString(new String(Base64.getUrlDecoder().decode(addonOnly[1]), StandardCharsets.UTF_8)).getAsJsonObject();
 		assertTrue(addonPayload.get("addons").getAsBoolean());
 		assertFalse(addonPayload.get("plus").getAsBoolean());
-		assertTrue(addonPayload.get("until").getAsLong() > System.currentTimeMillis() + PlusTokens.MAX_VALID_MILLIS - 60_000, "Addons-only proofs last a week");
+		assertTrue(Math.abs(addonPayload.get("until").getAsLong() - System.currentTimeMillis() - PlusTokens.ADDONS_VALID_MILLIS) < 60_000, "Addons-only proofs last three days");
 		assertFalse(new PlusTokens(null).enabled());
 	}
 
@@ -240,5 +244,34 @@ class PlusTest {
 		assertNull(addons.jar("1.21.11"));
 		assertThrows(IllegalArgumentException.class, () -> addons.put("26.2", "0.9.0", new byte[2000]), "not a jar");
 		assertThrows(IllegalArgumentException.class, () -> addons.put("../x", "1", jar));
+	}
+
+	@Test
+	void everyAccountGetsItsOwnRepeatableCopyOfTheAddons() throws Exception {
+		KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+		PlusTokens tokens = new PlusTokens(Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded()));
+		AddonStore addons = new AddonStore(dir);
+		var bytes = new java.io.ByteArrayOutputStream();
+		try (var zip = new java.util.zip.ZipOutputStream(bytes)) {
+			zip.putNextEntry(new java.util.zip.ZipEntry("a.class"));
+			byte[] noise = new byte[4000];
+			new java.util.Random(1).nextBytes(noise);
+			zip.write(noise);
+			zip.closeEntry();
+		}
+		addons.put("26.2", "0.9.0", bytes.toByteArray());
+		String other = "0123456789abcdef0123456789abcdef";
+		String mine = "fedcba9876543210fedcba9876543210";
+		var first = addons.licensed(mine, "26.2", tokens);
+		assertEquals(first.sha256(), addons.licensed(mine, "26.2", tokens).sha256(), "the launcher compares checksums");
+		assertNotEquals(first.sha256(), addons.licensed(other, "26.2", tokens).sha256());
+		java.util.List<String> names = new java.util.ArrayList<>();
+		try (var in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(first.jar()))) {
+			for (var e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+				names.add(e.getName());
+			}
+		}
+		assertEquals(java.util.List.of("a.class", AddonStore.LICENSE_ENTRY), names);
+		assertNull(addons.licensed(mine, "1.21.11", tokens));
 	}
 }

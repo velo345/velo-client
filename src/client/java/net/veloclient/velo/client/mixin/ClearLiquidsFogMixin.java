@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Clear Water & Lava: pushes the water / lava / powder-snow fog out to the render distance. */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// 1.21.1: fog still came from BackgroundRenderer - not supported there.
 @Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class ClearLiquidsFogMixin {

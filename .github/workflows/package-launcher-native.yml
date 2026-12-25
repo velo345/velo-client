@@ -1,0 +1,263 @@
+name: Package Native Launcher
+
+# The Rust launcher (launcher-rs/), built on each OS like package-launcher.yml builds the Java one. It only BUILDS and uploads
+# workflow artifacts (velo-client-native-final-<os>: every file under its final, collision-free name, see
+# tools/release/release_assets.py); it never touches a GitHub release itself. Who uses it:
+#   - by hand (workflow_dispatch) or a "native-v*" tag: a trial build, artifacts only
+#   - package-launcher.yml (tag v*) calls it when tools/release/launcher-engine.json says "both" / "native" and attaches what the mode allows
+#   - tester-build-native.yml (tag tester-*) calls it with tester=true and uploads to the tester server
+# The Java launcher stays what players get until the owner flips tools/release/launcher-engine.json (docs/rust-launcher-switch.md).
+# What it makes (launcher-rs/packaging/package-native.sh):
+#   velo-client-launcher-<v>-native-<platform>.zip    the installer-free update (launcher-rs/velo-system app_update.rs)
+#   velo-client-launcher-<v>-<platform>.tar.gz        first install on Linux / macOS (app + the game's Java runtime)
+#   Windows: Velo-Client-Setup-<v>.exe (Inno Setup, packaging/windows/velo-setup.iss) from the same folder
+#   macOS:   Velo-Client-<v>-macos-<cpu>.dmg around the .app (package-native.sh builds the bundle: data in Contents/Resources),
+#            ad hoc signed, or Developer ID signed + notarised when the APPLE_* secrets exist
+# Needs, before it can replace package-launcher.yml: see "Release pipeline" in docs/rust-launcher-parity.md.
+on:
+  workflow_dispatch:
+    inputs:
+      launcher_version:
+        description: "Launcher version for this build (e.g. 1.7.0-rc1)"
+        required: true
+      tester:
+        description: "Build the Velo Client Tester launcher (VELO_LAUNCHER_DEV=true, dev mod jars)"
+        required: false
+        default: "false"
+  workflow_call:
+    inputs:
+      launcher_version:
+        description: "Version; empty = the caller's tag without tag_prefix"
+        type: string
+        required: false
+        default: ""
+      tag_prefix:
+        type: string
+        required: false
+        default: "v"
+      tester:
+        type: string
+        required: false
+        default: "false"
+      appimage:
+        description: "Also build the AppImage (needs the vars APPIMAGETOOL_URL + APPIMAGETOOL_SHA256)"
+        type: string
+        required: false
+        default: "false"
+  push:
+    tags:
+      - "native-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        # one runner per CPU: the binary links Skia and cannot be cross-built from here
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    env:
+      VELO_LAUNCHER_DEV: ${{ inputs.tester == 'true' && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        shell: bash
+        run: |
+          prefix="${{ inputs.tag_prefix }}"; [ -n "$prefix" ] || prefix=native-v
+          if [ -n "${{ inputs.launcher_version }}" ]; then v="${{ inputs.launcher_version }}"; else v="${GITHUB_REF_NAME#$prefix}"; fi
+          echo "LAUNCHER_VERSION=$v" >> "$GITHUB_ENV"
+
+      # the mod jars the launcher bundles (gamejars/): the tester flavour carries all (its dev jars exist nowhere else), a
+      # release only the small 1.8.9 one - Play downloads each version's jar from the release (package-native.sh)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: "25"
+
+      - name: Build mod jars
+        shell: bash
+        run: |
+          dev=""; [ "$VELO_LAUNCHER_DEV" = true ] && dev="-PveloDev=true -PtesterVersion=$LAUNCHER_VERSION"
+          if [ "$VELO_LAUNCHER_DEV" = true ]; then
+            ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build :26.4:build $dev -x test --max-workers=2 -q || ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build :26.4:build $dev -x test --max-workers=2 -q
+          fi
+          (cd legacy && ./gradlew build $dev -q)
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: launcher-rs
+
+      # Party voice chat (velo-app/src/voice.rs): the opus crate builds libopus from source with CMake (opusic-sys,
+      # static). The hosted images ship CMake; this installs it on an image without it (Windows: choco, macOS: brew).
+      - name: CMake (libopus for voice chat)
+        shell: bash
+        run: |
+          if ! command -v cmake >/dev/null 2>&1; then
+            case "$RUNNER_OS" in
+              Windows)
+                choco install cmake --installargs 'ADD_CMAKE_TO_PATH=System' -y
+                echo "C:\\Program Files\\CMake\\bin" >> "$GITHUB_PATH" ;;
+              macOS) brew install cmake ;;
+              Linux) sudo apt-get update && sudo apt-get install -y cmake ;;
+            esac
+          fi
+          cmake --version || echo "cmake is on PATH from the next step on"
+
+      - name: System packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          # alsa: interface sounds (rodio); the rest: window + GL (winit, glutin), fonts (Skia), file dialogs go through the portal
+          sudo apt-get install -y libseccomp-dev libasound2-dev libfontconfig1-dev libfreetype-dev libegl1-mesa-dev libgl1-mesa-dev libx11-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcursor-dev libxi-dev libxrandr-dev libssl-dev pkg-config dpkg-dev
+
+      # macOS: with a Developer ID certificate in the repository secrets the bundle is signed for real (hardened runtime,
+      # entitlements for the game's JIT / LWJGL natives) and the dmg notarised; without them it is signed ad hoc ("-"),
+      # which is what Apple Silicon needs to run it at all. Secrets cannot be tested in `if:`, so they go through env.
+      - name: macOS signing identity (only when the secrets exist)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [ -n "$APPLE_CERT_P12_BASE64" ] && [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+            keychain="$RUNNER_TEMP/velo-signing.keychain-db"; pass=$(uuidgen)
+            echo "$APPLE_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security create-keychain -p "$pass" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$pass" "$keychain"
+            security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+            security set-key-partition-list -S apple-tool:,apple: -k "$pass" "$keychain" >/dev/null
+            security list-keychains -d user -s "$keychain" login.keychain
+            rm -f "$RUNNER_TEMP/cert.p12"
+            echo "VELO_CODESIGN_IDENTITY=$APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+            echo "VELO_ENTITLEMENTS=$PWD/launcher-rs/packaging/macos/entitlements.plist" >> "$GITHUB_ENV"
+            echo "Signing with the Developer ID certificate"
+          else
+            echo "No Developer ID secrets: the bundle is signed ad hoc and not notarised"
+          fi
+
+      # LiveSwitch (by urivo, shipped as part of Velo Client with permission) is not in this repository: builds fetch
+      # its jars from a private address. Without the secret the build simply has no LiveSwitch.
+      - name: LiveSwitch
+        shell: bash
+        env:
+          LIVESWITCH_URL: ${{ secrets.VELO_LIVESWITCH_URL }}
+        run: |
+          if [ -z "$LIVESWITCH_URL" ]; then echo "::warning::no LiveSwitch address - building without it"; exit 0; fi
+          curl -fsS --retry 3 -o liveswitch.zip "$LIVESWITCH_URL"
+          python3 -c 'import zipfile; z = zipfile.ZipFile("liveswitch.zip"); assert all(n.endswith(".jar") and "/" not in n for n in z.namelist()); z.extractall(".liveswitch")'
+          rm liveswitch.zip
+          echo "VELO_LIVESWITCH_DIR=$PWD/.liveswitch" >> "$GITHUB_ENV"
+
+      # the bundle is assembled, signed (inside out) and checked by package-native.sh: on macOS it runs
+      # `codesign --verify --deep --strict` and check_package.py, and a failure stops the job
+      - name: Package (app zip + first-install archive)
+        shell: bash
+        run: ./launcher-rs/packaging/package-native.sh "$LAUNCHER_VERSION" --java-home "$JAVA_HOME"
+
+      # ---- Windows: the same Inno Setup wizard as the Java launcher, around the native folder ----
+      - name: Install Inno Setup
+        # a tester build still goes out (zips) if the new setup wizard does not compile; a release must not
+        continue-on-error: ${{ inputs.tester == 'true' }}
+        if: runner.os == 'Windows'
+        run: choco install innosetup -y
+
+      - name: Windows installer
+        # a tester build still goes out (zips) if the new setup wizard does not compile; a release must not
+        continue-on-error: ${{ inputs.tester == 'true' }}
+        # the tester flavour too ("Velo Client Tester", its own app): new testers get the same wizard
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          out="$PWD/launcher-rs/target/native-dist"
+          # the same token substitution as launcher/build.gradle's buildInnoSetup, plus `#define Native` (removes the Java
+          # launcher's files on an upgrade); the exe is velo-launcher.exe
+          tester=""; setup="Velo-Client-Setup-$LAUNCHER_VERSION.exe"
+          if [ "$VELO_LAUNCHER_DEV" = true ]; then tester="--tester"; setup="velo-client-tester-$LAUNCHER_VERSION-native-windows-x64-setup.exe"; fi
+          python3 launcher-rs/packaging/make_iss.py "$PWD" "$out" "$LAUNCHER_VERSION" "$out/install-windows-x64" $tester
+          # everything the script reads exists, entries equal the Java installer's, the cleanup deletes exact names only
+          python3 launcher-rs/gate/platforms/check_iss.py --stage "$out/install-windows-x64" --work "$RUNNER_TEMP/iss-check"
+          # MSYS_NO_PATHCONV: Git Bash otherwise turns the /Q switch into a path ("more than one script filename")
+          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "$(cygpath -w "$out/velo-setup.generated.iss")"
+          test -s "$out/$setup" || { echo "::error::the installer was not built"; exit 1; }
+
+      # ---- macOS: the .app is already built, signed and verified by package-native.sh; here the dmg ----
+      - name: macOS dmg (and notarisation when the secrets exist)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          out=launcher-rs/target/native-dist
+          cpu=$(uname -m | sed 's/arm64/arm64/; s/x86_64/x64/')
+          app=$(ls -d "$out"/install-macos-$cpu/*.app | head -1); name=$(basename "$app" .app)
+          # once more on the finished folder, exactly what Gatekeeper does: this job fails if the bundle would not verify
+          codesign --verify --deep --strict --verbose=2 "$app"
+          python3 launcher-rs/packaging/check_package.py "$out/install-macos-$cpu" --platform "macos-$cpu" --binary-rel "$name.app/Contents/MacOS/velo-launcher" --runtime
+          rm -rf "$out/dmg"; mkdir -p "$out/dmg"; cp -R "$app" "$out/dmg/"; ln -s /Applications "$out/dmg/Applications"
+          dmg="$out/Velo-Client-$LAUNCHER_VERSION-macos-$cpu.dmg"
+          hdiutil create -volname "$name" -srcfolder "$out/dmg" -ov -format UDZO "$dmg"
+          if [ -n "${VELO_CODESIGN_IDENTITY:-}" ]; then
+            codesign --force --sign "$VELO_CODESIGN_IDENTITY" --timestamp "$dmg"
+            if [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_APP_PASSWORD" ]; then
+              xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+              xcrun stapler staple "$dmg"
+              xcrun stapler validate "$dmg"
+              spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+            else
+              echo "::notice::signed with a Developer ID but not notarised (no APPLE_ID / APPLE_TEAM_ID / APPLE_APP_SPECIFIC_PASSWORD secrets)"
+            fi
+          else
+            echo "::notice::ad hoc signed, not notarised: a browser download needs right-click > Open once (Gatekeeper)"
+          fi
+
+      # ---- Linux: the .deb (upgrades the Java package in place) and, with a pinned appimagetool, the AppImage ----
+      - name: Linux packages (.deb, AppImage)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          APPIMAGETOOL_URL: ${{ vars.APPIMAGETOOL_URL }}
+          APPIMAGETOOL_SHA256: ${{ vars.APPIMAGETOOL_SHA256 }}
+          WANT_APPIMAGE: ${{ inputs.appimage }}
+        run: |
+          if [ "$WANT_APPIMAGE" = true ] && [ -n "$APPIMAGETOOL_URL" ] && [ -n "$APPIMAGETOOL_SHA256" ]; then
+            curl -fsSL -o "$RUNNER_TEMP/appimagetool" "$APPIMAGETOOL_URL"
+            echo "$APPIMAGETOOL_SHA256  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+            chmod +x "$RUNNER_TEMP/appimagetool"; export APPIMAGETOOL="$RUNNER_TEMP/appimagetool"
+          elif [ "$WANT_APPIMAGE" = true ]; then
+            echo "::warning::no AppImage: set the repository variables APPIMAGETOOL_URL and APPIMAGETOOL_SHA256 (a pinned appimagetool)"
+          fi
+          ./launcher-rs/packaging/package-native-linux.sh "$LAUNCHER_VERSION"
+
+      # every file under its final name, one place that knows them (tools/release/release_assets.py); fails when nothing matches
+      - name: Collect the files under their final names
+        shell: bash
+        run: |
+          tester=""; [ "$VELO_LAUNCHER_DEV" = true ] && tester="--tester"
+          python3 tools/release/release_assets.py collect --version "$LAUNCHER_VERSION" $tester \
+            --src launcher-rs/target/native-dist --dst launcher-rs/target/native-dist/final
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: velo-client-native-final-${{ matrix.os }}
+          path: launcher-rs/target/native-dist/final/*
+          if-no-files-found: error
+
+      # the tester twin uploads the dev mod jars too (players of another launcher): hand them over from the Linux runner
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux' && env.VELO_LAUNCHER_DEV == 'true'
+        with:
+          name: velo-client-tester-modjars
+          path: versions/*/build/libs/velo-client-*-dev+*.jar
+          if-no-files-found: error

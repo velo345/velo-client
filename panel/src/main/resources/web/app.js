@@ -44,6 +44,7 @@ const ICONS = {
 	players: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5 M16 3.5a4 4 0 0 1 0 7.5 M18.5 14.5c2 .8 3.5 3 3.5 6.5",
 	store: "M3 7h18l-1.5 12.5a2 2 0 0 1-2 1.5h-11a2 2 0 0 1-2-1.5z M8 7V5a4 4 0 0 1 8 0v2",
 	cosmetics: "M12 3l2.4 5.1 5.6.7-4.1 3.9 1 5.5L12 15.6l-4.9 2.6 1-5.5L4 8.8l5.6-.7z",
+	countries: "M12 3a9 9 0 1 0 .01 0 M3.6 9h16.8 M3.6 15h16.8 M12 3c2.3 2.5 3.5 5.5 3.5 9s-1.2 6.5-3.5 9 M12 3c-2.3 2.5-3.5 5.5-3.5 9s1.2 6.5 3.5 9",
 	socials: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M10 9.5v5l4.5-2.5z",
 	tiktok: "M14 3v10.5a3.5 3.5 0 1 1-3.5-3.5 M14 3c.4 2.6 2.1 4.2 5 4.5",
 	instagram: "M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z M17.2 6.8h.01",
@@ -76,6 +77,7 @@ const ICONS = {
 	clips: "M4 6h12v12H4z M16 10l5-3v10l-5-3",
 	worlds: "M12 3a9 9 0 1 0 .01 0 M3 12h18 M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9 M12 3C9.5 5.6 8.2 8.6 8.2 12s1.3 6.4 3.8 9",
 	capes: "M7 3h10l2 18-7-4-7 4z",
+	uploads: "M7 3h10l2 18-7-4-7 4z M12 7v6 M9.5 9.5L12 7l2.5 2.5",
 	updates: "M20 11a8 8 0 1 0-2.3 5.7 M20 4v7h-7 M12 8v5l3 2",
 	codes: "M3 12V4h8l10 10-8 8z M7.5 7.5h.01",
 	partners: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M2 20c0-3 2.7-5 6-5s6 2 6 5 M14 15.3c.6-.2 1.3-.3 2-.3 3.3 0 6 2 6 5",
@@ -591,8 +593,8 @@ function deviceName() {
 // ---- Shell & routing ----
 
 const PAGES = [
-	["Velo", [["overview", "Overview"], ["perf", "Performance"], ["players", "Players"], ["store", "Store"], ["socials", "Socials"]]],
-	["Moderation", [["monitor", "Monitoring"], ["clips", "Clips"], ["worlds", "Public worlds"], ["notes", "World notes"], ["capes", "Custom capes"], ["stafflog", "Staff log"]]],
+	["Velo", [["overview", "Overview"], ["perf", "Performance"], ["players", "Players"], ["store", "Store"], ["countries", "Countries"], ["socials", "Socials"]]],
+	["Moderation", [["monitor", "Monitoring"], ["clips", "Clips"], ["worlds", "Public worlds"], ["notes", "World notes"], ["uploads", "Cloak uploads"], ["capes", "Custom capes"], ["stafflog", "Staff log"]]],
 	["Owner tools", [["cosmetics", "Cosmetics"], ["news", "News"], ["reports", "Reports"], ["doctor", "Launcher Doctor"], ["serverrules", "Server mod rules"], ["bridge", "Velo Bridge servers"], ["partners", "Partner servers"], ["codes", "Partner codes"], ["updates", "Required update"], ["addons", "Addons"]]],
 	["Machine", [["server", "Server"], ["files", "Files"], ["activity", "Activity log"]]],
 	["", [["account", "Account"]]],
@@ -1097,7 +1099,7 @@ RENDER.cosmetics = async (root) => {
 	for (const [t, label] of [["items", "Items"], ["bundles", "Bundles"], ["collections", "Collections"]]) {
 		tabs.append(h("button", { role: "tab", type: "button", "data-t": t, "aria-selected": String(t === tab), onclick: () => { tab = t; tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.t === t))); draw(); } }, label));
 	}
-	const filter = h("select", { "aria-label": "Filter" }, h("option", { value: "" }, "All types"), ["wings", "cape", "aura", "emote", "killfx"].map((t) => h("option", { value: t }, t === "killfx" ? "kill effect" : t)));
+	const filter = h("select", { "aria-label": "Filter" }, h("option", { value: "" }, "All types"), ["wings", "cape", "aura", "emote", "killfx", "wear", "pet", "shield"].map((t) => h("option", { value: t }, t === "killfx" ? "kill effect" : t)));
 	const statusFilter = h("select", { "aria-label": "Status" }, h("option", { value: "" }, "Any status"), STATUS.map(([v, l]) => h("option", { value: v }, l)));
 	filter.onchange = statusFilter.onchange = () => draw();
 	root.append(tabs, body);
@@ -2266,6 +2268,79 @@ RENDER.capes = async (root) => {
 	await draw();
 };
 
+/**
+ * Cloak uploads (the Locker's My Uploads / Community): every upload waits here until staff approve it - only then can
+ * it show up in Community (and only while its uploader shares it). Reject keeps it out of Community (the player sees
+ * the reason); Take down removes it for everyone and bans that exact image.
+ */
+function cloakUploadsPage(root, capeBase) {
+	let filter = "pending";
+	const body = h("div");
+	root.append(body);
+	const REASONS = ["Inappropriate or offensive", "Copyrighted logo or artwork", "Real person's photo", "Low effort or blank", "Advertising"];
+	const rejectDialog = (c) => new Promise((resolve) => {
+		const pick = h("select", { "aria-label": "Reason" }, REASONS.map((r) => h("option", { value: r }, r)), h("option", { value: "" }, "Other (write it below)"));
+		const text = h("input", { type: "text", maxlength: "200", placeholder: "Reason the player sees", value: REASONS[0] });
+		pick.onchange = () => { text.value = pick.value; text.focus(); };
+		const ok = h("button", { class: "btn danger", type: "button" }, "Reject");
+		const cancel = h("button", { class: "btn ghost", type: "button" }, "Cancel");
+		const dlg = dialog("Reject \"" + c.name + "\"?", h("div", { class: "stack" },
+			h("p", { style: "margin:0;color:var(--text-2)" }, "It stays out of Community. " + c.username + " keeps wearing it and sees this reason in the Locker."), pick, text), [cancel, ok]);
+		let answer = null;
+		ok.onclick = () => { if (!text.value.trim()) { text.focus(); return; } answer = text.value.trim(); dlg.close(); };
+		cancel.onclick = () => dlg.close();
+		dlg.addEventListener("close", () => resolve(answer));
+	});
+	const statusPill = (c) => c.status === "approved" ? h("span", { class: "pill good" }, "Approved")
+		: c.status === "rejected" ? h("span", { class: "pill bad", title: c.reason || "" }, "Rejected")
+		: h("span", { class: "pill warn" }, "In review");
+	const draw = async () => {
+		const data = await velo("staff/cloaks?filter=" + filter);
+		if (!root.isConnected) return;
+		subtitle(`${fmt(data.pending)} to review · ${fmt(data.reported)} reported · ${fmt(data.approved)} approved · ${fmt(data.total)} uploads`);
+		const pick = seg([["pending", "To review"], ["reported", "Reported"], ["approved", "Approved"], ["rejected", "Rejected"], ["animated", "Animated"], ["all", "All"]], filter, (f) => { filter = f; draw(); });
+		body.replaceChildren(card("Cloak uploads", "Nothing is in Community before it's approved here. Reject = not in Community (the player still wears it); Take down = gone for everyone and that image is banned.", pick,
+			h("div", { class: "upload-grid" }, data.cloaks.length ? data.cloaks.map((c) => {
+				const art = capeBase + c.hash;
+				const approve = h("button", { class: "btn small primary", type: "button" }, "Approve");
+				const reject = h("button", { class: "btn small", type: "button" }, "Reject");
+				const dismiss = h("button", { class: "btn small", type: "button" }, "Dismiss reports");
+				const down = h("button", { class: "btn small danger", type: "button" }, "Take down");
+				const review = (button, action, reason, done) => busy(button, async () => {
+					await velo("staff/cloaks/review", { body: { uuid: c.uuid, hash: c.hash, action, reason } });
+					toast(done);
+					draw();
+				});
+				approve.onclick = () => review(approve, "approve", null, "Approved - it's in Community while " + c.username + " shares it");
+				reject.onclick = async () => { const why = await rejectDialog(c); if (why) review(reject, "reject", why, "Rejected"); };
+				dismiss.onclick = () => review(dismiss, "dismiss", null, "Reports dismissed");
+				down.onclick = async () => {
+					if (!(await confirmBox("Take down \"" + c.name + "\"?", "It's removed from " + c.username + "'s uploads and from everyone wearing it, and that exact image can't be uploaded again.", "Take down"))) return;
+					review(down, "takedown", "Taken down", "Taken down");
+				};
+				const buttons = [c.status !== "approved" ? approve : null, c.status !== "rejected" ? reject : null, c.reports ? dismiss : null, down];
+				const zoom = () => capeZoom(art, c.name + " · " + c.username, h("div", { class: "stack" },
+					c.animated ? h("img", { class: "upload-anim", src: art, alt: "Animated preview" }) : null,
+					h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, statusPill(c), ...buttons.filter(Boolean).map(proxy))));
+				return h("div", { class: "clip-card upload-card" },
+					h("div", { class: "upload-art" },
+						// the front as players see it (big, crisp), the whole texture (animated when it's a GIF) beside it
+						h("img", { class: "upload-front", src: capeBase + "thumb/" + c.hash, alt: "Front of " + c.name, loading: "lazy", title: "Click to enlarge", onclick: zoom }),
+						h("img", { class: "upload-sheet", src: art, alt: "Texture of " + c.name, loading: "lazy", title: "Click to enlarge", onclick: zoom })),
+					h("div", { class: "clip-meta" },
+						h("div", { class: "row", style: "gap:6px;align-items:center" }, h("b", {}, c.name), c.animated ? h("span", { class: "pill aqua", title: "Animated (Velo+)" }, "✦ Animated") : null, statusPill(c)),
+						h("span", { class: "muted small" }, "by " + c.username + " · " + ago(c.at) + " · " + bytes(c.size) + (c.shared ? " · shared" : " · not shared") + (c.worn ? " · worn by " + fmt(c.worn) : "")),
+						c.status === "rejected" && c.reason ? h("span", { class: "muted small" }, "Reason: " + c.reason) : null,
+						c.reports ? h("div", { class: "notice" }, c.reports + (c.reports === 1 ? " report" : " reports") + (c.reportReasons.filter(Boolean).length ? ": " + c.reportReasons.filter(Boolean).slice(-3).join(" · ") : "")) : null,
+						c.reviewedBy ? h("span", { class: "muted small" }, "Reviewed by " + c.reviewedBy) : null,
+						h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, buttons)));
+			}) : h("p", { class: "muted" }, filter === "pending" ? "Nothing to review - all caught up" : "Nothing here"))));
+	};
+	return draw();
+}
+
+RENDER.uploads = (root) => cloakUploadsPage(root, "/api/velo/cape/");
+
 // Partner codes: players enter one in the Store and pay less for coin packs (never Velo+); every paid order counts for the code.
 function editCode(c, partners, reload) {
 	const isNew = !c;
@@ -2473,6 +2548,30 @@ RENDER.updates = async (root) => {
 	root.append(card("Required update", "For hotfixes everyone needs. Set it only after the GitHub release has its installers - players get pushed to the newest release.", null,
 		h("div", { class: "row" }, field("Minimum version", min), field("Note", msg)), now, h("div", { class: "row", style: "gap:8px" }, save, clear),
 		h("p", { class: "muted small", style: "margin:0" }, "Works for launchers 0.9.91 and newer. World Hosting always requires 0.9.91 (older versions couldn't connect).")));
+
+	// Which launcher players run (docs/rust-launcher-switch.md): java = the Java launcher, native = the new one. Each launcher caches the
+	// answer at its update check and switches at its next start; flipping back to Java hands native launchers back the same way.
+	// Only the engine fields are posted here (the form above posts only minimum + message), so neither can undo the other.
+	const engines = { engine: p.engine === "native" ? "native" : "java", testerEngine: p.testerEngine === "native" ? "native" : "java" };
+	const engineNow = h("p", { class: "muted small", style: "margin:0" });
+	const showEngines = () => { engineNow.textContent = "Players: " + (engines.engine === "native" ? "new launcher (native)" : "Java launcher") + " · Testers: " + (engines.testerEngine === "native" ? "new launcher (native)" : "Java launcher"); };
+	showEngines();
+	const pick = (key) => seg([["java", "Java"], ["native", "New launcher"]], engines[key], (v) => { picked[key] = v; });
+	const picked = {};
+	const apply = h("button", { class: "btn primary", type: "button" }, "Apply");
+	apply.onclick = async () => {
+		const body = {};
+		for (const key of ["engine", "testerEngine"]) if (picked[key] && picked[key] !== engines[key]) body[key] = picked[key];
+		if (!Object.keys(body).length) { toast("Nothing changed"); return; }
+		const toNative = Object.values(body).includes("native");
+		if (!(await confirmBox(toNative ? "Switch launchers to the new one?" : "Switch launchers back to Java?",
+			toNative ? "Launchers that already have the bridge download the new launcher at their next update check and start it the start after. Check that the release has the native zips first."
+				: "Launchers cache this at their next update check and start the Java launcher again the start after.", "Apply", toNative ? false : true))) return;
+		busy(apply, async () => { const x = await velo("admin/update-policy", { body }); engines.engine = x.engine === "native" ? "native" : "java"; engines.testerEngine = x.testerEngine === "native" ? "native" : "java"; showEngines(); toast("Saved"); });
+	};
+	root.append(card("Launcher engine", "Which launcher players run. Takes effect for each player at their next update check and start; flip back any time.", null,
+		h("div", { class: "row" }, field("Players", pick("engine")), field("Testers", pick("testerEngine"))), engineNow, h("div", { class: "row", style: "gap:8px" }, apply),
+		h("p", { class: "muted small", style: "margin:0" }, "Needs launchers with the bridge (the first release of the new launcher). Players who installed the new launcher fresh keep it either way.")));
 };
 
 RENDER.stafflog = async (root) => {
@@ -2499,12 +2598,64 @@ const PLATFORM_NAMES = { tiktok: "TikTok", youtube: "YouTube", instagram: "Insta
 
 // ---- Performance (per update) ----
 
-/** Anonymous reports from the game's first three sessions after each update: did a version start slower, run worse, eat more RAM? */
+/** Words for the report's codes. */
+const PERF_AREA = { "terrain": "Terrain and world passes", "entities": "Entities", "block-entities": "Block entities", "block-displays": "Block displays", "particles": "Particles",
+	"hud": "HUD and GUI", "text": "Text and name tags", "chunk-upload": "Chunk upload", "client-tick": "Client tick", "gpu-wait": "Waiting for GPU / present",
+	"frame-limit": "Frame limiter", "waiting": "Waiting for another thread", "gc": "Garbage collection", "items": "Items", "hand": "Held item",
+	"sky-weather": "Sky and weather", "lighting": "Lighting", "post-effects": "Post effects", "cosmetics": "Cosmetics", "network": "Network", "sound": "Sound", "driver-submit": "Driver: sending work to the GPU", "window-events": "Window events",
+	"frame-other": "Other frame work", "other": "Other game code" };
+const PERF_API = { "player-choice": "Player chose OpenGL", "blocking-mod": "A mod needs OpenGL", "gpu-not-accepted": "GPU not accepted", "vulkan-failed": "Vulkan failed to start",
+	"next-start": "Switches at the next start", "not-switched": "Not switched yet", "switched-off": "Auto Vulkan switched off", "not-enabled": "Velo Vulkan not turned on",
+	"no-vulkan-on-version": "No Vulkan on this Minecraft version", "macos": "macOS" };
+const PERF_LIMIT = { cpu: "CPU limited", gpu: "GPU limited", mixed: "Both", capped: "Capped" };
+
+/** "Where the time goes": [name, bar, share] rows. */
+function perfShares(list, label, when) {
+	const max = Math.max(1, ...list.map((x) => x.share));
+	return table(["What", "", "num:Of all time", ...(when ? ["num:Where seen", "num:PCs"] : [])], list.map((x) => [
+		h("span", { style: "overflow-wrap:anywhere" }, label ? label(x.name) : x.name),
+		h("div", { class: "meter", style: "min-width:90px" }, h("i", { style: `width:${Math.round((x.share / max) * 100)}%` })),
+		x.share.toFixed(1) + "%", ...(when ? [x.when.toFixed(1) + "%", fmt(x.installs)] : [])]));
+}
+
+/** "What costs FPS": the cards under the per-version table. */
+function perfDetail(d, velov, pickVersion) {
+	const version = h("select", { "aria-label": "Velo version" }, h("option", { value: "" }, "All Velo versions"),
+		d.veloVersions.map((v) => h("option", { value: v, selected: v === velov ? "" : null }, v)));
+	version.addEventListener("change", () => pickVersion(version.value));
+	const limits = Object.entries(d.limits).map(([k, n]) => `${PERF_LIMIT[k] || k}: ${n}`).join(" · ");
+	const head = card("What costs FPS", `${fmt(d.sampled)} sampled reports from ${fmt(d.sampledInstalls)} PCs. Share of the game thread's time while playing; every PC counts once.` + (limits ? " " + limits : ""),
+		version, d.buckets.length ? perfShares(d.buckets, (n) => PERF_AREA[n] || n) : h("p", { class: "muted" }, "No sampled reports yet - they come from game versions with this feature."));
+	const sm = d.smooth;
+	const num = (v, unit = "") => (v < 0 ? "–" : fmt(v) + unit);
+	const api = d.api;
+	const reasons = Object.entries(api.reasons).sort((a, b) => b[1] - a[1]);
+	const compare = (title, list) => card(title, "FPS compared with other PCs with the same graphics card, uncapped sessions only. A correlation, not proof; at least 5 PCs with and without.", null,
+		table(["Name", "num:FPS with it", "num:PCs with", "num:PCs without"], list.map((x) => [x.id,
+			h("span", { style: x.diff < -5 ? "color:var(--bad,#ff6b73)" : "" }, (x.diff > 0 ? "+" : "") + x.diff + "%"), fmt(x.with), fmt(x.without)])));
+	return [head,
+		h("div", { class: "grid cols-2" },
+			card("Mods", "Time spent inside each mod's code. \"minecraft\" is the unmodded game.", null, perfShares(d.modCost, null, true)),
+			card("Velo's own parts", "Module id, or the Velo class (velo:Name) or added code (velo:@name) where no module owns it", null, perfShares(d.veloCost, null, true))),
+		h("div", { class: "grid cols-2" },
+			card("Smoothness", `Medians of ${fmt(sm.reports)} uncapped sessions (${fmt(sm.cappedReports)} capped ones left out)`, null,
+				table(["What", "num:Median"], [["Average FPS", num(sm.fps)], ["1% low FPS", num(sm.fps1)], ["0.1% low FPS", num(sm.fps01)],
+					["Frames over 33 ms per minute", sm.slowPerMin < 0 ? "–" : sm.slowPerMin.toFixed(1)]]),
+				table(["Garbage collector", "num:Reports", "num:Pause per minute", "num:Longest pause"], sm.gc.map((g) => [g.type, fmt(g.reports), num(g.msPerMin, " ms"), num(g.maxMs, " ms")]))),
+			card("Vulkan-capable PCs still on OpenGL", api.capable ? `${api.openGl} of ${api.capable} PCs with a capable graphics card (${Math.round((api.openGl / api.capable) * 100)}%)` : "No reports yet", null,
+				table(["Why", "num:PCs"], reasons.map(([k, n]) => [PERF_API[k] || k, fmt(n)])),
+				Object.keys(api.blockers).length ? h("p", { class: "muted small" }, "Blocking mods: " + Object.entries(api.blockers).map(([k, n]) => `${k} (${n})`).join(", ")) : null)),
+		h("div", { class: "grid cols-2" }, compare("Mods that go with low FPS", d.modsVsFps), compare("Velo modules that go with low FPS", d.modulesVsFps)),
+		card("Hottest methods", "Where the game thread was when sampled (waiting left out). Samples land at safe points, so a name can stand for the loop around it: trust the areas above first. @mod.name is code a mod put into a game method; 1.21.x method names are intermediary (method_123).", null, perfShares(d.hot, null, true))];
+}
+
+/** Anonymous reports, one minute of play after each update: did a version start slower, run worse, eat more RAM? */
 RENDER.perf = async (root) => {
-	let days = 90, mc = "", os = "", backend = "";
+	let days = 90, mc = "", os = "", backend = "", gpu = "", velov = "", capped = false;
 	const body = h("div");
 	const filters = h("div", { class: "row", style: "gap:10px;flex-wrap:wrap;margin-bottom:14px" });
-	root.append(card("Performance by version", "Median of every report from the first three game sessions after an update - green is better than the version before, red is worse", null, filters, body));
+	const eaters = h("div", { class: "stack" });
+	root.append(card("Performance by version", "Median of every report after an update - green is better than the version before, red is worse. FPS leave out capped sessions (VSync, a reached FPS limit).", null, filters, body), eaters);
 	const select = (label, options, value, onChange) => {
 		const el = h("select", { "aria-label": label }, h("option", { value: "" }, "All " + label), options.map((o) => h("option", { value: o, selected: o === value ? "" : null }, o)));
 		el.addEventListener("change", () => onChange(el.value));
@@ -2520,28 +2671,33 @@ RENDER.perf = async (root) => {
 	};
 	const cell = (v, fmtv) => (v < 0 ? "–" : fmtv(v));
 	async function draw() {
-		const q = `admin/panel/perf?days=${days}&mc=${encodeURIComponent(mc)}&os=${encodeURIComponent(os)}&backend=${encodeURIComponent(backend)}`;
-		const r = await velo(q);
+		const e = encodeURIComponent;
+		const common = `days=${days}&mc=${e(mc)}&os=${e(os)}&backend=${e(backend)}&gpu=${e(gpu)}`;
+		const [r, d] = await Promise.all([velo(`admin/panel/perf?${common}&capped=${capped ? 1 : 0}`), velo(`admin/panel/perf/detail?${common}&velo=${e(velov)}`)]);
 		if (!root.isConnected) return;
 		filters.replaceChildren(
 			seg([["30", "30 days"], ["90", "90 days"], ["365", "1 year"]], String(days), (v) => { days = +v; draw(); }),
 			select("Minecraft versions", r.mcVersions, mc, (v) => { mc = v; draw(); }),
 			select("systems", r.oses, os, (v) => { os = v; draw(); }),
-			select("backends", r.backends, backend, (v) => { backend = v; draw(); }));
+			select("backends", r.backends, backend, (v) => { backend = v; draw(); }),
+			select("graphics cards", d.gpus, gpu, (v) => { gpu = v; draw(); }),
+			seg([["0", "Uncapped FPS"], ["1", "All sessions"]], capped ? "1" : "0", (v) => { capped = v === "1"; draw(); }));
 		const v = r.versions;
 		subtitle(v.reduce((a, x) => a + x.reports, 0) + " reports");
-		body.replaceChildren(table(["Velo", "num:Reports", "num:Installs", "num:Start-up", "num:FPS", "num:Slowest 5% FPS", "num:Heap in menu", "First report"], v.map((x, i) => {
+		body.replaceChildren(table(["Velo", "num:Reports", "num:Installs", "num:Start-up", "num:FPS", "num:1% low", "num:Slowest 5% FPS", "num:Heap in menu", "First report"], v.map((x, i) => {
 			const prev = v[i + 1];
 			return [
 				h("b", {}, x.velo),
 				fmt(x.reports), fmt(x.installs),
 				h("span", {}, cell(x.launchMs, (n) => (n / 1000).toFixed(1) + " s"), prev ? delta(x.launchMs, prev.launchMs, false) : null),
 				h("span", {}, cell(x.fpsAvg, fmt), prev ? delta(x.fpsAvg, prev.fpsAvg, true) : null),
+				h("span", {}, cell(x.fps1, fmt), prev ? delta(x.fps1, prev.fps1, true) : null),
 				h("span", {}, cell(x.fpsLow, fmt), prev ? delta(x.fpsLow, prev.fpsLow, true) : null),
 				h("span", {}, cell(x.heapMb, (n) => fmt(n) + " MB"), prev ? delta(x.heapMb, prev.heapMb, false) : null),
 				when(x.since),
 			];
 		})));
+		eaters.replaceChildren(...perfDetail(d, velov, (v) => { velov = v; draw(); }));
 	}
 	await draw();
 };
@@ -2627,4 +2783,182 @@ RENDER.socials = async (root) => {
 	refreshBtn.onclick = () => busy(refreshBtn, async () => { draw(await velo("admin/panel/socials/edit", { body: { refresh: true } })); toast("Measuring - give it a minute"); });
 	await load();
 	state.timers.push(setInterval(() => load().catch(() => {}), 60_000));
+};
+
+// ---- Countries (where players are, for picking server / CDN locations) ----
+
+/** Regions a server or CDN edge would serve. NA can't be split East/West: only countries are known (no city, no coordinates). */
+const REGIONS = [
+	["eu", "Europe", "AD AL AM AT AX AZ BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GE GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SJ SK SM TR UA VA XK"],
+	["na", "North America", "AG AI AW BB BL BM BQ BS BZ CA CR CU CW DM DO GD GL GP GT HN HT JM KN KY LC MF MQ MS MX NI PA PM PR SV SX TC TT US VC VG VI"],
+	["sa", "South America", "AR BO BR CL CO EC FK GF GY PE PY SR UY VE"],
+	["as", "Asia / India / Middle East", ""],
+	["oc", "Oceania", "AS AU CK FJ FM GU KI MH MP NC NF NR NU NZ PF PG PN PW SB TK TO TV UM VU WF WS"],
+	["af", "Africa", "AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GH GM GN GQ GW KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RE RW SC SD SH SL SN SO SS ST SZ TD TG TN TZ UG YT ZA ZM ZW"],
+];
+const REGION_OF = {};
+for (const [id, , list] of REGIONS) for (const cc of list.split(" ").filter(Boolean)) REGION_OF[cc] = id;
+const regionOf = (cc) => (cc === "XX" ? null : REGION_OF[cc] || "as");
+const flag = (cc) => (/^[A-Z]{2}$/.test(cc) && cc !== "XX" ? String.fromCodePoint(...[...cc].map((c) => 0x1f1a5 + c.charCodeAt(0))) : "\u{1F310}");
+let worldMap = null;
+let countriesRange = "d30";
+
+function daysAgo(day, n) {
+	const d = new Date(day + "T00:00:00Z");
+	d.setUTCDate(d.getUTCDate() - n);
+	return d.toISOString().slice(0, 10);
+}
+
+RENDER.countries = async (root) => {
+	const RANGES = [["today", "Today"], ["d7", "7 days"], ["d30", "30 days"], ["all", "All"]];
+	const kpis = h("div", { class: "grid kpis" }, [0, 1, 2, 3].map(() => h("div", { class: "card skeleton", style: "height:116px" })));
+	const mapBox = h("div", { class: "worldmap" }, h("div", { class: "empty" }, "Loading the map…"));
+	const note = h("p", { class: "muted map-note" });
+	const regions = h("div", { class: "regions" });
+	const tableBox = h("div");
+	const range = seg(RANGES, countriesRange, (r) => { countriesRange = r; draw(); });
+	root.append(kpis,
+		card("Where players are", "Bubbles: players per country · colour: share of the total", range, mapBox, note),
+		h("div", { class: "stack" },
+			card("Where a CDN or second server would help", "Share of player-days in the last 30 days by region · main server: Germany (EU)", null, regions),
+			card("Countries", "Sorted by players in the chosen range · apps and new players over the last 30 days", null, tableBox)),
+		h("p", { class: "muted attribution" }, "IP geolocation by ", h("a", { href: "https://db-ip.com", target: "_blank", rel: "noopener noreferrer" }, "DB-IP"),
+			" (CC BY 4.0) · map: Natural Earth (public domain) · only per-country counts are stored, never addresses"));
+	let data = null;
+	if (!worldMap) worldMap = await api("/world.json");
+	const W = worldMap.w, H = worldMap.h;
+	const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "World map of players by country" });
+	const shapes = {};
+	const land = s("g", { class: "land" });
+	for (const [cc, , d] of worldMap.shapes) {
+		const p = s("path", { d, "data-cc": cc });
+		(shapes[cc] = shapes[cc] || []).push(p);
+		land.append(p);
+	}
+	const bubbles = s("g", { class: "bubbles" });
+	svg.append(land, bubbles);
+	const tip = h("div", { class: "tip", hidden: true });
+	mapBox.replaceChildren(svg, tip);
+	const nameOf = (cc) => (cc === "XX" ? "Unknown" : worldMap.names[cc] || cc);
+	const rangeLabel = () => RANGES.find((x) => x[0] === countriesRange)[1].toLowerCase();
+
+	const showTip = (cc, ev) => {
+		const r = data && data.byCc[cc];
+		const v = r ? r[countriesRange] : 0;
+		const avg = (n, days) => (n ? ` · ${fmt(n / days)}/day` : "");
+		tip.replaceChildren(
+			h("b", {}, flag(cc) + " " + nameOf(cc)),
+			h("span", {}, h("em", {}, "Players today"), h("strong", {}, fmt(r ? r.today : 0))),
+			h("span", {}, h("em", {}, "7 days"), h("strong", {}, fmt(r ? r.d7 : 0) + avg(r && r.d7, 7))),
+			h("span", {}, h("em", {}, "30 days"), h("strong", {}, fmt(r ? r.d30 : 0) + avg(r && r.d30, 30))),
+			h("span", {}, h("em", {}, "Online now"), h("strong", {}, fmt(r ? r.online : 0))),
+			h("span", {}, h("em", {}, "Share (" + rangeLabel() + ")"), h("strong", {}, data && data.total ? ((v / data.total) * 100).toFixed(1) + "%" : "–")));
+		tip.hidden = false;
+		const box = mapBox.getBoundingClientRect();
+		tip.style.left = Math.max(100, Math.min(box.width - 100, ev.clientX - box.left)) + "px";
+		tip.style.top = ev.clientY - box.top + "px";
+	};
+	svg.addEventListener("pointermove", (ev) => {
+		const cc = ev.target.dataset && ev.target.dataset.cc;
+		if (cc) showTip(cc, ev);
+		else tip.hidden = true;
+	});
+	svg.addEventListener("pointerleave", () => { tip.hidden = true; });
+
+	function draw() {
+		if (!data) return;
+		const key = countriesRange;
+		const rows = data.countries.filter((r) => r[key] > 0 || r.online > 0).sort((a, b) => b[key] - a[key] || b.online - a.online);
+		const total = rows.reduce((a, r) => a + r[key], 0);
+		data.total = total;
+		const max = Math.max(1, ...rows.filter((r) => r.country !== "XX").map((r) => r[key]));
+		// Choropleth: share on a square-root scale so small countries still show.
+		for (const [cc, paths] of Object.entries(shapes)) {
+			const r = data.byCc[cc];
+			const t = r && r[key] ? Math.min(1, Math.sqrt(r[key] / max)) : 0;
+			for (const p of paths) {
+				p.style.fill = t ? `rgba(224, 38, 46, ${(0.14 + 0.5 * t).toFixed(3)})` : "";
+				p.classList.toggle("has", t > 0);
+			}
+		}
+		bubbles.replaceChildren(...rows.filter((r) => r[key] > 0 && worldMap.points[r.country]).map((r) => {
+			const [x, y] = worldMap.points[r.country];
+			const rad = 2.5 + Math.sqrt(r[key] / max) * 26;
+			return s("circle", { cx: x, cy: y, r: rad.toFixed(1), "data-cc": r.country, class: r.online > 0 ? "on" : null });
+		}));
+		const from = key === "today" ? data.today : key === "d7" ? daysAgo(data.today, 6) : key === "d30" ? daysAgo(data.today, 29) : "";
+		const est = data.estimatedDays.filter((d) => d >= from);
+		note.textContent = (key === "today" ? "Unique players today per country (UTC days). " : "Player-days: each day's unique players added up (someone playing on 5 days counts 5 times). ")
+			+ (est.length ? `${est.length} day${est.length > 1 ? "s" : ""} in this range (${est[0]}${est.length > 1 ? " – " + est[est.length - 1] : ""}) are estimated from the server logs (unique addresses of Velo apps, not accounts). ` : "")
+			+ (data.liveSince ? `Live counting since ${data.liveSince}.` : "Live counting starts with the next sign-ins.")
+			+ (data.geoipLoaded ? "" : " The country table isn't loaded yet.");
+
+		tableBox.replaceChildren(rows.length ? table(["Country", "num:" + (key === "today" ? "Players" : "Player-days"), "num:Share", "num:Online", "num:New (30d)", "Apps (30d)"],
+			rows.slice(0, 80).map((r) => {
+				const share = total ? (r[key] / total) * 100 : 0;
+				const bar = h("i");
+				bar.style.width = Math.max(2, share) + "%";
+				return [
+					h("span", { class: "cc" }, h("span", { class: "flag" }, flag(r.country)), nameOf(r.country)),
+					fmt(r[key]),
+					h("span", { class: "share" }, h("span", { class: "share-bar" }, bar), share.toFixed(1) + "%"),
+					r.online ? fmt(r.online) : "–",
+					r.new30 ? fmt(r.new30) : "–",
+					h("span", { class: "muted" }, !r.game30 && !r.launcher30 && !r.web30 ? (r.est30 ? "estimated" : "–")
+						: `game ${fmt(r.game30)} · launcher ${fmt(r.launcher30)} · web ${fmt(r.web30)}`),
+				];
+			})) : h("div", { class: "empty" }, "No players in this range yet."));
+	}
+
+	function drawRegions() {
+		const sums = Object.fromEntries(REGIONS.map(([id]) => [id, 0]));
+		let unknown = 0;
+		for (const r of data.countries) {
+			const reg = regionOf(r.country);
+			if (reg) sums[reg] += r.d30;
+			else unknown += r.d30;
+		}
+		const known = Object.values(sums).reduce((a, b) => a + b, 0);
+		const verdict = (id, share) => {
+			if (id === "eu") return ["good", "main server"];
+			if (share >= 15) return ["red", "worth a second server"];
+			if (share >= 5) return ["warn", "a CDN edge would help"];
+			return ["", "not needed yet"];
+		};
+		regions.replaceChildren(...REGIONS.map(([id, label]) => [id, label, known ? (sums[id] / known) * 100 : 0])
+			.sort((a, b) => b[2] - a[2])
+			.map(([id, label, share]) => {
+				const [cls, text] = verdict(id, share);
+				const fill = h("i");
+				fill.style.width = Math.max(0.5, share) + "%";
+				return h("div", { class: "region" },
+					h("div", { class: "region-head" }, h("b", {}, label), h("span", { class: "pill " + cls }, text), h("strong", {}, share.toFixed(1) + "%")),
+					h("div", { class: "meter" }, fill),
+					h("small", { class: "muted" }, fmt(sums[id]) + " player-days"));
+			}),
+			h("p", { class: "muted region-note" }, "North America isn't split into East / West: only the country is known, never a city or coordinates."
+				+ (unknown ? ` ${fmt(unknown)} player-days had no known country.` : "")));
+	}
+
+	async function load() {
+		const res = await velo("admin/panel/countries");
+		if (!root.isConnected) return;
+		res.byCc = Object.fromEntries(res.countries.map((r) => [r.country, r]));
+		data = res;
+		const sum = (k) => res.countries.reduce((a, r) => a + r[k], 0);
+		const top = [...res.countries].filter((r) => r.country !== "XX").sort((a, b) => b.d30 - a.d30)[0];
+		const values = [
+			["Countries", "countries", res.countries.filter((r) => r.d30 > 0 && r.country !== "XX").length, fmt, "with players in the last 30 days"],
+			["Players today", "players", sum("today"), fmt, "unique per country, all apps"],
+			["Online now", "online", sum("online"), fmt, `in ${fmt(res.countries.filter((r) => r.online > 0).length)} countries`],
+			["Top country", "trend", top ? top.d30 : 0, fmt, top ? flag(top.country) + " " + nameOf(top.country) + " · 30-day player-days" : "–"],
+		];
+		if (kpis.querySelector(".skeleton")) kpis.replaceChildren(...values.map((v) => kpi(...v)));
+		else [...kpis.children].forEach((el, i) => el.set(values[i][2], values[i][4]));
+		setLive(true, "Live · " + fmt(sum("online")) + " online");
+		draw();
+		drawRegions();
+	}
+	await load();
+	every(60_000, () => load().catch(() => {}));
 };

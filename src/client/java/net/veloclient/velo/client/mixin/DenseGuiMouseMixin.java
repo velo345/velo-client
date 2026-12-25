@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Mouse.class)
 public abstract class DenseGuiMouseMixin {
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*// 1.21.1: Velo windows use the plain GUI scale (DenseGui.effectiveScale), nothing to map
 	*///?} else if <26.1 {
 	@Inject(method = "getScaledX", at = @At("RETURN"), cancellable = true)

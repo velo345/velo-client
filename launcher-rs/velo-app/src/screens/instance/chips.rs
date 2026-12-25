@@ -1,0 +1,336 @@
+//! Parts of the profile settings: `ui/LoaderPicker` (the Fabric Loader list), `ui/GraphicsApiToggle` and the sandbox switch.
+
+use crate::screens::kit;
+use crate::screens::parts;
+use crate::shell::{motion, toasts};
+use crate::{data, skeleton, widgets};
+use velo_core::instance::Instance;
+use velo_core::version::GameVersion;
+use velo_ui::prelude::*;
+use std::cell::Cell;
+use std::rc::Rc;
+use velo_ui::ui_motion;
+
+const SEGMENT: f64 = 74.0;
+
+fn tag(ui: &mut Ui, text: &str, style: &str) -> NodeId {
+    widgets::label(ui, text, &["version-tag-pill", style])
+}
+
+/// A row's short slide-and-fade (the lists cascade in, capped so long lists don't take ages).
+pub fn cascade(ui: &mut Ui, row: NodeId, index: usize) {
+    if index >= 12 || crate::app::app().tour {
+        return;
+    }
+    ui.set_opacity(row, 0.0);
+    let fade = ui.fade(180.0, row, None, Some(1.0));
+    let slide = ui.translate(220.0, row, (None, Some(6.0)), (None, Some(0.0)));
+    ui.set_interpolator(slide, ui_motion::EASE_OUT);
+    let both = ui.parallel(vec![fade, slide]);
+    ui.set_delay(both, index as f64 * 22.0);
+    ui.play(both);
+}
+
+fn version_row(ui: &mut Ui, label: &str, current: bool, tags: Vec<NodeId>) -> NodeId {
+    let number = widgets::label(ui, label, &["version-menu-number"]);
+    ui.set_hgrow(number, Priority::Always);
+    ui.set_max_width(number, MAX);
+    let row = ui.hbox(8.0, &[number]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.add_class(row, "version-menu-row");
+    if current {
+        ui.add_class(row, "version-menu-row-current");
+    }
+    ui.add_all(row, &tags);
+    if current {
+        let check = icons::icon_width(ui, "check", 16.0, Rgba::web("#7dd3a0"), 2.4);
+        ui.add(row, check);
+    } else {
+        let gap = ui.region();
+        ui.set_min_width(gap, 16.0);
+        ui.add(row, gap);
+    }
+    row
+}
+
+/// `LoaderPicker`: the Fabric Loader builds and, below, the Fabric API versions for the profile's Minecraft version.
+/// `close` leaves the list after a pick, `anchor` is where the result is said.
+pub fn loader_list(ui: &mut Ui, instance: &Instance, anchor: NodeId, close: Rc<dyn Fn(&mut Ui)>) -> Option<NodeId> {
+    let app = crate::app::app();
+    let version = GameVersion::by_id(data::version_of(instance)).ok()?;
+    // read here: the background jobs below run off the UI thread, where `app()` doesn't exist
+    let tour = app.tour;
+    let list = ui.vbox(2.0, &[]);
+    let loading = skeleton::list(ui, 4);
+    ui.add(list, loading);
+    let mc = data::version_of(instance).to_string();
+    let header = widgets::label(ui, &format!("Fabric Loader for Minecraft {mc}"), &["version-menu-header"]);
+    let note = widgets::label(ui, &format!("Applies on the next start. Velo is tested with {}.", version.fabric_loader), &["t-muted"]);
+    ui.set_wrap_text(note, true);
+    // Fabric API below the loader: the version in this profile, newer and older builds to switch to
+    let api_header = widgets::label(ui, "FABRIC API", &["version-menu-header"]);
+    let api_list = ui.vbox(2.0, &[]);
+    let loading = skeleton::list(ui, 2);
+    ui.add(api_list, loading);
+    let content = ui.vbox(6.0, &[header, note, api_header, api_list, list]);
+    let mods_dir = app.env.mods_dir(data::id_of(instance));
+    let installed_api = installed_fabric_api(&mods_dir);
+    let mc_api = mc.clone();
+    let dir = mods_dir.clone();
+    let close_api = close.clone();
+    widgets::background(
+        ui,
+        move || if tour { None } else { velo_core::modrinth::versions("fabric-api", Some(&mc_api), "mod", "fabric").ok() },
+        move |ui, versions| {
+            if !ui.exists(api_list) {
+                return;
+            }
+            ui.rebuild(api_list, &[]);
+            let Some(versions) = versions.filter(|v| !v.is_empty()) else {
+                let text = format!("No Fabric API for {mc}");
+                let none = widgets::label(ui, &text, &["t-muted"]);
+                ui.add(api_list, none);
+                return;
+            };
+            for (i, v) in versions.iter().take(5).enumerate() {
+                let number = v.version_number.clone().unwrap_or_default();
+                let is_current = installed_api.as_ref().is_some_and(|a| {
+                    number.starts_with(a.split('+').next().unwrap_or("")) && a.starts_with(number.split('+').next().unwrap_or(""))
+                });
+                let mut tags = Vec::new();
+                if i == 0 {
+                    tags.push(tag(ui, "Newest", "version-tag-newest"));
+                }
+                let row = version_row(ui, &number, is_current, tags);
+                let (v, dir, chip_node, close) = (v.clone(), dir.clone(), anchor, close_api.clone());
+                ui.on_mouse_clicked(row, move |ui, _| {
+                    if is_current {
+                        return;
+                    }
+                    close(ui);
+                    toasts::show(ui, chip_node, "check", "#3DDC97", &format!("Getting Fabric API {}", v.version_number.clone().unwrap_or_default()));
+                    let (v, dir, env) = (v.clone(), dir.clone(), crate::app::app().env.clone());
+                    widgets::background(
+                        ui,
+                        move || change_fabric_api(&env, &v, &dir),
+                        move |ui, result| match result {
+                            Ok(number) => toasts::show(ui, chip_node, "check", "#3DDC97", &format!("Fabric API {number} - used from the next start")),
+                            Err(e) => toasts::show(ui, chip_node, "check", "#3DDC97", &format!("Couldn't change Fabric API: {e}")),
+                        },
+                    );
+                });
+                ui.add(api_list, row);
+            }
+        },
+    );
+    let current = version_current(instance, &version);
+    let id = data::id_of(instance).to_string();
+    widgets::background(
+        ui,
+        move || if tour { None } else { velo_core::meta::available_loaders(&mc_of(&version)).ok() },
+        move |ui, builds| {
+            if !ui.exists(list) {
+                return;
+            }
+            ui.rebuild(list, &[]);
+            // `builds == null ? "Couldn't reach Fabric - try again" : "No loader builds found"`
+            let builds_missing = builds.is_none();
+            let Some(builds) = builds.filter(|b| !b.is_empty()) else {
+                let words = if builds_missing { "Couldn't reach Fabric - try again" } else { "No loader builds found" };
+                let none = widgets::label(ui, words, &["t-muted"]);
+                ui.add(list, none);
+                return;
+            };
+            for (i, build) in builds.iter().take(40).enumerate() {
+                let is_current = build.version == current;
+                let mut tags = Vec::new();
+                if !build.stable {
+                    tags.push(tag(ui, "Beta", "version-tag-beta"));
+                }
+                if build.version == version.fabric_loader {
+                    tags.push(tag(ui, "Recommended", "version-tag-newest"));
+                }
+                let row = version_row(ui, &build.version, is_current, tags);
+                let (number, instance_id, close) = (build.version.clone(), id.clone(), close.clone());
+                ui.on_mouse_clicked(row, move |ui, _| {
+                    close(ui);
+                    if is_current {
+                        return;
+                    }
+                    let env = crate::app::app().env.clone();
+                    match velo_core::meta::set_loader(&env, &instance_id, &version, Some(&number)) {
+                        Ok(()) => {
+                            toasts::show(ui, anchor, "check", "#3DDC97", &format!("Fabric Loader {number} - used from the next start"));
+                        }
+                        Err(e) => toasts::show(ui, anchor, "check", "#3DDC97", &format!("Couldn't change the loader: {e}")),
+                    }
+                });
+                ui.add(list, row);
+                cascade(ui, row, i);
+            }
+        },
+    );
+    Some(content)
+}
+
+fn mc_of(version: &GameVersion) -> String {
+    version.id.to_string()
+}
+
+fn version_current(instance: &Instance, version: &GameVersion) -> String {
+    velo_core::meta::loader_for_instance(&crate::app::app().env, data::id_of(instance), version)
+}
+
+/// The Fabric API version in a mods folder ("0.139.2+26.2"), from its file name.
+fn installed_fabric_api(mods_dir: &std::path::Path) -> Option<String> {
+    std::fs::read_dir(mods_dir).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find_map(|n| {
+        (n.starts_with("fabric-api-") && n.ends_with(".jar")).then(|| n["fabric-api-".len()..n.len() - 4].to_string())
+    })
+}
+
+fn change_fabric_api(env: &velo_core::env::Env, v: &velo_core::modrinth::ProjectVersion, mods_dir: &std::path::Path) -> Result<String, String> {
+    let file = v.primary_file().ok_or("no file")?;
+    let temp = mods_dir.join(format!(".velo-download-{}.part", file.filename));
+    velo_core::download::ensure(env, &file.url, &temp, None, 0, &|_| {}).map_err(|e| e.to_string())?;
+    if let Ok(old) = std::fs::read_dir(mods_dir) {
+        for p in old.flatten() {
+            let n = p.file_name().to_string_lossy().into_owned();
+            if n.starts_with("fabric-api-") && n.ends_with(".jar") {
+                let _ = std::fs::remove_file(p.path());
+            }
+        }
+    }
+    std::fs::rename(&temp, mods_dir.join(&file.filename)).map_err(|e| e.to_string())?;
+    Ok(v.version_number.clone().unwrap_or_default())
+}
+
+/// `GraphicsApiToggle.build(instance)`: Vulkan | OpenGL (26.2+), None for versions without the choice.
+pub fn graphics_toggle(ui: &mut Ui, instance: &Instance) -> Option<NodeId> {
+    let app = crate::app::app();
+    let mc = data::version_of(instance).to_string();
+    // 1.21.11 only where the installed Velo jar brings Velo's own renderer (no VulkanMod fallback any more)
+    if !velo_core::graphics::available(&app.env, &mc) {
+        return None;
+    }
+    let id = data::id_of(instance).to_string();
+    let opengl = std::rc::Rc::new(std::cell::Cell::new(velo_core::graphics::effective(&app.env, &id, &mc) == "opengl"));
+    let knob = widgets::region(ui, &["gapi-knob"]);
+    ui.set_min_size(knob, SEGMENT, 24.0);
+    ui.set_max_size(knob, SEGMENT, 24.0);
+    ui.set_translate_x(knob, if opengl.get() { SEGMENT } else { 0.0 });
+    let vulkan = segment(ui, "Vulkan");
+    let gl = segment(ui, "OpenGL");
+    let labels = ui.hbox(0.0, &[vulkan, gl]);
+    let pill = ui.stack(&[knob, labels]);
+    ui.set_child_alignment(knob, Pos::CenterLeft);
+    ui.add_class(pill, "gapi-pill");
+    ui.set_max_width(pill, USE_PREF_SIZE);
+    let note = vulkan_note(&app.env, &mc);
+    let text = if mc == velo_core::zink::VERSION {
+        let experimental = if cfg!(windows) { " Experimental on Windows: it downloads Mesa (66 MB) once." } else { "" };
+        format!(
+            "Graphics API for this profile. On 1.8.9, Vulkan runs the game's OpenGL on top of Vulkan (Mesa Zink). OpenGL is faster on most PCs. If Vulkan doesn't start, the next start uses OpenGL again. Applies on the next start.{experimental}"
+        )
+    } else {
+        format!(
+            "Graphics API for this profile. Vulkan is faster on most PCs; OpenGL is needed for Iris shaders and some older mods. Applies on the next start.{}",
+            note.map(|n| format!("\n\n{n}")).unwrap_or_default()
+        )
+    };
+    ui.install_tooltip(pill, Tooltip::new(&text));
+    let paint = {
+        let opengl = opengl.clone();
+        move |ui: &mut Ui| {
+            ui.remove_class(vulkan, "gapi-on");
+            ui.remove_class(gl, "gapi-on");
+            ui.add_class(if opengl.get() { gl } else { vulkan }, "gapi-on");
+        }
+    };
+    paint(ui);
+    let pick = {
+        let opengl = opengl.clone();
+        move |ui: &mut Ui, to_gl: bool| {
+            let app = crate::app::app();
+            // 26.2+: "Vulkan" can be lit while the game's option still says "default" - the click must then write it
+            let api = if to_gl { "opengl" } else { "vulkan" };
+            if to_gl == opengl.get() && (!velo_core::graphics::native_vulkan(&mc) || velo_core::graphics::read(&app.env, &id) == api) {
+                return;
+            }
+            let running = velo_system::running::count_running(&id) > 0;
+            if let Err(e) = velo_core::graphics::write(&app.env, &id, api) {
+                toasts::show(ui, pill, "warning", "#ff9a9a", &format!("Couldn't save: {e}"));
+                return;
+            }
+            opengl.set(to_gl);
+            let glide = ui.translate(280.0, knob, (None, None), (Some(if to_gl { SEGMENT } else { 0.0 }), None));
+            ui.set_interpolator(glide, ui_motion::back_out_soft());
+            ui.play(glide);
+            paint(ui);
+            if running {
+                toasts::show(ui, pill, "info", "#7dbbff", &format!("Switches to {} the next time you start this profile", if to_gl { "OpenGL" } else { "Vulkan" }));
+            }
+        }
+    };
+    let p = pick.clone();
+    ui.on_mouse_clicked(vulkan, move |ui, _| p(ui, false));
+    ui.on_mouse_clicked(gl, move |ui, _| pick(ui, true));
+    let _ = (kit::inform as fn(&mut Ui, AlertType, &str, Option<&str>, &str), motion::popover as fn(&mut Ui, NodeId));
+    Some(pill)
+}
+
+/// The sandbox switch: off unless the player turns it on.
+pub fn sandbox_toggle(ui: &mut Ui, instance: &Instance) -> NodeId {
+    let id = data::id_of(instance).to_string();
+    let node: Rc<Cell<Option<NodeId>>> = Rc::default();
+    let on = saved(&id).is_some_and(|i| i.sandbox());
+    let own = node.clone();
+    let switch = parts::toggle(ui, on, move |ui, want| {
+        let Some(switch) = own.get() else { return };
+        let env = crate::app::app().env.clone();
+        let result = saved(&id).ok_or_else(|| "profile not found".to_string()).and_then(|i| {
+            velo_core::instance::store::save(&env, &i.with_sandbox(want)).map_err(|e| e.to_string())
+        });
+        if let Err(e) = result {
+            parts::set_toggle(ui, switch, !want);
+            toasts::show(ui, switch, "warning", "#ff9a9a", &format!("Couldn't save: {e}"));
+            return;
+        }
+        if velo_system::running::count_running(&id) > 0 {
+            toasts::show(ui, switch, "info", "#7dbbff", "Applies the next time you start this profile");
+        }
+        crate::app::app().refresh_launch_bar(ui);
+    });
+    node.set(Some(switch));
+    ui.set_max_size(switch, USE_PREF_SIZE, USE_PREF_SIZE);
+    ui.install_tooltip(
+        switch,
+        Tooltip::new(
+            "Sandbox - try unknown mods safely. The game can only change files in this profile's folder and cannot see your \
+             documents, browser or other apps. The internet stays on. Velo's cosmetics, cloud sync and other profiles are not \
+             available inside it, and some links and folder buttons may not open. Applies on the next start.",
+        ),
+    );
+    switch
+}
+
+/// The profile as it is saved now (the page's own copy can be older).
+fn saved(id: &str) -> Option<Instance> {
+    velo_core::instance::store::load_all(&crate::app::app().env).into_iter().find(|i| i.id.as_deref() == Some(id))
+}
+
+fn segment(ui: &mut Ui, text: &str) -> NodeId {
+    let label = widgets::label(ui, text, &["gapi-segment"]);
+    ui.set_min_width(label, SEGMENT);
+    ui.set_pref_width(label, SEGMENT);
+    ui.set_alignment(label, Pos::Center);
+    label
+}
+
+/// `GraphicsApi.vulkanNote`: how Vulkan gets in on this version.
+fn vulkan_note(env: &velo_core::env::Env, mc: &str) -> Option<String> {
+    velo_core::graphics::own_renderer(env, mc).then(|| {
+        format!(
+            "Vulkan on {mc} is Velo's own renderer (new), with Sodium, and the default. Shader packs (Iris) need OpenGL: profiles with Iris or another OpenGL-only mod start on OpenGL."
+        )
+    })
+}

@@ -32,6 +32,8 @@ final class SessionRegistry {
 	private final java.util.Set<String> plusHidden = ConcurrentHashMap.newKeySet();
 	/** Players showing the OG badge (eligible, and switched on in the game - the heartbeat says so). */
 	private final java.util.Set<String> ogShown = ConcurrentHashMap.newKeySet();
+	private final java.util.Set<String> creatorShown = ConcurrentHashMap.newKeySet();
+	private final java.util.Map<String, String> staffShown = new ConcurrentHashMap<>();
 	/** Launcher sessions whose window has been in the background for a while: still connected, but not shown as online. */
 	private final java.util.Set<String> idleTokens = ConcurrentHashMap.newKeySet();
 
@@ -62,9 +64,10 @@ final class SessionRegistry {
 	/** {@code nameStyle}: a Velo+ member's animated name (see {@link #normalizeNameStyle}), null for none. */
 	/** {@code emote}: the emote being played ("id;seq", see {@link #setEmote}), or null. */
 	/** {@code wear}: the bodywear shown, "id[:colour],..." (item ids without "wear_", colour codes 1-360 hue), or null. */
-	/** {@code og}: shows the OG badge (eligible and switched on, see {@link OgBadge}). */
+	/** {@code og}, {@code creator}: shows the OG or creator badge (eligible and switched on, see {@link OgBadge}). */
 	record OnlineUser(String uuid, String username, String capeId, String wingsId, String auraId, boolean plus, String nameStyle, String emote,
-			String wear, String pet, boolean og, String petAct) {
+			String wear, String pet, boolean og, String petAct, String shield, boolean creator, String staff,
+			java.util.List<String> badges) {
 	}
 
 	/** An emote someone plays, until it expires (the client keeps sending it while it plays). */
@@ -104,6 +107,17 @@ final class SessionRegistry {
 			return;
 		}
 		pets.put(uuid, value);
+	}
+
+	/** The shield skin each in-game player has on ("shield_" item id without the prefix, already checked against what they own). */
+	private final Map<String, String> shields = new java.util.concurrent.ConcurrentHashMap<>();
+
+	void setShield(String uuid, String value) {
+		if (value == null || !value.matches("[a-z0-9_-]{1,40}")) {
+			shields.remove(uuid);
+			return;
+		}
+		shields.put(uuid, value);
 	}
 
 	/** The bodywear each in-game player shows (already checked against what they own). */
@@ -186,13 +200,24 @@ final class SessionRegistry {
 		// session, only a repeat of the same kind replaces the old one.
 		String normalizedKind = normalizeKind(kind);
 		// Web sessions are one per browser, so signing in on a phone doesn't sign the PC out.
+		// Two games on one account (two versions open, a test instance) each keep their session: replacing the other
+		// one made them kick each other every few seconds (401 -> re-auth -> the other's 401, Friends "HTTP 401").
+		// Only the oldest beyond MAX_SAME_KIND go; the online list shows each account once (onlineUsers).
 		if (!KIND_WEB.equals(normalizedKind)) {
-			sessionsByToken.values().removeIf(s -> s.uuid().equals(uuid) && s.kind().equals(normalizedKind));
+			java.util.List<java.util.Map.Entry<String, Session>> same = sessionsByToken.entrySet().stream()
+					.filter(e -> e.getValue().uuid().equals(uuid) && e.getValue().kind().equals(normalizedKind))
+					.sorted(java.util.Comparator.comparingLong(e -> e.getValue().expiresAtMillis())).toList();
+			for (int i = 0; i <= same.size() - MAX_SAME_KIND; i++) {
+				sessionsByToken.remove(same.get(i).getKey());
+			}
 		}
 		String token = randomHex(32);
 		sessionsByToken.put(token, new Session(uuid, username, normalizedKind, null, null, null, null, System.currentTimeMillis() + ttl(normalizedKind)));
 		return token;
 	}
+
+	/** Sessions of one kind one account may hold at once (game: e.g. 1.21.11 and 26.2 open side by side). */
+	static final int MAX_SAME_KIND = 3;
 
 	private static long ttl(String kind) {
 		return KIND_WEB.equals(kind) ? WEB_SESSION_TTL_MILLIS : SESSION_TTL_MILLIS;
@@ -308,6 +333,35 @@ final class SessionRegistry {
 		}
 	}
 
+	/** The same for the creator badge. */
+	void setCreator(String uuid, boolean shown) {
+		if (shown) {
+			creatorShown.add(uuid);
+		} else {
+			creatorShown.remove(uuid);
+		}
+	}
+
+	/** The badges each player picked to wear (already checked by the caller). */
+	private final Map<String, List<String>> badges = new java.util.concurrent.ConcurrentHashMap<>();
+
+	void setBadges(String uuid, List<String> worn) {
+		if (worn.isEmpty()) {
+			badges.remove(uuid);
+		} else {
+			badges.put(uuid, worn);
+		}
+	}
+
+	/** The team badge this player shows ("owner", "admin", "mod", "helper"), null for none. */
+	void setStaffBadge(String uuid, String badge) {
+		if (badge == null) {
+			staffShown.remove(uuid);
+		} else {
+			staffShown.put(uuid, badge);
+		}
+	}
+
 	/** The game's heartbeat carries whether this player wants their Velo+ badge shown. */
 	void setPlusHidden(String uuid, boolean hidden) {
 		if (hidden) {
@@ -371,8 +425,13 @@ final class SessionRegistry {
 		long now = System.currentTimeMillis();
 		return sessionsByToken.values().stream()
 				.filter(s -> s.expiresAtMillis() >= now && s.kind().equals(KIND_GAME))
+				// one row per account even with two games open (newest session's looks)
+				.collect(java.util.stream.Collectors.toMap(Session::uuid, x -> x, (a, b) -> a.expiresAtMillis() >= b.expiresAtMillis() ? a : b,
+						java.util.LinkedHashMap::new))
+				.values().stream()
 				.map(s -> new OnlineUser(s.uuid(), s.username(), s.capeId(), s.wingsId(), s.auraId(), plusLookup.test(s.uuid()) && !plusHidden.contains(s.uuid()),
-						plusLookup.test(s.uuid()) ? s.nameStyle() : null, emoteOf(s.uuid(), now), wear.get(s.uuid()), pets.get(s.uuid()), ogShown.contains(s.uuid()), petActs.get(s.uuid())))
+						plusLookup.test(s.uuid()) ? s.nameStyle() : null, emoteOf(s.uuid(), now), wear.get(s.uuid()), pets.get(s.uuid()), ogShown.contains(s.uuid()), petActs.get(s.uuid()), shields.get(s.uuid()), creatorShown.contains(s.uuid()), staffShown.get(s.uuid()),
+						badges.getOrDefault(s.uuid(), List.of())))
 				.toList();
 	}
 
@@ -420,6 +479,18 @@ final class SessionRegistry {
 	}
 
 	/** Live sessions per app: {game, launcher, web}. */
+	/** uuid + kind of every live session (the Countries page buckets them by the country last seen for each uuid). */
+	List<String[]> liveUuidKinds() {
+		long now = System.currentTimeMillis();
+		List<String[]> out = new java.util.ArrayList<>();
+		for (Session s : sessionsByToken.values()) {
+			if (s.expiresAtMillis() >= now) {
+				out.add(new String[] {s.uuid(), s.kind()});
+			}
+		}
+		return out;
+	}
+
 	int[] countsByKind() {
 		long now = System.currentTimeMillis();
 		int[] counts = new int[3];

@@ -182,24 +182,11 @@ public final class ModMenuScreen extends VeloWindow implements ModuleConfigScree
 		}
 		rail.add(new RailItem("skins", "Locker", () -> this.client.setScreen(CapeEquipScreen.open(this, 1)), () -> false, false));
 		rail.add(new RailItem("friends", "Friends", () -> this.client.setScreen(new FriendsScreen(this)), () -> false, false));
-		rail.add(new RailItem("clips", "Clips & Screenshots", () -> this.client.setScreen(new net.veloclient.velo.client.gui.media.MediaScreen(this)),
+		rail.add(new RailItem("clips", "Clips", () -> this.client.setScreen(new net.veloclient.velo.client.gui.media.MediaScreen(this)),
 				() -> false, false));
-		rail.add(new RailItem("fight_recap", "Fight Recap (K)",
-				() -> this.client.setScreen(new net.veloclient.velo.client.gui.media.FightRecapScreen(this)), () -> false, false));
-		rail.add(new RailItem("map", "World Map (M)", () -> this.client.setScreen(new net.veloclient.velo.client.worldmap.WorldMapScreen(this)),
-				() -> false, false));
-		rail.add(new RailItem("waypoints", "Waypoints", () -> this.client.setScreen(new WaypointsScreen(this)), () -> false, false));
-		rail.add(new RailItem("queue", "Background Queue", () -> this.client.setScreen(new BackgroundQueueSessionsScreen(this, null)),
-				() -> false, false));
-		rail.add(new RailItem("schematics", "Schematics", () -> this.client.setScreen(new SchematicsScreen(this)), () -> false, false));
+		rail.add(new RailItem("mods", "Mods & Packs", () -> this.client.setScreen(new VeloModsScreen(this)), () -> false, false));
+		rail.add(new RailItem("map", "Map", () -> this.client.setScreen(new WaypointsScreen(this)), () -> false, false));
 		rail.add(new RailItem("settings", "Settings", () -> this.client.setScreen(new SettingsTabScreen(this)), () -> false, true));
-		rail.add(new RailItem("redstone", "Redstone Mode (R)", () -> {
-			this.client.setScreen(null);
-			net.veloclient.velo.client.redstone.RedstoneMode.enter();
-		}, () -> false, true));
-		rail.add(new RailItem("profiles", "Profiles", () -> this.client.setScreen(new ProfileScreen(this)), () -> false, true));
-		rail.add(new RailItem("globe", "Cloud Sync (Velo+)", () -> this.client.setScreen(new CloudSyncScreen(this)), () -> false, true));
-		rail.add(new RailItem("party", "World Hosting", () -> this.client.setScreen(new WorldHostScreen(this)), () -> false, true));
 	}
 
 	private void switchView(View next) {
@@ -394,7 +381,7 @@ public final class ModMenuScreen extends VeloWindow implements ModuleConfigScree
 			int ty = box[1] + (box[2] - 18) / 2;
 			int alpha = Math.round(255 * eased);
 			VeloDraw.shadow(context, tx, ty, w, 18, 6, 10, 3, VeloUi.withAlpha(0xFF000000, Math.round(0x80 * eased)));
-			VeloDraw.fillRounded(context, tx, ty, w, 18, 6, VeloUi.withAlpha(0xFF141011, alpha));
+			VeloDraw.fillRounded(context, tx, ty, w, 18, 6, VeloUi.withAlpha(0xFF18191B, alpha));
 			VeloDraw.strokeRounded(context, tx, ty, w, 18, 6, VeloUi.withAlpha(MenuKit.accent(), Math.round(0x70 * eased)));
 			context.enableScissor(tx, ty, tx + w, ty + 18);
 			MenuKit.text(context, this.textRenderer, label, tx + 8, ty + 5, VeloUi.withAlpha(MenuKit.TEXT, alpha));
@@ -559,7 +546,7 @@ public final class ModMenuScreen extends VeloWindow implements ModuleConfigScree
 			int bx = right - onW - 8 - (3 - k) * 18;
 			boolean picked = cardStyle == k;
 			boolean over = MenuKit.inside(mouseX, mouseY, bx, y, 16, 16);
-			VeloDraw.fillRounded(context, bx, y, 16, 16, 4, picked ? 0xFF2A2324 : over ? 0x12FFFFFF : 0x00FFFFFF);
+			VeloDraw.fillRounded(context, bx, y, 16, 16, 4, picked ? 0xFF323337 : over ? 0x12FFFFFF : 0x00FFFFFF);
 			int g = picked ? 0xFFEDE6E6 : over ? 0xFFD4CCCC : 0xFF8E8384;
 			if (k == 0) {
 				context.fill(bx + 4, y + 4, bx + 7, y + 7, g);

@@ -23,7 +23,8 @@ public final class AuraManager {
 	/** The auras, in the order the Store shows them. */
 	public static final List<String> IDS = List.of("orbit", "ember", "frost", "void", "storm", "matrix", "inferno", "bloom", "heartbeat", "aurora", "hologram", "festive",
 			"seraph", "sakura", "galaxy", "crystal", "soul", "butterfly", "bass", "firework", "dragon", "ribbon",
-			"raincloud", "koi", "blades", "lantern", "chrono", "pyjama", "lucky");
+			"raincloud", "koi", "blades", "lantern", "chrono", "pyjama", "lucky",
+			"payday", "cosmos", "runes", "toxic", "stacker", "satellite", "dominoes", "isles");
 
 	public record AuraType(String id, String name, String description, int price, boolean inStore, int accent) {
 		public String itemId() {
@@ -70,7 +71,15 @@ public final class AuraManager {
 			Map.entry("lantern", new String[] {"Sky Lanterns", "Paper sky lanterns rise glowing around you from a ring of flickering tea lights."}),
 			Map.entry("chrono", new String[] {"Timekeeper", "A clock dial turns at your feet with its hands sweeping round, gyroscope rings spin around you and gears turn above your shoulders."}),
 			Map.entry("pyjama", new String[] {"Pyjama", "Bedtime: a crescent moon rocks over your head, a ring of stars twinkles round it, sleepy Zzz float up and little clouds drift at your feet - in any colour you like."}),
-			Map.entry("lucky", new String[] {"Lucky", "LuckySMP's lucky blocks circle you and pop in showers of spinning gold coins, gold dust rising over a golden glow."}));
+			Map.entry("lucky", new String[] {"Lucky", "LuckySMP's lucky blocks circle you and pop in showers of spinning gold coins, gold dust rising over a golden glow."}),
+			Map.entry("payday", new String[] {"Payday", "Banknotes flutter down around you, turning over as they fall, while a few more wind round you - chunky pixel bills, nothing else."}),
+			Map.entry("cosmos", new String[] {"Pixel Cosmos", "A tilted band of star dust circles your waist, comets streak round you with tails of little cubes and a small cube moon goes round with them."}),
+			Map.entry("runes", new String[] {"Arcane Runes", "Four runes circle you at chest height, motes of light stream in from all around and a rune circle lights up at your feet, sign after sign."}),
+			Map.entry("toxic", new String[] {"Toxic Slime", "Little slime cubes hop around you and squash flat where they land in a splash of drops, leaving puddles behind."}),
+			Map.entry("stacker", new String[] {"Stacker", "Pieces of four blocks wind round you, turning in quarter steps - one after another they come apart into their blocks and snap back together."}),
+			Map.entry("satellite", new String[] {"Satellite", "A little satellite - a body and two solar panels, a light blinking on top - circles you on a tilted orbit and leaves a neat dotted trail."}),
+			Map.entry("dominoes", new String[] {"Dominoes", "A ring of dominoes stands round your feet and topples one after another - the wave runs all the way round while a second one stands them up again behind it."}),
+			Map.entry("isles", new String[] {"Sky Isles", "Tiny floating islands bob round your feet - grass on earth on a tip of stone, with trees, flowers and a boulder - and crumbs of earth fall from them."}));
 
 	private static boolean loaded;
 	private static String equippedId;
@@ -155,12 +164,17 @@ public final class AuraManager {
 
 	/** Equips an aura you own (null takes it off); false if you don't own it. */
 	public static synchronized boolean equip(String id) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-aura.json");
 		load();
 		if (id != null && (!IDS.contains(id) || !owns(id))) {
 			return false;
 		}
 		equippedId = id;
 		save();
+		if (id != null) {
+			net.veloclient.velo.client.cosmetics.LockerVisibility.show("aura");   // equipped means visible: Auras + Show My Aura on
+		}
 		return true;
 	}
 
@@ -171,6 +185,8 @@ public final class AuraManager {
 	}
 
 	public static synchronized void setSettings(String id, AuraEffects.Settings value) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-aura.json");
 		load();
 		if (id == null) {
 			return;
@@ -187,6 +203,7 @@ public final class AuraManager {
 	public static void setPreview(String id) {
 		previewId = id;
 		previewActive = true;
+		net.veloclient.velo.client.cosmetics.CosmeticPreviews.noteSet();
 	}
 
 	public static void clearPreview() {
@@ -232,7 +249,7 @@ public final class AuraManager {
 		}
 		// Forget players not drawn for a while.
 		if (EMITTERS.size() > 8) {
-			long now = System.nanoTime();
+			long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 			for (Iterator<AuraEffects.Emitter> it = EMITTERS.values().iterator(); it.hasNext(); ) {
 				AuraEffects.Emitter e = it.next();
 				if (e != emitter && now - e.lastNanos() > 5_000_000_000L) {

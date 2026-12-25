@@ -1,0 +1,9 @@
+{
+	"name": "Knight's Shield",
+	"slot": "back",
+	"bone": "body",
+	"tint": true,
+	"price": 1050,
+	"accent": "#4f52b4",
+	"description": "A steel-rimmed heater shield with a golden cross, strapped to your back."
+}

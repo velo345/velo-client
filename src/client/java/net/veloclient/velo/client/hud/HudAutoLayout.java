@@ -48,7 +48,11 @@ public final class HudAutoLayout {
 	public static void update(int screenW, int screenH) {
 		Map<HudPosition.Corner, List<HudModule>> groups = new EnumMap<>(HudPosition.Corner.class);
 		for (Module module : ModuleRegistry.all()) {
-			if (module instanceof HudModule hud && hud.isEnabled() && !hud.position().placed()) {
+			if (module instanceof AnchoredHud anchored && anchored.isEnabled()) {
+				anchored.anchor(screenW, screenH);   // vanilla's spot until dragged - never stacked into a corner
+				continue;
+			}
+			if (module instanceof HudModule hud && hud.isEnabled() && !hud.position().placed() && !HudCards.isFollower(hud)) {
 				groups.computeIfAbsent(hud.position().corner(), c -> new ArrayList<>()).add(hud);
 			}
 		}
@@ -134,11 +138,11 @@ public final class HudAutoLayout {
 	}
 
 	private static int width(HudModule hud) {
-		return Math.round(hud.width() * hud.position().scale());
+		return Math.round(HudCards.width(hud) * hud.position().scale());
 	}
 
 	private static int height(HudModule hud) {
-		return Math.round(hud.height() * hud.position().scale());
+		return Math.round(HudCards.height(hud) * hud.position().scale());
 	}
 
 	/** How many rows of vanilla status-effect icons are on screen (0-2) - they live in the top-right corner. */

@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.render.gizmo;
 
-//? if >=1.21.2 && <1.21.11 {
+//? if >=1.21.5 && <1.21.11 {
 /*import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.DepthTestFunction;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -15,12 +15,12 @@ import java.util.OptionalDouble;
 final class VeloGizmoLayers {
 
 	private static final RenderPipeline LINES_NO_DEPTH = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.RENDERTYPE_LINES_SNIPPET)
-			.withLocation("velo-client:pipeline/gizmo_lines_no_depth")
+			.withLocation(net.minecraft.util.Identifier.of("velo-client", "pipeline/gizmo_lines_no_depth"))
 			.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
 			.withDepthWrite(false)
 			.build());
 	private static final RenderPipeline FILLED_NO_DEPTH = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
-			.withLocation("velo-client:pipeline/gizmo_filled_no_depth")
+			.withLocation(net.minecraft.util.Identifier.of("velo-client", "pipeline/gizmo_filled_no_depth"))
 			.withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.TRIANGLE_STRIP)
 			.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
 			.withDepthWrite(false)
@@ -44,7 +44,7 @@ final class VeloGizmoLayers {
 	}
 }
 *///?}
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderPhase;
 import net.minecraft.client.render.VertexFormat;

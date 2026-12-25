@@ -29,15 +29,61 @@ class CosmeticsServiceTest {
 		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null), Set.of(OWNER), null, null,
 				query -> new String[] {query, "Player"});
 		store.setCosmetics(cosmetics);
+		store.setClock(java.time.Clock.fixed(java.time.Instant.parse("2027-03-10T12:00:00Z"), java.time.ZoneOffset.UTC)); // fixed date: no Advent, sale or daily-deal drift
 	}
 
 	@Test
-	void seedKeepsOldPricesAndStatuses() {
+	void releasingAnItemTagsItNewForTwoWeeks() throws Exception {
+		String id = seedItemWithStatus("wings", CosmeticsService.STATUS_TESTING);
+		CosmeticsService.Item change = new CosmeticsService.Item();
+		change.id = id;
+		change.status = CosmeticsService.STATUS_RELEASED;
+		cosmetics.upsert(change, false);
+		Long until = cosmetics.item(id).newUntil;
+		assertNotNull(until);
+		assertTrue(Math.abs(until - System.currentTimeMillis() - CosmeticsService.NEW_FOR_MS) < 60_000);
+		assertTrue(cosmetics.catalog(Set.of(), false).items().stream().filter(i -> i.id().equals(id)).findFirst().orElseThrow().isNew());
+		// releasing it again doesn't restart the clock; the owner can end it
+		change.newUntil = 0L;
+		cosmetics.upsert(change, false);
+		assertNull(cosmetics.item(id).newUntil);
+		assertFalse(cosmetics.catalog(Set.of(), false).items().stream().filter(i -> i.id().equals(id)).findFirst().orElseThrow().isNew());
+	}
+
+	@Test
+	void seedKeepsOldPricesAndStatuses() throws Exception {
 		assertEquals(1234, cosmetics.item("wings_raven").price);
 		assertTrue(cosmetics.buyable("wings_raven"));
-		assertEquals(CosmeticsService.STATUS_TESTING, cosmetics.item("wings_neon_cyan").status);
-		assertFalse(cosmetics.buyable("wings_neon_cyan"));
-		assertNotNull(cosmetics.item("wings_neon_cyan").files.get("mesh"));
+		// Any wings the seed ships as "testing" (which ones changes with every release) keep that status and aren't sold.
+		String testing = seedItemWithStatus("wings", CosmeticsService.STATUS_TESTING);
+		assertEquals(CosmeticsService.STATUS_TESTING, cosmetics.item(testing).status);
+		assertFalse(cosmetics.buyable(testing));
+		assertNotNull(cosmetics.item(testing).files.get("mesh"));
+	}
+
+	@Test
+	void sessionlessDownloadsAreOnlyArtOfItemsOnSale() throws Exception {
+		for (String sha : cosmetics.item("wings_raven").files.values()) {
+			assertTrue(cosmetics.openFile(sha), "the website's 3D preview needs it");
+		}
+		String testing = seedItemWithStatus("wings", CosmeticsService.STATUS_TESTING);
+		for (String sha : cosmetics.item(testing).files.values()) {
+			assertFalse(cosmetics.openFile(sha), "nothing of an unreleased item");
+		}
+	}
+
+	private static String seedItemWithStatus(String type, String status) throws Exception {
+		try (var in = CosmeticsServiceTest.class.getResourceAsStream("/cosmetics-seed/seed.json")) {
+			var items = com.google.gson.JsonParser.parseString(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8))
+					.getAsJsonObject().getAsJsonArray("items");
+			for (var e : items) {
+				var item = e.getAsJsonObject();
+				if (type.equals(item.get("type").getAsString()) && item.has("status") && status.equals(item.get("status").getAsString())) {
+					return item.get("id").getAsString();
+				}
+			}
+		}
+		throw new AssertionError("the seed has no " + status + " " + type);
 	}
 
 	@Test

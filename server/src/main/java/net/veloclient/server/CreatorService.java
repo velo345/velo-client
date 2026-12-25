@@ -99,6 +99,11 @@ final class CreatorService {
 		return creators;
 	}
 
+	/** The creators' channel links (the home page's video feed lists their Velo videos). */
+	List<String> channels() {
+		return creators.stream().map(Creator::channel).toList();
+	}
+
 	/** Replaces the list (owner). Creators that are new get looked up right away. */
 	void setCreators(List<Creator> list) throws ApiError {
 		List<Creator> clean = new ArrayList<>();

@@ -83,23 +83,99 @@ public final class GuiCellMaskList<E> extends ArrayList<E> {
 	}
 
 	private void include(Object element) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*// 1.21.1: no GUI render state elements to mask
 		*///?} else if <26.1 {
 		if (element instanceof net.minecraft.client.gui.render.state.GuiElementRenderState state) {
 			net.minecraft.client.gui.ScreenRect bounds = state.bounds();
 			if (bounds != null) {
 				mask |= cells(bounds.getLeft(), bounds.getTop(), bounds.getRight(), bounds.getBottom());
+				record(bounds.getLeft(), bounds.getTop(), bounds.getRight(), bounds.getBottom());
+			} else {
+				record(Integer.MAX_VALUE, 0, Integer.MIN_VALUE, 0);
 			}
+		} else {
+			rectsBroken = true;
 		}
 		//?} else {
 		/*if (element instanceof net.minecraft.client.renderer.state.gui.ScreenArea area) {
 			net.minecraft.client.gui.navigation.ScreenRectangle bounds = area.bounds();
 			if (bounds != null) {
 				mask |= cells(bounds.left(), bounds.top(), bounds.right(), bounds.bottom());
+				record(bounds.left(), bounds.top(), bounds.right(), bounds.bottom());
+			} else {
+				record(Integer.MAX_VALUE, 0, Integer.MIN_VALUE, 0);
 			}
+		} else {
+			rectsBroken = true;
 		}
 		*///?}
+	}
+
+	// ---- the element rectangles as plain ints (see anyIntersect) ----
+
+	private static final boolean RECTS = !Boolean.getBoolean("velo.noGuiLayerRects");
+	/** {@code -Dvelo.perfAB=layerrects}: vanilla's scan in the odd seconds, for the in-run A/B. */
+	private static final boolean AB = PerfAB.listed("layerrects");
+	// grown on the first element: vanilla makes a fresh list per GUI node and element kind every frame, and an eager
+	// 64-int array per list was 3.7% of the render thread's garbage at a busy spawn (2026-12-15)
+	private static final int[] NO_RECTS = new int[0];
+	private int[] rects = NO_RECTS;
+	private int rectCount;
+	private boolean rectsBroken;
+
+	/** One element's rectangle, in the order the element was added; an element without bounds gets one that never intersects. */
+	private void record(int left, int top, int right, int bottom) {
+		if (rectsBroken || rectCount * 4 + 4 > rects.length && rects.length >= 1 << 20) {
+			rectsBroken = true;
+			return;
+		}
+		if (rectCount * 4 + 4 > rects.length) {
+			rects = java.util.Arrays.copyOf(rects, Math.max(16, rects.length * 2));
+		}
+		int at = rectCount++ * 4;
+		rects[at] = left;
+		rects[at + 1] = top;
+		rects[at + 2] = right;
+		rects[at + 3] = bottom;
+	}
+
+	/**
+	 * Whether any element intersects {@code query} - vanilla's answer (strict overlap, elements without bounds never), but
+	 * read off the remembered ints instead of asking every element for its bounds record: with a long tab list or chat the
+	 * "maybe" of the cell mask still left a few hundred of those calls per new element. Moved, replaced or removed
+	 * elements (never happens in a frame's GUI state) fall back to vanilla's scan.
+	 *
+	 * @return 1 = yes, 0 = no, -1 = ask the game
+	 */
+	//? if <1.21.5 {
+	/*public int anyIntersect(Object query) {
+		return -1;
+	}
+	*///?} else if <26.1 {
+	public int anyIntersect(net.minecraft.client.gui.ScreenRect query) {
+		return anyIntersect(query.getLeft(), query.getTop(), query.getRight(), query.getBottom());
+	}
+	//?} else {
+	/*public int anyIntersect(net.minecraft.client.gui.navigation.ScreenRectangle query) {
+		return anyIntersect(query.left(), query.top(), query.right(), query.bottom());
+	}
+	*///?}
+
+	private int anyIntersect(int ql, int qt, int qr, int qb) {
+		if (!mayIntersect(ql, qt, qr, qb)) {
+			return 0;
+		}
+		if (rectsBroken || !RECTS || rectCount != size() || AB && PerfAB.offPhase) {
+			return -1;
+		}
+		int[] r = rects;
+		for (int at = 0, end = rectCount * 4; at < end; at += 4) {
+			if (r[at] < qr && r[at + 2] > ql && r[at + 1] < qb && r[at + 3] > qt) {
+				return 1;
+			}
+		}
+		return 0;
 	}
 
 	@Override
@@ -109,15 +185,41 @@ public final class GuiCellMaskList<E> extends ArrayList<E> {
 	}
 
 	@Override
+	public E set(int index, E element) {
+		rectsBroken = true;
+		include(element);
+		return super.set(index, element);
+	}
+
+	@Override
 	public void add(int index, E element) {
+		rectsBroken = true;
 		include(element);
 		super.add(index, element);
 	}
 
 	@Override
-	public E set(int index, E element) {
-		include(element);
-		return super.set(index, element);
+	public E remove(int index) {
+		rectsBroken = true;
+		return super.remove(index);
+	}
+
+	@Override
+	public boolean remove(Object element) {
+		rectsBroken = true;
+		return super.remove(element);
+	}
+
+	@Override
+	public boolean removeIf(java.util.function.Predicate<? super E> filter) {
+		rectsBroken = true;
+		return super.removeIf(filter);
+	}
+
+	@Override
+	public void clear() {
+		rectsBroken = true;
+		super.clear();
 	}
 
 	@Override

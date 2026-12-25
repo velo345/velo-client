@@ -1,0 +1,39 @@
+{
+	"providers": [
+		{
+			"type": "bitmap",
+			"file": "velo-client:font/voice_speaking.png",
+			"ascent": 7,
+			"height": 8,
+			"chars": [""]
+		},
+		{
+			"type": "bitmap",
+			"file": "velo-client:font/voice_muted.png",
+			"ascent": 7,
+			"height": 8,
+			"chars": [""]
+		},
+		{
+			"type": "bitmap",
+			"file": "velo-client:font/voice_deafened.png",
+			"ascent": 7,
+			"height": 8,
+			"chars": [""]
+		},
+		{
+			"type": "bitmap",
+			"file": "velo-client:font/voice_nomic.png",
+			"ascent": 7,
+			"height": 8,
+			"chars": [""]
+		},
+		{
+			"type": "bitmap",
+			"file": "velo-client:font/voice_live.png",
+			"ascent": 7,
+			"height": 8,
+			"chars": [""]
+		}
+	]
+}

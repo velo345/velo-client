@@ -81,16 +81,28 @@ public final class PackLibraryScreen extends VeloWindow {
 	private String status = "";
 	private long statusAt;
 
+	/** The same library for shader packs: they go into the shaderpacks folder. */
+	private final boolean shaders;
+
 	public PackLibraryScreen(Screen parent) {
-		super(Text.literal("Pack Library"), 860, 500);
+		this(parent, false);
+	}
+
+	public PackLibraryScreen(Screen parent, boolean shaders) {
+		super(Text.literal(shaders ? "Shader Library" : "Pack Library"), 860, 500);
+		this.shaders = shaders;
 		returnTo(parent);
+	}
+
+	private Path targetDir() {
+		return shaders ? net.veloclient.velo.client.gui.shaders.ShaderPackSelection.folder() : PackBridge.packDir();
 	}
 
 	@Override
 	protected void layoutContent() {
 		this.clearChildren();
 		search = new TextFieldWidget(this.textRenderer, contentX() + 22, contentY() + 6, searchWidth() - 28, 12, Text.literal("Search"));
-		search.setPlaceholder(VeloUi.placeholder("Search Modrinth resource packs"));
+		search.setPlaceholder(VeloUi.placeholder(shaders ? "Search Modrinth shader packs" : "Search Modrinth resource packs"));
 		search.setDrawsBackground(false);
 		search.setText(query);
 		search.setChangedListener(v -> {
@@ -123,7 +135,9 @@ public final class PackLibraryScreen extends VeloWindow {
 		String sortKey = SORTS[sort];
 		WORK.execute(() -> {
 			try {
-				String facets = "[[\"project_type:resourcepack\"]" + (version.isBlank() ? "" : ",[\"versions:" + version + "\"]") + "]";
+				// shader packs aren't tied to a game version the way their listing suggests, so none are filtered out
+				String facets = shaders ? "[[\"project_type:shader\"]]"
+						: "[[\"project_type:resourcepack\"]" + (version.isBlank() ? "" : ",[\"versions:" + version + "\"]") + "]";
 				String url = API + "/search?limit=" + PAGE + "&offset=" + offset + "&index=" + sortKey + "&facets=" + enc(facets)
 						+ (text.isEmpty() ? "" : "&query=" + enc(text));
 				JsonObject json = JsonParser.parseString(get(url)).getAsJsonObject();
@@ -175,7 +189,7 @@ public final class PackLibraryScreen extends VeloWindow {
 				if (!name.toLowerCase(Locale.ROOT).endsWith(".zip")) {
 					throw new IllegalStateException("not a .zip pack");
 				}
-				Path dir = PackBridge.packDir();
+				Path dir = targetDir();
 				Files.createDirectories(dir);
 				Path target = dir.resolve(name);
 				if (!Files.exists(target)) {
@@ -184,7 +198,7 @@ public final class PackLibraryScreen extends VeloWindow {
 					Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
 				}
 				installState.put(hit.projectId(), "Installed");
-				this.client.execute(() -> setStatus(hit.title() + " installed - it's under Available in the pack list."));
+				this.client.execute(() -> setStatus(hit.title() + (shaders ? " installed - pick it in the shader list." : " installed - it's under Available in the pack list.")));
 			} catch (Exception e) {
 				installState.put(hit.projectId(), "Failed");
 				this.client.execute(() -> setStatus("Couldn't install " + hit.title() + ": " + e.getMessage()));
@@ -283,7 +297,7 @@ public final class PackLibraryScreen extends VeloWindow {
 			startSearch(false);
 		}));
 		hits.add(PackUi.button(context, bx - 98, y + 3, 92, 18, "Open folder", 0, true, mouseX, mouseY,
-				() -> net.veloclient.velo.client.gui.FileManagerOpener.open(PackBridge.packDir().toFile(), this::setStatus)));
+				() -> net.veloclient.velo.client.gui.FileManagerOpener.open(targetDir().toFile(), this::setStatus)));
 
 		int top = y + 34;
 		int listBottom = bottom - 28;
@@ -325,6 +339,7 @@ public final class PackLibraryScreen extends VeloWindow {
 		}
 
 		String hint = !status.isEmpty() && System.currentTimeMillis() - statusAt < 8000 ? status
+				: shaders ? "Shader packs from Modrinth."
 				: "Resource packs from Modrinth for " + net.veloclient.velo.client.util.ClientCompat.minecraftVersion()
 						+ " - Install puts them in your pack list.";
 		MenuKit.text(context, this.textRenderer, MenuKit.ui(VeloUi.trim(hint, w - 110)), x, bottom - 13, MenuKit.TEXT_3);

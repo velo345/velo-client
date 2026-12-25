@@ -22,24 +22,100 @@ function el(tag, attrs, ...children) {
 }
 window.velo = { el, $, $$ };
 
-// ---- Navigation ----
-const nav = $("#nav");
+// ---- One frame loop for the whole site ----
+// Scroll effects register with velo.onFrame(fn); they run in a single requestAnimationFrame after a scroll or resize.
 // The page height comes from a ResizeObserver (called after layout, so reading it there is free) - reading scrollHeight
 // in the scroll handler or a rAF forced a layout of its own (PageSpeed "forced reflow").
-let maxScroll = 0;
-const onScroll = () => {
-	const y = scrollY;
-	nav && nav.classList.toggle("scrolled", y > 8);
-	document.documentElement.style.setProperty("--p", maxScroll > 0 ? Math.min(1, y / maxScroll) : 0);
+const nav = $("#nav");
+const progress = $(".scroll-progress");
+const frameFns = [];
+let maxScroll = 0, dirty = true, raf = 0, worldOn = false, lastWorld = 0;
+const tick = () => {
+	raf = 0;
+	if (dirty) {
+		dirty = false;
+		const y = scrollY;
+		for (const fn of frameFns) fn(y);
+	}
+	if (worldOn && drawWorld) {
+		const now = performance.now();
+		if (now - lastWorld > 32) { lastWorld = now; drawWorld(); } // ~30 fps is plenty for a drifting grid
+		raf = requestAnimationFrame(tick);
+	}
 };
-addEventListener("scroll", onScroll, { passive: true });
+const kick = () => { dirty = true; if (!raf) raf = requestAnimationFrame(tick); };
+window.velo.onFrame = (fn) => { frameFns.push(fn); kick(); };
+window.velo.kick = kick;
+addEventListener("scroll", kick, { passive: true });
+addEventListener("resize", kick);
+let navScrolled = null;
+// The pill sits under the sale bar until the page scrolls; the bar wraps to more lines on phones.
+const saleBar = $(".sale-bar");
+if (saleBar && nav) {
+	const fit = () => nav.style.setProperty("--sale-h", `${saleBar.offsetHeight}px`);
+	fit();
+	addEventListener("resize", fit);
+}
+frameFns.push((y) => {
+	const s = y > 8;
+	if (nav && s !== navScrolled) { navScrolled = s; nav.classList.toggle("scrolled", s); }
+	if (progress) progress.style.transform = `scaleX(${maxScroll > 0 ? Math.min(1, y / maxScroll) : 0})`;
+});
 if ("ResizeObserver" in window) {
 	new ResizeObserver((entries) => {
 		const box = entries[0].borderBoxSize && entries[0].borderBoxSize[0];
 		maxScroll = (box ? box.blockSize : entries[0].contentRect.height) - innerHeight;
-		onScroll();
+		kick();
 	}).observe(document.body);
 }
+
+// ---- Backdrop on every page: a fine dot grid that drifts with the scroll, a slow soft light wave passing through it, and the
+// dots near the cursor brighten, grow a little and turn Velo red. One canvas (DPR <= 2), ~30 fps, nothing when hidden. ----
+let drawWorld = null;
+(() => {
+	const c = $("[data-px]");
+	if (!c || !c.getContext) return;
+	const x = c.getContext("2d");
+	const G = 26;
+	let W = 0, H = 0, T = 0, mx = -1e4, my = -1e4, tx = -1e4, ty = -1e4;
+	const size = () => {
+		const dpr = Math.min(2, devicePixelRatio || 1);
+		W = innerWidth; H = innerHeight;
+		c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+		x.setTransform(dpr, 0, 0, dpr, 0, 0);
+	};
+	if (finePointer) {
+		addEventListener("pointermove", (e) => { tx = e.clientX; ty = e.clientY; }, { passive: true });
+		document.addEventListener("pointerleave", () => { tx = ty = -1e4; });
+	}
+	drawWorld = () => {
+		mx += (tx - mx) * 0.18;
+		my += (ty - my) * 0.18;
+		if (Math.abs(tx - mx) > 4000) { mx = tx; my = ty; }
+		x.clearRect(0, 0, W, H);
+		const sy = scrollY, off = (sy * 0.3) % G, t = T * 0.012;
+		let last = "";
+		for (let y = -off; y < H + G; y += G) {
+			for (let i = G / 2; i < W; i += G) {
+				const wave = Math.pow(Math.max(0, Math.sin((i * 0.6 + y + sy * 0.3) * 0.004 - t)), 6) * 0.08;
+				const dx = i - mx, dy = y - my;
+				const n = dx * dx + dy * dy < 36100 ? Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) / 190) : 0;
+				const a = (0.11 + wave + n * n * 0.6).toFixed(2);
+				const style = n > 0.02 ? `rgba(255,${Math.round(255 - n * 215)},${Math.round(255 - n * 212)},${a})` : `rgba(255,255,255,${a})`;
+				if (style !== last) { x.fillStyle = style; last = style; }
+				const s = 1.6 + n * 1.4;
+				x.fillRect(i - s / 2, y - s / 2, s, s);
+			}
+		}
+		if (!reduceMotion) T++;
+	};
+	size();
+	addEventListener("resize", () => { size(); drawWorld(); });
+	drawWorld();
+	if (reduceMotion) frameFns.push(() => drawWorld()); // still: follows the scroll only
+	else { worldOn = true; kick(); }
+})();
+
 const toggle = $(".nav-toggle");
 if (toggle) {
 	toggle.addEventListener("click", () => {
@@ -528,7 +604,7 @@ function liveArt(dir, name, alt, always) {
 
 function cosmeticArt(item, k = 12, draggable = false) {
 	if (item.type === "emote") return emoteFigure(item);
-	if (item.type === "pet") return petArt(item, draggable);
+	if (item.type === "pet" || item.type === "shield") return petArt(item, draggable);   // shields ship the same turntable sheet
 	// Cards get the small "card" art (768 px, ~1 MB) when there is one - the full 2048 px GIF (~8 MB, 40 frames) per card made
 	// the cloak pages crawl; the detail view (draggable) still shows the full art.
 	if (item.type === "cape" && item.files && item.files.gif) return cape3d(fileUrl(!draggable && item.files.card ? item.files.card : item.files.gif), k, draggable);
@@ -563,6 +639,22 @@ window.velo.headUrl = (who) => `${API}/v1/skins/${encodeURIComponent(who)}/head.
 window.velo.skinUrl = (who) => `${API}/v1/skins/${encodeURIComponent(who)}/skin.png`;
 window.velo.skinMeta = (who) => fetch(`${API}/v1/skins/${encodeURIComponent(who)}/meta`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
+// ---- Signing in with Microsoft (Store, Advent calendar, Library) ----
+// The server makes the Microsoft link (state + PKCE stay on the server); this browser keeps the state so the callback page can
+// tell the answer is for a sign-in it started itself. Microsoft sends the browser back to /auth/microsoft/callback.
+window.velo.microsoftEnabled = () => fetch(`${API}/v1/web/microsoft/config`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : { enabled: false }))
+	.then((c) => !!c.enabled).catch(() => false);
+window.velo.signInMicrosoft = async (returnTo) => {
+	const back = returnTo || location.pathname + location.search + location.hash;
+	const res = await fetch(`${API}/v1/web/microsoft/start`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+		body: JSON.stringify({ returnTo: back.replace(/#signin$/, "") }), credentials: "omit", cache: "no-store" });
+	const data = await res.json().catch(() => ({}));
+	if (!res.ok || !data.url) throw new Error(data.error || "Microsoft sign-in isn't available right now - try again in a moment.");
+	// localStorage (not sessionStorage): phones sometimes come back from Microsoft in a new tab. Ten minutes, like the server's.
+	try { localStorage.setItem("velo.ms.state", JSON.stringify({ state: data.state, until: Date.now() + 600000 })); } catch (e) { /* the callback then asks to start again */ }
+	location.assign(data.url);
+};
+
 // ---- R-Shift showcase leans towards the pointer ----
 $$(".tilt-big").forEach((frame) => {
 	if (!finePointer || reduceMotion) return;
@@ -575,35 +667,9 @@ $$(".tilt-big").forEach((frame) => {
 	host.addEventListener("pointerleave", () => { host.style.removeProperty("--try"); host.style.removeProperty("--trx"); });
 });
 
-// ---- Countdown to Velo Client 1.0 (out of beta) ----
-$$("[data-launch]").forEach((box) => {
-	const at = Date.parse(box.dataset.launch);
-	if (!at) return;
-	const set = (k, v) => { const n = box.querySelector(`[data-lc="${k}"]`); if (n) n.textContent = v; };
-	const tick = () => {
-		const left = at - Date.now();
-		if (left <= 0) {
-			box.classList.add("done");
-			box.querySelector("[data-lc-label]").textContent = "Velo Client 1.0 is here";
-			box.querySelector("[data-lc-units]").hidden = true;
-			box.querySelector("[data-lc-note]").textContent = "Out of beta - download it free.";
-			return false;
-		}
-		const s = Math.floor(left / 1000);
-		set("d", Math.floor(s / 86400));
-		set("h", String(Math.floor(s / 3600) % 24).padStart(2, "0"));
-		set("m", String(Math.floor(s / 60) % 60).padStart(2, "0"));
-		set("s", String(s % 60).padStart(2, "0"));
-		return true;
-	};
-	if (tick()) {
-		const id = setInterval(() => { if (!tick()) clearInterval(id); }, 1000);
-	}
-});
-
-// ---- Launch week gift: hidden once the server says the offer is over ----
+// ---- Welcome coins for new players: hidden once the server says the offer is over ----
 (async () => {
-	const boxes = $$("[data-launch-gift], .lc-gift");
+	const boxes = $$("[data-launch-gift]");
 	if (!boxes.length) return;
 	try {
 		const r = await fetch(`${API}/v1/store/catalog`);
@@ -612,3 +678,211 @@ $$("[data-launch]").forEach((box) => {
 		if (!cat.launchBonus) boxes.forEach((b) => (b.hidden = true));
 	} catch (e) { /* offline: keep the static text */ }
 })();
+
+// ---- Closing CTA + footer wordmark: rise in with the scroll (transform/opacity only, geometry cached on resize) ----
+(() => {
+	const cta = $("[data-cta]");
+	const bg = $("[data-cta-bg]");
+	const inner = $("[data-cta-in]");
+	const word = $("[data-footer-word]");
+	// A red glow follows the pointer inside the letters.
+	if (word && finePointer) {
+		word.addEventListener("pointermove", (e) => {
+			const r = word.getBoundingClientRect();
+			word.style.setProperty("--mx", `${(e.clientX - r.left).toFixed(0)}px`);
+			word.style.setProperty("--my", `${(e.clientY - r.top).toFixed(0)}px`);
+		}, { passive: true });
+		word.addEventListener("pointerleave", () => word.style.setProperty("--mx", "-999px"));
+	}
+	if (reduceMotion) { if (word) word.style.transform = "none"; return; }
+	let ctaTop = 0, ctaH = 1, wordTop = 0, docH = 0;
+	const measure = () => {
+		const y = scrollY;
+		if (cta) { const r = cta.getBoundingClientRect(); ctaTop = r.top + y; ctaH = r.height || 1; }
+		if (word) wordTop = word.parentNode.getBoundingClientRect().top + y;
+		docH = document.documentElement.scrollHeight;
+	};
+	measure();
+	if ("ResizeObserver" in window) new ResizeObserver(() => { measure(); kick(); }).observe(document.body);
+	else addEventListener("resize", measure);
+	const cl = (v) => Math.max(0, Math.min(1, v));
+	window.velo.onFrame((y) => {
+		const vh = innerHeight;
+		if (cta && ctaH > 1) {
+			const k = cl((y + vh - ctaTop) / (ctaH * 0.9));
+			if (bg) { bg.style.opacity = (0.15 + k * 0.6).toFixed(3); bg.style.transform = `scale(${(1.25 - k * 0.25).toFixed(4)})`; }
+			if (inner) inner.style.transform = `translate3d(0,${((1 - k) * 80).toFixed(1)}px,0)`;
+		}
+		if (word) {
+			const f = cl((y + vh - wordTop) / Math.max(1, Math.min(docH - wordTop, vh * 0.6)));
+			word.style.transform = `translate3d(0,${((1 - f) * 40).toFixed(1)}%,0)`;
+		}
+	});
+})();
+
+// ---- Download buttons that pick the visitor's system ([data-dl-auto]) ----
+(() => {
+	let ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "";
+	ua = ua.toLowerCase();
+	const os = /mac|iphone|ipad/.test(ua) ? "mac" : /linux|x11|cros/.test(ua) && !/android/.test(ua) ? "linux" : "win";
+	document.documentElement.dataset.os = os; // CSS hides the detected system from the "other systems" choices
+	$$("[data-dl-auto]").forEach((a) => {
+		const href = a.getAttribute(`data-dl-${os}`);
+		if (href) a.href = href;
+		a.setAttribute("data-download", os === "win" ? "windows" : os);
+		const label = a.querySelector("[data-dl-label]");
+		if (label) label.textContent = `Download for ${os === "mac" ? "macOS" : os === "linux" ? "Linux" : "Windows"}`;
+	});
+})();
+
+// ---- Windows download: the download starts as usual, and a short guide opens for when Smart App Control blocks the
+// installer (the owner's 16 s screen recording, muted, looping). Every link to a Windows .exe gets it. ----
+(() => {
+	let dlg = null;
+	const build = () => {
+		const video = el("video", { class: "sac-video", muted: true, loop: true, playsinline: true, controls: true, preload: "metadata",
+			poster: "/assets/guides/smart-app-control-poster.webp", width: "1280", height: "720", "aria-label": "Turning off Smart App Control in Windows Security" },
+		el("source", { src: "/assets/guides/smart-app-control.webm", type: "video/webm" }),
+		el("source", { src: "/assets/guides/smart-app-control.mp4", type: "video/mp4" }));
+		video.muted = true;
+		const again = el("a", { class: "btn btn-sm", href: "#" }, "Download again");
+		const close = () => dlg.close();
+		dlg = el("dialog", { class: "sac", "aria-labelledby": "sac-h" },
+			el("button", { type: "button", class: "sac-x", "aria-label": "Close", onclick: close }, "×"),
+			el("div", { class: "sac-copy" },
+				el("span", { class: "eyebrow" }, "Your download has started"),
+				el("h2", { id: "sac-h" }, "Windows blocked the installer?"),
+				el("p", {}, "Smart App Control on Windows 11 can stop new apps that aren't in Microsoft's list yet. If it blocks Velo Client, switch it off like in the video:"),
+				el("ol", { class: "sac-steps" },
+					el("li", {}, el("span", {}, "Open ", el("b", {}, "Windows Security"), " from the Start menu.")),
+					el("li", {}, el("span", {}, el("b", {}, "App & browser control"), " → ", el("b", {}, "Smart App Control settings"), ".")),
+					el("li", {}, el("span", {}, "Choose ", el("b", {}, "Off"), " and confirm with ", el("b", {}, "Yes"), ".")),
+					el("li", {}, el("span", {}, "Run the installer again."))),
+				el("p", { class: "sac-note" }, "Velo Client is open source and every release is scanned on ", el("a", { href: "/#safety" }, "VirusTotal"), "."),
+				el("div", { class: "sac-acts" }, el("button", { type: "button", class: "btn btn-primary btn-sm", onclick: close }, "Got it"), again)),
+			el("div", { class: "sac-media" }, video));
+		dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); }); // the backdrop
+		dlg.addEventListener("close", () => { video.pause(); document.documentElement.classList.remove("sac-open"); });
+		dlg._again = again;
+		dlg._video = video;
+		document.body.append(dlg);
+	};
+	document.addEventListener("click", (e) => {
+		const a = e.target.closest && e.target.closest("a[href]");
+		if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		if (!/\.exe(?:$|[?#])/i.test(a.href) || (dlg && dlg.contains(a))) return;
+		// let the navigation start the download first, then show the guide
+		setTimeout(() => {
+			if (!dlg) build();
+			dlg._again.href = a.href;
+			if (dlg.open) return;
+			dlg.showModal();
+			document.documentElement.classList.add("sac-open");
+			if (!reduceMotion) dlg._video.play().catch(() => {});
+		}, 120);
+	});
+})();
+
+// ---- Zoom: [data-zoom] screenshots fly from their card to a large view; a click, Esc or Enter flies them back ----
+(() => {
+	const items = $$("[data-zoom]");
+	if (!items.length) return;
+	let openBox = null;
+	const open = (item) => {
+		if (openBox) return;
+		const src = item.tagName === "IMG" ? item : $("img", item);
+		if (!src) return;
+		const from = (item.querySelector(".m-shot") || src).getBoundingClientRect();
+		const box = el("div", { class: "zoom", role: "dialog", "aria-modal": "true", "aria-label": src.alt || "Screenshot" });
+		const img = el("img", { src: src.currentSrc || src.src, alt: src.alt || "" });
+		const cap = item.querySelector("figcaption");
+		const text = cap ? [...cap.children].map((n) => n.textContent.trim().replace(/\.$/, "")).join(": ") : src.alt || "";
+		box.append(img, el("p", {}, text));
+		document.body.append(box);
+		window.velo.lockScroll(true);
+		const ar = src.naturalWidth && src.naturalHeight ? src.naturalWidth / src.naturalHeight : from.width / from.height;
+		const W = Math.min(innerWidth * 0.92, innerHeight * 0.84 * ar);
+		const H = W / ar;
+		const L = (innerWidth - W) / 2, T = (innerHeight - H) / 2 - 12;
+		Object.assign(img.style, { left: `${L}px`, top: `${T}px`, width: `${W}px`, height: `${H}px` });
+		const back = () => `translate(${from.left - L}px,${from.top - T}px) scale(${from.width / W},${from.height / H})`;
+		img.style.transform = back();
+		const full = item.getAttribute("data-full");
+		if (full) { const hi = new Image(); hi.onload = () => { img.src = full; }; hi.src = full; }
+		requestAnimationFrame(() => requestAnimationFrame(() => { box.classList.add("open"); img.style.transform = "none"; }));
+		const close = () => {
+			removeEventListener("keydown", key);
+			box.classList.remove("open");
+			img.style.transform = back();
+			window.velo.lockScroll(false);
+			setTimeout(() => { box.parentNode && box.parentNode.removeChild(box); openBox = null; item.focus({ preventScroll: true }); }, reduceMotion ? 0 : 480);
+		};
+		const key = (e) => { if (e.key === "Escape" || e.key === "Enter" || e.key === " ") { e.preventDefault(); close(); } };
+		box.addEventListener("click", close);
+		setTimeout(() => addEventListener("keydown", key), 0); // not the keydown that opened it
+		openBox = box;
+	};
+	items.forEach((item) => {
+		item.tabIndex = 0;
+		item.setAttribute("role", "button");
+		const label = item.querySelector("h3") || $("img", item);
+		if (label) item.setAttribute("aria-label", `Enlarge: ${label.textContent || label.alt || "screenshot"}`);
+		item.addEventListener("click", () => { if (!item.closest(".dragging")) open(item); });
+		item.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !openBox) { e.preventDefault(); open(item); } });
+	});
+})();
+
+// ---- Smooth wheel scrolling (desktop mouse wheels only): each notch glides to its target with an expo-out curve (~1.1 s).
+// Trackpads and touch keep their own native momentum; reduced motion keeps the plain scroll. The page really scrolls
+// (window.scrollTo), so every scroll-linked effect reads the smoothed position in the same frame loop. ----
+(() => {
+	if (reduceMotion || !finePointer) return;
+	const DURATION = 1100;
+	let from = 0, to = 0, start = 0, running = false, lastSet = -1;
+	const maxY = () => document.documentElement.scrollHeight - innerHeight;
+	const ease = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+	const stop = () => { running = false; };
+	const step = (now) => {
+		if (!running) return;
+		if (lastSet >= 0 && Math.abs(scrollY - lastSet) > 3) { running = false; return; } // something else scrolled (keys, anchors)
+		const t = Math.min(1, (now - start) / DURATION);
+		const y = Math.round(from + (to - from) * ease(t));
+		if (y !== Math.round(scrollY)) window.scrollTo({ top: y, behavior: "instant" });
+		lastSet = scrollY;
+		if (t < 1) requestAnimationFrame(step); else running = false;
+	};
+	// A real mouse wheel: line mode, or big integer steps with nothing sideways. Trackpads send small fractional deltas.
+	const isWheel = (e) => e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+	// Anything under the pointer that scrolls by itself keeps the wheel (rails, dialogs, the video row's sideways wheel).
+	const scrollsItself = (node, dy) => {
+		for (let n = node; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+			if (n.matches && n.matches("[role=dialog], dialog, .zoom, .m-vbox, textarea, select, [data-native-scroll]")) return true;
+			const st = getComputedStyle(n);
+			if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 1) {
+				if ((dy > 0 && n.scrollTop < n.scrollHeight - n.clientHeight - 1) || (dy < 0 && n.scrollTop > 0)) return true;
+			}
+		}
+		return false;
+	};
+	addEventListener("wheel", (e) => {
+		if (e.defaultPrevented || e.ctrlKey || e.shiftKey || e.metaKey || !isWheel(e)) return;
+		if (document.documentElement.classList.contains("scroll-locked")) { e.preventDefault(); return; }
+		const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+		if (scrollsItself(e.target, dy)) return;
+		e.preventDefault();
+		const base = running ? to : scrollY;
+		to = Math.max(0, Math.min(maxY(), base + dy));
+		from = scrollY;
+		start = performance.now();
+		lastSet = scrollY;
+		if (!running) { running = true; requestAnimationFrame(step); }
+	}, { passive: false });
+	for (const ev of ["keydown", "pointerdown", "touchstart"]) addEventListener(ev, stop, { passive: true });
+})();
+
+// Lightboxes lock the page scroll while open (window.velo.lockScroll(true/false)).
+window.velo.lockScroll = (on) => {
+	const r = document.documentElement;
+	r.classList.toggle("scroll-locked", on);
+	r.style.overflow = on ? "hidden" : "";
+};

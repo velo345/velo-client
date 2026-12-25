@@ -58,7 +58,7 @@ public final class TabNames {
 			Object[] row = rowFor(text);
 			if (row != null) {
 				int width = textRenderer.getWidth((Text) row[0]);
-				return (Boolean) row[1] ? width + badgeShift((Integer) row[2]) : width;
+				return (Boolean) row[1] ? width + badgeShift((int[]) row[2]) : width;
 			}
 		}
 		//? if <26.1 {
@@ -68,8 +68,8 @@ public final class TabNames {
 		*///?}
 	}
 
-	public static int badgeShift(int kind) {
-		return VeloBadge.width(kind) + 3;
+	public static int badgeShift(int[] kinds) {
+		return VeloBadge.width(kinds) + 3;
 	}
 
 	/** Room for the name drawn at {@code x}: up to where the score column (then the ping) begins. */
@@ -105,7 +105,7 @@ public final class TabNames {
 		return new int[] {left, right};
 	}
 
-	/** {styled name, Velo user?, badge kind (VeloBadge.NORMAL/PLUS/OG)} for a tab row, cached per row text (null without a player). */
+	/** {styled name, Velo user?, badge kinds (int[], see VeloBadge)} for a tab row, cached per row text (null without a player). */
 	public static Object[] rowFor(Text text) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.player == null) {
@@ -118,13 +118,19 @@ public final class TabNames {
 			String plain = tagged.getString();
 			String own = client.player.getGameProfile().name();
 			boolean known = VeloBadge.isKnownVeloName(plain, own);
-			row = new Object[] {tagged, known, known ? VeloBadge.kind(plain, own) : VeloBadge.NORMAL};
+			row = new Object[] {tagged, known, known ? VeloBadge.kinds(plain, own) : new int[0]};
 			net.veloclient.velo.client.util.TabListCache.storeRow(text, row);
 		}
 		return row;
 	}
 
 	/** Draws {@code text} at x/y, cut with "…" to {@code room} pixels. */
+	/** The tab list's own name draw call (PlayerListHudMixin passes the wrapped original through this). */
+	@FunctionalInterface
+	public interface NameDraw {
+		void draw(net.minecraft.client.gui.DrawContext context, Text text, int x, int y, int color);
+	}
+
 	public static void draw(net.minecraft.client.gui.DrawContext context, TextRenderer textRenderer, Text text, int x, int y, int color, int room) {
 		if (room == Integer.MAX_VALUE || textRenderer.getWidth(text) <= room) {
 			context.drawTextWithShadow(textRenderer, text, x, y, color);

@@ -155,6 +155,39 @@ public final class LocalCape {
 		return library;
 	}
 
+	/**
+	 * Puts a Store cloak you own into the library, in the same bundle format as the modern client, so it can be worn
+	 * here, in the launcher and in newer versions. Does nothing when it's already there. Background thread only.
+	 */
+	public static synchronized void importStore(String itemId, String name, byte[] art) throws IOException {
+		lastScan = 0;
+		libraryStamp = -1;
+		if (bySourceItem(itemId) != null || art == null || art.length < 4) {
+			return;
+		}
+		String id = java.util.UUID.randomUUID().toString();
+		Path dir = VeloPaths.capes();
+		Files.createDirectories(dir);
+		JsonObject meta = new JsonObject();
+		meta.addProperty("id", id);
+		meta.addProperty("name", name);
+		meta.addProperty("sourceItemId", itemId);
+		meta.addProperty("custom", false);
+		Path tmp = Files.createTempFile(dir, "import", ".tmp");
+		try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(tmp))) {
+			zip.putNextEntry(new ZipEntry(art[0] == 'G' ? "frames.gif" : "texture.png"));
+			zip.write(art);
+			zip.closeEntry();
+			zip.putNextEntry(new ZipEntry("meta.json"));
+			zip.write(meta.toString().getBytes(StandardCharsets.UTF_8));
+			zip.closeEntry();
+		}
+		String file = name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9_-]+", "-") + "-" + id.substring(0, 8) + ".velocape";
+		Files.move(tmp, dir.resolve(file), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+		lastScan = 0;
+		libraryStamp = -1;
+	}
+
 	/** The picture of a bundle: frames.gif (animated) or texture.png. */
 	public static byte[] art(Bundle bundle) throws IOException {
 		byte[] gif = entry(bundle.file(), "frames.gif");

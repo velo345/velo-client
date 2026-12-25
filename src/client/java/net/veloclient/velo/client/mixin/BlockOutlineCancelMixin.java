@@ -36,7 +36,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(WorldRenderer.class)
 public abstract class BlockOutlineCancelMixin {
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*@Inject(method = "drawBlockOutline", at = @At("HEAD"), cancellable = true)
 	*///?} else {
 	@Inject(method = "renderTargetBlockOutline", at = @At("HEAD"), cancellable = true)

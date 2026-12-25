@@ -21,7 +21,7 @@ import java.util.List;
  * or Equip, and how you wear it - size, speed, density and colour (its own colours, nine others or
  * rainbow). Settings are per aura and saved right away, so you can tune one before buying it.
  */
-public final class AuraDetailScreen extends VeloWindow {
+public final class AuraDetailScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private static final int PREVIEW_WIDTH = 230;
 	private static final int SWATCH = 14;
@@ -33,16 +33,15 @@ public final class AuraDetailScreen extends VeloWindow {
 	private int swatchY;
 
 	public AuraDetailScreen(Screen parent, AuraManager.AuraType type) {
-		super(Text.literal(type.name()), 600, 400);
+		super(parent, Text.literal(type.name()), 600, 400);
 		this.type = type;
-		returnTo(parent);
-		AuraManager.setPreview(type.id());
 		onClosed(AuraManager::clearPreview);
 	}
 
 	@Override
-	protected void layoutContent() {
+	protected void layoutPopup() {
 		this.clearChildren();
+		AuraManager.setPreview(type.id()); // after the page underneath dropped its try-ons
 		int x = contentX();
 		addDrawableChild(new EntityPreviewWidget(x, contentY(), PREVIEW_WIDTH, contentBottom() - contentY()).spin(16f, 160f));
 
@@ -161,8 +160,7 @@ public final class AuraDetailScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderPopupOver(DrawContext context, int mouseX, int mouseY, float delta) {
 		int ix = contentX() + PREVIEW_WIDTH + 16;
 		int iw = contentX() + contentWidth() - ix;
 		int y = contentY();

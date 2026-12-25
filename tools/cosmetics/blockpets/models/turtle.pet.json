@@ -1,0 +1,25 @@
+{
+	"id": "turtle",
+	"name": "Moss the Turtle",
+	"kind": "walk",
+	"gait": "waddle",
+	"scale": 0.62,
+	"leg": 2,
+	"stride": 24,
+	"steps": 2,
+	"wag": 8,
+	"nod": 12,
+	"accent": "#6fcf6a",
+	"follow": [
+		15,
+		0,
+		-16
+	],
+	"perch": [
+		6.6,
+		24,
+		-0.4
+	],
+	"price": 1900,
+	"description": "A cheerful block turtle under a mossy domed shell. Waddles after you at its own pace and dozes on your shoulder."
+}

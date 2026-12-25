@@ -593,6 +593,11 @@ public final class ModuleConfigScreen extends VeloWindow {
 		if (field instanceof ConfigField.HeaderField header) {
 			return new net.veloclient.velo.client.gui.widget.VeloSectionHeader(x, y + 10, width, 14, header.label().toUpperCase(java.util.Locale.ROOT));
 		}
+		if (field instanceof ConfigField.PickField pick) {
+			return new VeloValueRow(x, y + 2, width, 22, Text.literal(pick.label()), VeloValueRow.Kind.KEY,
+					() -> pick.place().getAsInt() > 0 ? Integer.toString(pick.place().getAsInt()) : "-", null,
+					b -> pick.toggle().run());
+		}
 		if (field instanceof ConfigField.ActionButtonField action) {
 			return new VeloButton(x, y + 3, width, 20, Text.literal(action.label()),
 					b -> action.action().run());
@@ -714,7 +719,7 @@ public final class ModuleConfigScreen extends VeloWindow {
 	private void renderDropdown(DrawContext context, int mouseX, int mouseY) {
 		int[] box = dropdownBox();
 		Theme theme = ThemeManager.active();
-		VeloDraw.shadow(context, box[0], box[1], box[2], box[3], 7, 10, 3, 0x66000000);
+		VeloDraw.shadow(context, box[0], box[1], box[2], box[3], 7, 3, 3, 0x66000000);
 		VeloDraw.fillRounded(context, box[0], box[1], box[2], box[3], 7, 0xF4141418);
 		VeloDraw.strokeRounded(context, box[0], box[1], box[2], box[3], 7, VeloStyle.border());
 		String current = dropdown.get().get();
@@ -758,7 +763,7 @@ public final class ModuleConfigScreen extends VeloWindow {
 			layoutContent();
 			return true;
 		}
-		if (dash != null && click.button() == 0) {
+		if (dash != null && click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT) {
 			for (int i = 0; i < navRects.length; i++) {
 				if (inside(navRects[i], click.x(), click.y())) {
 					selectSection(sections.get(i));
@@ -819,7 +824,7 @@ public final class ModuleConfigScreen extends VeloWindow {
 		// icon tile + name + category
 		int ty = y + 17;
 		boolean on = module.isEnabled();
-		VeloDraw.fillRounded(context, x, ty, 30, 30, 7, 0xFF1E1819);
+		VeloDraw.fillRounded(context, x, ty, 30, 30, 7, 0xFF26272B);
 		context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, ModuleIcons.textureFor(module.id()),
 				x + 7, ty + 7, 0f, 0f, 16, 16, 1024, 1024, 1024, 1024,
 				on ? net.veloclient.velo.client.gui.title.MenuKit.accentText() : 0xFF8E8384);
@@ -857,7 +862,7 @@ public final class ModuleConfigScreen extends VeloWindow {
 				ModulePreview.backdrop(context, box[0], box[1], box[2], box[3]);
 				ModulePreview.drawCrosshair(context, box[0], box[1], box[2], box[3]);
 			}
-			case PLAYER -> VeloDraw.fillRounded(context, box[0], box[1], box[2], box[3], 8, 0xFF141011);
+			case PLAYER -> VeloDraw.fillRounded(context, box[0], box[1], box[2], box[3], 8, 0xFF18191B);
 			case SCENE -> ModuleScenes.drawUnder(context, module, box[0], box[1], box[2], box[3]);
 			default -> {
 				// WORLD: the window has a hole here - the real game shows through; just frame it
@@ -893,8 +898,7 @@ public final class ModuleConfigScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderOverlayLayer(DrawContext context, int mouseX, int mouseY, float delta) {
 		if (previewKind == ModulePreview.Kind.SCENE && dropdown == null) {
 			int[] box = previewBox();
 			ModuleScenes.drawOver(context, module, box[0], box[1], box[2], box[3]);

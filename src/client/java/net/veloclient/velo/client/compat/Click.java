@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.compat;
 
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*/^* 1.21.1 stand-in for 1.21.9's mouse click event (only what Velo reads from it). ^/
 public record Click(double x, double y, int button) {
 

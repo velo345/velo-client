@@ -659,5 +659,173 @@ EMOTES += [
          collection=WINTER, desc="Too cold. Chattering teeth, breath clouds and one enormous sneeze.", tags=["winter", "troll"]),
 ]
 
+# ---------------------------------------------------------------- hand-keyed moves (author_moves.py)
+
+def move(name):
+    return ("move", name)
+
+
+GOLD = ["#ffd24a", "#ffffff"]
+DUST = ["#d9d2c4", "#bdb6a8"]
+
+
+def puff(t, at="feet", count=3):
+    return fx(t, "burst", at, "dust", DUST, count=count, speed=0.3, life=0.8, size=0.14)
+
+
+def applause(c):
+    out = []
+    period = c.duration / 8
+    for k in range(8):
+        t = k * period
+        loud = 0.42 if k % 4 == 0 else 0.34
+        out.append(snd(t, "slap", loud, 1.25 + 0.06 * (k % 3)))
+    return out
+
+
+def point_laugh(c):
+    out = [snd(0.4, "whoosh", 0.45, 1.3), fx(0.5, "text", "above", text="!", color="#ffd24a", size=0.22, life=0.7, speed=0.25)]
+    for start, n in ((1.2, 5), (2.5, 4)):
+        for i in range(n):
+            out.append(snd(start + 0.17 * i, "pop", 0.3, 1.5 - 0.06 * i))
+    for t in (1.55, 2.8):
+        out.append(fx(t, "burst", "head", "drop", ["#9fdcff", "#ffffff"], count=4, speed=1.0, life=0.6, size=0.07, gravity=4.0))
+    return out
+
+
+def defeat(c):
+    out = [snd(0.82, "stomp", 0.55, 0.9), puff(0.82, at_xyz(0.0, 0.05, 0.3), 5), snd(1.15, "sad_trombone", 0.8),
+           snd(2.92, "stomp", 0.4, 1.3), puff(2.92, at_xyz(-0.35, 0.05, 0.75), 4),
+           fx(2.92, "ring", at_xyz(-0.35, 0.02, 0.75), "ringfine", "#ffffff", count=0, speed=0.0, life=0.35, size=0.02, radius=0.7)]
+    for t in (1.7, 2.1, 3.2):
+        out.append(fx(t, "burst", "head", "drop", ["#9fdcff", "#ffffff"], count=2, speed=0.5, life=0.7, size=0.07, gravity=3.5))
+    return out
+
+
+def handstand(c):
+    return [snd(0.6, "whoosh", 0.5, 1.0), snd(1.2, "tap", 0.6, 0.8), puff(1.2, at_xyz(0.0, 0.05, 0.5), 3),
+            fx(1.3, "burst", "above", ["star", "sparkle"], GOLD, count=10, speed=1.3, life=0.7, size=0.07),
+            snd(2.95, "whoosh", 0.4, 0.9), snd(3.55, "stomp", 0.4, 1.1), puff(3.55, "feet", 4)]
+
+
+def silent(c):
+    return []
+
+
+def tpose(c):
+    out = []
+    for t in (0.0, c.duration / 2):
+        out.append(fx(t, "ring", "ground", "ringfine", "#ffffff", count=0, speed=0.0, life=1.2, size=0.02, radius=1.4))
+    out.append(fx(0, "orbit", "feet", "mote", ["#ffffff", "#cfd6e6"], count=4, speed=0.8, size=0.05, dur=c.duration, radius=0.9))
+    return out
+
+
+def zen(c):
+    calm = ["#9fe6ff", "#d6c4ff", "#ffffff"]
+    out = [fx(0, "orbit", "chest", ["glow", "mote"], calm, count=5, speed=0.7, size=0.07, dur=c.duration, radius=1.0),
+           fx(0, "fog", "ground", "smoke", ["#cfe4f5", "#e6dcff"], count=3, speed=0.15, life=2.4, size=0.24, dur=c.duration, radius=0.9)]
+    for t in c.on_beats(4):
+        out += [fx(t, "ring", "ground", "ringfine", "#bfe6ff", count=0, speed=0.0, life=1.4, size=0.02, radius=1.6),
+                snd(t, "chime", 0.18, 0.6)]
+    return out
+
+
+def air_guitar(c):
+    hot = ["#ff8a3c", "#ffd24a", "#ff4d6d"]
+    neck = at_xyz(-0.45, 1.25, 0.35)
+    out = []
+    for t in c.on_beats(2):
+        out.append(fx(t, "burst", neck, ["note", "notes"], hot, count=2, speed=0.7, life=1.0, size=0.11, gravity=-0.5))
+    out += [fx(8 * c.beat, "stream", neck, ["note", "notes"], hot, count=18, speed=0.9, life=0.9, size=0.1, dur=4 * c.beat),
+            fx(13 * c.beat, "burst", "rhand", "bolt", ["#ffe14d", "#ffffff"], count=4, speed=1.5, life=0.4, size=0.11),
+            fx(14 * c.beat, "burst", "rhand", "bolt", ["#ffe14d", "#ffffff"], count=6, speed=1.7, life=0.45, size=0.12),
+            fx(14 * c.beat, "ring", "ground", "ring", "#ff8a3c", count=12, speed=0.7, life=0.6, size=0.07, radius=1.8),
+            fx(14 * c.beat, "flash", "chest", "glow", "#ffb36b", size=0.7, life=0.35)]
+    return out
+
+
+def hype(c):
+    out = []
+    for k, t in enumerate(c.on_beats(1)):
+        out += [puff(t, "feet", 2), fx(t, "ring", "feet", "ringfine", "#ffffff", count=0, speed=0.0, life=0.3, size=0.02, radius=0.6)]
+        if k < 4:
+            out.append(fx(t + 0.5 * c.beat, "burst", "rhand", "star", GOLD, count=4, speed=1.4, life=0.4, size=0.07))
+    out += [fx(4 * c.beat, "confetti", "above", "square", PARTY, count=18, speed=3.2, life=1.8, size=0.06, spin=6)]
+    return out
+
+
+def jumping_jacks(c):
+    out = []
+    for t in c.on_beats(1):
+        out.append(puff(t, "feet", 2))
+    out.append(fx(3 * c.beat, "burst", "head", "drop", ["#9fdcff", "#ffffff"], count=2, speed=0.8, life=0.6, size=0.07, gravity=4.0))
+    return out
+
+
+EMOTES += [
+    dict(id="applause", name="Applause", src=[move("applause")], loop=True, events=applause, price=800, accent="#ffcf5c",
+         status="testing", desc="A proper round of applause. Loops until you move."),
+    dict(id="point_laugh", name="Point & Laugh", src=[move("point_laugh")], events=point_laugh, price=1100, accent="#ffb347",
+         status="testing", desc="Spot them, point - and fold up laughing.", tags=["troll"]),
+    dict(id="defeat", name="Defeated", src=[move("defeat")], events=defeat, price=1100, accent="#8fb4d8", status="testing",
+         desc="Down on your knees, a sad trombone, one fist into the floor. Why?!", tags=["troll"]),
+    dict(id="handstand", name="Handstand", src=[move("handstand")], events=handstand, price=1400, accent="#7dffb0",
+         status="testing", desc="Tip over onto your hands, scissor the legs, step back down."),
+    dict(id="tpose", name="T-Pose", src=[move("tpose")], loop=True, events=tpose, price=1200, accent="#ffffff", status="testing",
+         desc="Arms out. Dead still. Slowly turning, a little above the ground.", tags=["troll"]),
+    dict(id="zen", name="Zen", src=[move("zen")], loop=True, events=zen, price=1500, accent="#9fe6ff", status="testing",
+         music=music("Local Forecast - Elevator"), desc="Cross-legged in the air, rising and sinking with every breath."),
+    dict(id="air_guitar", name="Air Guitar", src=[move("air_guitar")], loop=True, events=air_guitar, price=1600, accent="#ff8a3c",
+         status="testing", music=music("Rocket Power"),
+         desc="Wide stance, head going, a leaned-back solo and two windmills.", tags=["dance"]),
+    dict(id="hype", name="Hype", src=[move("hype")], loop=True, events=hype, price=1500, accent="#ffd24a", status="testing",
+         music=music("Show Your Moves"), desc="Jump on every beat - fist in the air, then both arms up.", tags=["dance"]),
+    dict(id="jumping_jacks", name="Jumping Jacks", src=[move("jumping_jacks")], loop=True, events=jumping_jacks, price=900,
+         accent="#7dffb0", status="testing", music=music("Spazzmatica Polka"),
+         desc="Out and in, hands over the head. Warm-up before the fight."),
+]
+
+# ---------------------------------------------------------------- the owner's Blockbench dances (import_bbmodel.py)
+
+def bb(clip):
+    return ("bb", clip)
+
+
+def dance_floor(c):
+    """Footstep dust where a foot really lands, and a couple of notes drifting up every other bar."""
+    out = foley(c)
+    for k, t in enumerate(c.on_beats(8, 2)):
+        out.append(fx(t, "burst", "head", ["note", "notes"], PARTY[k % len(PARTY)], count=2, speed=0.55, life=1.1, size=0.11,
+                      gravity=-0.4))
+    return out
+
+
+# 2026-12-06: the owner's own choreographies, 24 / 32 beats each, stretched onto their track's beat (testing)
+for _id, _name, _clip, _beats, _track, _accent, _desc in (
+        ("flossing", "Floss", "floss", 24, "Pixel Peeker Polka - faster", "#ff4fd8",
+         "The classic, then down into a squat, with hops, turning, and up high."),
+        ("dab_groove", "Dab", "dab", 24, "Monkeys Spinning Monkeys", "#7cf4ff",
+         "Two-step, dab right, dab left, a double, a jump dab - face in the elbow every time."),
+        ("robot_dance", "Robot", "robot", 24, "Blipotron", "#9fe6ff",
+         "Arm isolations, the robot walk, a wave, ticking turns - power down and reboot."),
+        ("disco_fever", "Disco", "disco", 32, "Disco con Tutti", "#b47cff",
+         "Point up and down, roll the fists, hustle, spin into a V and raise the roof."),
+        ("arm_letters", "Arm Letters", "ymca", 32, "Future Cha Cha", "#ffd24a",
+         "Claps, step-touch and four big letters spelled out with your arms."),
+        ("floorwork", "Breakdance", "breakdance", 32, "Laser Groove", "#ff8a3c",
+         "Toprock, drop, a headspin with the legs in a V, freeze, footwork, and back up."),
+        ("moonwalk", "Moonwalk", "moonwalk", 32, "Getting it Done", "#e8e8f0",
+         "Glide backwards, spin, up on the toes, lean past the tipping point."),
+        ("zombie_dance", "Zombie Dance", "zombie", 32, "One-eyed Maestro", "#7fff5c",
+         "Claws out, head jerks, the shuffle and the rising claws."),
+        ("shoot_dance", "Shoot", "shoot", 24, "Reformat", "#5cff9d",
+         "Hop on one leg, kick the other, pump the arm - both sides, double time, dab to finish."),
+        ("trend_combo", "Trend Combo", "tiktok_combo", 32, "Raving Energy (faster)", "#ff4d6d",
+         "Arm swing, woah, swipe, hair flip, body wave, shimmy - every viral move in one."),
+        ("hero_jump", "Hero Jump", "superman", 24, "Desert of Lost Souls", "#4dc3ff",
+         "Crank it with hops, lean and rock - then fly: arms out, legs back, off the ground.")):
+    EMOTES.append(dict(id=_id, name=_name, src=[bb(_clip)], loop=True, beats=_beats, events=dance_floor, price=1500, accent=_accent,
+                       status="testing", music=music(_track), desc=_desc, tags=["dance"]))
+
 # wheel / Store order of the launch set
 ORDER = [e["id"] for e in EMOTES]

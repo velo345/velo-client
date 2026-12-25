@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""`cargo build` / `cargo run` for the gates: the same command line as cargo, but cargo itself is only asked when
+something the artifact depends on changed.
+
+  gate/lib/cargo-fast build -q -p velo-app
+  gate/lib/cargo-fast run -q -p velo-ui --example pixels -- out.bin     (= build, then run the produced binary)
+
+Why: every gate used to call cargo, and cargo's build lock makes everybody wait for whoever compiles right now,
+even when the gate's own binary is up to date. After a successful build this wrapper stores a stamp (the stat of
+the artifact and of every file its dep-info lists, plus Cargo.toml / Cargo.lock). When the stamp still matches, the
+artifact is used as it is - no cargo, no lock. Any difference (an edit, someone else rebuilt the file, another
+feature set, a new rustc) goes through the real cargo, so the result is always what `cargo build` would give.
+
+Anything this wrapper does not understand (`--workspace`, `--all-targets`, several -p, other sub-commands, ...) is
+handed to cargo untouched. Env: GATE_NO_FAST=1 = always plain cargo. GATE_TIMING_LOG (default
+~/.cache/velo-rs-gate/speed/timing.log) gets one JSON line per call (lock wait, compile time, skipped or not).
+CARGO_BUILD_JOBS defaults to 4 and CARGO_INCREMENTAL to 0 (AGENTS.md).
+"""
+import fcntl, hashlib, json, os, re, subprocess, sys, time
+from pathlib import Path
+
+RS = Path(__file__).resolve().parent.parent.parent
+HOME = Path.home()
+CARGO = str(HOME / '.cargo/bin/cargo')
+STAMPS = HOME / '.cache/velo-rs-gate/speed/stamps'
+TIMING = Path(os.environ.get('GATE_TIMING_LOG') or HOME / '.cache/velo-rs-gate/speed/timing.log')
+ENV_KEYS = ('RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS', 'CARGO_BUILD_TARGET', 'CARGO_BUILD_RUSTFLAGS', 'RUSTC', 'RUSTC_WRAPPER', 'SKIA_BINARIES_URL',
+            'VELO_LAUNCHER_DEV', 'CARGO_PROFILE_DEV_DEBUG', 'CARGO_PROFILE_RELEASE_DEBUG')
+
+
+def plain(argv):
+    os.environ.setdefault('CARGO_BUILD_JOBS', '4')
+    os.environ.setdefault('CARGO_INCREMENTAL', '0')
+    os.execv(CARGO, [CARGO, *argv])
+
+
+def log(entry):
+    try:
+        TIMING.parent.mkdir(parents=True, exist_ok=True)
+        with open(TIMING, 'a') as f:
+            f.write(json.dumps(dict(t=int(time.time()), kind='cargo', **entry)) + '\n')
+    except OSError:
+        pass
+
+
+def parse(args):
+    """-> (build args, run args, packages, examples, bins, flags) or None when something is not understood."""
+    if '--' in args:
+        i = args.index('--')
+        before, after = args[:i], args[i + 1:]
+    else:
+        before, after = args, []
+    pkgs, examples, bins, release, profile, all_examples, extra, skip = [], [], [], False, None, False, [], set()
+    i = 0
+    while i < len(before):
+        a = before[i]
+        if a in ('-p', '--package'):
+            pkgs.append(before[i + 1]); i += 2; continue
+        if a.startswith('--package='):
+            pkgs.append(a.split('=', 1)[1])
+        elif a == '--example':
+            examples.append(before[i + 1]); i += 2; continue
+        elif a.startswith('--example='):
+            examples.append(a.split('=', 1)[1])
+        elif a == '--bin':
+            bins.append(before[i + 1]); i += 2; continue
+        elif a.startswith('--bin='):
+            bins.append(a.split('=', 1)[1])
+        elif a == '--examples':
+            all_examples = True
+        elif a == '--release':
+            release = True
+        elif a == '--profile':
+            profile = before[i + 1]; i += 2; continue
+        elif a in ('--features', '-F', '--target', '-j', '--jobs', '--config', '--color'):
+            i += 2; continue
+        elif a in ('--workspace', '--all', '--all-targets', '--lib', '--bins', '--tests', '--benches', '--test', '--bench', '--doc', '--timings',
+                   '--exclude', '--manifest-path', '--target-dir') or a.startswith(('--manifest-path=', '--target-dir=', '--test=', '--bench=')):
+            return None
+        elif not a.startswith('-'):
+            extra.append(a); skip.add(i)     # `cargo run --example x file`: arguments for the program need no `--`
+        i += 1
+    if len(pkgs) != 1:
+        return None
+    after = extra + after
+    before = [t for j, t in enumerate(before) if j not in skip]
+    return before, after, pkgs[0], examples, bins, dict(release=release, profile=profile, all_examples=all_examples)
+
+
+def pkg_dir(pkg):
+    d = RS / pkg
+    return d if (d / 'Cargo.toml').exists() else None
+
+
+def default_bin(pkg):
+    d = pkg_dir(pkg)
+    if d is None:
+        return None
+    toml = (d / 'Cargo.toml').read_text()
+    m = re.search(r'\[\[bin\]\]\s*\nname\s*=\s*"([^"]+)"', toml)
+    if m:
+        return m.group(1)
+    if (d / 'src/main.rs').exists():
+        return re.search(r'^name\s*=\s*"([^"]+)"', toml, re.M).group(1)
+    return None
+
+
+def artifacts(pkg, examples, bins, flags, target):
+    prof = flags['profile'] or ('release' if flags['release'] else 'debug')
+    prof = 'debug' if prof == 'dev' else prof
+    base = target / prof
+    out = []
+    d = pkg_dir(pkg)
+    if d is None:
+        return None
+    for e in examples:
+        out.append(base / 'examples' / e)
+    if flags['all_examples']:
+        ex = d / 'examples'
+        if ex.is_dir():
+            for p in sorted(ex.iterdir()):
+                if p.suffix == '.rs':
+                    out.append(base / 'examples' / p.stem)
+                elif (p / 'main.rs').exists():
+                    out.append(base / 'examples' / p.name)
+    for b in bins:
+        out.append(base / b)
+    if not (examples or bins or flags['all_examples']):
+        b = default_bin(pkg)
+        if b is None:
+            return None
+        out.append(base / b)
+    return out
+
+
+def split_deps(dfile):
+    """Dependencies from a Makefile-style dep-info file (spaces inside names are escaped with a backslash)."""
+    try:
+        text = dfile.read_text()
+    except OSError:
+        return None
+    deps = []
+    for line in text.split('\n'):
+        if ': ' not in line and not line.startswith(' '):
+            continue
+        body = line.split(': ', 1)[1] if (': ' in line and not line.startswith(' ')) else line
+        parts = re.split(r'(?<!\\) ', body.strip())
+        deps += [p.replace('\\ ', ' ') for p in parts if p]
+    return deps
+
+
+def stat_of(p):
+    try:
+        s = os.stat(p)
+        return f'{s.st_mtime_ns}:{s.st_size}'
+    except OSError:
+        return 'missing'
+
+
+def signature(arts):
+    """Hash of the stat of the artifacts, everything their dep-info lists outside the cargo registry, and the manifests."""
+    h = hashlib.sha1()
+    paths = {RS / 'Cargo.toml', RS / 'Cargo.lock'}
+    for a in arts:
+        h.update(f'{a}={stat_of(a)}\n'.encode())
+        deps = split_deps(Path(str(a) + '.d'))
+        if deps is None:
+            return None
+        for dep in deps:
+            if dep.startswith(str(HOME / '.cargo')) or dep.startswith(str(HOME / '.rustup')) or dep == str(a) or dep.endswith(':'):
+                continue
+            paths.add(Path(dep))
+    for d in RS.glob('velo-*'):
+        for name in ('Cargo.toml', 'build.rs'):
+            paths.add(d / name)
+    for p in sorted(paths):
+        h.update(f'{p}={stat_of(p)}\n'.encode())
+    return h.hexdigest(), sorted(paths)
+
+
+def key_of(argv, target):
+    env = {k: os.environ.get(k, '') for k in ENV_KEYS}
+    rustc = subprocess.run([os.environ.get('RUSTC') or str(HOME / '.cargo/bin/rustc'), '-V'], capture_output=True, text=True).stdout
+    # -q / -v change only what is printed
+    norm = [a for a in argv if a not in ('-q', '--quiet', '-v', '--verbose')]
+    return hashlib.sha1(json.dumps([norm, env, rustc, str(target)]).encode()).hexdigest()
+
+
+def cargo_locked(target):
+    """True while another cargo process holds the build lock of the target folder (probe only, never holds it)."""
+    for name in ('debug/.cargo-build-lock', 'debug/.cargo-lock', 'release/.cargo-build-lock', 'release/.cargo-lock'):
+        p = target / name
+        if not p.exists():
+            continue
+        try:
+            fd = os.open(p, os.O_RDWR)
+        except OSError:
+            continue
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        except BlockingIOError:
+            return True
+        finally:
+            os.close(fd)
+    return False
+
+
+def main():
+    argv = sys.argv[1:]
+    if not argv or argv[0] not in ('build', 'run') or os.environ.get('GATE_NO_FAST'):
+        plain(argv)
+    sub = argv[0]
+    parsed = parse(argv[1:])
+    if parsed is None:
+        plain(argv)
+    before, after, pkg, examples, bins, flags = parsed
+    if sub == 'run' and len(examples) + len(bins) != 1:
+        plain(argv)
+    target = Path(os.environ.get('CARGO_TARGET_DIR') or RS / 'target')
+    arts = artifacts(pkg, examples, bins, flags, target)
+    if not arts:
+        plain(argv)
+    os.environ.setdefault('CARGO_BUILD_JOBS', '4')
+    os.environ.setdefault('CARGO_INCREMENTAL', '0')
+    build_args = ['build', *before]
+    key = key_of(build_args, target)
+    stamp = STAMPS / f'{key}.json'
+    t0 = time.time()
+    skipped = False
+    sig = signature(arts)
+    if sig and stamp.exists():
+        try:
+            skipped = json.loads(stamp.read_text()).get('sig') == sig[0] and all(a.exists() for a in arts)
+        except ValueError:
+            skipped = False
+    wait = 0.0
+    code = 0
+    if not skipped:
+        w0 = time.time()
+        while cargo_locked(target) and time.time() - w0 < 3600:
+            time.sleep(0.25)
+        wait = time.time() - w0
+        start_ns = time.time_ns() - 2_000_000_000        # files edited while cargo runs are newer than this: no stamp then
+        c0 = time.time()
+        code = subprocess.run([CARGO, *build_args], cwd=str(RS)).returncode
+        compile_s = time.time() - c0
+        if code == 0:
+            after_sig = signature(arts)
+            if after_sig:
+                newest = max((os.stat(p).st_mtime_ns for p in after_sig[1] if os.path.exists(p) and str(p) not in map(str, arts)), default=0)
+                if newest < start_ns:
+                    STAMPS.mkdir(parents=True, exist_ok=True)
+                    tmp = stamp.with_suffix(f'.{os.getpid()}.tmp')
+                    tmp.write_text(json.dumps(dict(sig=after_sig[0], args=build_args, arts=[str(a) for a in arts])))
+                    os.replace(tmp, stamp)
+        log(dict(args=' '.join(build_args), skipped=False, wait=round(wait, 2), compile=round(compile_s, 2), code=code))
+    else:
+        log(dict(args=' '.join(build_args), skipped=True, wait=0, compile=0, code=0))
+    if code != 0:
+        sys.exit(code)
+    if sub == 'build':
+        sys.exit(0)
+    sys.stdout.flush()
+    os.execv(str(arts[0]), [str(arts[0]), *after])
+
+
+main()

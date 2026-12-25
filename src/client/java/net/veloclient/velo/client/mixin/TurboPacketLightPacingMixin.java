@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -55,7 +55,7 @@ public abstract class TurboPacketLightPacingMixin {
 		}
 	}
 }
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*@Mixin(net.minecraft.client.multiplayer.ClientLevel.class)
 public abstract class TurboPacketLightPacingMixin {
 

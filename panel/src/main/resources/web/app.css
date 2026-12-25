@@ -401,3 +401,37 @@ dialog.cape-zoom { width: min(1280px, 100vw - 32px); max-width: none; }
 .cz-face img { position: absolute; max-width: none; image-rendering: pixelated; }
 .cz-crop figcaption { font-size: 12px; color: var(--text-2); text-align: center; }
 @media (max-width: 760px) { .cz { grid-template-columns: 1fr; } }
+
+/* Countries page */
+.worldmap { position: relative; width: 100%; border-radius: 12px; background: radial-gradient(900px 380px at 50% 40%, rgba(224, 38, 46, .05), transparent 70%), var(--bg-2); border: 1px solid var(--line); overflow: hidden; }
+.worldmap svg { display: block; width: 100%; height: auto; }
+.worldmap .land path { fill: #1a1a21; stroke: rgba(255, 255, 255, .09); stroke-width: .5; stroke-linejoin: round; transition: fill .3s; }
+.worldmap .land path.has { stroke: rgba(255, 107, 115, .35); }
+.worldmap .land path:hover { stroke: #fff; stroke-width: .9; }
+.worldmap .bubbles circle { fill: rgba(240, 53, 61, .38); stroke: #ff6b73; stroke-width: 1; transition: r .4s var(--ease); }
+.worldmap .bubbles circle.on { stroke: #fff; stroke-width: 1.4; }
+.worldmap .bubbles circle:hover { fill: rgba(240, 53, 61, .7); }
+.worldmap .tip { transform: translate(-50%, calc(-100% - 14px)); }
+.worldmap .tip strong { font-variant-numeric: tabular-nums; margin-left: 14px; }
+.map-note { font-size: 12.5px; margin: 12px 0 0; }
+.attribution { font-size: 12px; text-align: center; margin: 4px 0 0; }
+.cc { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.flag { font-size: 17px; line-height: 1; }
+.share { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.share-bar { width: 64px; height: 6px; border-radius: 4px; background: rgba(255, 255, 255, .06); overflow: hidden; display: inline-block; }
+.share-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #c81d24, #f0353d); }
+.regions { display: grid; gap: 14px 28px; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
+.region-note { grid-column: 1 / -1; }
+.region { display: grid; gap: 6px; }
+.region-head { display: flex; align-items: center; gap: 10px; }
+.region-head b { font-weight: 600; }
+.region-head strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+.region-note { font-size: 12.5px; margin: 4px 0 0; }
+
+/* Cloak uploads review: the front big and crisp, the whole texture (animated for GIFs) beside it */
+.upload-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.upload-card { cursor: default; }
+.upload-art { display: flex; gap: 10px; align-items: stretch; padding: 10px; background: repeating-conic-gradient(#1c1c22 0 25%, #15151a 0 50%) 0 0 / 16px 16px; border-radius: 10px 10px 0 0; }
+.upload-front { width: 100px; height: 160px; flex: none; image-rendering: pixelated; cursor: zoom-in; border-radius: 6px; }
+.upload-sheet { flex: 1; min-width: 0; height: 160px; object-fit: contain; image-rendering: pixelated; cursor: zoom-in; }
+.upload-anim { width: 100%; max-width: 360px; image-rendering: pixelated; border-radius: 8px; background: #15151a; }

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
  * Low Fire on other players and mobs: every flame quad on a burning entity goes through one static vertex method;
  * scaling its height (y, measured up from the feet) keeps the fire low so the entity stays visible.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*@Mixin(net.minecraft.client.render.entity.EntityRenderDispatcher.class)
 public abstract class LowFireEntityMixin {
 

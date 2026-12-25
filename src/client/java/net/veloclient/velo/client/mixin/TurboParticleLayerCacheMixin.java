@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.2 {
+//? if >=26.1 {
 /*import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.Unique;
@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * HashMap (hash + equals per particle). Particles of one group come in long runs of the same layer, so the last layer and
  * its storage are kept and the map is only asked when the layer changes; cleared with the state each frame. Off with -Dvelo.particleReuse=false.
  */
-//? if >=26.2 {
+//? if >=26.1 {
 /*@Mixin(net.minecraft.client.renderer.state.level.QuadParticleRenderState.class)
 public abstract class TurboParticleLayerCacheMixin {
 
@@ -26,6 +26,7 @@ public abstract class TurboParticleLayerCacheMixin {
 	@Unique
 	private Object velo$lastStorage;
 
+	// WrapOperation (chains with other mods): the map (via original) is only asked when the layer changes
 	@WrapOperation(method = "add", at = @At(value = "INVOKE", target = "Ljava/util/Map;computeIfAbsent(Ljava/lang/Object;Ljava/util/function/Function;)Ljava/lang/Object;"),
 			require = 0)
 	private Object velo$lastLayerStorage(java.util.Map<Object, Object> map, Object layer, java.util.function.Function<Object, Object> create,

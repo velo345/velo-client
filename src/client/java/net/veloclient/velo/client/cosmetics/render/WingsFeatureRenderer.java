@@ -30,7 +30,10 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 	 * The posed wing per wearer, reused for up to 1/75 s: posing runs every vertex through the rig, and doing that on
 	 * every frame at a few hundred FPS cost ~15% of a third-person frame for no visible difference.
 	 */
-	private record Posed(WingModel model, long nanos, float[][] geometry) {
+	// bufs: two sets of vertex arrays the pose alternates between, so a refresh costs no copy of the whole wing (it was half
+	// of all allocation at a spawn, ~300 MB/s). geometry is a fresh outer array over them every time: its identity is the
+	// "new vertices" signal for the GPU upload and the glow cache.
+	private record Posed(WingModel model, long nanos, float[][] geometry, float[][][] bufs, int next) {
 	}
 
 	private final java.util.Map<Integer, Posed> posedCache = new java.util.HashMap<>();
@@ -38,20 +41,50 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 	private static final java.util.Map<float[][], int[][]> GLOW_COLORS = new java.util.WeakHashMap<>();
 	private float[][] scratch;
 
+	/** Every coordinate finite and within 8 blocks of the body. */
+	private static boolean sane(float[][] halves) {
+		for (float[] d : halves) {
+			for (int i = 0; i + 5 < d.length; i += 6) {
+				for (int k = 0; k < 3; k++) {
+					float x = d[i + k];
+					if (!(x > -8f && x < 8f)) {
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	}
+
 	private float[][] posed(int key, WingModel model, WingAnimator.Pose pose, WingsManager.Worn worn, float offsetY) {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		Posed cached = posedCache.get(key);
 		// Cosmetics Quality: how long a pose is reused (High 75 Hz; Medium others 40 Hz; Low 40 Hz yours, 25 Hz others').
 		long reuse = net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.poseNanos(key == net.veloclient.velo.client.pvp.PvpCompat.localPlayerId());
 		if (cached != null && cached.model() == model && now - cached.nanos() < reuse) {
 			return cached.geometry();
 		}
+		// the older set is only safe to overwrite once this frame's queued draws that read it are done: a refresh at least
+		// 2 ms after the last one is a later frame
+		float[][] geometry;
+		if (cached != null && cached.model() == model && now - cached.nanos() > 2_000_000L) {
+			float[][] target = WingAnimator.deform(model, pose, worn.settings(), offsetY, cached.bufs()[cached.next()]);
+			cached.bufs()[cached.next()] = target;
+			geometry = target.clone();
+			posedCache.put(key, new Posed(model, now, geometry, cached.bufs(), 1 - cached.next()));
+			return geometry;
+		}
 		scratch = WingAnimator.deform(model, pose, worn.settings(), offsetY, scratch);
-		float[][] geometry = copy(scratch);
+		if (!sane(scratch)) {
+			// Degenerate pose (NaN/Infinity or a wing thrown metres away): rest pose instead of a stretched streak.
+			scratch = WingAnimator.deform(model, WingAnimator.plain(new WingAnimator.Pose(0.2f, 0f, 0f, 0f, 0f, 0f, 0f)), worn.settings(), offsetY, scratch);
+		}
+		geometry = copy(scratch);
 		if (posedCache.size() > 256) {
 			posedCache.clear();
 		}
-		posedCache.put(key, new Posed(model, now, geometry));
+		float[][][] bufs = {copy(scratch), null};
+		posedCache.put(key, new Posed(model, now, geometry, bufs, 1));
 		return geometry;
 	}
 
@@ -82,6 +115,14 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 		}
 		// The title screen's menu avatar has no entity: it's you, standing still.
 		boolean menu = net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id);
+		if (menu) {
+			// back to entity space (y up, at the feet) for the pet that stands beside you
+			matrices.push();
+			matrices.translate(0f, 1.501f, 0f);
+			matrices.scale(-1f, -1f, 1f);
+			net.veloclient.velo.dev.pets.PetRenderer.submitMenu(matrices, queue);
+			matrices.pop();
+		}
 		net.minecraft.entity.player.PlayerEntity player = menu || client.world == null ? null
 				: client.world.getEntityById(state.id) instanceof net.minecraft.entity.player.PlayerEntity p ? p : null;
 		if (player == null && !menu) {
@@ -162,7 +203,7 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 				boolean gpu = true;
 				for (int h = 0; h < model.halves.length && gpu; h++) {
 					WingModel.Half half = model.halves[h];
-					gpu = GpuCosmetics.recordDynamic(java.util.List.of(wearer, h, model), geometry[h], MeshLod.quadIndices(half.triangles),
+					gpu = GpuCosmetics.recordDynamic(java.util.List.of(wearer, h, model), geometry, MeshLod.quadIndices(half.triangles),
 							half.vertexCount(), geometry[h], 6, 0, 3, half.uv, 2, 0, null, wingColor, cutout, entry.getPositionMatrix(), drawLight,
 							net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
 				}
@@ -187,6 +228,13 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 			float seconds = pose.seconds();
 			queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.eyes(net.minecraft.util.Identifier.of("velo-client", SHINE_TEXTURE)),
 					(entry, consumer) -> emitShine(model, geometry, seconds, entry.getPositionMatrix(), (x, y, z, color, u, v) ->
+							consumer.vertex(x, y, z, color, u, v, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, 0xF000F0, 0, 1, 0)));
+		}
+		if (model.blockGlowMode >= 0 && !net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.low()) {
+			// a block-built pair's glow layer: the lower half of its own texture, full bright over the same faces
+			float seconds = pose.seconds();
+			queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.eyes(texture), (entry, consumer) ->
+					emitBlockGlow(model, geometry, seconds, entry.getPositionMatrix(), (x, y, z, color, u, v) ->
 							consumer.vertex(x, y, z, color, u, v, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, 0xF000F0, 0, 1, 0)));
 		}
 		if (model.effect != null && !plainWings) {
@@ -236,6 +284,14 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 		}
 		// The title screen's menu avatar has no entity: it's you, standing still.
 		boolean menu = net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id);
+		if (menu) {
+			// back to entity space (y up, at the feet) for the pet that stands beside you
+			matrices.pushPose();
+			matrices.translate(0f, 1.501f, 0f);
+			matrices.scale(-1f, -1f, 1f);
+			net.veloclient.velo.dev.pets.PetRenderer.submitMenu(matrices, queue);
+			matrices.popPose();
+		}
 		net.minecraft.world.entity.player.Player player = menu || client.level == null ? null
 				: client.level.getEntity(state.id) instanceof net.minecraft.world.entity.player.Player p ? p : null;
 		if (player == null && !menu) {
@@ -316,7 +372,7 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 			boolean gpu = true;
 			for (int h = 0; h < model.halves.length && gpu; h++) {
 				WingModel.Half half = model.halves[h];
-				gpu = GpuCosmetics.recordDynamic(java.util.List.of(wearer, h, model), geometry[h], MeshLod.quadIndices(half.triangles),
+				gpu = GpuCosmetics.recordDynamic(java.util.List.of(wearer, h, model), geometry, MeshLod.quadIndices(half.triangles),
 						half.vertexCount(), geometry[h], 6, 0, 3, half.uv, 2, 0, null, wingColor, cutout, pose2.pose(), drawLight,
 						net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
 			}
@@ -343,6 +399,13 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 					(pose2, consumer) -> emitShine(model, geometry, seconds, new Matrix4f(pose2.pose()), (x, y, z, color, u, v) ->
 							consumer.addVertex(x, y, z, color, u, v, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0xF000F0, 0, 1, 0)));
 		}
+		if (model.blockGlowMode >= 0 && !net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.low()) {
+			// a block-built pair's glow layer: the lower half of its own texture, full bright over the same faces
+			float seconds = pose.seconds();
+			queue.submitCustomGeometry(matrices, net.minecraft.client.renderer.rendertype.RenderTypes.eyes(texture), (pose2, consumer) ->
+					emitBlockGlow(model, geometry, seconds, new Matrix4f(pose2.pose()), (x, y, z, color, u, v) ->
+							consumer.addVertex(x, y, z, color, u, v, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0xF000F0, 0, 1, 0)));
+		}
 		if (model.effect != null && !plainWings) {
 			float seconds = pose.seconds();
 			float size = worn.settings().scale();
@@ -367,6 +430,51 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 	}
 
 	*///?}
+
+	/**
+	 * The glow layer of a block-built pair ({@link WingModel#blockGlowMode}): the faces that have glow pixels again, a hair
+	 * in front of themselves, reading the lower half of the pair's texture; how bright follows the mode.
+	 */
+	private static void emitBlockGlow(WingModel model, float[][] geometry, float seconds, Matrix4f position, ShineSink sink) {
+		Vector3f p = new Vector3f();
+		for (int h = 0; h < model.halves.length; h++) {
+			WingModel.Half half = model.halves[h];
+			if (half.blockGlow == null) {
+				continue;
+			}
+			float[] g = geometry[h];
+			int[] quads = MeshLod.quadIndices(half.triangles);
+			for (int q = 0; q + 3 < quads.length; q += 4) {
+				if (half.blockGlow[quads[q]] == 0) {
+					continue;
+				}
+				for (int corner = 0; corner < 4; corner++) {
+					int v = quads[q + corner];
+					int i = v * 6;
+					float a = blockGlow(model.blockGlowMode, ((half.blockGlow[v] & 0xFF) - 1) / 254f, seconds);
+					position.transformPosition(g[i] + g[i + 3] * 0.002f, g[i + 1] + g[i + 4] * 0.002f, g[i + 2] + g[i + 5] * 0.002f, p);
+					sink.accept(p.x, p.y, p.z, Math.round(Math.max(0f, Math.min(1f, a)) * 255) << 24 | 0xFFFFFF, half.uv[v * 2], half.uv[v * 2 + 1] + 0.5f);
+				}
+			}
+		}
+	}
+
+	/** How strong a block-built pair's glow is (0..1) at {@code reach} (0 shoulder .. 1 tip): steady, breathing, flicker or running outwards. */
+	private static float blockGlow(int mode, float reach, float seconds) {
+		switch (mode) {
+			case 1:
+				return 0.72f + 0.28f * (float) Math.sin(seconds * 2.2 - reach * 2.0);
+			case 2:
+				return 0.62f + 0.38f * (float) (Math.sin(seconds * 11.0 + reach * 23.0) * Math.sin(seconds * 6.3 + reach * 9.0));
+			case 3: {
+				float d = reach * 1.3f - seconds * 0.7f;
+				d -= (float) Math.floor(d);
+				return 0.45f + 0.55f * Math.max(0f, 1f - 3f * Math.min(d, 1f - d));
+			}
+			default:
+				return 1f;
+		}
+	}
 
 	/** White on the left half (the glints are vertex colour only), a four-pointed star on the right. */
 	private static final String SHINE_TEXTURE = "textures/cosmetics/shine.png";

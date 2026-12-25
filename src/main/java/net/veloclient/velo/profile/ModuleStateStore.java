@@ -27,6 +27,8 @@ public final class ModuleStateStore {
 	private static final String HUD_LOOK = "HUD look";
 	/** Set once the 1.5 opt-in reset ran (Anti Farm Lag off for everyone, then the player's own choice). */
 	private static final String OPT_IN_RESET = "Opt-in 1.5";
+	/** Set once Motion Blur's old strong defaults were swapped for the subtle ones (1.6.3). */
+	private static final String SUBTLE_BLUR = "Subtle blur 1.6.3";
 
 	/**
 	 * Key codes changed meaning in 26.3 (GLFW key codes -> SDL scancodes). The client sets the
@@ -40,6 +42,17 @@ public final class ModuleStateStore {
 	private static final String EXTRA_STATE = "__extra";
 
 	private ModuleStateStore() {
+	}
+
+	/** True while the saved profile is put back as the game starts. */
+	private static boolean startingUp;
+
+	public static boolean startingUp() {
+		return startingUp;
+	}
+
+	public static void startingUp(boolean value) {
+		startingUp = value;
 	}
 
 	public static Map<String, ModuleSnapshot> captureAll() {
@@ -74,7 +87,7 @@ public final class ModuleStateStore {
 			}
 			result.put(module.id(), new ModuleSnapshot(module.isEnabled(), fields));
 		}
-		result.put(META_ID, new ModuleSnapshot(false, Map.of(KEY_FORMAT, currentKeyFormat, HUD_LOOK, "0.9.8", OPT_IN_RESET, true)));
+		result.put(META_ID, new ModuleSnapshot(false, Map.of(KEY_FORMAT, currentKeyFormat, HUD_LOOK, "0.9.8", OPT_IN_RESET, true, SUBTLE_BLUR, true)));
 		return result;
 	}
 
@@ -86,6 +99,7 @@ public final class ModuleStateStore {
 	static Map<String, ModuleSnapshot> migrate(Map<String, ModuleSnapshot> snapshot) {
 		snapshot = migrateHudLook(snapshot);
 		snapshot = migrateOptIn(snapshot);
+		snapshot = migrateSubtleBlur(snapshot);
 		ModuleSnapshot cps = snapshot.get("cps-counter");
 		ModuleSnapshot mouse = snapshot.get("mouse-buttons");
 		if (cps == null || !cps.enabled() || (mouse != null && mouse.enabled())) {
@@ -141,6 +155,36 @@ public final class ModuleStateStore {
 		return result;
 	}
 
+	/**
+	 * 1.6.3: Motion Blur's defaults were far too strong. A profile that still holds exactly the old defaults (the
+	 * player never moved those sliders) drops them once, so the subtle new defaults apply; tuned values stay.
+	 */
+	static Map<String, ModuleSnapshot> migrateSubtleBlur(Map<String, ModuleSnapshot> snapshot) {
+		ModuleSnapshot meta = snapshot.get(META_ID);
+		if (meta != null && meta.fields().get(SUBTLE_BLUR) != null) {
+			return snapshot;
+		}
+		ModuleSnapshot blur = snapshot.get("motion-blur");
+		if (blur == null) {
+			return snapshot;
+		}
+		Map<String, Double> oldDefaults = Map.of("Strength", 1.0, "Trail", 0.45, "Speed Zoom Blur", 0.6, "Max Blur", 0.6);
+		Map<String, Object> copy = new LinkedHashMap<>(blur.fields());
+		boolean changed = false;
+		for (Map.Entry<String, Double> e : oldDefaults.entrySet()) {
+			if (copy.get(e.getKey()) instanceof Number n && Math.abs(n.doubleValue() - e.getValue()) < 1e-6) {
+				copy.remove(e.getKey());
+				changed = true;
+			}
+		}
+		if (!changed) {
+			return snapshot;
+		}
+		Map<String, ModuleSnapshot> result = new LinkedHashMap<>(snapshot);
+		result.put("motion-blur", new ModuleSnapshot(blur.enabled(), copy));
+		return result;
+	}
+
 	public static void applyAll(Map<String, ModuleSnapshot> snapshot) {
 		snapshot = migrate(snapshot);
 		ModuleSnapshot meta = snapshot.get(META_ID);
@@ -153,7 +197,7 @@ public final class ModuleStateStore {
 			}
 			if (module instanceof Configurable configurable) {
 				for (ConfigField field : configurable.configFields()) {
-					if (!configurable.persistField(field.label())) {
+					if (!configurable.persistField(field.label()) || startingUp && !configurable.restoreAtStart(field.label())) {
 						continue;
 					}
 					Object value = saved.fields().get(field.label());

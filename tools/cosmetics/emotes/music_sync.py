@@ -67,7 +67,11 @@ def pick_segment(x, bpm, first, downbeat, beats, skip=0.12, until=0.85):
     beat = 60 / bpm
     start0 = first + downbeat * beat
     seg = beats * beat
-    rms = np.sqrt(np.convolve(x ** 2, np.ones(SR // 2) / (SR // 2), mode="same"))
+    # half-second mean square, centred (what np.convolve(..., mode="same") gives, without its minutes of run time)
+    k = SR // 2
+    total = np.concatenate([[0.0], np.cumsum(x ** 2)])
+    i = np.arange(len(x))
+    rms = np.sqrt(np.maximum(0.0, total[np.minimum(len(x), i + (k - 1) // 2 + 1)] - total[np.maximum(0, i - k // 2)]) / k)
     best = None
     k = 0
     while True:

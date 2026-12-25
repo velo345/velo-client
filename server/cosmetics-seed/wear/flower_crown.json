@@ -1,0 +1,10 @@
+{
+ "slot": "head",
+ "name": "Flower Crown",
+ "price": 750,
+ "accent": "#f287ae",
+ "description": "A woven ring of leaves with pink and white blossoms all the way round.",
+ "bone": "head",
+ "mirror": null,
+ "tint": true
+}

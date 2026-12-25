@@ -3,8 +3,9 @@
 Run from the repo root:  python3 tools/discord/make_brand.py [banner] [icon] [welcome]   (all when none given)
 
     assets/discord/banner.png            server banner, 1920 x 1080 (Discord's 16:9 slot; the middle stays clear of crops)
-    assets/discord/icon-animated.gif     animated server icon, 512 x 512, seamless loop (needs boost level 1 on Discord)
-    assets/discord/icon.png              the same icon, still (first frame)
+    assets/discord/icon-animated.gif     animated server icon, 1024 x 1024, black-red background, loops (needs boost level 1 on Discord)
+    assets/discord/icon-animated.webp    the same with soft edges
+    assets/discord/icon.png              the same icon, still
     bot/src/main/resources/welcome/background.png   the welcome card the bot writes each new member's name and avatar on
 """
 import math
@@ -13,7 +14,8 @@ import random
 import sys
 
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from scipy import ndimage
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FONTS = os.path.join(ROOT, "launcher/src/main/resources/net/veloclient/launcher/fonts")
@@ -123,123 +125,153 @@ def cube_poly(cx, cy, s):
 
 # ---------------------------------------------------------------- banner
 
+# the flat mark itself comes from the logo's one source
+sys.path.insert(0, os.path.join(ROOT, "tools/brand"))
+import make_logo  # noqa: E402
+
+LIT, SHADE = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in make_logo.RED)
+
+
 def banner():
+    """Flat and clear: the mark, the name and one line, on nothing (transparent)."""
     W, H = 1920, 1080
-    y, x = np.mgrid[0:H, 0:W]
-    u, v = x / W, y / H
-    # Dark and calm: near-black with a faint warm haze behind the logo - no rays, no grid.
-    centre = np.exp(-(((u - 0.5) * 1.4) ** 2 + ((v - 0.42) * 2.0) ** 2) * 2.4)
-    img = np.zeros((H, W, 3)) + np.array([0.026, 0.02, 0.024])
-    img += (np.clip((noise(H, W, 3, 11) - 0.45) * 2, 0, 1) ** 2)[..., None] * np.array([0.05, 0.012, 0.018])
-    img += centre[..., None] * np.array([0.14, 0.02, 0.03])
-    horizon = 2.0  # no floor
-    # The logo: chrome-red with a glow, its reflection on the floor.
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     size = 400
-    lg = logo(size)
-    lx, ly = (W - lg.width) // 2, int(H * 0.40 - lg.height / 2) - 95
-    lmask = place(alpha_of(lg), (H, W), lx, ly)
-    rgb = np.asarray(lg.convert("RGB"), dtype=float) / 255
-    lrgb = np.zeros((H, W, 3))
-    lrgb[ly:ly + lg.height, lx:lx + lg.width] = rgb
-    img += blur_arr(lmask, 46)[..., None] * RED * 0.55 + blur_arr(lmask, 14)[..., None] * RED * 0.35
-    shade = 0.82 + 0.5 * np.clip(1 - (v - ly / H) / (lg.height / H), 0, 1)[..., None]
-    sweep = np.exp(-(((u + v * 0.6) - 0.86) * 9) ** 2)[..., None]
-    # Keep the logo's own reds saturated (the tonemap greys out anything pushed too far), a narrow white sweep on top.
-    img = img * (1 - lmask[..., None]) + lmask[..., None] * (lrgb ** 1.25 * 1.05 * shade + sweep * np.array([0.6, 0.45, 0.45]))
-    # Title + tagline.
-    title_f = font("Audiowide-Regular.ttf", 150)
-    tm = text_mask((W, H), (W / 2, 640), "VELO CLIENT", title_f, tracking=10)
-    img += blur_arr(tm, 22)[..., None] * RED * 0.35
-    chrome = np.clip(1.25 - (v - 0.55) * 5, 0.7, 1.25)[..., None] * np.array([1.0, 0.9, 0.92])
-    img = img * (1 - tm[..., None]) + tm[..., None] * (chrome * 2.6 + sweep * 0.5)
-    sub_f = font("Inter-SemiBold.ttf", 40)
-    sm = text_mask((W, H), (W / 2, 748), "PvP  ·  Performance  ·  Cosmetics  ·  Free for everyone", sub_f, tracking=2)
-    img = img * (1 - sm[..., None] * 0.95) + sm[..., None] * np.array([1.0, 0.84, 0.86]) * 2.0
-
-    out = to_image(tonemap(img)).convert("RGBA")
-
-    # Floating red glass voxels on both sides (blurred by depth) and embers rising.
-    rnd = random.Random(21)
-    layer_far = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    layer_near = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    for k in range(10):
-        side = -1 if k % 2 else 1
-        cy = rnd.uniform(90, 760)
-        # Clear of the title and tagline in the middle (they run from x 360 to 1560 below y 520).
-        cx = W / 2 + side * (rnd.uniform(560, 900) if cy < 500 else rnd.uniform(720, 900))
-        near = rnd.random() < 0.4
-        s = rnd.uniform(46, 86) if near else rnd.uniform(16, 38)
-        target = layer_near if near else layer_far
-        d = ImageDraw.Draw(target)
-        top, left, right = cube_poly(cx, cy, s)
-        a = 150 if near else 80
-        d.polygon(top, fill=(255, 112, 118, a))
-        d.polygon(left, fill=(170, 18, 34, a))
-        d.polygon(right, fill=(110, 8, 22, a))
-        d.line(top + [top[0]], fill=(255, 200, 200, a), width=2 if near else 1)
-        d.line([left[1], left[2]], fill=(255, 160, 160, a // 2), width=1)
-    out.alpha_composite(layer_far.filter(ImageFilter.GaussianBlur(3.5)))
-    glow = layer_near.filter(ImageFilter.GaussianBlur(18))
-    out.alpha_composite(Image.merge("RGBA", (*glow.split()[:3], glow.getchannel("A").point(lambda p: p // 2))))
-    out.alpha_composite(layer_near.filter(ImageFilter.GaussianBlur(0.6)))
-    embers = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(embers)
-    for _ in range(120):
-        ex, ey = rnd.uniform(0, W), rnd.uniform(0, H * 0.9)
-        r = rnd.choice([1, 1, 1.5, 2, 2.5, 3])
-        if 330 < ex < 1590 and 560 < ey < 780:
-            continue  # not over the title and tagline
-        col = rnd.choice([(255, 220, 210), (255, 120, 120), (255, 80, 90)])
-        d.ellipse([ex - r, ey - r, ex + r, ey + r], fill=col + (rnd.randint(70, 220),))
-    out.alpha_composite(embers.filter(ImageFilter.GaussianBlur(0.7)))
-    # Vignette.
-    vig = np.clip(1 - 0.55 * (((u - 0.5) * 1.3) ** 2 + ((v - 0.45) * 1.25) ** 2) * 2.2, 0.25, 1)
-    arr = np.asarray(out.convert("RGB"), dtype=float) / 255 * vig[..., None]
+    out.alpha_composite(make_logo.draw((W, H), ((W - size) / 2, 190, (W + size) / 2, 190 + size * 0.79), make_logo.RED))
+    title = text_mask((W, H), (W / 2, 640), "VELO CLIENT", font("Audiowide-Regular.ttf", 150), tracking=10)
+    sub = text_mask((W, H), (W / 2, 748), "PvP  ·  Performance  ·  Cosmetics  ·  Free for everyone", font("Inter-SemiBold.ttf", 40), tracking=2)
+    for mask, color, strength in ((title, (255, 255, 255), 1.0), (sub, (255, 255, 255), 0.72)):
+        layer = Image.new("RGBA", (W, H), color + (0,))
+        layer.putalpha(Image.fromarray((np.clip(mask, 0, 1) * 255 * strength).astype(np.uint8), "L"))
+        out.alpha_composite(layer)
     os.makedirs(OUT, exist_ok=True)
-    to_image(arr).save(os.path.join(OUT, "banner.png"), optimize=True)
+    out.save(os.path.join(OUT, "banner.png"), optimize=True)
     print("wrote assets/discord/banner.png")
 
 
 # ---------------------------------------------------------------- animated icon
 
+def ease(t):
+    t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
+
+
+DARK, GLOWLESS = (7, 0, 2), (66, 8, 22)  # the background, black at the lower left running into red: it never moves
+LINE = 11.0                              # outline weight, in the logo's own units (500 = the logo's square)
+STEP = 30                                # milliseconds a frame
+
+
+class Mark:
+    """The mark placed in the square: solid, as outlines drawn part of the way, or wiped along its 60 degree slant."""
+
+    def __init__(self, S, supersample):
+        self.S, self.big = S, S * supersample
+        k = S * 0.50 / 486                               # half the square: well inside the circle Discord cuts out
+        place = lambda x, y: (S / 2 + (x - 250) * k, S / 2 + (y - 236) * k)     # optical centre: a V carries its weight high
+        self.light = make_logo.masks((S, S), place, supersample)[1]
+        self.unit = k * supersample
+        self.pieces = []
+        self.solid = np.zeros((self.big, self.big), dtype=bool)
+        for polygon in make_logo.mark():
+            pts = [tuple(v * supersample for v in place(*p)) for p in polygon]
+            mask = Image.new("L", (self.big, self.big), 0)
+            ImageDraw.Draw(mask).polygon(pts, fill=255)
+            inside = np.asarray(mask) > 127
+            self.solid |= inside
+            ring = inside & (ndimage.distance_transform_edt(inside) <= LINE * self.unit)
+            self.pieces.append((pts, ring))
+        # how far along the slant (towards the upper right) every pixel is, 0..1 over the mark
+        y, x = np.mgrid[0:self.big, 0:self.big]
+        along = x * make_logo.SIN - y * make_logo.COS
+        self.along = (along - along[self.solid].min()) / np.ptp(along[self.solid])
+
+    def outlines(self, lo, hi):
+        """Every piece's outline from share `lo` to `hi` of the way: two pens start at its lowest corner, one each way
+        round, and meet at the far side."""
+        out = np.zeros((self.big, self.big), dtype=bool)
+        if hi <= lo:
+            return out
+        for pts, ring in self.pieces:
+            if lo <= 0 and hi >= 1:
+                out |= ring
+                continue
+            first = max(range(len(pts)), key=lambda i: (pts[i][1], -pts[i][0]))
+            loop = pts[first:] + pts[:first + 1]
+            mask = Image.new("L", (self.big, self.big), 0)
+            d = ImageDraw.Draw(mask)
+            width = round(2.4 * LINE * self.unit)
+            for path in (loop, loop[::-1]):
+                sides = [math.dist(a, b) for a, b in zip(path, path[1:])]
+                half = sum(sides) / 2
+                run = 0.0
+                for (a, b), side in zip(zip(path, path[1:]), sides):
+                    s0, s1 = max(lo * half, run), min(hi * half, run + side)
+                    if s1 > s0:
+                        ends = [tuple(a[c] + (b[c] - a[c]) * (v - run) / side for c in (0, 1)) for v in (s0, s1)]
+                        d.line(ends, fill=255, width=width)
+                        for c in ends:
+                            d.ellipse([c[0] - width / 2, c[1] - width / 2, c[0] + width / 2, c[1] + width / 2], fill=255)
+                    run += side
+            out |= ring & (np.asarray(mask) > 127)
+        return out
+
+    def alpha(self, solid_from, solid_to, lo, hi):
+        """Two alpha pictures: the outlines from `lo` to `hi`, and the solid mark between two places on the slant."""
+        solid = self.solid & (self.along >= solid_from) & (self.along <= solid_to)
+        small = lambda m: Image.fromarray(m.astype(np.uint8) * 255, "L").resize((self.S, self.S), Image.LANCZOS)
+        return small(self.outlines(lo, hi) & ~solid), small(solid)
+
+
+def story():
+    """(solid from, solid to, line from, line to, milliseconds). Rest solid; the fill wipes away up the slant and
+    leaves the outlines; the pens run them out; they draw themselves anew; the fill wipes back in."""
+    frames = [(-1, 2, 0, 0, 1900)]                       # the rest picture is first: Discord shows it when idle
+    for i in range(1, 15):                               # fill wipes away, outlines stay behind it
+        t = ease(i / 14)
+        frames.append((t * 1.001, 2, 0, 1, STEP))
+    frames.append((2, 2, 0, 1, 200))
+    for i in range(1, 22):                               # outlines run out
+        frames.append((2, 2, ease(i / 21), 1, STEP))
+    frames.append((2, 2, 1, 1, 120))
+    for i in range(1, 28):                               # and are drawn again
+        frames.append((2, 2, 0, ease(i / 27), STEP))
+    frames.append((2, 2, 0, 1, 120))
+    for i in range(1, 14):                               # fill wipes in
+        frames.append((-1, ease(i / 14), 0, 1, STEP))
+    return frames
+
+
 def icon():
-    """Simple on purpose: a dark background and the logo - a soft glow breathing behind it and a shine passing over it."""
-    S, SS = 512, 2
-    N, DELAY = 40, 50
-    R = S * SS
-    y, x = np.mgrid[0:R, 0:R]
-    u, v = x / R - 0.5, y / R - 0.5
-    rr = np.hypot(u, v)
-    base = np.zeros((R, R, 3)) + np.array([0.028, 0.022, 0.026])
-    base += np.exp(-(rr * 2.6) ** 2)[..., None] * np.array([0.05, 0.02, 0.025])
-    lg = logo(int(R * 0.62))
-    # Optical centre: the V is wide on top and pointed below, so its mass sits at ~39% of its height; centring the box
-    # made it look high. Halfway between the box centre and the mass centre goes in the middle of the square.
-    am = alpha_of(lg)
-    my = (np.arange(lg.height)[:, None] * am).sum() / am.sum()
-    mx = (np.arange(lg.width)[None, :] * am).sum() / am.sum()
-    lx = round(R / 2 - (lg.width / 2 + mx) / 2)
-    ly = round(R / 2 - (lg.height / 2 + my) / 2)
-    lmask = place(am, (R, R), lx, ly)
-    lrgb = np.zeros((R, R, 3))
-    lrgb[ly:ly + lg.height, lx:lx + lg.width] = np.asarray(lg.convert("RGB"), dtype=float) / 255
-    glow = blur_arr(lmask, 30 * SS)
-    frames = []
-    for i in range(N):
-        p = i / N
-        pulse = 0.5 + 0.5 * math.sin(p * 2 * math.pi)
-        img = base + glow[..., None] * RED * (0.35 + 0.35 * pulse)
-        # The shine crosses the logo in the first half of the loop and rests off it in the second.
-        sweep_pos = -0.75 + min(1.0, p * 2) * 1.7
-        sweep = np.exp(-((u + v * 0.5 - sweep_pos) * 8) ** 2)[..., None]
-        img = img * (1 - lmask[..., None]) + lmask[..., None] * (lrgb ** 1.2 * 1.1 + sweep * np.array([0.7, 0.5, 0.52]))
-        frames.append(to_image(tonemap(img)).resize((S, S), Image.LANCZOS))
-    pal = [f.quantize(colors=255, method=Image.Quantize.LIBIMAGEQUANT, dither=Image.Dither.FLOYDSTEINBERG) for f in frames]
+    """The server icon: the mark draws its own outlines and fills, on a still black-to-red background."""
+    S = 1024
     os.makedirs(OUT, exist_ok=True)
+    mark = Mark(S, 2)
+    y, x = np.mgrid[0:S, 0:S]
+    t = np.clip(((x * make_logo.SIN - y * make_logo.COS) / S + make_logo.COS) / (make_logo.SIN + make_logo.COS), 0, 1)[:, :, None]
+    back = Image.fromarray((np.array(DARK) * (1 - t) + np.array(GLOWLESS) * t + 0.5).astype(np.uint8), "RGB")
+    colour = Image.composite(Image.new("RGB", (S, S), LIT), Image.new("RGB", (S, S), SHADE), mark.light)
+    # one palette for all frames: the background's steps, and soft edges from it to both reds of the mark
+    mix = lambda a, b, n: [tuple(round(a[c] + (b[c] - a[c]) * i / n) for c in range(3)) for i in range(n + 1)]
+    colours = mix(DARK, GLOWLESS, 71)
+    for under in mix(DARK, GLOWLESS, 3):
+        colours += mix(under, LIT, 20)[1:] + mix(under, SHADE, 20)[1:]
+    colours += mix(SHADE, LIT, 23)[1:-1]
+    flat = [v for c in colours[:256] for v in c]
+    palette = Image.new("P", (1, 1))
+    palette.putpalette(flat + [0] * (768 - len(flat)))
+    frames, times = [], []
+    for solid_from, solid_to, lo, hi, ms in story():
+        lines, solid = mark.alpha(solid_from, solid_to, lo, hi)
+        frame = Image.composite(Image.new("RGB", (S, S), LIT), back, lines)          # outlines: all bright
+        frames.append(Image.composite(colour, frame, solid))                         # the fill: lit and shaded halves
+        times.append(ms)
+    gif = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
     path = os.path.join(OUT, "icon-animated.gif")
-    pal[0].save(path, save_all=True, append_images=pal[1:], duration=DELAY, loop=0, disposal=1, optimize=False)
-    frames[N // 2].save(os.path.join(OUT, "icon.png"), optimize=True)
-    print("wrote assets/discord/icon-animated.gif (%d KB) and icon.png" % (os.path.getsize(path) // 1024))
+    gif[0].save(path, save_all=True, append_images=gif[1:], duration=times, loop=0, optimize=False)
+    soft = [f.resize((512, 512), Image.LANCZOS) for f in frames]
+    soft[0].save(os.path.join(OUT, "icon-animated.webp"), save_all=True, append_images=soft[1:], duration=times, loop=0, lossless=True)
+    frames[0].save(os.path.join(OUT, "icon.png"), optimize=True)
+    print("wrote assets/discord/icon-animated.gif (%d KB), .webp and icon.png" % (os.path.getsize(path) // 1024))
 
 
 # ---------------------------------------------------------------- welcome card background

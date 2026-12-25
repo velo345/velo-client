@@ -38,9 +38,53 @@ public final class LegacyWorn {
 	private static long ownReadAt;
 	private static final Map<String, LegacyWorn> REMOTE = new java.util.HashMap<>();
 
+	/** The Locker changed what you wear: read the files again on the next frame. */
+	public static void refresh() {
+		own = null;
+	}
+
+	private static LegacyWorn tryOn;
+
+	/**
+	 * The Store's try-on: your own player wears this item (full id, {@code wings_...}) on top of what's equipped (and of
+	 * earlier tried items), until called with null.
+	 */
+	public static void tryOn(String itemId, String slot) {
+		if (itemId == null) {
+			tryOn = null;
+			return;
+		}
+		LegacyWorn base = tryOn != null ? tryOn : local();
+		List<Item> wear = base.wear;
+		WingsManager.Worn wings = base.wings;
+		Aura aura = base.aura;
+		if (itemId.startsWith("cape_")) {
+			// a tried cloak isn't hidden behind your wings
+			wings = null;
+		} else if (itemId.startsWith("wear_")) {
+			String id = itemId.substring(5);
+			wear = new ArrayList<>();
+			for (Item item : base.wear) {
+				LegacyCatalog.Item other = LegacyCatalog.item("wear_" + item.id());
+				if (slot == null || other == null || !slot.equals(other.slot())) {
+					wear.add(item);
+				}
+			}
+			wear.add(new Item(id, 0, 0, 0));
+		} else if (itemId.startsWith("wings_")) {
+			wings = new WingsManager.Worn(itemId.substring(6), WingsManager.Settings.DEFAULT);
+		} else if (itemId.startsWith("aura_")) {
+			aura = new Aura(itemId.substring(5), AuraEffects.Settings.DEFAULT);
+		}
+		tryOn = new LegacyWorn(wear, wings, aura);
+	}
+
 	public static LegacyWorn of(ClientPlayerEntity player) {
 		Minecraft mc = Minecraft.getInstance();
 		if (player == mc.player) {
+			if (tryOn != null) {
+				return tryOn;
+			}
 			long now = System.currentTimeMillis();
 			if (own == null || now - ownReadAt > 2000) {
 				own = local();

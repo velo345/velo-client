@@ -12,21 +12,52 @@ import net.veloclient.velo.client.theme.ThemeManager;
  */
 public final class VeloStyle {
 
-	public static final int RADIUS_WINDOW = 10;
+	public static final int RADIUS_WINDOW = 13;
+	/** Classic panels are solid, as in the launcher. */
+	public static final int CLASSIC_ALPHA = 0xFF;
 	public static final int RADIUS_CARD = 8;
 	public static final int RADIUS_CONTROL = 6;
 
 	private VeloStyle() {
 	}
 
-	/** Every menu look but Solid is glass (2026-11-24): translucent white surfaces over the blurred game. */
+	/**
+	 * Every menu look but Solid is glass (2026-11-24): translucent white surfaces over the blurred game. The Classic menu
+	 * theme (2026-12-03, {@link net.veloclient.velo.client.gui.glass.MenuTheme}) turns it off for everyone: solid panels,
+	 * the theme's red accent, no blur.
+	 */
 	public static boolean glass() {
-		return !"solid".equals(net.veloclient.velo.client.gui.title.ScreenLook.menu().style);
+		return !classic() && !"solid".equals(net.veloclient.velo.client.gui.title.ScreenLook.menu().style);
+	}
+
+	/** The Classic menu theme: the look from before the glass redesign, same layout. */
+	public static boolean classic() {
+		return net.veloclient.velo.client.gui.glass.MenuTheme.classic();
+	}
+
+	/** Classic: the window ground - the launcher's warm black with a touch of the theme. */
+	public static int classicGround() {
+		return 0xFF151618;
+	}
+
+	/** Classic: the red of the theme (Velo red by default) - toggles, the selected pill, the Edit HUD card. */
+	public static int classicAccent() {
+		return theme().accentStart() | 0xFF000000;
 	}
 
 	/** {@code opaque} in the solid look, {@code glass} in the glass look. */
 	public static int glassOr(int opaque, int glass) {
+		int a = glass >>> 24;
+		if (net.veloclient.velo.client.gui.title.TitleKit.floating && a <= 0x40 && (glass & 0xFFFFFF) == 0xFFFFFF) {
+			// no window behind this card: a faint white would vanish on the place
+			return net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(0xB411131A, 0xD85A5E6C, a / 255f);
+		}
 		return glass() ? glass : opaque;
+	}
+
+	/** A floating panel over the world (Locker, Store): the launcher's dark sheet, a bit clearer in glass. */
+	public static int panel() {
+		return classic() ? 0xF0151618 : 0xA6101113;
 	}
 
 	public static Theme theme() {
@@ -37,7 +68,7 @@ public final class VeloStyle {
 	public static int base() {
 		// 0.9.7: graphite with a touch of the theme's surface (same as the window frame), not the full tint.
 		// 2026-11: the launcher's warm black, with only a touch of the theme (same as the window frame).
-		return VeloAnim.lerpArgb(0xFF0C0A0A, theme().surface() | 0xFF000000, 0.06f);
+		return 0xFF151618;
 	}
 
 	/** Window body: the themed surface at its configured opacity. */

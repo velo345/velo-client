@@ -30,17 +30,17 @@ public final class ModuleIcons {
 			"resource-reload-hotkeys", "keybind-conflict-checker", "looking-at-inspector", "command-keybinds",
 			"scoreboard-hud", "custom-crosshair", "minimap", "session-auto-fixer", "tnt-timer", "block-outline",
 			"time-weather-fog", "small-caps", "kill-effects", "input-sampler", "background-queue", "friends", "totem-counter", "shader-cache",
-			"hearts", "hunger", "armor-bar", "xp-bar", "hotbar", "world-map",
+			"hearts", "hunger", "armor-bar", "xp-bar", "hotbar", "hotbar-layout", "chat-layout", "world-map",
 			"boss-bar", "shulker-preview", "better-f3", "spawn-radius", "simulation-distance",
 			"old-animations", "hit-color", "hit-particles", "cooldowns", "health-indicator", "enemy-effects", "enemy-hunger", "opponent-armor",
 			"target-hud", "combo-counter", "reach-display", "pot-counter", "anti-farm-lag", "item-position",
 			"damage-numbers", "hit-sounds", "auto-gg", "height-limit", "speed-hud", "direction-hud", "arrow-counter",
 			"low-health-warning", "low-fire", "clips", "fight-recap", "party-ping", "server-overlays", "player-levels", "mode-presets", "chat-tweaks", "hopper-speed", "fast-grow", "hud-style", "wings-cosmetics", "aura-cosmetics",
 			// Core modules that showed the fallback grid before (tools/icons/module_icons.json)
-			"attack-indicator", "auto-reconnect", "chunk-load-profiler", "entity-detail", "fly-speed", "free-look",
+			"attack-indicator", "auto-reconnect", "chunk-load-profiler", "entity-detail", "size-lod", "fly-speed", "free-look",
 			"module-profiler", "nick-hider", "phantom", "render-culling", "velo-network", "screen-stretch",
 			"hide-foliage", "container-animations", "emoji-chat", "anti-coords-leak", "anti-deepslate", "velo-shaders",
-			"no-break-particles", "totem-pops", "emotes", "media-player", "lyrics", "tier-tagger", "sound-volume");
+			"no-break-particles", "no-texture", "no-light", "distant-detail", "totem-pops", "emotes", "media-player", "lyrics", "tier-tagger", "sound-volume", "voice-chat");
 
 	private ModuleIcons() {
 	}
@@ -60,6 +60,9 @@ public final class ModuleIcons {
 		}
 		if (moduleId.equals("low-latency")) {
 			return texture("input-sampler"); // same subject: input lag
+		}
+		if (moduleId.equals("velo-shaders-info")) {
+			return texture("velo-shaders"); // the note shown instead of Velo Shaders on versions without them
 		}
 		// by what really exists (core first, then the add-on jar): a stale id list once showed the missing-texture pattern
 		return RESOLVED.computeIfAbsent(moduleId, id -> {

@@ -90,7 +90,7 @@ def pose_at(emote, t):
 
 
 def render(emote_id, times):
-    emote = json.loads((ASSETS / f"emotes/{emote_id}.vemote.json").read_text())
+    emote = json.loads((ROOT / f"server/cosmetics-seed/assets/emotes/{emote_id}.vemote.json").read_text())
     props = [e for e in emote["events"] if "prop" in e]
     sheet = Image.new("RGB", (len(times) * 360, 170), (30, 30, 38))
     for col, t in enumerate(times):

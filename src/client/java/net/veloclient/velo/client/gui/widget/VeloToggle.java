@@ -65,32 +65,17 @@ public final class VeloToggle extends ClickableWidget {
 		drawSwitch(context, getX() + getWidth() - TRACK_WIDTH, getY() + (getHeight() - TRACK_HEIGHT) / 2f, TRACK_WIDTH, TRACK_HEIGHT, knobProgress, hover);
 	}
 
-	/**
-	 * The shared switch look (also used inside module tiles): a recessed track that fills with
-	 * the accent gradient as it turns on, and a white knob gliding with sub-pixel precision.
-	 */
+	/** The shared switch (also used inside module tiles), like the R-Shift menu's: white with a dark knob when on. */
 	public static void drawSwitch(DrawContext context, float x, float y, float width, float height, float progress, float hover) {
-		// 2026-11 launcher look: a rounded-square track (#2A2324 off, accent on) and a small square knob - no glow.
-		Theme theme = ThemeManager.active();
-		boolean glass = VeloStyle.glass();
-		float radius = glass ? height / 2f : Math.max(2f, height * 0.3f);
-		int off = VeloStyle.glassOr(VeloAnim.lerpArgb(0xFF2A2324, 0xFF3A3233, hover * 0.6f), VeloAnim.lerpArgb(0x33FFFFFF, 0x47FFFFFF, hover * 0.6f));
-		VeloDraw.fillRounded(context, x, y, width, height, radius, VeloAnim.lerpArgb(off, theme.accentStart() | 0xFF000000, progress));
-		float inset = Math.max(2f, height * 0.2f);
-		float knob = height - inset * 2;
-		float knobX = x + inset + (width - knob - inset * 2) * progress;
-		// on a light accent track (Monochrome, Nord) a white knob vanishes - go dark there instead
-		int onKnob = theme.onAccent() == 0xFFFFFFFF ? 0xFFFFFFFF : 0xFF22252B;
-		int knobColor = VeloAnim.lerpArgb(VeloAnim.lerpArgb(0xFF8E8384, 0xFFB3A8A9, hover), onKnob, progress);
-		if (glass) {
-			// glass: a round knob, white when off, dark on the white "on" track (like the R-Shift menu)
-			float g = Math.max(1.5f, height * 0.15f);
-			float d = height - g * 2;
-			float kx = x + g + (width - d - g * 2) * progress;
-			VeloDraw.fillCircle(context, kx + d / 2f, y + height / 2f, d / 2f, VeloAnim.lerpArgb(0xFFFFFFFF, net.veloclient.velo.client.gui.glass.GlassPrefs.onAccent(), progress));
-			return;
-		}
-		VeloDraw.fillRounded(context, knobX, y + inset, knob, knob, Math.max(1f, knob * 0.25f), knobColor);
+		float p = Math.max(0f, Math.min(1f, progress));
+		float h = Math.max(8f, Math.min(height, 11f));
+		float w = Math.min(width, h * 1.8f);
+		float left = x + width - w;
+		float top = y + (height - h) / 2f;
+		int off = VeloAnim.lerpArgb(0x24FFFFFF, 0x38FFFFFF, hover);
+		VeloDraw.fillRounded(context, left, top, w, h, h / 2f, VeloAnim.lerpArgb(off, 0xFFF5F6F9, p));
+		float knob = h - 4f;
+		VeloDraw.fillRounded(context, left + 2f + (w - h) * p, top + 2f, knob, knob, knob / 2f, VeloAnim.lerpArgb(0xFFB9BAC0, 0xFF141416, p));
 	}
 
 	@Override

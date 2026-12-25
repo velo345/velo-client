@@ -833,7 +833,7 @@ public final class RewindRecorder {
 		return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*public final class RewindRecorder {
 
 	private RewindRecorder() {
@@ -1243,7 +1243,7 @@ public final class RewindRecorder {
 		if (thumbIn >= 0) {
 			// The library's picture: the world without the HUD - hidden for the frame the screenshot reads.
 			if (thumbIn == 1) {
-				thumbHudWas = mc.gui.hud.isHidden();
+				thumbHudWas = RewindCompat.hudHidden(mc);
 				hideHud(mc, true);
 			} else if (thumbIn == 0) {
 				thumbnail(mc);
@@ -1283,20 +1283,15 @@ public final class RewindRecorder {
 		writer.tick();
 	}
 
-	// F1's state (26.2 keeps it private in Hud).
+	// F1's state (private in Hud on 26.2+, an option on 26.1).
 	private static void hideHud(Minecraft mc, boolean hidden) {
-		try {
-			java.lang.reflect.Field f = mc.gui.hud.getClass().getDeclaredField("isHidden");
-			f.setAccessible(true);
-			f.setBoolean(mc.gui.hud, hidden);
-		} catch (ReflectiveOperationException ignored) {
-		}
+		RewindCompat.hudHidden(mc, hidden);
 	}
 
 	// The library's picture: the screen a moment after the recording started, 480 wide.
 	private static void thumbnail(Minecraft mc) {
 		RewindWriter w = writer;
-		net.minecraft.client.Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), image -> {
+		net.minecraft.client.Screenshot.takeScreenshot(RewindCompat.renderTarget(mc), image -> {
 			try (image) {
 				int width = 480;
 				int height = Math.max(1, image.getHeight() * width / Math.max(1, image.getWidth()));
@@ -1329,7 +1324,7 @@ public final class RewindRecorder {
 			return;
 		}
 		testTicks++;
-		if (mc.gui.screen() instanceof RewindSaveScreen) {
+		if (RewindCompat.screen(mc) instanceof RewindSaveScreen) {
 			if (++saveShown == 25) {
 				shot(mc, "rewind-save.png");
 			} else if (saveShown > 30) {
@@ -1365,7 +1360,7 @@ public final class RewindRecorder {
 	}
 
 	private static void shot(Minecraft mc, String name) {
-		net.minecraft.client.Screenshot.grab(mc.gameDirectory, name, mc.gameRenderer.mainRenderTarget(), 1, msg -> LOG.info("Velo Rewind test shot {}", name));
+		net.minecraft.client.Screenshot.grab(mc.gameDirectory, name, RewindCompat.renderTarget(mc), 1, msg -> LOG.info("Velo Rewind test shot {}", name));
 	}
 
 	public static void verify(Path file) {
@@ -1582,7 +1577,7 @@ public final class RewindRecorder {
 
 	private static java.util.Collection<?> bossEvents(Minecraft mc) {
 		try {
-			Object overlay = mc.gui.hud.getBossOverlay();
+			Object overlay = RewindCompat.bossOverlay(mc);
 			if (bossEventsField == null) {
 				bossEventsField = overlay.getClass().getDeclaredField("events");
 				bossEventsField.setAccessible(true);

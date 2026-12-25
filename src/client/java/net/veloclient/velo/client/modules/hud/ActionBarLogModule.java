@@ -25,7 +25,7 @@ import java.util.List;
  * dedicated packet {@code /title @s actionbar} and most plugins use) never
  * passes through the event this used to listen to.
  */
-public final class ActionBarLogModule extends AbstractModule implements HudModule, Configurable {
+public final class ActionBarLogModule extends AbstractModule implements HudModule, Configurable, net.veloclient.velo.client.hud.Plated {
 
 	private static final int DEFAULT_MAX_LINES = 5;
 	private static final int WIDTH = 300;

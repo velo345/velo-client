@@ -23,12 +23,21 @@ public abstract class EmotePoseMixin {
 		//? if >=1.21.10 {
 		net.veloclient.velo.client.emotes.BendyLimbs.reset((net.minecraft.client.render.entity.model.BipedEntityModel<?>) (Object) this);
 		//?}
-		if (!Emotes.any()) {
+		var stage = net.veloclient.velo.client.gui.widget.EmoteStage.slot(state.id);
+		if (stage == null && !Emotes.any()) {
 			return;
 		}
 		POSE[POSE.length - 1] = 0f;
 		float w;
-		if (net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id)) {
+		if (stage != null) {
+			// a preview tile: the pose it holds
+			float[] pose = net.veloclient.velo.client.gui.widget.EmoteStage.pose(stage);
+			if (pose == null) {
+				return;
+			}
+			System.arraycopy(pose, 0, POSE, 0, POSE.length);
+			w = 1f;
+		} else if (net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id)) {
 			// the menu avatar (previews without a world) shows the preview
 			w = Emotes.samplePreview(POSE);
 		} else {
@@ -72,12 +81,21 @@ public abstract class EmotePoseMixin {
 		//? if >=26.1 {
 		/^net.veloclient.velo.client.emotes.BendyLimbs.reset((net.minecraft.client.model.HumanoidModel<?>) (Object) this);
 		^///?}
-		if (!Emotes.any()) {
+		var stage = net.veloclient.velo.client.gui.widget.EmoteStage.slot(state.id);
+		if (stage == null && !Emotes.any()) {
 			return;
 		}
 		POSE[POSE.length - 1] = 0f;
 		float w;
-		if (net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id)) {
+		if (stage != null) {
+			// a preview tile: the pose it holds
+			float[] pose = net.veloclient.velo.client.gui.widget.EmoteStage.pose(stage);
+			if (pose == null) {
+				return;
+			}
+			System.arraycopy(pose, 0, POSE, 0, POSE.length);
+			w = 1f;
+		} else if (net.veloclient.velo.client.gui.widget.MenuAvatar.is(state.id)) {
 			// the menu avatar (previews without a world) shows the preview
 			w = Emotes.samplePreview(POSE);
 		} else {

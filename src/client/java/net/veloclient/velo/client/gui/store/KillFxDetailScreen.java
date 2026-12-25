@@ -20,7 +20,7 @@ import java.util.List;
  * One kill effect: it plays over and over on a figure (with its sound the first time and on Replay), the price and Buy
  * (Velo Coins) or Equip, its colour, and "Try it" - which plays it for real a few blocks in front of you.
  */
-public final class KillFxDetailScreen extends VeloWindow {
+public final class KillFxDetailScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private static final int PREVIEW_WIDTH = 250;
 	private static final int SWATCH = 14;
@@ -35,15 +35,14 @@ public final class KillFxDetailScreen extends VeloWindow {
 	private int swatchY;
 
 	public KillFxDetailScreen(Screen parent, KillFxManager.KillFxType type) {
-		super(Text.literal(type.name()), 620, 400);
+		super(parent, Text.literal(type.name()), 620, 400);
 		this.type = type;
 		this.loop = new KillFxGuiRenderer.Loop(type.kind());
-		returnTo(parent);
 		onClosed(this::stopSound);
 	}
 
 	@Override
-	protected void layoutContent() {
+	protected void layoutPopup() {
 		this.clearChildren();
 		int ix = contentX() + PREVIEW_WIDTH + 16;
 		int iw = contentX() + contentWidth() - ix;
@@ -159,8 +158,7 @@ public final class KillFxDetailScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderPopupOver(DrawContext context, int mouseX, int mouseY, float delta) {
 		// The preview: a dark stage with the effect playing on a figure.
 		int px = contentX();
 		int py = contentY();

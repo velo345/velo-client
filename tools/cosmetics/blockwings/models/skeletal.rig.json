@@ -1,0 +1,10 @@
+{
+	"name": "Skeletal Wings",
+	"description": "What is left of a wing: bleached bone and a few grey rags of skin.",
+	"price": 2500,
+	"accent": "#d8d2c0",
+	"style": "bat",
+	"glow": "none",
+	"scale": 1.0,
+	"bones": {}
+}

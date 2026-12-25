@@ -16,6 +16,9 @@ public final class MenuAvatar {
 	private MenuAvatar() {
 	}
 
+	/** Added cosmetics put theirs on the freshly built avatar (a shield in its hand). */
+	public static java.util.function.Consumer<Object> dressUp = state -> { };
+
 	/** The avatar's height in blocks (a standing player). */
 	public static final float HEIGHT = 1.8f;
 
@@ -35,6 +38,19 @@ public final class MenuAvatar {
 		state.skinTextures = SkinModelPreview.current();
 		return state;
 	}
+	*///?} else if <1.21.5 {
+	/*// 1.21.4: the real render state, with your skin (no GUI entity states yet: see EntityPreviewWidget).
+	public static net.minecraft.client.render.entity.state.PlayerEntityRenderState build() {
+		var state = new net.minecraft.client.render.entity.state.PlayerEntityRenderState();
+		state.id = ID;
+		state.skinTextures = SkinModelPreview.current();
+		state.capeVisible = true;
+		state.width = 0.6f;
+		state.height = 1.8f;
+		state.standingEyeHeight = 1.62f;
+		state.age = ageTicks();
+		return state;
+	}
 	*///?} else if <26.1 {
 	public static net.minecraft.client.render.entity.state.PlayerEntityRenderState build() {
 		var state = new net.minecraft.client.render.entity.state.PlayerEntityRenderState();
@@ -47,10 +63,11 @@ public final class MenuAvatar {
 		state.standingEyeHeight = 1.62f;
 		state.age = ageTicks();
 		state.light = 0xF000F0;
+		dressUp.accept(state);
 		return state;
 	}
 
-	//? if >=1.21.2 {
+	//? if >=1.21.5 {
 	private static net.minecraft.entity.player.SkinTextures skin() {
 		net.minecraft.entity.player.SkinTextures base = SkinModelPreview.current();
 		net.minecraft.util.Identifier tryOn = SkinTryOn.texture();
@@ -79,6 +96,7 @@ public final class MenuAvatar {
 		state.eyeHeight = 1.62f;
 		state.ageInTicks = ageTicks();
 		state.lightCoords = 0xF000F0;
+		dressUp.accept(state);
 		return state;
 	}
 

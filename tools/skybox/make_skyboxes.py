@@ -8,7 +8,7 @@ Every noise is sampled on the unit sphere (3D value noise of the view direction)
 and the seam is invisible. No stars are painted in: the shader draws them per pixel (velo_skybox.fsh), sharp at any
 screen size - a star baked into a panorama is always a blurry blob once stretched across the screen. The previews
 render a perspective view (horizon, 80 degree fov) with stars like the shader's, for the picker in game.
-Writes src/client/resources/assets/velo-client/textures/skybox/<id>.jpg and .../skybox/preview/<id>.png.
+Writes server/cosmetics-seed/assets/textures/skybox/<id>.jpg (then tools/assets/remote_assets.py) and .../skybox/preview/<id>.png.
 """
 import sys
 from pathlib import Path
@@ -17,7 +17,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "src/client/resources/assets/velo-client/textures/skybox"
+OUT = ROOT / "server/cosmetics-seed/assets/textures/skybox"  # remote asset (tools/assets/remote_assets.py): published to the server, not the jar
 W, H = 4096, 2048
 
 # view direction per panorama pixel (same convention as velo_skybox.fsh: u = atan(x, -z) / 2pi + 0.5, v = 0.5 - lat / pi)

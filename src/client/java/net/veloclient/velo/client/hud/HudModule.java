@@ -19,4 +19,9 @@ public interface HudModule extends Module {
 	int width();
 
 	int height();
+
+	/** False while the element draws nothing (a combo of zero): a card then leaves no empty row for it. */
+	default boolean showsNow() {
+		return true;
+	}
 }

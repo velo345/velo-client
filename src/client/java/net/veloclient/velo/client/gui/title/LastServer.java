@@ -38,6 +38,7 @@ public final class LastServer {
 	private static volatile String reachableAddress;
 	private static volatile String checkedAddress;
 	private static volatile long checkedAt;
+	private static volatile int online = -1;
 	private static volatile boolean checking;
 
 	/**
@@ -53,6 +54,7 @@ public final class LastServer {
 			checkedAt = now;
 			Thread thread = new Thread(() -> {
 				String json = status(address);
+				online = playersOnline(json);
 				reachableAddress = json != null ? address : null;
 				// the icon the address itself answers with (on a network: the proxy's) replaces whatever was remembered
 				String fav = faviconFromStatus(json);
@@ -249,6 +251,22 @@ public final class LastServer {
 	}
 
 	/** The base64 PNG from a status response's {@code "favicon": "data:image/png;base64,..."}, or null. */
+	/** Players on the last server when it was last checked; -1: unknown. */
+	public static int online() {
+		return online;
+	}
+
+	private static int playersOnline(String json) {
+		if (json == null) {
+			return -1;
+		}
+		try {
+			return com.google.gson.JsonParser.parseString(json).getAsJsonObject().getAsJsonObject("players").get("online").getAsInt();
+		} catch (RuntimeException e) {
+			return -1;
+		}
+	}
+
 	private static String faviconFromStatus(String json) {
 		if (json == null) {
 			return null;
@@ -321,7 +339,9 @@ public final class LastServer {
 			icon = null;
 			try {
 				byte[] png = Base64.getDecoder().decode(entry.favicon());
-				RemoteTextureLoader.fromBytes("last_server_" + Integer.toHexString(entry.address().hashCode()), png, id -> icon = id);
+				// not releasable: the 30-second release frees menu textures while playing, and this field would keep
+				// pointing at the freed id (the missing-texture checkerboard on Continue / Jump back in)
+				RemoteTextureLoader.fromBytes("last_server_" + Integer.toHexString(entry.address().hashCode()), png, false, id -> icon = id);
 			} catch (IllegalArgumentException ignored) {
 				// Broken icon: the logo stands in.
 			}

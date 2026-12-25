@@ -1,0 +1,10 @@
+{
+	"name": "Shade Wings",
+	"description": "Dusk-violet skin on four thin dark fingers, paling towards the scalloped edge.",
+	"price": 2500,
+	"accent": "#8a78c8",
+	"style": "bat",
+	"glow": "none",
+	"scale": 1.0,
+	"bones": {}
+}

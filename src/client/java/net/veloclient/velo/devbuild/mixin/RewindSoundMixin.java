@@ -20,7 +20,7 @@ public abstract class RewindSoundMixin {
 		}
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*@Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class RewindSoundMixin {
 }

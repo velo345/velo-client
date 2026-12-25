@@ -18,7 +18,92 @@ $$(".nav-links a").forEach((a) => a.addEventListener("click", () => document.bod
 requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("ready")));
 const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("on"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -6% 0px" });
 $$(".reveal").forEach((n) => (n.getBoundingClientRect().top < innerHeight ? n.classList.add("on") : io.observe(n)));
-setTimeout(() => $$(".reveal").forEach((n) => n.classList.add("on")), 4000);
+
+// ── Scroll progress (set on the bar itself: a variable on the root would restyle the whole page every frame) ──
+{
+	const root = document.documentElement;
+	const bar = $(".scroll-progress");
+	let queued = false;
+	const onScroll = () => {
+		queued = false;
+		const max = root.scrollHeight - innerHeight;
+		bar.style.setProperty("--progress", max > 0 ? (scrollY / max).toFixed(4) : "0");
+	};
+	addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(onScroll); } }, { passive: true });
+	onScroll();
+}
+
+// The same wheel glide as velo-client.com (assets/site.js), so both sites scroll alike.
+// ---- Smooth wheel scrolling (desktop mouse wheels only): each notch glides to its target with an expo-out curve (~1.1 s).
+// Trackpads and touch keep their own native momentum; reduced motion keeps the plain scroll. The page really scrolls
+// (window.scrollTo), so every scroll-linked effect reads the smoothed position in the same frame loop. ----
+(() => {
+	if (reduce || !matchMedia("(pointer: fine)").matches) return;
+	const DURATION = 1100;
+	let from = 0, to = 0, start = 0, running = false, lastSet = -1;
+	const maxY = () => document.documentElement.scrollHeight - innerHeight;
+	const ease = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+	const stop = () => { running = false; };
+	const step = (now) => {
+		if (!running) return;
+		if (lastSet >= 0 && Math.abs(scrollY - lastSet) > 3) { running = false; return; } // something else scrolled (keys, anchors)
+		const t = Math.min(1, (now - start) / DURATION);
+		const y = Math.round(from + (to - from) * ease(t));
+		if (y !== Math.round(scrollY)) window.scrollTo({ top: y, behavior: "instant" });
+		lastSet = scrollY;
+		if (t < 1) requestAnimationFrame(step); else running = false;
+	};
+	// A real mouse wheel: line mode, or big integer steps with nothing sideways. Trackpads send small fractional deltas.
+	const isWheel = (e) => e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+	// Anything under the pointer that scrolls by itself keeps the wheel (rails, dialogs, the video row's sideways wheel).
+	const scrollsItself = (node, dy) => {
+		for (let n = node; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+			if (n.matches && n.matches("[role=dialog], dialog, textarea, select, [data-native-scroll]")) return true;
+			const st = getComputedStyle(n);
+			if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 1) {
+				if ((dy > 0 && n.scrollTop < n.scrollHeight - n.clientHeight - 1) || (dy < 0 && n.scrollTop > 0)) return true;
+			}
+		}
+		return false;
+	};
+	addEventListener("wheel", (e) => {
+		if (e.defaultPrevented || e.ctrlKey || e.shiftKey || e.metaKey || !isWheel(e)) return;
+		const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+		if (scrollsItself(e.target, dy)) return;
+		e.preventDefault();
+		const base = running ? to : scrollY;
+		to = Math.max(0, Math.min(maxY(), base + dy));
+		from = scrollY;
+		start = performance.now();
+		lastSet = scrollY;
+		if (!running) { running = true; requestAnimationFrame(step); }
+	}, { passive: false });
+	for (const ev of ["keydown", "pointerdown", "touchstart"]) addEventListener(ev, stop, { passive: true });
+})();
+
+// ── On-this-page tabs: marked is the last section whose top has passed under the tab bar. A jump from a tab puts the
+// section there (scroll-padding-top), so the clicked one is marked - not the one that ends right above it. ──
+{
+	const links = $$("[data-subnav] a");
+	const sections = links.map((a) => document.getElementById(a.getAttribute("href").slice(1)));
+	let current = null, queued = false;
+	const mark = () => {
+		queued = false;
+		const line = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 140) + 40;
+		let at = -1;
+		sections.forEach((s, i) => { if (s && s.getBoundingClientRect().top <= line) at = i; });
+		// the last section may be too short to reach the bar: at the end of the page it is the one
+		if (scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2) at = links.length - 1;
+		const on = links[at] || null;
+		if (on === current) return;
+		current = on;
+		links.forEach((a) => a.classList.toggle("on", a === on));
+		if (on) on.parentElement.scrollTo({ left: on.offsetLeft - 40, behavior: reduce ? "auto" : "smooth" });
+	};
+	addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(mark); } }, { passive: true });
+	addEventListener("resize", mark);
+	mark();
+}
 
 // ── Copy ──
 async function copy(text, button, done = "Copied") {

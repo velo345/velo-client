@@ -21,6 +21,7 @@ public final class FramesInFlight {
 	private static final String MODE = System.getProperty("velo.framesInFlight", "auto");
 	/** Auto: below this average frame time (2.5 ms = 400 FPS) the third frame is used. */
 	private static final long FAST_NANOS = 2_500_000L;
+	private static final boolean AB = net.veloclient.velo.client.util.PerfAB.listed("fif");
 	private static long lastSubmit;
 	private static double avgNanos = 16_000_000;
 
@@ -42,6 +43,9 @@ public final class FramesInFlight {
 			}
 		}
 		lastSubmit = now;
+		if (AB && net.veloclient.velo.client.util.PerfAB.offPhase) {
+			return 2;
+		}
 		if (LowLatencyModule.queueReduction()) {
 			return 1; // Low Latency Mode: wait for the frame just submitted (nothing queued ahead of the GPU)
 		}

@@ -16,6 +16,7 @@ import java.util.List;
 public final class HoldUpItemsModule extends AbstractModule implements Configurable {
 
 	private static HoldUpItemsModule instance;
+	private static final boolean HOLDUP_AB = net.veloclient.velo.client.util.PerfAB.listed("holdup");
 
 	private static final List<String> ARMS = List.of("Item Hand", "Both Arms");
 	private static final List<String> WHO = List.of("Only Me", "Everyone");
@@ -36,6 +37,16 @@ public final class HoldUpItemsModule extends AbstractModule implements Configura
 	 * {@code mainArm}: this is the main-hand arm; {@code itemHere}: this arm holds something; {@code anyItem}: either
 	 * hand does; {@code headPitch} in radians; {@code swinging}: a swing is playing (left alone so hits still show).
 	 */
+	/** Whether the pose of the player with this entity id can change at all (module on, and "Everyone" or it's you) -
+	 * checked before the per-frame entity lookup, which ran for every player in view even with the module off. */
+	public static boolean wanted(int entityId, Object ownPlayer, int ownId) {
+		if (HOLDUP_AB && net.veloclient.velo.client.util.PerfAB.offPhase) {
+			return true;
+		}
+		HoldUpItemsModule m = instance;
+		return m != null && m.isEnabled() && (!"Only Me".equals(m.who) || ownPlayer != null && entityId == ownId);
+	}
+
 	public static float armPitch(boolean self, boolean mainArm, boolean itemHere, boolean anyItem, float headPitch, boolean swinging) {
 		HoldUpItemsModule m = instance;
 		if (m == null || !m.isEnabled() || swinging || (!self && "Only Me".equals(m.who))) {

@@ -16,7 +16,7 @@ public abstract class ItemPositionArmMixin {
 
 	@Inject(method = "renderArmHoldingItem", at = @At("HEAD"), require = 0)
 	private void velo$armOffset(net.minecraft.client.util.math.MatrixStack matrices,
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*net.minecraft.client.render.VertexConsumerProvider queue,
 			*///?} else {
 			net.minecraft.client.render.command.OrderedRenderCommandQueue queue,

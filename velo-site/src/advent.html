@@ -1,0 +1,37 @@
+<!--page {
+	"title": "Advent Calendar 2026 – Free Cosmetics Every Day · Velo Client",
+	"description": "The Velo Client Advent calendar: one door a day from December 1 to 24 with free wings, cloaks, auras, pets, emotes, Velo Coins and Velo+. Open today's door here or in the launcher - once per account and day.",
+	"path": "/advent",
+	"active": "advent",
+	"css": "advent.css",
+	"js": "advent.js",
+	"priority": "0.8",
+	"changefreq": "daily",
+	"schema": {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://velo-client.com/"}, {"@type": "ListItem", "position": 2, "name": "Advent calendar", "item": "https://velo-client.com/advent"}]}
+}-->
+<div class="wrap advent" id="advent">
+  <header class="advent-head">
+    <div>
+      <span class="eyebrow fade-up" style="--d:.05s">Advent calendar 2026</span>
+      <h1 data-split class="advent-title">24 doors. <span class="glow-text">One a day.</span></h1>
+      <p class="fade-up advent-lede" style="--d:.45s">Wings, cloaks, auras, pets, emotes, coins and Velo+ - free, from December 1 to 24. Open today's door here or in the launcher: each door opens once per account.</p>
+    </div>
+    <div class="advent-side fade-up" style="--d:.5s" data-advent-side>
+      <div class="advent-skel" aria-hidden="true"></div>
+    </div>
+  </header>
+
+  <div class="advent-status" data-advent-status role="status" aria-live="polite"></div>
+
+  <section class="advent-board" aria-label="The 24 doors">
+    <ol class="advent-grid" data-advent-grid>
+    </ol>
+  </section>
+
+  <section class="advent-notes">
+    <div class="card advent-note"><b>One door a day</b><p>A new door opens at midnight (German time). Missed days stay shut - only today's door can be opened.</p></div>
+    <div class="card advent-note"><b>Same calendar everywhere</b><p>The website and the launcher share one calendar per Minecraft account - a door you open here is open there too, and what is behind it shows up in game.</p></div>
+    <div class="card advent-note"><b>Open all 24</b><p>Open every single door and the last one holds a secret bonus on top.</p></div>
+  </section>
+  <noscript><p class="notice">The Advent calendar needs JavaScript. You can also open it in the Velo launcher.</p></noscript>
+</div>

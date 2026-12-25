@@ -3,7 +3,7 @@ package net.veloclient.velo.client.mixin;
 import org.spongepowered.asm.mixin.Mixin;
 //? if >=1.21.11 && <26.1 {
 import org.spongepowered.asm.mixin.gen.Invoker;
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*import org.spongepowered.asm.mixin.gen.Invoker;
 *///?}
 
@@ -15,7 +15,7 @@ public interface TurboPacketHandleInvoker {
 	@Invoker("apply")
 	void velo$handle();
 }
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*@Mixin(targets = "net.minecraft.network.PacketProcessor$ListenerAndPacket")
 public interface TurboPacketHandleInvoker {
 

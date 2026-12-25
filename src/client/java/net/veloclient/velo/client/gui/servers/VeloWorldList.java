@@ -28,8 +28,8 @@ import java.util.Map;
  */
 public final class VeloWorldList extends ClickableWidget {
 
-	private static final int CARD_H = 42;
-	private static final int GAP = 5;
+	private static final int CARD_H = 48;
+	private static final int GAP = 8;
 	private static final Identifier UNKNOWN = Identifier.of("minecraft", "textures/misc/unknown_pack.png");
 	private static final Map<String, Identifier> ICONS = new HashMap<>();
 
@@ -57,12 +57,15 @@ public final class VeloWorldList extends ClickableWidget {
 		this.screen = screen;
 	}
 
+	/** Opened from the title screen: a column over its place. */
+	private final SceneColumn column = new SceneColumn();
+
 	private int cardW() {
-		return Math.min(getWidth() - 24, 420);
+		return column.colW(getWidth(), 420);
 	}
 
 	private int cardX() {
-		return getX() + (getWidth() - cardW()) / 2;
+		return getX() + column.colX(getWidth(), cardW());
 	}
 
 	@Override
@@ -70,7 +73,7 @@ public final class VeloWorldList extends ClickableWidget {
 		// vanilla's list is the one the screen lays out (resize, returning from a dialog): follow it
 		if (vanilla.getHeight() > 0) {
 			setY(vanilla.getY());
-			setHeight(vanilla.getHeight());
+			setHeight(vanilla.getHeight() - 8 + column.freed);
 			setWidth(screen.width);
 		}
 		// vanilla's list does its loading while it draws: let it draw where nothing shows
@@ -81,7 +84,11 @@ public final class VeloWorldList extends ClickableWidget {
 		/*vanilla.extractRenderState(context, -1000, -1000, delta);
 		*///?}
 		context.disableScissor();
-		ListLook.background(context, screen.width, screen.height, openedAt);
+		if (SceneColumn.available()) {
+			column.draw(context, screen, this);
+		} else {
+			ListLook.background(context, screen.width, screen.height, openedAt);
+		}
 		collect();
 		var textRenderer = MinecraftClient.getInstance().textRenderer;
 		int x = cardX();
@@ -96,7 +103,7 @@ public final class VeloWorldList extends ClickableWidget {
 		context.enableScissor(getX(), top, getX() + getWidth(), top + getHeight());
 		if (worlds.isEmpty()) {
 			Text empty = MenuKit.ui(loading ? "Loading worlds..." : "No worlds match");
-			MenuKit.text(context, textRenderer, empty, getX() + (getWidth() - MenuKit.width(textRenderer, empty)) / 2, top + 30, MenuKit.TEXT_3);
+			MenuKit.text(context, textRenderer, empty, x + (w - MenuKit.width(textRenderer, empty)) / 2, top + 30, MenuKit.TEXT_3);
 		}
 		int y = top + 4 - (int) scroll;
 		int shownIndex = 0;
@@ -104,9 +111,11 @@ public final class VeloWorldList extends ClickableWidget {
 			if (y + CARD_H >= top && y <= top + getHeight()) {
 				float p = ListLook.enter(openedAt, shownIndex++);
 				boolean hovered = p >= 1f && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + CARD_H && mouseY >= top && mouseY < top + getHeight();
-				ListLook.pushEnter(context, p, x, y, w, CARD_H);
-				drawCard(context, textRenderer, world, x, y, w, hovered);
-				context.getMatrices().popMatrix();
+				if (p > 0f) {
+					ListLook.pushEnter(context, p, x, y, w, CARD_H);
+					drawCard(context, textRenderer, world, x, y, w, hovered);
+					context.getMatrices().popMatrix();
+				}
 			}
 			y += CARD_H + GAP;
 		}
@@ -128,15 +137,15 @@ public final class VeloWorldList extends ClickableWidget {
 	private void drawCard(DrawContext context, net.minecraft.client.font.TextRenderer textRenderer, World world, int x, int y, int w, boolean hovered) {
 		boolean isSelected = selected == world.entry;
 		ListLook.card(context, x, y, w, CARD_H, hovered, isSelected);
-		context.drawTexture(RenderPipelines.GUI_TEXTURED, icon(world), x + 5, y + 5, 0f, 0f, 32, 32, 32, 32, 32, 32);
-		ListLook.playButton(context, x + 5, y + 5, MenuKit.hover(world.entry, hovered));
-		int textX = x + 44;
+		context.drawTexture(RenderPipelines.GUI_TEXTURED, icon(world), x + 8, y + 8, 0f, 0f, 32, 32, 32, 32, 32, 32);
+		ListLook.playButton(context, x + 8, y + 8, MenuKit.hover(world.entry, hovered));
+		int textX = x + 48;
 		Text when = MenuKit.ui(world.lastPlayed <= 0 ? "" : ago(world.lastPlayed));
 		int whenW = MenuKit.width(textRenderer, when);
-		MenuKit.text(context, textRenderer, when, x + w - 10 - whenW, y + 6, MenuKit.TEXT_3);
-		MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.uiBold(world.name), w - 64 - whenW), textX, y + 6, MenuKit.TEXT);
-		MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.ui(world.folder), w - 54), textX, y + 18, MenuKit.TEXT_3);
-		MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.ui(world.details.getString()), w - 54), textX, y + 29, MenuKit.TEXT_2);
+		MenuKit.text(context, textRenderer, when, x + w - 10 - whenW, y + 8, MenuKit.TEXT_3);
+		MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.uiBold(world.name), w - 68 - whenW), textX, y + 8, MenuKit.TEXT);
+		MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.ui(world.folder), w - 58), textX, y + 20, MenuKit.TEXT_3);
+		MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.ui(world.details.getString()), w - 58), textX, y + 32, MenuKit.TEXT_2);
 	}
 
 	private static String ago(long at) {
@@ -255,7 +264,7 @@ public final class VeloWorldList extends ClickableWidget {
 		int y = getY() + 4 - (int) scroll;
 		for (World world : worlds) {
 			if (mx >= x && mx < x + w && my >= y && my < y + CARD_H) {
-				boolean onIcon = mx >= x + 5 && mx < x + 37 && my >= y + 5 && my < y + 37;
+				boolean onIcon = mx >= x + 8 && mx < x + 40 && my >= y + 8 && my < y + 40;
 				long now = System.currentTimeMillis();
 				boolean twice = lastClickOn == world.entry && now - lastClickAt < 350;
 				lastClickOn = world.entry;
@@ -271,7 +280,7 @@ public final class VeloWorldList extends ClickableWidget {
 	}
 
 	@Override
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*protected void onDrag(double mouseX, double mouseY, double offsetX, double offsetY) {
 		dragBar(mouseY);
 	}
@@ -282,7 +291,7 @@ public final class VeloWorldList extends ClickableWidget {
 	//?}
 
 	@Override
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*public void onRelease(double mouseX, double mouseY) {
 		barDrag = false;
 	}

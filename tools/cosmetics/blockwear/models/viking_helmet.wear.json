@@ -1,0 +1,9 @@
+{
+	"name": "Viking Helmet",
+	"slot": "head",
+	"bone": "head",
+	"tint": true,
+	"price": 1050,
+	"accent": "#a3afc4",
+	"description": "A riveted steel helmet with a nose guard and two big horns."
+}

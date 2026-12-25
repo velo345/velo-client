@@ -1,0 +1,13 @@
+{
+ "slot": "headband",
+ "name": "Drift Headband",
+ "price": 950,
+ "accent": "#6cb8f6",
+ "description": "A bright sky wrapped round your head: soft clouds drifting in three layers, birds on the wing.",
+ "bone": "head",
+ "mirror": null,
+ "tint": false,
+ "frames": 40,
+ "frametime": 100,
+ "smooth": true
+}

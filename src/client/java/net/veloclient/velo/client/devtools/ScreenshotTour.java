@@ -92,6 +92,7 @@ public final class ScreenshotTour {
 	}
 
 	private static int menuTicks;
+	private static int promptTicks;
 
 	/** Runs while whatever screen it opened is up (the title-screen check in {@link #bootTick} no longer holds). */
 	private static void bootMenus(MinecraftClient client) {
@@ -111,7 +112,79 @@ public final class ScreenshotTour {
 				}});
 				steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.world.SelectWorldScreen(title))});
 				steps.add(new Object[] {40, (Runnable) () -> shot(client, "boot-worlds")});
-				//?}
+				// then into the world that is there: HUD, R-Shift, Esc, and back out to the title
+				steps.add(new Object[] {2, (Runnable) () -> client.createIntegratedServerLoader().start("New World", () -> { })});
+				steps.add(new Object[] {500, (Runnable) () -> shot(client, "hud")});
+				steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen())});
+				steps.add(new Object[] {40, (Runnable) () -> shot(client, "rshift")});
+				steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))});
+				steps.add(new Object[] {40, (Runnable) () -> shot(client, "pause")});
+				steps.add(new Object[] {2, (Runnable) () -> clickButton(client, "Save and Quit to Title")});
+				steps.add(new Object[] {200, (Runnable) () -> shot(client, "title-after")});
+				//?} else {
+				/*// 26.x: the screens over the title, leaving a list by Esc (once and twice), then a fresh world with R-Shift and Esc
+				java.util.function.BiConsumer<Integer, Runnable> add = (ticks, run) -> steps.add(new Object[] {ticks, run});
+				java.util.function.Consumer<net.minecraft.client.gui.screens.Screen> open = screen -> client.setScreen(screen);
+				Runnable esc = () -> net.veloclient.velo.client.util.ClientCompat.currentScreen().onClose();
+				Runnable where = () -> VeloClient.LOGGER.info("[boot check] on {}", net.veloclient.velo.client.util.ClientCompat.currentScreen());
+				add.accept(1, () -> open.accept(title));
+				add.accept(200, () -> shot(client, "title"));
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(title)));
+				add.accept(80, () -> shot(client, "servers"));
+				add.accept(2, esc);
+				add.accept(30, where);
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(title)));
+				add.accept(2, esc);
+				add.accept(1, esc);
+				add.accept(30, where);
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.worldselection.SelectWorldScreen(title)));
+				add.accept(60, () -> shot(client, "worlds"));
+				add.accept(2, esc);
+				add.accept(30, where);
+				add.accept(2, () -> open.accept(optionsScreen(client, title)));
+				add.accept(40, () -> shot(client, "options"));
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.options.VideoSettingsScreen(title, client, client.options)));
+				add.accept(40, () -> shot(client, "video"));
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.options.SoundOptionsScreen(title, client.options)));
+				add.accept(40, () -> shot(client, "sound"));
+				add.accept(2, () -> open.accept(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen()));
+				add.accept(40, () -> shot(client, "title-rshift"));
+				add.accept(2, () -> net.minecraft.client.gui.screens.worldselection.CreateWorldScreen.openFresh(client, () -> client.setScreen(title)));
+				add.accept(60, () -> shot(client, "createworld"));
+				add.accept(2, () -> clickButton(client, "Create New World"));
+				add.accept(500, () -> {
+					where.run();
+					shot(client, "hud");
+				});
+				// -Dvelo.screenshotTour.hitch: frames over 25 ms around the first and second inventory and third-person view
+				if (System.getProperty("velo.screenshotTour.hitch") != null) {
+					add.accept(100, () -> watchHitches(client));
+					add.accept(100, () -> VeloClient.LOGGER.info("[hitch] == inventory 1"));
+					add.accept(1, () -> open.accept(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player)));
+					add.accept(60, () -> client.setScreen(null));
+					add.accept(40, () -> VeloClient.LOGGER.info("[hitch] == inventory 2"));
+					add.accept(1, () -> open.accept(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player)));
+					add.accept(60, () -> client.setScreen(null));
+					add.accept(40, () -> VeloClient.LOGGER.info("[hitch] == third person 1"));
+					add.accept(1, () -> client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+					add.accept(60, () -> client.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+					add.accept(40, () -> VeloClient.LOGGER.info("[hitch] == third person 2"));
+					add.accept(1, () -> client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+					add.accept(60, () -> VeloClient.LOGGER.info("[hitch] == done"));
+				}
+				add.accept(2, () -> open.accept(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen()));
+				add.accept(40, () -> { where.run(); shot(client, "rshift"); });
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.PauseScreen(true)));
+				add.accept(40, () -> shot(client, "pause"));
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player)));
+				add.accept(30, () -> shot(client, "inventory"));
+				add.accept(2, () -> open.accept(new net.minecraft.client.gui.screens.PauseScreen(true)));
+				add.accept(40, () -> clickButton(client, "Save and Quit to Title"));
+				add.accept(200, () -> {
+					where.run();
+					shot(client, "title-after");
+				});
+				*///?}
 				steps.add(new Object[] {10, (Runnable) () -> stop(client)});
 				int[] wait = {0};
 				ClientTickEvents.END_CLIENT_TICK.register(c -> {
@@ -126,10 +199,77 @@ public final class ScreenshotTour {
 		}
 	}
 
+	//? if >=26.1 && <26.3 {
+	/*private static net.minecraft.client.gui.screens.Screen optionsScreen(Minecraft client, net.minecraft.client.gui.screens.Screen parent) {
+		return new net.minecraft.client.gui.screens.options.OptionsScreen(parent, client.options, false);
+	}
+	*///?} else if >=26.3 {
+	/*private static net.minecraft.client.gui.screens.Screen optionsScreen(Minecraft client, net.minecraft.client.gui.screens.Screen parent) {
+		return new net.minecraft.client.gui.screens.options.OptionsScreen(parent, client.options);
+	}
+	*///?}
+
+	//? if >=26.1 {
+	/*/^* Dev-only: times each pass of the render thread's task queue and names what it was doing in the long ones. ^/
+	private static void watchHitches(MinecraftClient client) {
+		Thread render = Thread.currentThread();
+		Thread watch = new Thread(() -> {
+			while (client.isRunning()) {
+				try {
+					long from = System.nanoTime();
+					var done = client.submit(() -> { });
+					java.util.Map<String, Integer> seen = new java.util.HashMap<>();
+					while (!done.isDone()) {
+						Thread.sleep(3);
+						if (System.nanoTime() - from > 8_000_000L) {
+							StringBuilder at = new StringBuilder();
+							int n = 0;
+							for (StackTraceElement frame : render.getStackTrace()) {
+								String line = frame.getClassName().substring(frame.getClassName().lastIndexOf('.') + 1) + "." + frame.getMethodName() + ":" + frame.getLineNumber();
+								if (n < 5 || frame.getClassName().startsWith("net.veloclient")) {
+									at.append(line).append(" < ");
+								}
+								if (++n > 60) {
+									break;
+								}
+							}
+							seen.merge(at.toString(), 1, Integer::sum);
+						}
+					}
+					long ms = (System.nanoTime() - from) / 1_000_000L;
+					if (ms >= 25) {
+						VeloClient.LOGGER.info("[hitch] {} ms {}", ms, seen.entrySet().stream()
+								.sorted((a, b) -> b.getValue() - a.getValue()).limit(4).map(e -> "\n    x" + e.getValue() + " " + e.getKey()).collect(java.util.stream.Collectors.joining()));
+					}
+					Thread.sleep(1);
+				} catch (InterruptedException e) {
+					return;
+				}
+			}
+		}, "velo-hitch-watch");
+		watch.setDaemon(true);
+		watch.start();
+	}
+	*///?}
+
 	private static void tick(MinecraftClient client) {
+		if (bootDone && System.getProperty("velo.screenshotTour.bootMenus") != null) {
+			return;
+		}
 		if (BOOT && !bootDone && client.player == null) {
 			bootTick(client);
 			return;
+		}
+		if (BOOT && bootDone && client.player == null && ++promptTicks % 40 == 0 && net.veloclient.velo.client.util.ClientCompat.currentScreen() != null) {
+			// an older world on a newer game asks for a backup first, then whether to join after the upgrade (26.1 opening
+			// the 1.21.11 bench world): skip the backup, join
+			for (var child : net.veloclient.velo.client.util.ClientCompat.currentScreen().children()) {
+				if (child instanceof net.minecraft.client.gui.widget.ClickableWidget w
+						&& (w.getMessage().getString().equals("I know what I'm doing!") || w.getMessage().getString().equals("Yes"))) {
+					clickButton(client, w.getMessage().getString());
+					break;
+				}
+			}
 		}
 		if (client.player == null || client.world == null) {
 			return;
@@ -321,12 +461,12 @@ public final class ScreenshotTour {
 
 	private static void clickAt(MinecraftClient client, double x, double y) {
 		var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*screen.mouseClicked(x, y, 0);
 		*///?} else if >=1.21.10 && <26.1 {
-		screen.mouseClicked(new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(0, 0)), false);
-		//?} else if >=26.2 {
-		/*screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(0, 0)), false);
+		screen.mouseClicked(new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)), false);
+		//?} else if >=26.1 {
+		/*screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)), false);
 		*///?}
 	}
 
@@ -346,6 +486,16 @@ public final class ScreenshotTour {
 			}
 		}
 		VeloClient.LOGGER.info("[servers test] no button '{}'", label);
+	}
+
+	/** Types into the open screen's address field (the direct-connect preview test). */
+	private static void typeDirect(MinecraftClient client, String address) {
+		for (var child : net.veloclient.velo.client.util.ClientCompat.currentScreen().children()) {
+			if (child instanceof net.minecraft.client.gui.widget.TextFieldWidget field) {
+				field.setText(address);
+				return;
+			}
+		}
 	}
 
 	private static void logServers(String when) {
@@ -499,7 +649,9 @@ public final class ScreenshotTour {
 				}
 				// the horizon: far terrain, water and clouds against the sky, playing and paused
 				steps.add(new Object[] {0, (Runnable) () -> {
-					ModuleRegistry.get("custom-skybox").ifPresent(m -> m.setEnabled(false));
+					for (String id : List.of("custom-skybox", "time-weather-fog")) {
+				ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(false));
+			}
 					serverCommands(client, "setblock ~ 99 ~ barrier", "tp @s ~ 100 ~");
 					//? if <26.1 {
 					client.player.setPitch(6);
@@ -620,6 +772,55 @@ public final class ScreenshotTour {
 				yield steps;
 			}
 			// Full Bright check (2026-11-26): night outside and a closed stone box (light 0), off / on, frame sequences for flicker
+			// Shader packs (dev, 2026-12-05): every pack of -Dvelo.tourPacks=A,B,... in turn (partial packs allowed), noon and
+			// dusk shots after -Dvelo.tourPackTicks (900) ticks each; each switch is logged as TOURPACK <name>.
+			case "packrun" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				int wait = Integer.getInteger("velo.tourPackTicks", 900);
+				steps.add(new Object[] {0, (Runnable) () -> {
+					respawnIfDead(client);
+					serverCommands(client, "gamemode spectator @s", "effect clear @s", "weather clear", "time set 6000",
+							"gamerule doDaylightCycle false", "gamerule doWeatherCycle false");
+					setHudHidden(client, true);
+				}});
+				for (String pack : System.getProperty("velo.tourPacks", "").split(",")) {
+					if (pack.isBlank()) {
+						continue;
+					}
+					steps.add(new Object[] {20, (Runnable) () -> {
+						serverCommands(client, "time set 6000");
+						ModuleRegistry.get("shader-packs").ifPresent(m -> {
+							if (m instanceof net.veloclient.velo.module.Configurable configurable) {
+								for (var field : configurable.configFields()) {
+									if (field instanceof net.veloclient.velo.module.ConfigField.ToggleField toggle
+											&& toggle.label().equals("Run Partial Packs")) {
+										toggle.set().accept(true);
+									}
+								}
+							}
+							m.setEnabled(true);
+						});
+						setChoice("shader-packs", "Pack", pack.trim());
+						VeloClient.LOGGER.info("TOURPACK {}", pack.trim());
+					}});
+					steps.add(new Object[] {wait, (Runnable) () -> {
+						// below 26.2 the tour can't capture: the session script shoots the screen on this line
+						VeloClient.LOGGER.info("TOURSHOT pack-{}-noon", pack.trim());
+						shot(client, "pack-" + pack.trim() + "-noon");
+					}});
+					steps.add(new Object[] {1, (Runnable) () -> serverCommands(client, "time set 12600")});
+					steps.add(new Object[] {80, (Runnable) () -> {
+						// below 26.2 the tour can't capture: the session script shoots the screen on this line
+						VeloClient.LOGGER.info("TOURSHOT pack-{}-dusk", pack.trim());
+						shot(client, "pack-" + pack.trim() + "-dusk");
+					}});
+				}
+				steps.add(new Object[] {1, (Runnable) () -> {
+					setChoice("shader-packs", "Pack", "None");
+					VeloClient.LOGGER.info("TOURPACK end");
+				}});
+				yield steps;
+			}
 			case "fullbright" -> {
 				List<Object[]> steps = new java.util.ArrayList<>();
 				Runnable on = () -> ModuleRegistry.get("full-bright").ifPresent(m -> m.setEnabled(true));
@@ -655,6 +856,25 @@ public final class ScreenshotTour {
 				steps.add(new Object[] {1, off});
 				yield steps;
 			}
+			// Party voice (2026-12-05): a fake party (VoiceBot talking in front of you behind a team that hides name tags,
+			// you muted) - HUD speaking list, the icon above the head, the voice settings tabs, the report.
+			case "voice" -> {
+				String bot = "7e10c0de0000000000000000000000b7";
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> voiceDemo(client, bot, true)});
+				steps.add(new Object[] {40, (Runnable) () -> shot(client, "voice-world")});
+				steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.voice.VoiceQuickPanel(0))});
+				steps.add(new Object[] {30, (Runnable) () -> shot(client, "voice-quick")});
+				for (int tab = 0; tab < 3; tab++) {
+					int index = tab;
+					steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.voice.VoiceSettingsScreen(null).tab(index))});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "voice-settings-" + index)});
+				}
+				steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.voice.VoiceReportScreen(null, bot, "VoiceBot"))});
+				steps.add(new Object[] {30, (Runnable) () -> shot(client, "voice-report")});
+				steps.add(new Object[] {0, (Runnable) () -> voiceDemo(client, bot, false)});
+				yield steps;
+			}
 			// what the menu key opens (the glass drawer, 2026-11-24): the panel, then the full menu
 			case "rshift" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen())},
@@ -683,6 +903,43 @@ public final class ScreenshotTour {
 							client.setScreen(new net.veloclient.velo.client.gui.window.ModuleConfigScreen(m, new net.veloclient.velo.client.gui.ModMenuScreen())))});
 					steps.add(new Object[] {35, (Runnable) () -> shot(client, "module-" + id)});
 				}
+				yield steps;
+			}
+			// Glass vs Classic (2026-12-03): the same menus in both looks, for the launcher's choice pictures. "ml-<look>-full-matte"
+			// is the full menu over black (rect in vibe-log.txt) - cut out for the launcher. Never saves the look (override only).
+			case "menulook" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				var drawer = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen[1];
+				for (String look : new String[] {"glass", "classic"}) {
+					String p = "ml-" + look + "-";
+					steps.add(new Object[] {0, (Runnable) () -> {
+						net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(look);
+						drawer[0] = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full();
+						client.setScreen(drawer[0]);
+					}});
+					steps.add(new Object[] {45, (Runnable) () -> shot(client, p + "full")});
+					steps.add(new Object[] {0, (Runnable) () -> System.setProperty("velo.promoMatte", "1")});
+					steps.add(new Object[] {12, (Runnable) () -> {
+						logPromoRect(client, p + "full-matte", 0);
+						shot(client, p + "full-matte");
+					}});
+					steps.add(new Object[] {0, (Runnable) () -> System.clearProperty("velo.promoMatte")});
+					steps.add(new Object[] {0, (Runnable) () -> drawer[0].testModule("keystrokes")});
+					steps.add(new Object[] {35, (Runnable) () -> shot(client, p + "module")});
+					steps.add(new Object[] {0, (Runnable) () -> {
+						drawer[0] = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen();
+						client.setScreen(drawer[0]);
+					}});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, p + "panel")});
+					steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.SettingsTabScreen(null))});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, p + "settings")});
+					steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, p + "pause")});
+				}
+				steps.add(new Object[] {0, (Runnable) () -> {
+					client.setScreen(null);
+					net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(null);
+				}});
 				yield steps;
 			}
 			case "rshift-menu" -> List.of(
@@ -855,6 +1112,49 @@ public final class ScreenshotTour {
 				}
 				yield steps;
 			}
+			// Essential's own screens, for the check of it on Velo's Vulkan renderer
+			case "essential" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))});
+				steps.add(new Object[] {80, (Runnable) () -> shot(client, "essential-pause")});
+				steps.add(new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.TitleScreen())});
+				steps.add(new Object[] {80, (Runnable) () -> shot(client, "essential-title")});
+				for (String essential : new String[] {"gui.screenshot.components.ScreenshotBrowser",
+						"gui.wardrobe.Wardrobe", "gui.friends.SocialMenu"}) {
+					String slug = essential.substring(essential.lastIndexOf('.') + 1);
+					steps.add(new Object[] {2, (Runnable) () -> {
+						try {
+							Class<?> type = Class.forName("gg.essential." + essential);
+							Object screen = type.getConstructor().newInstance();
+							client.setScreen((net.minecraft.client.gui.screen.Screen) screen);
+						} catch (Throwable t) {
+							VeloClient.LOGGER.warn("Essential screen {} didn't open", slug, t);
+						}
+					}});
+					steps.add(new Object[] {80, (Runnable) () -> shot(client, "essential-" + slug)});
+				}
+				yield steps;
+			}
+			// Iris with a pack chosen but off, then on, then off: Velo's speedups have to step aside and come back
+			case "irispack" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {100, (Runnable) () -> shot(client, "iris-off")});
+				for (boolean on : new boolean[] {true, false}) {
+					steps.add(new Object[] {2, (Runnable) () -> {
+						try {
+							Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+							Object config = api.getMethod("getConfig").invoke(api.getMethod("getInstance").invoke(null));
+							Class.forName("net.irisshaders.iris.api.v0.IrisApiConfig").getMethod("setShadersEnabledAndApply", boolean.class)
+									.invoke(config, on);
+							VeloClient.LOGGER.info("Iris pack {}", on ? "on" : "off");
+						} catch (Throwable t) {
+							VeloClient.LOGGER.warn("Couldn't switch the Iris pack", t);
+						}
+					}});
+					steps.add(new Object[] {300, (Runnable) () -> shot(client, on ? "iris-on" : "iris-off-again")});
+				}
+				yield steps;
+			}
 			case "replace" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.redstone.ReplaceScreen())},
 					new Object[] {30, (Runnable) () -> shot(client, "replace")});
@@ -919,6 +1219,16 @@ public final class ScreenshotTour {
 			case "friends" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.FriendsScreen())},
 					new Object[] {30, (Runnable) () -> shot(client, "friends")});
+			// Party UI (2026-12-05): a demo party (you lead; one in game, one offline, one invited) on the Friends screen's
+			// party page and on the pause menu's people card
+			case "party" -> List.of(
+					new Object[] {0, (Runnable) () -> {
+						loadDemoParty(client);
+						net.veloclient.velo.client.gui.FriendsScreen.openParty();
+					}},
+					new Object[] {30, (Runnable) () -> shot(client, "party")},
+					new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))},
+					new Object[] {40, (Runnable) () -> shot(client, "pause-people-" + sizeTag())});
 			case "locker" -> List.of(
 					new Object[] {0, (Runnable) () -> {
 						lockerForTour = new net.veloclient.velo.client.gui.CapeEquipScreen(null);
@@ -1017,6 +1327,106 @@ public final class ScreenshotTour {
 				steps.add(new Object[] {20, (Runnable) () -> shot(client, "youtube-files")});
 				steps.add(new Object[] {0, (Runnable) net.veloclient.velo.client.youtube.YouTubeOverlay::devShorts});
 				steps.add(new Object[] {320, (Runnable) () -> shot(client, "youtube-shorts")});
+				yield steps;
+			}
+			// Real-game layers for the welcome guide and module previews (2026-12-15): the same camera with and without each
+			// thing (shield, mount, minimap, Fullbright in a cave, FOV 110), composited into textures by a script afterwards.
+			case "guideshots" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> {
+					respawnIfDead(client);
+					ModuleRegistry.get("full-bright").ifPresent(m -> m.setEnabled(false));
+					ModuleRegistry.get("minimap").ifPresent(m -> m.setEnabled(false));
+					// vanilla looks only: no shield tint, no coloured hotbar
+					ModuleRegistry.get("shield-indicator").ifPresent(m -> m.setEnabled(false));
+					ModuleRegistry.get("hotbar").ifPresent(m -> m.setEnabled(false));
+					ModuleRegistry.get("gpu-utilization").ifPresent(m -> m.setEnabled(false));
+					net.veloclient.velo.client.modules.performance.FovModule.setFieldOfView(70);
+					serverCommands(client, "gamerule sendCommandFeedback false", "gamerule send_command_feedback false", "gamemode creative @s", "effect clear @s", "time set 6000", "weather clear",
+							"gamerule doDaylightCycle false", "gamerule advance_time false", "clear @s",
+							"spreadplayers 0 0 200 2000 false @s");
+				}});
+				steps.add(new Object[] {40, (Runnable) () -> serverCommands(client,
+						"execute at @s if block ~ ~-1 ~ minecraft:water run setblock ~ ~-1 ~ minecraft:barrier",
+						"execute at @s if block ~ ~ ~ minecraft:water run tp @s ~ ~1 ~")});
+				steps.add(new Object[] {200, (Runnable) () -> shot(client, "gs-probe")});
+				String[] yaws = {"0"};
+				for (String yaw : yaws) {
+					String y = "y" + yaw;
+					steps.add(new Object[] {20, (Runnable) () -> {
+						clearChat(client);
+						serverCommands(client, "execute at @s run tp @s ~ ~ ~ " + yaw + " 6");
+						hideHud(client, true);
+					}});
+					steps.add(new Object[] {50, (Runnable) () -> shot(client, "gs-world-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> net.veloclient.velo.client.modules.performance.FovModule.setFieldOfView(110)});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "gs-fov110-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> {
+						net.veloclient.velo.client.modules.performance.FovModule.setFieldOfView(70);
+						hideHud(client, false);
+					}});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "gs-hud-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "item replace entity @s weapon.offhand with minecraft:shield")});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "gs-shield-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> {
+						serverCommands(client, "item replace entity @s weapon.offhand with minecraft:air");
+						setChoice("minimap", "Shape", "Square");
+						ModuleRegistry.get("minimap").ifPresent(m -> m.setEnabled(true));
+					}});
+					steps.add(new Object[] {60, (Runnable) () -> shot(client, "gs-mapsq-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> setChoice("minimap", "Shape", "Round")});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "gs-mapround-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> {
+						ModuleRegistry.get("minimap").ifPresent(m -> m.setEnabled(false));
+						hideHud(client, true);
+						serverCommands(client, "execute at @s run summon minecraft:horse ~ ~ ~ {NoAI:1b,Tame:1b,Variant:2,Rotation:[" + yaw + "f,0f]}",
+								"ride @s mount @e[type=minecraft:horse,limit=1,sort=nearest]");
+					}});
+					steps.add(new Object[] {10, (Runnable) () -> serverCommands(client, "rotate @s " + yaw + " 6")});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, "gs-ride-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "effect give @e[type=minecraft:horse] minecraft:invisibility infinite 0 true")});
+					steps.add(new Object[] {20, (Runnable) () -> shot(client, "gs-rideoff-" + y)});
+					steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "ride @s dismount", "kill @e[type=minecraft:horse]", "execute at @s run tp @s ~ ~1 ~")});
+				}
+				// a closed pocket deep in the stone: pitch black without Fullbright
+				steps.add(new Object[] {20, (Runnable) () -> serverCommands(client, "execute at @s run tp @s ~ -30 ~ 0 4",
+						"execute at @s run fill ~-5 -32 ~-5 ~5 -25 ~11 minecraft:deepslate replace minecraft:lava", "execute at @s run fill ~-3 -30 ~-3 ~3 -27 ~9 minecraft:air")});
+				steps.add(new Object[] {80, (Runnable) () -> shot(client, "gs-cave-dark")});
+				steps.add(new Object[] {0, (Runnable) () -> ModuleRegistry.get("full-bright").ifPresent(m -> m.setEnabled(true))});
+				steps.add(new Object[] {40, (Runnable) () -> shot(client, "gs-cave-lit")});
+				steps.add(new Object[] {0, (Runnable) () -> {
+					ModuleRegistry.get("full-bright").ifPresent(m -> m.setEnabled(false));
+					hideHud(client, false);
+				}});
+				yield steps;
+			}
+			// Server text displays stacked at one spot (2026-12-15 flicker report): with Turbo they freeze and get handed back
+			// to vanilla every ~2 s - frames across several refreshes must all show the same one on top.
+			case "textflicker" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> {
+					hideHud(client, true);
+					serverCommands(client, "gamerule sendCommandFeedback false", "gamerule send_command_feedback false", "time set 6000",
+							"execute at @s run tp @s ~ ~ ~ 0 0", "kill @e[type=minecraft:text_display]");
+				}});
+				steps.add(new Object[] {10, (Runnable) () -> {
+					String[] texts = {"\"AAAAAAAA\"", "\"BBBBBBBB\"", "\"CCCCCCCC\""};
+					String[] colors = {"-16776961", "-65536", "-16711936"};
+					String[] cmds = new String[3];
+					for (int i = 0; i < 3; i++) {
+						cmds[i] = "execute at @s run summon minecraft:text_display ~ ~1.6 ~3 {billboard:\"fixed\",Rotation:[180f,0f],text:" + texts[i]
+								+ ",background:" + colors[i] + ",transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[3f,3f,3f]}}";
+					}
+					serverCommands(client, cmds);
+				}});
+				for (int i = 0; i < 80; i++) {
+					int n = i;
+					steps.add(new Object[] {n == 0 ? 100 : 3, (Runnable) () -> shot(client, String.format("tf-%02d", n))});
+				}
+				steps.add(new Object[] {0, (Runnable) () -> {
+					serverCommands(client, "kill @e[type=minecraft:text_display]");
+					hideHud(client, false);
+				}});
 				yield steps;
 			}
 			case "lyricsworld" -> {
@@ -1149,7 +1559,15 @@ public final class ScreenshotTour {
 								b -> client.setScreen(title),
 								new net.minecraft.client.network.ServerInfo("LuckySMP", "luckysmp.net", net.minecraft.client.network.ServerInfo.ServerType.OTHER)))},
 						*///?}
-						new Object[] {30, (Runnable) () -> shot(client, "addserver")},
+						new Object[] {100, (Runnable) () -> shot(client, "addserver")},
+						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.multiplayer.DirectConnectScreen(title, b -> client.setScreen(title),
+								new net.minecraft.client.network.ServerInfo("", "", net.minecraft.client.network.ServerInfo.ServerType.OTHER)))},
+						new Object[] {2, (Runnable) () -> typeDirect(client, "luckysmp.net")},
+						new Object[] {100, (Runnable) () -> shot(client, "directconnect")},
+						new Object[] {2, (Runnable) () -> typeDirect(client, "nosuchhost.invalid")},
+						new Object[] {60, (Runnable) () -> shot(client, "directconnect-unknown")},
+						new Object[] {2, (Runnable) () -> typeDirect(client, "")},
+						new Object[] {10, (Runnable) () -> shot(client, "directconnect-empty")},
 						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen(title))},
 						new Object[] {100, (Runnable) () -> addTestLan()},
 						new Object[] {10, (Runnable) () -> clickFirstCard(client)},
@@ -1176,7 +1594,15 @@ public final class ScreenshotTour {
 						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.ManageServerScreen(title,
 								net.minecraft.network.chat.Component.literal("Edit Server Info"), b -> client.setScreen(title),
 								new net.minecraft.client.multiplayer.ServerData("LuckySMP", "luckysmp.net", net.minecraft.client.multiplayer.ServerData.Type.OTHER)))},
-						new Object[] {30, (Runnable) () -> shot(client, "addserver")},
+						new Object[] {100, (Runnable) () -> shot(client, "addserver")},
+						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.DirectJoinServerScreen(title, b -> client.setScreen(title),
+								new net.minecraft.client.multiplayer.ServerData("", "", net.minecraft.client.multiplayer.ServerData.Type.OTHER)))},
+						new Object[] {2, (Runnable) () -> typeDirect(client, "luckysmp.net")},
+						new Object[] {100, (Runnable) () -> shot(client, "directconnect")},
+						new Object[] {2, (Runnable) () -> typeDirect(client, "nosuchhost.invalid")},
+						new Object[] {60, (Runnable) () -> shot(client, "directconnect-unknown")},
+						new Object[] {2, (Runnable) () -> typeDirect(client, "")},
+						new Object[] {10, (Runnable) () -> shot(client, "directconnect-empty")},
 						new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(title))},
 						new Object[] {100, (Runnable) () -> addTestLan()},
 						new Object[] {10, (Runnable) () -> clickFirstCard(client)},
@@ -1423,7 +1849,7 @@ public final class ScreenshotTour {
 						client.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_BACK);
 						client.player.setPitch(8);
 						client.player.setBodyYaw(client.player.getYaw());
-						//? if >=1.21.2 {
+						//? if >=1.21.5 {
 						client.player.lastBodyYaw = client.player.getYaw();
 						//?}
 						//?}
@@ -1435,12 +1861,49 @@ public final class ScreenshotTour {
 						client.player.yBodyRotO = client.player.getYRot() + 50;
 						*///?} else if <26.1 {
 						client.player.setBodyYaw(client.player.getYaw() + 70);
-						//? if >=1.21.2 {
+						//? if >=1.21.5 {
 						client.player.lastBodyYaw = client.player.getYaw() + 70;
 						//?}
 						//?}
 					}});
 					steps.add(new Object[] {4, (Runnable) () -> shot(client, "fit-" + wings + "-side")});
+				}
+				yield steps;
+			}
+			// every hand and foot effect on yourself: third person (front and back) and in first person (26.2+ shots)
+			case "limbfx" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> serverCommands(client, "time set 6000", "weather clear", "setblock ~ 149 ~ barrier",
+						"tp @s ~ 150 ~", "clear @s")});
+				String[][] looks = {{"flamegloves", "flameboots", "0"}, {"frostgloves", "voidboots", "0"}, {"voltgloves", "galeboots", "0"},
+						{"frostgloves", "flameboots", "16739024"}};
+				for (String[] look : looks) {
+					String lookName = look[0] + (look[2].equals("0") ? "" : "-colour");
+					steps.add(new Object[] {10, (Runnable) () -> {
+						int code = Integer.parseInt(look[2]);
+						serverCommands(client, "clear @s");
+						net.veloclient.velo.client.cosmetics.wear.WearManager.setColor("fx_" + look[0], code == 0 ? 0 : 0x1000000 | code);
+						net.veloclient.velo.client.cosmetics.wear.WearManager.setPreview("wrist", "fx_" + look[0]);
+						net.veloclient.velo.client.cosmetics.wear.WearManager.setPreview("ankle", "fx_" + look[1]);
+						net.veloclient.velo.client.cosmetics.aura.AuraManager.setPreview("orbit");
+						//? if >=26.2 {
+						/*client.setScreen(null);
+						client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+						client.options.fov().set(58);
+						client.player.setXRot(4);
+						client.player.setYBodyRot(client.player.getYRot() + 20);
+						client.player.yBodyRotO = client.player.getYRot() + 20;
+						*///?}
+					}});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, "limb-" + lookName + "-front")});
+					steps.add(new Object[] {0, (Runnable) () -> {
+						//? if >=26.2 {
+						/*client.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+						client.options.fov().set(70);
+						client.player.setXRot(0);
+						*///?}
+					}});
+					steps.add(new Object[] {20, (Runnable) () -> shot(client, "limb-" + lookName + "-first")});
 				}
 				yield steps;
 			}
@@ -1499,15 +1962,109 @@ public final class ScreenshotTour {
 						statusBarsSetup(client);
 					}},
 					new Object[] {40, (Runnable) () -> shot(client, "hud-default")});
+			case "mediahud" -> mediaHud(client);
 			case "recipebook" -> List.of(
 					new Object[] {0, (Runnable) () -> statusBarsSetup(client)},
 					new Object[] {30, (Runnable) () -> openInventory(client)},
 					new Object[] {10, (Runnable) () -> toggleRecipeBook(client)},
 					new Object[] {20, (Runnable) () -> shot(client, "recipebook-open")});
+			//? if >=1.21.10 && <26.1 {
+			// Renderer stress (2026-11-30, own Vulkan on 1.21.11): vsync, resize, fullscreen, GUI scale, resource reload.
+			//? if >=1.21.10 && <26.1 {
+			// Soak (2026-11-30, owner: lag grows, R-Shift, rain): FPS and memory before and after menu use and in rain.
+			case "soak" -> soak(client);
+			//?}
+			//? if >=1.21.10 && <26.1 {
+			// Other mods' settings screens through Velo's Mods page (2026-11-30: their OpenGL calls under own Vulkan).
+			case "modconfigs" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				for (String id : new String[] {"entityculling", "waveycapes"}) {
+					steps.add(new Object[] {2, (Runnable) () -> {
+						var factory = net.veloclient.velo.client.mods.ModConfigs.configFor(id);
+						VeloClient.LOGGER.info("[modconfigs] {}: {}", id, factory == null ? "no screen" : "opening");
+						if (factory != null) {
+							client.setScreen(factory.apply(null));
+						}
+					}});
+					steps.add(new Object[] {40, (Runnable) () -> shot(client, "modconfig-" + id)});
+				}
+				yield steps;
+			}
+			//?}
+			case "gfxstress" -> List.of(
+					new Object[] {0, (Runnable) () -> client.setScreen(null)},
+					new Object[] {5, (Runnable) () -> client.options.getEnableVsync().setValue(true)},
+					new Object[] {30, (Runnable) () -> shot(client, "gfx-vsync")},
+					new Object[] {2, (Runnable) () -> client.options.getEnableVsync().setValue(false)},
+					new Object[] {5, (Runnable) () -> client.getWindow().setWindowedSize(1000, 600)},
+					new Object[] {30, (Runnable) () -> shot(client, "gfx-resized")},
+					new Object[] {2, (Runnable) () -> client.getWindow().toggleFullscreen()},
+					new Object[] {40, (Runnable) () -> shot(client, "gfx-fullscreen")},
+					new Object[] {2, (Runnable) () -> client.getWindow().toggleFullscreen()},
+					new Object[] {30, (Runnable) () -> client.getWindow().setWindowedSize(1280, 720)},
+					new Object[] {20, (Runnable) () -> {
+						client.options.getGuiScale().setValue(3);
+						client.onResolutionChanged();
+					}},
+					new Object[] {30, (Runnable) () -> shot(client, "gfx-guiscale")},
+					new Object[] {2, (Runnable) () -> client.reloadResources()},
+					new Object[] {200, (Runnable) () -> shot(client, "gfx-reloaded")},
+					new Object[] {2, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.ingame.InventoryScreen(client.player))},
+					new Object[] {30, (Runnable) () -> shot(client, "gfx-inventory")},
+					new Object[] {2, (Runnable) () -> client.setScreen(null)},
+					new Object[] {20, (Runnable) () -> client.reloadResources()},
+					new Object[] {200, (Runnable) () -> shot(client, "gfx-reloaded-twice")});
+			//?}
+			// (shot names carry the GUI scale and window size, so "guiscale:4,pause,window:854x480,pause" keeps every shot)
 			case "pause" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true))},
-					new Object[] {3, (Runnable) () -> shot(client, "pause-opening")},
-					new Object[] {30, (Runnable) () -> shot(client, "pause")});
+					new Object[] {3, (Runnable) () -> shot(client, "pause-opening-" + sizeTag())},
+					new Object[] {30, (Runnable) () -> shot(client, "pause-" + sizeTag())});
+			// Media Player (2026-12-05): stays on screen while something plays ("Only show briefly" off) - a shot right after
+			// the track shows up and one 12 s later (past the 5 s popup time). Needs an MPRIS player on the session bus.
+			case "mediaplayer" -> List.of(
+					new Object[] {0, (Runnable) () -> ModuleRegistry.get("media-player").ifPresent(m -> m.setEnabled(true))},
+					new Object[] {60, (Runnable) () -> {
+						var state = net.veloclient.velo.client.nowplaying.NowPlaying.state();
+						VeloClient.LOGGER.info("[mediaplayer] now playing: {}", state == null ? "nothing" : state.title() + " / " + state.player());
+						shot(client, "media-1-start");
+					}},
+					new Object[] {240, (Runnable) () -> shot(client, "media-2-after-12s")});
+			// Clips on for ~15 s, then off again (no clip saved): logs whether the recorder ran and buffered footage.
+			// records for 10 s, saves the last 6 as a clip and logs where it went (checks the frame read-back of a renderer)
+			case "clipsave" -> List.of(
+					new Object[] {0, (Runnable) () -> ModuleRegistry.get("clips").ifPresent(m -> m.setEnabled(true))},
+					new Object[] {200, (Runnable) () -> shot(client, "clipsave-screen")},
+					new Object[] {1, (Runnable) () -> net.veloclient.velo.client.clips.ClipRecorder.save("tour", null, 6,
+							path -> VeloClient.LOGGER.info("[clipsave] saved {}", path))},
+					new Object[] {200, (Runnable) () -> ModuleRegistry.get("clips").ifPresent(m -> m.setEnabled(false))});
+			case "clipsonoff" -> List.of(
+					new Object[] {0, (Runnable) () -> ModuleRegistry.get("clips").ifPresent(m -> m.setEnabled(true))},
+					new Object[] {300, (Runnable) () -> {
+						VeloClient.LOGGER.info("[clipsonoff] recording {} | buffered {} s", net.veloclient.velo.client.clips.ClipRecorder.active(),
+								Math.round(net.veloclient.velo.client.clips.ClipRecorder.bufferedSeconds()));
+						tourMem("clips on");
+						ModuleRegistry.get("clips").ifPresent(m -> m.setEnabled(false));
+					}},
+					new Object[] {100, (Runnable) () -> {
+						VeloClient.LOGGER.info("[clipsonoff] after off: recording {}", net.veloclient.velo.client.clips.ClipRecorder.active());
+						tourMem("clips off");
+					}});
+			// The full R-Shift menu left open for 150 s, memory logged every 10 s (video memory leaked there once on 1.21.11).
+			case "menuhold" -> {
+				List<Object[]> steps = new java.util.ArrayList<>();
+				steps.add(new Object[] {0, (Runnable) () -> {
+					tourMem("menu closed");
+					client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full());
+				}});
+				for (int i = 1; i <= 15; i++) {
+					int s = i * 10;
+					steps.add(new Object[] {200, (Runnable) () -> tourMem("menu open " + s + " s")});
+				}
+				steps.add(new Object[] {0, (Runnable) () -> client.setScreen(null)});
+				steps.add(new Object[] {200, (Runnable) () -> tourMem("menu closed again")});
+				yield steps;
+			}
 			// VELO-185: with a pack that puts picture characters into vanilla's button words, chat shows them (vanilla
 			// draws them), then the pause menu - which must show only the words.
 			case "packglyph" -> List.of(
@@ -1593,6 +2150,9 @@ public final class ScreenshotTour {
 						client.setScreen(new net.minecraft.client.gui.screen.GameMenuScreen(true));
 					}},
 					new Object[] {30, (Runnable) () -> shot(client, "velo-pause")});
+			case "shaderpacks" -> List.of(
+					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.shaders.ShaderPacksScreen(null))},
+					new Object[] {30, (Runnable) () -> shot(client, "shaderpacks")});
 			case "settings" -> List.of(
 					new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.SettingsTabScreen(null))},
 					new Object[] {30, (Runnable) () -> shot(client, "settings")});
@@ -1649,6 +2209,76 @@ public final class ScreenshotTour {
 					}},
 					new Object[] {15, (Runnable) () -> shot(client, "shulker-edit-took")},
 					new Object[] {2, (Runnable) () -> restoreCreative(client)});
+			// Hotbar Layout + Chat Layout (2026-12-03): vanilla spot, both at 150%, both moved and scaled (with a real click on
+			// a chat link at its moved spot and one at vanilla's spot), the open chat, then dragging/resizing in Edit HUD.
+			case "hudlayout" -> List.of(
+					new Object[] {0, (Runnable) () -> {
+						layoutSetup(client);
+						layoutActionBar(client, "Action bar - stays with the hotbar");
+					}},
+					new Object[] {40, (Runnable) () -> {
+						shot(client, "hl-1-vanilla-spot");
+					}},
+					// control: chat at its default spot - clicking where vanilla draws the link must hit it
+					new Object[] {2, (Runnable) () -> {
+						layoutLink(client);   // again: the newest line (an advancement message may have come in meanwhile)
+						client.setScreen(layoutChatScreen());
+					}},
+					new Object[] {10, (Runnable) () -> layoutClickTest(client, false)},
+					new Object[] {2, (Runnable) () -> client.setScreen(null)},
+					new Object[] {2, (Runnable) () -> {
+						layoutModule("hotbar-layout").position().setScale(1.5f);
+						layoutModule("chat-layout").position().setScale(1.5f);
+						layoutActionBar(client, "Action bar - stays with the hotbar");
+					}},
+					new Object[] {20, (Runnable) () -> shot(client, "hl-2-both-150")},
+					new Object[] {2, (Runnable) () -> {
+						var hotbar = layoutModule("hotbar-layout").position();
+						hotbar.setScale(0.75f);
+						hotbar.set(0.5f, 0.04f);
+						hotbar.setPlaced(true);
+						var chat = layoutModule("chat-layout").position();
+						chat.setScale(0.8f);
+						chat.set(0.97f, 0.55f);
+						chat.setPlaced(true);
+						layoutActionBar(client, "Action bar - stays with the hotbar");
+					}},
+					new Object[] {20, (Runnable) () -> shot(client, "hl-3-moved")},
+					new Object[] {2, (Runnable) () -> {
+						layoutLink(client);   // again: the newest line (an advancement message may have come in meanwhile)
+						client.setScreen(layoutChatScreen());
+					}},
+					new Object[] {15, (Runnable) () -> {
+						shot(client, "hl-4-chat-open-moved");
+						layoutClickTest(client, true);
+					}},
+					new Object[] {5, (Runnable) () -> layoutClickTest(client, false)},
+					new Object[] {5, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.HudEditScreen(null))},
+					new Object[] {10, (Runnable) () -> {
+						var screen = (net.veloclient.velo.client.gui.HudEditScreen) net.veloclient.velo.client.util.ClientCompat.currentScreen();
+						screen.dragForTour(layoutModule("hotbar-layout"), 30, 90);
+					}},
+					new Object[] {15, (Runnable) () -> shot(client, "hl-5-edit-drag-hotbar")},
+					new Object[] {2, (Runnable) () -> {
+						var screen = (net.veloclient.velo.client.gui.HudEditScreen) net.veloclient.velo.client.util.ClientCompat.currentScreen();
+						screen.dragForTour(null, 0, 0);
+						screen.resizeForTour(layoutModule("chat-layout"), 1.25f);
+					}},
+					new Object[] {15, (Runnable) () -> {
+						shot(client, "hl-6-edit-resize-chat");
+						var screen = (net.veloclient.velo.client.gui.HudEditScreen) net.veloclient.velo.client.util.ClientCompat.currentScreen();
+						screen.resizeForTour(null, 1f);
+						int[] h = screen.areaForTour(layoutModule("hotbar-layout"));
+						int[] c = screen.areaForTour(layoutModule("chat-layout"));
+						VeloClient.LOGGER.info("[hudlayout] edit boxes: hotbar {},{} {}x{}  chat {},{} {}x{}", h[0], h[1], h[2], h[3], c[0], c[1], c[2], c[3]);
+					}},
+					new Object[] {5, (Runnable) () -> {
+						client.setScreen(null);
+						for (String id : List.of("hotbar-layout", "chat-layout")) {
+							layoutModule(id).position().resetToDefault();
+							layoutModule(id).setEnabled(false);
+						}
+					}});
 			case "f3edit" -> List.of(
 					new Object[] {0, (Runnable) () -> {
 						ModuleRegistry.get("better-f3").ifPresent(m -> m.setEnabled(true));
@@ -1693,7 +2323,7 @@ public final class ScreenshotTour {
 							ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(true));
 						}
 						setChoice("hud-style", "Font", "Inter");
-						setChoice("hud-style", "Background", "None");
+						setChoice("hud-style", "Look", "None");
 						setChoice("potion-timers", "Style", "List");
 						setChoice("armor-durability", "Style", "Bars");
 						setChoice("keystrokes", "Style", "Glass");
@@ -1748,6 +2378,29 @@ public final class ScreenshotTour {
 			case "shadercosm" -> shaderCosmetics(client);
 			case "spikes" -> spikeRun(client);
 			default -> {
+				// "guiscale:4" / "window:854x480" change the GUI scale / window size for the scenes after it.
+				if (name.startsWith("guiscale:")) {
+					int scale = Integer.parseInt(name.substring(9));
+					yield List.<Object[]>of(new Object[] {0, (Runnable) () -> {
+						//? if <26.1 {
+						client.options.getGuiScale().setValue(scale);
+						client.onResolutionChanged();
+						//?} else {
+						/*client.options.guiScale().set(scale);
+						client.resizeGui();
+						*///?}
+					}}, new Object[] {10, (Runnable) () -> { }});
+				}
+				if (name.startsWith("window:")) {
+					String[] wh = name.substring(7).split("x");
+					int w = Integer.parseInt(wh[0]);
+					int h = Integer.parseInt(wh[1]);
+					//? if <26.1 {
+					yield List.<Object[]>of(new Object[] {0, (Runnable) () -> client.getWindow().setWindowedSize(w, h)}, new Object[] {20, (Runnable) () -> { }});
+					//?} else {
+					/*yield List.<Object[]>of(new Object[] {0, (Runnable) () -> client.getWindow().setWindowed(w, h)}, new Object[] {20, (Runnable) () -> { }});
+					*///?}
+				}
 				// "theme:Velo_Dark" switches the menu theme for the scenes after it (saves theme.json - use -Duser.home=<temp>).
 				if (name.startsWith("theme:")) {
 					var preset = net.veloclient.velo.client.theme.ThemePresets.all().get(name.substring(6).replace('_', ' '));
@@ -2041,7 +2694,7 @@ public final class ScreenshotTour {
 				}
 			});
 		}
-		*///?} else if >=1.21.2 && <26.1 {
+		*///?} else if >=1.21.5 && <26.1 {
 		var server = client.getServer();
 		if (server != null && client.player != null) {
 			String me = client.player.getName().getString();
@@ -2053,6 +2706,19 @@ public final class ScreenshotTour {
 			});
 		}
 		//?}
+	}
+
+	/** F1: hides (or shows) the HUD and the hand. */
+	private static void hideHud(MinecraftClient client, boolean hidden) {
+		//? if <26.1 {
+		client.options.hudHidden = hidden;
+		//?} else if <26.2 {
+		/*client.options.hideGui = hidden;
+		*///?} else {
+		/*if (client.gui.hud.isHidden() != hidden) {
+			client.gui.hud.toggle();
+		}
+		*///?}
 	}
 
 	private static void clearChat(MinecraftClient client) {
@@ -2151,7 +2817,7 @@ public final class ScreenshotTour {
 				}
 			}
 			setChoice("hud-style", "Font", "Inter");
-			setChoice("hud-style", "Background", "Glass");
+			setChoice("hud-style", "Look", "Velo");
 			setChoice("potion-timers", "Style", "List");
 			setChoice("armor-durability", "Style", "Bars");
 			setChoice("keystrokes", "Style", "Glass");
@@ -2165,13 +2831,13 @@ public final class ScreenshotTour {
 		for (String[] look : looks) {
 			steps.add(new Object[] {30, (Runnable) () -> {
 				setChoice("hud-style", "Font", look[0]);
-				setChoice("hud-style", "Background", look[1]);
+				setChoice("hud-style", "Look", look[1]);
 			}});
 			steps.add(new Object[] {12, (Runnable) () -> shot(client, "look-" + look[0].toLowerCase(java.util.Locale.ROOT).replace(' ', '-'))});
 		}
 		steps.add(new Object[] {2, (Runnable) () -> {
 			setChoice("hud-style", "Font", "Inter");
-			setChoice("hud-style", "Background", "Glass");
+			setChoice("hud-style", "Look", "Velo");
 			hudEditForTour = new net.veloclient.velo.client.gui.HudEditScreen(null);
 			client.setScreen(hudEditForTour);
 		}});
@@ -2680,14 +3346,14 @@ public final class ScreenshotTour {
 			at[0] = panel.position().resolveX(screen.width, w) + 20;
 			at[1] = panel.position().resolveY(screen.height, h) + 10;
 			vibeLog("rsl: screen " + screen.width + "x" + screen.height + " panel " + w + "x" + h + " at " + at[0] + "," + at[1]);
-			screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(at[0], at[1], new net.minecraft.client.input.MouseButtonInfo(0, 0)), false);
+			screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(at[0], at[1], new net.minecraft.client.input.MouseButtonInfo(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)), false);
 		}});
 		for (int i = 1; i <= 12; i++) {
 			int k = i;
 			steps.add(new Object[] {2, (Runnable) () -> {
 				var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
 				double x = at[0] + k * 15, y = at[1] + k * 6;
-				screen.mouseDragged(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(0, 0)), 15, 6);
+				screen.mouseDragged(new net.minecraft.client.input.MouseButtonEvent(x, y, new net.minecraft.client.input.MouseButtonInfo(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)), 15, 6);
 				if (k % 4 == 0) {
 					var panel = net.veloclient.velo.client.redstone.RmHud.allPanels().stream().filter(h -> h instanceof net.veloclient.velo.module.Module m && m.id().equals("rm-schematics")).findFirst().get();
 					vibeLog("rsl: drag " + k + " pos " + panel.position().resolveX(screen.width, Math.round(panel.width() * panel.position().scale()))
@@ -2697,7 +3363,7 @@ public final class ScreenshotTour {
 			}});
 		}
 		steps.add(new Object[] {2, (Runnable) () -> net.veloclient.velo.client.util.ClientCompat.currentScreen().mouseReleased(new net.minecraft.client.input.MouseButtonEvent(at[0] + 180, at[1] + 72,
-				new net.minecraft.client.input.MouseButtonInfo(0, 0)))});
+				new net.minecraft.client.input.MouseButtonInfo(net.veloclient.velo.client.util.Keys.MOUSE_LEFT, 0)))});
 		*///?}
 		steps.add(new Object[] {20, (Runnable) () -> shot(client, "rsl-3-released")});
 		steps.add(new Object[] {2, (Runnable) () -> client.setScreen(null)});
@@ -3255,6 +3921,50 @@ public final class ScreenshotTour {
 			{"e6b5c088068044df9e1b9bf11792291b", "Grumm", null, null},
 	};
 
+	private static void loadDemoParty(MinecraftClient client) {
+		String me = client.player.getUuid().toString().replace("-", "");
+		com.google.gson.JsonObject party = new com.google.gson.JsonObject();
+		party.addProperty("id", "tour");
+		party.addProperty("leader", me);
+		com.google.gson.JsonArray members = new com.google.gson.JsonArray();
+		String[][] rows = {{me, client.player.getName().getString(), "true", "server", "luckysmp.net"},
+				{DEMO_FRIENDS[0][0], "Notch", "true", "server", "play.hypixel.net - Bedwars Solo queue"},
+				{"e6b5c088068044df9e1b9bf11792291b", "Grumm", "false", null, null}};
+		for (String[] row : rows) {
+			com.google.gson.JsonObject m = new com.google.gson.JsonObject();
+			m.addProperty("uuid", row[0]);
+			m.addProperty("name", row[1]);
+			m.addProperty("online", Boolean.parseBoolean(row[2]));
+			m.addProperty("leader", row[0].equals(me));
+			if (row[3] != null) {
+				m.addProperty("activity", row[3]);
+				m.addProperty("detail", row[4]);
+			}
+			members.add(m);
+		}
+		party.add("members", members);
+		com.google.gson.JsonArray invited = new com.google.gson.JsonArray();
+		com.google.gson.JsonObject inv = new com.google.gson.JsonObject();
+		inv.addProperty("uuid", "61699b2ed3274a019f1e0ea8c3f06bc6");
+		inv.addProperty("name", "Dinnerbone");
+		invited.add(inv);
+		party.add("invited", invited);
+		com.google.gson.JsonArray chat = new com.google.gson.JsonArray();
+		String[][] lines = {{"system", "", "", "Notch joined the party"}, {"chat", DEMO_FRIENDS[0][0], "Notch", "ready when you are"},
+				{"chat", me, client.player.getName().getString(), "two minutes, finishing my farm"}, {"chat", DEMO_FRIENDS[0][0], "Notch", "gg let's go"}};
+		for (String[] line : lines) {
+			com.google.gson.JsonObject l = new com.google.gson.JsonObject();
+			l.addProperty("kind", line[0]);
+			l.addProperty("from", line[1]);
+			l.addProperty("name", line[2]);
+			l.addProperty("text", line[3]);
+			l.addProperty("time", System.currentTimeMillis());
+			chat.add(l);
+		}
+		party.add("chat", chat);
+		SocialClient.loadDemoParty(party);
+	}
+
 	private static void prepare(MinecraftClient client) {
 		// Demo friends.
 		SocialClient.State state = new SocialClient.State();
@@ -3517,6 +4227,229 @@ public final class ScreenshotTour {
 		*///?}
 	}
 
+	private static net.veloclient.velo.client.hud.HudModule layoutModule(String id) {
+		return (net.veloclient.velo.client.hud.HudModule) ModuleRegistry.get(id).orElseThrow();
+	}
+
+	/** Hotbar/Chat Layout scene: both modules on at vanilla's spot, survival bars, a few chat lines - the newest one a link. */
+	/**
+	 * Media Player HUD look check (2026-12-05): every style at GUI scale 2 and 3, over a bright day sky and a dark night
+	 * sky, with HUD sample content on (the element's own example song) and every other HUD element off.
+	 */
+	private static List<Object[]> mediaHud(MinecraftClient client) {
+		List<Object[]> steps = new ArrayList<>();
+		steps.add(new Object[] {0, (Runnable) () -> {
+			client.setScreen(null);
+			net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride("glass");
+			net.veloclient.velo.client.hud.HudSample.begin();
+			for (var module : ModuleRegistry.all()) {
+				if (module instanceof net.veloclient.velo.client.hud.HudModule && !module.id().equals("media-player")) {
+					module.setEnabled(false);
+				}
+			}
+			for (String id : List.of("custom-skybox", "time-weather-fog", "small-caps")) {
+				ModuleRegistry.get(id).ifPresent(m -> m.setEnabled(false));
+			}
+			ModuleRegistry.get("media-player").ifPresent(m -> {
+				m.setEnabled(true);
+				var hud = (net.veloclient.velo.client.hud.HudModule) m;
+				hud.position().set(0.70f, 0.30f);
+				hud.position().setPlaced(true);
+			});
+			serverCommands(client, "gamemode creative @s", "effect clear @s", "weather clear", "gamerule doDaylightCycle false",
+					"gamerule advance_time false", "time set 6000", "tp @s ~ ~ ~ 0 0");
+		}});
+		for (int scale : new int[] {2, 3}) {
+			steps.add(new Object[] {scale == 2 ? 40 : 5, (Runnable) () -> mediaHudScale(client, scale)});
+			for (String time : List.of("bright", "dark")) {
+				// bright: noon, looking down at a snow field high above the trees (the hardest backdrop for white text);
+				// dark: the night sky
+				steps.add(new Object[] {20, (Runnable) () -> serverCommands(client, time.equals("bright")
+						? new String[] {"time set 6000", "tp @s ~ 250 ~", "execute at @s run fill ~-30 ~-6 ~-30 ~30 ~-6 ~30 minecraft:snow_block"}
+						: new String[] {"time set 18000"})});
+				steps.add(new Object[] {10, (Runnable) () -> mediaHudLook(client, time.equals("bright") ? 90f : -60f)});
+				for (String style : List.of("Popup", "Widget", "Pill")) {
+					steps.add(new Object[] {5, (Runnable) () -> mediaHudStyle(style)});
+					steps.add(new Object[] {30, (Runnable) () -> shot(client, "media-" + style.toLowerCase(java.util.Locale.ROOT) + "-s" + scale + "-" + time)});
+				}
+			}
+		}
+		// the Classic menu look (solid panel, theme red) at scale 3
+		steps.add(new Object[] {5, (Runnable) () -> net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride("classic")});
+		for (String time : List.of("bright", "dark")) {
+			steps.add(new Object[] {10, (Runnable) () -> serverCommands(client, "time set " + (time.equals("bright") ? 6000 : 18000))});
+			steps.add(new Object[] {10, (Runnable) () -> mediaHudLook(client, time.equals("bright") ? 90f : -60f)});
+			for (String style : List.of("Popup", "Widget", "Pill")) {
+				steps.add(new Object[] {5, (Runnable) () -> mediaHudStyle(style)});
+				steps.add(new Object[] {30, (Runnable) () -> shot(client, "media-" + style.toLowerCase(java.util.Locale.ROOT) + "-s3-" + time + "-classic")});
+			}
+		}
+		steps.add(new Object[] {5, (Runnable) () -> {
+			mediaHudStyle("Popup");
+			net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(null);
+			net.veloclient.velo.client.hud.HudSample.end();
+		}});
+		return steps;
+	}
+
+	private static void mediaHudStyle(String style) {
+		ModuleRegistry.get("media-player").ifPresent(m -> {
+			for (var field : ((net.veloclient.velo.module.Configurable) m).configFields()) {
+				if (field instanceof net.veloclient.velo.module.ConfigField.ChoiceField choice && choice.label().equals("Style")) {
+					choice.set().accept(style);
+				}
+			}
+		});
+	}
+
+	private static void mediaHudLook(MinecraftClient client, float pitch) {
+		//? if <26.1 {
+		if (client.player != null) {
+			client.player.setYaw(0f);
+			client.player.setPitch(pitch);
+		}
+		//?}
+	}
+
+	private static void mediaHudScale(MinecraftClient client, int scale) {
+		//? if <26.1 {
+		client.options.getGuiScale().setValue(scale);
+		client.onResolutionChanged();
+		//?}
+	}
+
+	private static void layoutSetup(MinecraftClient client) {
+		client.setScreen(null);
+		for (String id : List.of("hotbar-layout", "chat-layout")) {
+			layoutModule(id).position().resetToDefault();
+			layoutModule(id).setEnabled(true);
+		}
+		//? if <26.1 {
+		var server = client.getServer();
+		var uuid = client.player.getUuid();
+		if (server != null) {
+			server.execute(() -> {
+				var player = server.getPlayerManager().getPlayer(uuid);
+				if (player != null) {
+					player.changeGameMode(net.minecraft.world.GameMode.SURVIVAL);
+					player.setHealth(13f);
+					player.getHungerManager().setFoodLevel(13);
+					player.equipStack(net.minecraft.entity.EquipmentSlot.CHEST, new net.minecraft.item.ItemStack(net.minecraft.item.Items.DIAMOND_CHESTPLATE));
+					player.addExperienceLevels(7);
+				}
+			});
+		}
+		String[] lines = {"<Steve> anyone up for bed wars?", "<Alex> gg, that was close", "[Server] Welcome back!"};
+		for (String line : lines) {
+			client.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal(line));
+		}
+		//?} else {
+		/*statusBarsSetup(client);
+		String[] lines = {"<Steve> anyone up for bed wars?", "<Alex> gg, that was close", "[Server] Welcome back!"};
+		for (String line : lines) {
+			client.player.sendSystemMessage(net.minecraft.network.chat.Component.literal(line));
+		}
+		*///?}
+		layoutLink(client);
+	}
+
+	private static net.minecraft.client.gui.screen.Screen layoutChatScreen() {
+		//? if <1.21.5 {
+		/*return new net.minecraft.client.gui.screen.ChatScreen("");
+		*///?} else if <26.1 {
+		return new net.minecraft.client.gui.screen.ChatScreen("", false);
+		//?} else {
+		/*return new net.minecraft.client.gui.screens.ChatScreen("", false);
+		*///?}
+	}
+
+	/** The newest chat line: a link that fills the typing line with /velo-hit-ok when it's clicked. */
+	private static void layoutLink(MinecraftClient client) {
+		//? if <1.21.5 {
+		/*client.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("[Click here to test the link]").styled(style -> style.withClickEvent(
+				new net.minecraft.text.ClickEvent(net.minecraft.text.ClickEvent.Action.SUGGEST_COMMAND, "/velo-hit-ok"))));
+		*///?} else if <26.1 {
+		client.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("[Click here to test the link]").styled(style -> style.withClickEvent(
+				new net.minecraft.text.ClickEvent.SuggestCommand("/velo-hit-ok"))));
+		//?} else {
+		/*client.player.sendSystemMessage(net.minecraft.network.chat.Component.literal("[Click here to test the link]").withStyle(style -> style.withClickEvent(
+				new net.minecraft.network.chat.ClickEvent.SuggestCommand("/velo-hit-ok"))));
+		*///?}
+	}
+
+	private static void layoutActionBar(MinecraftClient client, String message) {
+		//? if <26.1 {
+		client.inGameHud.setOverlayMessage(net.minecraft.text.Text.literal(message), false);
+		//?} else if <26.2 {
+		/*client.gui.setOverlayMessage(net.minecraft.network.chat.Component.literal(message), false);
+		*///?} else {
+		/*client.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.literal(message), false);
+		*///?}
+	}
+
+	/**
+	 * Clicks the newest chat line (a SuggestCommand link) where Chat Layout drew it ({@code moved}) or where vanilla would
+	 * have, then logs what the typing line holds: the link only fills it when the click hit the drawn line.
+	 */
+	private static void layoutClickTest(MinecraftClient client, boolean moved) {
+		int h = client.getWindow().getScaledHeight();
+		//? if <26.1 {
+		double f = client.options.getChatScale().getValue();
+		//?} else {
+		/*double f = client.options.chatScale().get();
+		*///?}
+		double vx = 4 * f + 8;
+		double vy = h - 40 - 4.5 * f;
+		double x = vx;
+		double y = vy;
+		float[] t = net.veloclient.velo.client.modules.hud.ChatLayoutModule.transform(h);
+		if (moved && t != null) {
+			x = t[0] + t[2] * (vx - t[3]);
+			y = t[1] + t[2] * (vy - t[4]);
+		}
+		String before = layoutTyped();
+		clickAt(client, x, y);
+		String after = layoutTyped();
+		VeloClient.LOGGER.info("[hudlayout] click {} at {},{}: typing line '{}' -> '{}' => {}", moved ? "moved spot" : "vanilla spot",
+				Math.round(x), Math.round(y), before, after, after.contains("velo-hit-ok") ? "LINK HIT" : "no link");
+		layoutClearTyped();
+	}
+
+	private static String layoutTyped() {
+		var s = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+		if (s != null) {
+			for (var child : s.children()) {
+				//? if <26.1 {
+				if (child instanceof net.minecraft.client.gui.widget.TextFieldWidget field) {
+					return field.getText();
+				}
+				//?} else {
+				/*if (child instanceof net.minecraft.client.gui.components.EditBox field) {
+					return field.getValue();
+				}
+				*///?}
+			}
+		}
+		return "";
+	}
+
+	private static void layoutClearTyped() {
+		var s = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+		if (s != null) {
+			for (var child : s.children()) {
+				//? if <26.1 {
+				if (child instanceof net.minecraft.client.gui.widget.TextFieldWidget field) {
+					field.setText("");
+				}
+				//?} else {
+				/*if (child instanceof net.minecraft.client.gui.components.EditBox field) {
+					field.setValue("");
+				}
+				*///?}
+			}
+		}
+	}
+
 	private static void restoreCreative(MinecraftClient client) {
 		//? if >=26.2 {
 		/*var server = client.getSingleplayerServer();
@@ -3628,8 +4561,151 @@ public final class ScreenshotTour {
 		*///?}
 	}
 
+	//? if >=1.21.10 && <26.1 {
+	private static List<Object[]> soak(MinecraftClient client) {
+		List<Object[]> steps = new java.util.ArrayList<>();
+		steps.add(new Object[] {0, (Runnable) () -> {
+			client.setScreen(null);
+			ModuleRegistry.get("time-weather-fog").ifPresent(m -> m.setEnabled(false)); // it would force the weather
+			client.options.getInactivityFpsLimit().setValue(net.minecraft.client.option.InactivityFpsLimit.MINIMIZED);
+			soakCommand(client, "weather clear 100000");
+			soakCommand(client, "time set noon");
+		}});
+		soakSample(steps, client, "start", 160);
+		for (int i = 0; i < 40; i++) {
+			boolean full = i % 2 == 1;
+			steps.add(new Object[] {6, (Runnable) () -> {
+				var drawer = new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen();
+				client.setScreen(full ? drawer.full() : drawer);
+			}});
+			steps.add(new Object[] {14, (Runnable) () -> client.setScreen(null)});
+		}
+		soakSample(steps, client, "after 40 opens", 60);
+		steps.add(new Object[] {10, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen())});
+		soakSample(steps, client, "panel open", 60);
+		soakSample(steps, client, "panel open later", 200);
+		steps.add(new Object[] {0, (Runnable) () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen().full())});
+		soakSample(steps, client, "full menu", 60);
+		soakSample(steps, client, "full menu later", 400);
+		steps.add(new Object[] {0, (Runnable) () -> {
+			shot(client, "soak-menu");
+			client.setScreen(null);
+		}});
+		soakSample(steps, client, "closed again", 100);
+		soakSample(steps, client, "clear", 60);
+		steps.add(new Object[] {0, (Runnable) () -> soakCommand(client, "weather rain 100000")});
+		soakSample(steps, client, "rain", 240);
+		steps.add(new Object[] {0, (Runnable) () -> shot(client, "soak-rain")});
+		soakSample(steps, client, "rain later", 60);
+		steps.add(new Object[] {0, (Runnable) () -> soakCommand(client, "weather clear 100000")});
+		soakSample(steps, client, "clear again", 240);
+		return steps;
+	}
+
+	/** After {@code wait} ticks: five FPS readings a second apart, then one "[soak]" line. */
+	private static void soakCommand(MinecraftClient client, String command) {
+		var server = client.getServer();
+		if (server != null) {
+			server.execute(() -> server.getCommandManager().parseAndExecute(server.getCommandSource(), command));
+		}
+	}
+
+	private static void soakSample(List<Object[]> steps, MinecraftClient client, String name, int wait) {
+		int[] fps = new int[5];
+		for (int i = 0; i < 5; i++) {
+			int slot = i;
+			steps.add(new Object[] {i == 0 ? wait : 20, (Runnable) () -> fps[slot] = client.getCurrentFps()});
+		}
+		steps.add(new Object[] {0, (Runnable) () -> {
+			long rss = 0;
+			try {
+				for (String line : Files.readAllLines(java.nio.file.Path.of("/proc/self/status"))) {
+					if (line.startsWith("VmRSS")) {
+						rss = Long.parseLong(line.replaceAll("[^0-9]", "")) / 1024;
+					}
+				}
+			} catch (java.io.IOException | RuntimeException ignored) {
+				// not Linux
+			}
+			Runtime rt = Runtime.getRuntime();
+			long direct = java.lang.management.ManagementFactory.getPlatformMXBeans(java.lang.management.BufferPoolMXBean.class)
+					.stream().mapToLong(java.lang.management.BufferPoolMXBean::getMemoryUsed).sum();
+			VeloClient.LOGGER.info("[soak] {}: fps {} | heap {} MB | direct {} MB | rss {} MB", name, java.util.Arrays.toString(fps),
+					(rt.totalMemory() - rt.freeMemory()) >> 20, direct >> 20, rss);
+		}});
+	}
+	//?}
+
+	/** "g2-1600x900": GUI scale and window size, for shot names. */
+	private static String sizeTag() {
+		return "g" + net.veloclient.velo.client.util.ClientCompat.guiScale() + "-" + net.veloclient.velo.client.util.ClientCompat.framebufferWidth()
+				+ "x" + net.veloclient.velo.client.util.ClientCompat.framebufferHeight();
+	}
+
+	/** One "[tourmem]" line: Java heap in use, direct buffers and the process RSS (Linux). */
+	private static void tourMem(String label) {
+		long rss = 0;
+		try {
+			for (String line : Files.readAllLines(java.nio.file.Path.of("/proc/self/status"))) {
+				if (line.startsWith("VmRSS")) {
+					rss = Long.parseLong(line.replaceAll("[^0-9]", "")) / 1024;
+				}
+			}
+		} catch (java.io.IOException | RuntimeException ignored) {
+			// not Linux
+		}
+		Runtime rt = Runtime.getRuntime();
+		long direct = java.lang.management.ManagementFactory.getPlatformMXBeans(java.lang.management.BufferPoolMXBean.class)
+				.stream().mapToLong(java.lang.management.BufferPoolMXBean::getMemoryUsed).sum();
+		VeloClient.LOGGER.info("[tourmem] {}: heap {} MB | direct {} MB | rss {} MB", label, (rt.totalMemory() - rt.freeMemory()) >> 20, direct >> 20, rss);
+	}
+
+	/** The "voice" scene's fake party: on = VoiceBot (talking) spawned 3 blocks ahead with its name tag hidden by a team. */
+	private static void voiceDemo(MinecraftClient client, String bot, boolean on) {
+		var config = net.veloclient.velo.client.voice.VoiceConfig.get();
+		if (!on) {
+			net.veloclient.velo.client.voice.VoiceChat.demo(null, null);
+			config.muted = false;
+			client.setScreen(null);
+			return;
+		}
+		var self = net.veloclient.velo.client.pvp.PvpCompat.localPlayer();
+		String selfId = net.veloclient.velo.client.pvp.PvpCompat.uuid(self).toString().replace("-", "");
+		com.google.gson.JsonObject party = new com.google.gson.JsonObject();
+		com.google.gson.JsonArray members = new com.google.gson.JsonArray();
+		for (String[] m : new String[][] {{selfId, net.veloclient.velo.client.pvp.PvpCompat.name(self), "true"}, {bot, "VoiceBot", "false"}}) {
+			com.google.gson.JsonObject member = new com.google.gson.JsonObject();
+			member.addProperty("uuid", m[0]);
+			member.addProperty("name", m[1]);
+			com.google.gson.JsonObject state = new com.google.gson.JsonObject();
+			state.addProperty("connected", true);
+			state.addProperty("muted", Boolean.parseBoolean(m[2]));
+			member.add("voiceState", state);
+			members.add(member);
+		}
+		party.add("members", members);
+		config.muted = true; // not saved: the tour never writes the player's settings
+		net.veloclient.velo.client.voice.VoiceChat.demo(party, bot);
+		//? if >=1.21.9 && <26.1 {
+		java.util.UUID id = new java.util.UUID(Long.parseUnsignedLong(bot.substring(0, 16), 16), Long.parseUnsignedLong(bot.substring(16), 16));
+		var player = new net.minecraft.client.network.OtherClientPlayerEntity(client.world, new com.mojang.authlib.GameProfile(id, "VoiceBot"));
+		player.setId(-200_001);
+		var look = client.player.getRotationVector();
+		double x = client.player.getX() + look.x * 3, z = client.player.getZ() + look.z * 3;
+		player.refreshPositionAndAngles(x, client.player.getY(), z, client.player.getYaw() + 180f, 0f);
+		client.world.addEntity(player);
+		var scoreboard = client.world.getScoreboard();
+		var team = scoreboard.getTeam("velo_voice_test");
+		if (team == null) {
+			team = scoreboard.addTeam("velo_voice_test");
+		}
+		team.setNameTagVisibilityRule(net.minecraft.scoreboard.AbstractTeam.VisibilityRule.NEVER);
+		scoreboard.addScoreHolderToTeam("VoiceBot", team);
+		//?}
+	}
+
 	private static void shot(MinecraftClient client, String name) {
-		//? if >=26.2 {
+		//? if >=26.1 {
 		/*try {
 			Files.createDirectories(folder);
 			Path file = folder.resolve(name + ".png");

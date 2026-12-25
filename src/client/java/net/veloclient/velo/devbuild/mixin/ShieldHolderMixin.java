@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Shield Indicator: remembers who holds the item while its special model (the shield) extracts its render data. */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// 1.21.1 draws shields through the old built-in item renderer - the indicator starts with 1.21.10.
 @Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class ShieldHolderMixin {

@@ -303,6 +303,7 @@ final class TesterService {
 				b.put("version", version);
 				b.put("notes", notes(version));
 				b.put("files", files);
+				b.put("engines", engines(files));
 				out.add(b);
 			}
 		} catch (IOException ignored) {
@@ -310,6 +311,31 @@ final class TesterService {
 		}
 		out.sort(Comparator.comparing((Map<String, Object> b) -> (String) b.get("version"), TesterService::compareVersions).reversed());
 		return out;
+	}
+
+	/**
+	 * A build can carry both launcher engines (docs/rust-launcher-switch.md): the Java launcher's {@code -app-<platform>.zip}
+	 * and the native (Rust) launcher's {@code -native-<platform>.zip}. Native files always have "-native" in their name, so
+	 * the two families never overwrite each other in one version folder. Which platforms each engine has a zip for, so a
+	 * launcher (and the owner's overview) can tell before it downloads.
+	 */
+	static Map<String, List<String>> engines(List<Map<String, Object>> files) {
+		java.util.regex.Pattern zip = java.util.regex.Pattern.compile(".*-(app|native)-((?:windows|linux|macos)-(?:x64|arm64))\\.zip");
+		Map<String, List<String>> out = new LinkedHashMap<>();
+		out.put("java", new ArrayList<>());
+		out.put("native", new ArrayList<>());
+		for (Map<String, Object> f : files) {
+			var m = zip.matcher((String) f.get("name"));
+			if (m.matches()) {
+				out.get(m.group(1).equals("app") ? "java" : "native").add(m.group(2));
+			}
+		}
+		return out;
+	}
+
+	/** A tester file of the native launcher (its zips and installers carry "-native" in the name). */
+	static boolean isNative(String name) {
+		return name.contains("-native");
 	}
 
 	static int compareVersions(String a, String b) {
@@ -356,21 +382,30 @@ final class TesterService {
 		return List.of();
 	}
 
+	/**
+	 * {@code os} may start with "native-" for the native launcher's installer ("native-windows", "native-linux-deb"): files of
+	 * the two engines share a version folder, so each family is told apart by its name and never answers for the other.
+	 */
 	Path newestInstaller(String os) {
+		boolean wantNative = os != null && os.startsWith("native-");
+		String kind = wantNative ? os.substring("native-".length()) : os;
 		for (Map<String, Object> b : builds()) {
 			@SuppressWarnings("unchecked")
 			List<Map<String, Object>> files = (List<Map<String, Object>>) b.get("files");
 			for (Map<String, Object> f : files) {
 				String name = (String) f.get("name");
-				boolean match = switch (os == null ? "" : os) {
+				if (name.endsWith(".zip") || isNative(name) != wantNative) {
+					continue;
+				}
+				boolean match = switch (kind == null ? "" : kind) {
 					case "windows" -> name.endsWith(".exe");
 					case "mac-arm" -> name.endsWith("-macos-arm64.dmg");
 					case "mac-intel" -> name.endsWith("-macos-x64.dmg");
 					case "linux-deb" -> name.endsWith(".deb");
 					case "linux-tar" -> name.endsWith("-linux-x64.tar.gz");
 					// "jar-26.2": the tester mod jar for that Minecraft version (players on another launcher)
-					default -> os != null && os.startsWith("jar-") && os.length() < 20 && name.startsWith("velo-client-tester-")
-							&& name.endsWith("+" + os.substring(4) + ".jar");
+					default -> kind != null && kind.startsWith("jar-") && kind.length() < 20 && name.startsWith("velo-client-tester-")
+							&& name.endsWith("+" + kind.substring(4) + ".jar");
 				};
 				if (match) {
 					return buildsDir.resolve((String) b.get("version")).resolve(name);

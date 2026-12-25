@@ -18,23 +18,22 @@ import java.util.List;
  * One bodywear item: you wearing it in 3D (tried on while this is open), the price and Buy (Velo Coins) or Wear, and
  * its colour for recolourable items - saved right away, so you can pick it before buying.
  */
-public final class WearDetailScreen extends VeloWindow {
+public final class WearDetailScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private static final int PREVIEW_WIDTH = 230;
-	private static final String[] SLOT_NAMES = {"HAT", "EARS", "GLASSES", "MASK", "NECK", "WATCH", "SHOES", "BACK"};
+	private static final String[] SLOT_NAMES = {"HAT", "EARS", "GLASSES", "MASK", "HEADBAND", "NECK", "HANDS", "SHOES", "FOOT FX", "BACK"};
 
 	private final WearManager.WearType type;
 	private String status = "";
 	private boolean busy;
 
 	public WearDetailScreen(Screen parent, WearManager.WearType type) {
-		super(Text.literal(type.name()), 600, 380);
+		super(parent, Text.literal(type.name()), 600, 380);
 		this.type = type;
-		returnTo(parent);
 	}
 
 	@Override
-	protected void layoutContent() {
+	protected void layoutPopup() {
 		this.clearChildren();
 		WearManager.setPreview(type.slot(), type.id());
 		int x = contentX();
@@ -106,14 +105,13 @@ public final class WearDetailScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderPopupOver(DrawContext context, int mouseX, int mouseY, float delta) {
 		int ix = contentX() + PREVIEW_WIDTH + 16;
 		int iw = contentX() + contentWidth() - ix;
 		int y = contentY();
 		int accent = type.accent() == null ? 0xFFFF4D4D : type.accent();
 		int slotIndex = Math.max(0, WearManager.SLOTS.indexOf(type.slot()));
-		String tag = "BODYWEAR  ·  " + SLOT_NAMES[slotIndex];
+		String tag = WearManager.groupName(type.slot()).toUpperCase(java.util.Locale.ROOT) + "  ·  " + SLOT_NAMES[slotIndex];
 		VeloDraw.fillRounded(context, ix, y, this.textRenderer.getWidth(tag) + 12, 12, 4, VeloUi.withAlpha(accent, 0xD0));
 		context.drawTextWithShadow(this.textRenderer, tag, ix + 5, y + 2, 0xFF101014);
 		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(type.name(), iw), ix, y + 18, VeloStyle.text());

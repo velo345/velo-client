@@ -142,6 +142,9 @@ final class SocialRoutes {
 		if (path.startsWith("/v1/social/") && !path.equals("/v1/social/report") && !path.equals("/v1/social/read")) {
 			return "friends";
 		}
+		if (path.equals("/v1/voice/join")) {
+			return "voice";
+		}
 		if (path.startsWith("/v1/party/") && !path.equals("/v1/party/leave") && !path.equals("/v1/party/respond")) {
 			return "parties";
 		}

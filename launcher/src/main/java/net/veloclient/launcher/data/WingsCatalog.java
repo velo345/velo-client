@@ -377,20 +377,14 @@ public final class WingsCatalog {
 	}
 
 	private static JsonObject read() {
-		try {
-			if (Files.exists(configFile())) {
-				return JsonParser.parseString(Files.readString(configFile(), StandardCharsets.UTF_8)).getAsJsonObject();
-			}
-		} catch (Exception ignored) {
-			// Start over.
-		}
-		return new JsonObject();
+		// shared with a running game: a file it's writing right now is read again, not taken as {}
+		return LockerFiles.readObject(configFile());
 	}
 
 	private static void write(JsonObject o) {
 		try {
 			VeloPaths.ensureDirectories();
-			Files.writeString(configFile(), GSON.toJson(o), StandardCharsets.UTF_8);
+			LockerFiles.write(configFile(), GSON.toJson(o));
 		} catch (Exception e) {
 			throw new RuntimeException("Couldn't save the wings settings", e);
 		}
@@ -403,6 +397,7 @@ public final class WingsCatalog {
 
 	/** Equips a pair (null takes them off) - the game picks it up the next time it starts. */
 	public static void equip(String id) {
+		LockerFiles.requestShow(id == null ? null : "wings");
 		JsonObject o = read();
 		if (id == null) {
 			o.add("wingsId", com.google.gson.JsonNull.INSTANCE);

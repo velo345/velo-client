@@ -1,0 +1,9 @@
+{
+	"name": "Turtle Shell",
+	"slot": "back",
+	"bone": "body",
+	"tint": true,
+	"price": 950,
+	"accent": "#3f8a44",
+	"description": "A chunky green turtle shell on your back."
+}

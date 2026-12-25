@@ -23,13 +23,14 @@ class ReferralTest {
 	void setUp() throws Exception {
 		db = new StoreDatabase(dir.resolve("store.db"));
 		store = new StoreService(StoreConfig.load(dir), db, new TebexCheckout(null, null), Set.of(), null, null, query -> null);
+		store.setClock(java.time.Clock.fixed(java.time.Instant.parse("2027-03-10T12:00:00Z"), java.time.ZoneOffset.UTC)); // fixed date: no Advent, sale or daily-deal drift
 	}
 
 	/** Plays {@code seconds} of in-game time today (heartbeats a minute apart). */
 	private void play(String uuid, long seconds) throws Exception {
-		long t = System.currentTimeMillis() - seconds * 1000 - 60_000;
+		long t = store.clock().millis() - seconds * 1000 - 60_000;
 		for (long s = 0; s <= seconds; s += 60) {
-			db.recordHeartbeat(uuid, StoreService.today(), t + s * 1000, 3 * 60_000L);
+			db.recordHeartbeat(uuid, store.today(), t + s * 1000, 3 * 60_000L);
 		}
 	}
 

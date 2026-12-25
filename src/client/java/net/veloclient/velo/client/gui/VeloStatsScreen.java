@@ -123,24 +123,16 @@ public final class VeloStatsScreen extends VeloWindow {
 		stepScroll();
 		int x = contentX();
 		int y = contentY();
-		// Underline tabs (0.9.7): the active one white with an accent line.
 		int tabX = x;
 		for (Tab t : Tab.values()) {
-			net.minecraft.text.Text label = net.veloclient.velo.client.gui.title.MenuKit.uiBold(t.label);
-			int w = this.textRenderer.getWidth(label);
-			boolean on = tab == t;
-			boolean hover = VeloUi.inside(mouseX, mouseY, tabX - 4, y, w + 8, 16);
-			net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, label, tabX, y + 4,
-					on ? 0xFFF4F4F6 : hover ? 0xFFD4D4DA : 0xFF9D9DA8);
-			if (on) {
-				VeloDraw.fillRounded(context, tabX, y + 15, w, 2, 1, net.veloclient.velo.client.gui.title.MenuKit.accent());
-			}
-			hits.add(new VeloUi.Hit(tabX - 4, y, w + 8, 18, () -> {
+			int w = VeloUi.chipWidth(t.label);
+			VeloUi.chip(context, tabX, y, w, 16, t.label, tab == t, VeloUi.inside(mouseX, mouseY, tabX, y, w, 16));
+			hits.add(new VeloUi.Hit(tabX, y, w, 16, () -> {
 				tab = t;
 				scroll = 0;
 				scrollTarget = 0;
 			}));
-			tabX += w + 16;
+			tabX += w + VeloUi.CHIP_GAP;
 		}
 		hits.add(VeloUi.pill(context, x + contentWidth() - 72, y, 72, 16, "Vanilla view", 0, mouseX, mouseY, () -> {
 			openVanillaOnce = true;

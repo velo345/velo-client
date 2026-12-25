@@ -30,18 +30,8 @@ public final class MenuWarmup {
 		net.veloclient.velo.client.gui.window.VeloWindow.warming = true;
 		context.enableScissor(0, 0, 0, 0);
 		try {
-			Screen menu = net.veloclient.velo.client.gui.ModMenuScreen.forView(false);
-			//? if <1.21.11 {
-			/*menu.init(client, loading.width, loading.height);
-			*///?} else {
-			menu.init(loading.width, loading.height);
-			//?}
-			//? if <26.1 {
-			menu.render(context, -10000, -10000, 0f);
-			//?} else {
-			/*menu.extractRenderState(context, -10000, -10000, 0f);
-			*///?}
-			menu.removed();
+			draw(client, loading, context, net.veloclient.velo.client.gui.ModMenuScreen.forView(false));
+			net.veloclient.velo.client.gui.VeloKeybindsScreen.warm(screen -> draw(client, loading, context, screen));
 		} catch (Throwable t) {
 			net.veloclient.velo.VeloClient.LOGGER.debug("Velo menu warm-up skipped", t);
 		} finally {
@@ -51,8 +41,22 @@ public final class MenuWarmup {
 		net.veloclient.velo.VeloClient.LOGGER.info("Velo menu warm-up: {} ms (on the loading screen)", (System.nanoTime() - started) / 1_000_000);
 	}
 
+	private static void draw(MinecraftClient client, Screen loading, DrawContext context, Screen menu) {
+		//? if <1.21.11 {
+		/*menu.init(client, loading.width, loading.height);
+		*///?} else {
+		menu.init(loading.width, loading.height);
+		//?}
+		//? if <26.1 {
+		menu.render(context, -10000, -10000, 0f);
+		//?} else {
+		/*menu.extractRenderState(context, -10000, -10000, 0f);
+		*///?}
+		menu.removed();
+	}
+
 	public static boolean isLoadingScreen(Screen screen) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return screen instanceof net.minecraft.client.gui.screen.world.LevelLoadingScreen
 				|| screen instanceof net.minecraft.client.gui.screen.DownloadingTerrainScreen;
 		*///?} else if <26.1 {

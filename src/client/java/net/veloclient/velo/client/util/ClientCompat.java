@@ -148,6 +148,84 @@ public final class ClientCompat {
 				.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("");
 	}
 
+	public static boolean inWorld() {
+		//? if <26.1 {
+		return MinecraftClient.getInstance().world != null;
+		//?} else {
+		/*return MinecraftClient.getInstance().level != null;
+		*///?}
+	}
+
+	public static String sessionName() {
+		//? if <26.1 {
+		return MinecraftClient.getInstance().getSession().getUsername();
+		//?} else {
+		/*return MinecraftClient.getInstance().getUser().getName();
+		*///?}
+	}
+
+	public static String sessionUuid() {
+		//? if <26.1 {
+		return String.valueOf(MinecraftClient.getInstance().getSession().getUuidOrNull());
+		//?} else {
+		/*return String.valueOf(MinecraftClient.getInstance().getUser().getProfileId());
+		*///?}
+	}
+
+	public static void leaveToTitle() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.world != null) {
+			//? if <26.1 {
+			client.disconnect(net.minecraft.text.Text.literal("Leaving"));
+			//?} else {
+			/*client.disconnectFromWorld(net.minecraft.network.chat.Component.literal("Leaving"));
+			*///?}
+		}
+		//? if <26.1 {
+		client.setScreen(new net.minecraft.client.gui.screen.TitleScreen());
+		//?} else {
+		/*client.setScreen(new net.minecraft.client.gui.screens.TitleScreen());
+		*///?}
+	}
+
+	/** Connects again to where you are (server or own world), so it sees who you play as now. */
+	public static void rejoin() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		//? if <26.1 {
+		var entry = client.getCurrentServerEntry();
+		if (entry != null) {
+			joinServer(entry.address, entry.name);
+		} else if (client.isIntegratedServerRunning() && client.getServer() != null) {
+			String world = client.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT).normalize().getFileName().toString();
+			client.disconnect(net.minecraft.text.Text.literal("Rejoining"));
+			client.createIntegratedServerLoader().start(world, () -> client.setScreen(new net.minecraft.client.gui.screen.TitleScreen()));
+		} else {
+			leaveToTitle();
+		}
+		//?} else {
+		/*var entry = client.getCurrentServer();
+		if (entry != null) {
+			joinServer(entry.ip, entry.name);
+		} else if (client.hasSingleplayerServer() && client.getSingleplayerServer() != null) {
+			String world = client.getSingleplayerServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+					.normalize().getFileName().toString();
+			client.disconnectFromWorld(net.minecraft.network.chat.Component.literal("Rejoining"));
+			client.createWorldOpenFlows().openWorld(world, () -> client.setScreen(new net.minecraft.client.gui.screens.TitleScreen()));
+		} else {
+			leaveToTitle();
+		}
+		*///?}
+	}
+
+	/** The world you're in, only to tell whether it is still the same one. */
+	public static Object worldRef() {
+		//? if <26.1 {
+		return MinecraftClient.getInstance().world;
+		//?} else {
+		/*return MinecraftClient.getInstance().level;
+		*///?}
+	}
+
 	public static void joinServer(String address, String label) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.world != null) {
@@ -199,10 +277,25 @@ public final class ClientCompat {
 		return total;
 	}
 
+	/** A world's dimension never changes: its id is built once, not on every call (ticks and frames ask). */
+	private record DimensionId(java.lang.ref.WeakReference<Object> world, String id) {
+	}
+
+	private static volatile DimensionId dimensionCache;
+
 	/** "minecraft:overworld" etc, or null outside a world. */
 	public static String dimensionId() {
 		MinecraftClient client = MinecraftClient.getInstance();
-		return client.world == null ? null : client.world.getRegistryKey().getValue().toString();
+		var world = client.world;
+		if (world == null) {
+			return null;
+		}
+		DimensionId cached = dimensionCache;
+		if (cached == null || cached.world().get() != world) {
+			cached = new DimensionId(new java.lang.ref.WeakReference<>(world), client.world.getRegistryKey().getValue().toString());
+			dimensionCache = cached;
+		}
+		return cached.id();
 	}
 
 	/**

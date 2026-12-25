@@ -35,10 +35,10 @@ public abstract class ChatHudMixin {
 			at = @At("HEAD"), argsOnly = true)
 	private Text velo$prefixOwnMessage(Text message) {
 		MinecraftClient client = MinecraftClient.getInstance();
-		if (net.veloclient.velo.client.modules.qol.ChatTweaksModule.reentry || client.player == null || !VeloBadge.isKnownVeloName(message.getString(), client.player.getGameProfile().name())) {
+		if (net.veloclient.velo.client.modules.qol.ChatTweaksModule.reentry || client.player == null || !net.veloclient.velo.client.modules.qol.ChatTweaksModule.badgeInChat() || !VeloBadge.isKnownVeloName(message.getString(), client.player.getGameProfile().name())) {
 			return message;
 		}
-		return VeloBadge.prefixWithBadge(message, VeloBadge.kind(message.getString(), client.player.getGameProfile().name()));
+		return VeloBadge.prefixWithBadge(message, VeloBadge.kinds(message.getString(), client.player.getGameProfile().name()));
 	}
 }
 //?} else {
@@ -49,10 +49,10 @@ public abstract class ChatHudMixin {
 			at = @At("HEAD"), argsOnly = true)
 	private Component velo$prefixOwnMessage(Component message) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || !VeloBadge.isKnownVeloName(message.getString(), client.player.getGameProfile().name())) {
+		if (client.player == null || !net.veloclient.velo.client.modules.qol.ChatTweaksModule.badgeInChat() || !VeloBadge.isKnownVeloName(message.getString(), client.player.getGameProfile().name())) {
 			return message;
 		}
-		return VeloBadge.prefixWithBadge(message, VeloBadge.kind(message.getString(), client.player.getGameProfile().name()));
+		return VeloBadge.prefixWithBadge(message, VeloBadge.kinds(message.getString(), client.player.getGameProfile().name()));
 	}
 }
 *///?}

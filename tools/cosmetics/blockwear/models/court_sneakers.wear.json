@@ -1,0 +1,10 @@
+{
+	"name": "Court Sneakers",
+	"slot": "feet",
+	"bone": "rightLeg",
+	"tint": true,
+	"price": 800,
+	"accent": "#d83a34",
+	"mirror": "leftLeg",
+	"description": "Clean white court low-tops: a thick gum sole, a toe cap, laces and a coloured side stripe and heel tab."
+}

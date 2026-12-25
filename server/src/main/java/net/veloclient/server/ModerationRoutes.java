@@ -301,11 +301,18 @@ final class ModerationRoutes {
 				throw new ApiError(404, "That player has no custom cloak");
 			}
 			String by = social.usernameOf(me);
+			CloakUploads uploads = VeloServerApp.cloakUploads;
 			if ("remove".equals(r.action())) {
 				capes.removeAndBan(uuid);
+				if (uploads != null) {
+					uploads.takedown(cape.hash());   // out of everyone's uploads and Community too
+				}
 				moderation.log(by, "removed custom cloak", social.usernameOf(uuid) + " (" + cape.type() + ")", null);
 			} else {
 				moderation.markCapeReviewed(cape.hash());
+				if (uploads != null && uploads.find(uuid, cape.hash()) != null) {
+					uploads.review(uuid, cape.hash(), "approve", null, by);
+				}
 			}
 			JsonHttp.writeJson(ex, 200, Map.of("ok", true));
 		});
@@ -344,7 +351,10 @@ final class ModerationRoutes {
 		out.put("clips", clipStats(clips));
 		long animated = capes.all().values().stream().filter(c -> "gif".equals(c.type())).count();
 		long unreviewed = capes.all().values().stream().filter(c -> !moderation.capeReviewed(c.hash())).count();
-		out.put("capes", Map.of("custom", capes.all().size(), "animated", animated, "unreviewed", unreviewed));
+		CloakUploads uploads = VeloServerApp.cloakUploads;
+		out.put("capes", uploads == null ? Map.of("custom", capes.all().size(), "animated", animated, "unreviewed", unreviewed)
+				: Map.of("custom", capes.all().size(), "animated", animated, "unreviewed", unreviewed,
+						"pending", uploads.count(CloakUploads.PENDING), "reported", uploads.reportedCount(), "uploads", uploads.size()));
 		long newBugs = bugReports.list().stream().filter(s -> !s.auto() && "new".equals(s.status())).count();
 		out.put("reports", Map.of("clips", moderation.openCount(ModerationService.CLIP), "worlds", moderation.openCount(ModerationService.WORLD),
 				"notes", moderation.openCount(ModerationService.NOTE), "chat", staff.reports("open").size(), "bugs", newBugs));

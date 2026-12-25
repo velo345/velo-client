@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * scaled; the distance a sound can be heard from (vanilla derives it from the raw volume) stays untouched. Vanilla
  * clamps the result to full loudness, so above 100 % only lifts quieter sounds up to that ceiling.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*@Mixin(net.minecraft.client.sound.SoundSystem.class)
 public abstract class SoundVolumeMixin {
 

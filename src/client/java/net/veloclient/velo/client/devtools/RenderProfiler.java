@@ -45,6 +45,8 @@ public final class RenderProfiler {
 	private static final boolean AB_PARTICLES = "particles".equals(System.getProperty("velo.renderProfileAB"));
 	/** {@code -Dvelo.renderProfileAB=turbo}: flips the Velo Turbo master switch. */
 	private static final boolean AB_TURBO = "turbo".equals(System.getProperty("velo.renderProfileAB"));
+	/** {@code -Dvelo.renderProfileAB=occlusion}: flips hidden-section culling (26.2). */
+	private static final boolean AB_OCCLUSION = "occlusion".equals(System.getProperty("velo.renderProfileAB"));
 	/** {@code -Dvelo.renderProfileAB=canvas}: flips the HUD canvas (26.2+). */
 	/** {@code -Dvelo.renderProfileAB=terrain}: flips the Terrain Culling Window between 0 and 80 ms. */
 	private static final boolean AB_TERRAIN = "terrain".equals(System.getProperty("velo.renderProfileAB"));
@@ -109,6 +111,7 @@ public final class RenderProfiler {
 	public static void frameEnd() {
 		GpuPassTimer.endFrame();
 		MoveBench.frame(System.nanoTime());
+		FontBench.frame();
 		QuadProbe.frame();
 		if (frameStart == 0) {
 			return;
@@ -178,6 +181,10 @@ public final class RenderProfiler {
 			net.veloclient.velo.client.modules.performance.PerformanceBoostModule.terrainReuseAnchors = 0;
 			net.veloclient.velo.client.hud.HudFrameCache.replays = 0;
 			net.veloclient.velo.client.hud.HudFrameCache.records = 0;
+			if (AB_OCCLUSION) {
+				VeloClient.LOGGER.info("Velo render profile occlusion was " + (net.veloclient.velo.client.modules.performance.TerrainOcclusion.abOff ? "off" : "on"));
+				net.veloclient.velo.client.modules.performance.TerrainOcclusion.abOff ^= true;
+			}
 			if (AB_TURBO) {
 				net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo ^= true;
 			}

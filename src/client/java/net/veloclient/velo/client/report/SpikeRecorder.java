@@ -72,6 +72,49 @@ public final class SpikeRecorder {
 		return recording || analysing;
 	}
 
+	private static volatile boolean showReport;
+	private static int calmTicks;
+
+	/**
+	 * Every client tick: once a recording is analysed, the report window opens by itself, so one press on Send is all
+	 * that is left (a toast alone was missed). Only from the game view or the pause/title menu, and in the game only
+	 * after three seconds without hitting or being hit; until then a line at the top says where to send it.
+	 */
+	public static void tick(MinecraftClient client) {
+		if (!showReport) {
+			return;
+		}
+		var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+		if (screen instanceof net.veloclient.velo.client.gui.BugReportScreen || last == null) {
+			showReport = false;
+			return;
+		}
+		boolean menu = screen instanceof net.minecraft.client.gui.screen.TitleScreen || screen instanceof net.minecraft.client.gui.screen.GameMenuScreen;
+		boolean fighting = screen == null && client.player != null && fighting(client);
+		if (!menu && screen != null || fighting) {
+			calmTicks = 0;
+			return;
+		}
+		if (++calmTicks < (menu ? 5 : 60)) {
+			return;
+		}
+		showReport = false;
+		client.setScreen(net.veloclient.velo.client.gui.BugReportScreen.afterRecording(screen));
+	}
+
+	/** Hit someone or got hit just now. */
+	private static boolean fighting(MinecraftClient client) {
+		var player = client.player;
+		//? if <26.1 {
+		int struck = player.getLastAttackTime();
+		int age = player.age;
+		//?} else {
+		/*int struck = player.getLastHurtMobTimestamp();
+		int age = player.tickCount;
+		*///?}
+		return player.hurtTime > 0 || struck > 0 && age - struck < 20;
+	}
+
 	public static Result last() {
 		return last;
 	}
@@ -242,8 +285,10 @@ public final class SpikeRecorder {
 			MinecraftClient.getInstance().execute(() -> {
 				last = result;
 				analysing = false;
-				toast("Lag spike report ready", result.spikes() == 0 ? "No lag spikes in these 60 seconds - open Report a bug to send it anyway."
-						: result.spikes() + " lag spikes found - open Report a bug (pause menu) and send it.");
+				calmTicks = 0;
+				showReport = true;
+				toast("Performance report ready", (result.spikes() == 0 ? "No big spikes - it still shows what costs the most."
+						: result.spikes() + " lag spikes found.") + " Open Report a bug (pause menu) and press Send - it also opens by itself after any fight.");
 			});
 		});
 	}
@@ -293,6 +338,24 @@ public final class SpikeRecorder {
 			}
 		}
 		out.append("Spikes: ").append(spikes.size()).append('\n');
+		int realSpikes = spikes.size();
+		if (spikes.isEmpty()) {
+			// nothing over the threshold: the slowest frames still show what costs the most on this PC
+			Integer[] order = new Integer[ms.length];
+			for (int i = 0; i < ms.length; i++) {
+				order[i] = i;
+			}
+			Arrays.sort(order, (a, b) -> Float.compare(ms[b], ms[a]));
+			for (Integer i : order) {
+				if (spikes.size() >= 40) {
+					break;
+				}
+				if (ends[i] - firstFrame >= SKIP_NANOS) {
+					spikes.add(new Spike(ends[i] - (long) (ms[i] * 1_000_000L), ends[i], ms[i], new HashMap<>(), new ArrayList<>()));
+				}
+			}
+			out.append("No frame over the threshold - the ").append(spikes.size()).append(" slowest frames are analysed instead\n");
+		}
 		// when in the recording they happened (seconds from the start), to see a rhythm (e.g. every 10 s)
 		if (!spikes.isEmpty()) {
 			long t0 = ends[0] - (long) (ms[0] * 1_000_000L);
@@ -304,10 +367,19 @@ public final class SpikeRecorder {
 		}
 		if (file == null) {
 			out.append("(No Flight Recorder on this Java - frame times only.)\n");
-			return new Analysis(out.toString(), spikes.size());
+			return new Analysis(out.toString(), realSpikes);
 		}
 		Map<String, Integer> allStacks = new HashMap<>();
+		// the whole recording, not only spikes: where the render thread spends its time, by stack and by method
+		Map<String, Integer> wholeStacks = new HashMap<>();
+		Map<String, Integer> wholeMethods = new HashMap<>();
+		int wholeSamples = 0;
 		Map<String, Long> allocations = new HashMap<>();
+		// A thread's first allocation sample carries everything it allocated since it started, not since the recording:
+		// it once reported 43 GB for a line of the interface code. Remembered per thread and taken out at the end.
+		record First(java.time.Instant at, String what, long weight) {
+		}
+		Map<Long, First> first = new HashMap<>();
 		long gcCount = 0;
 		double gcTotal = 0;
 		double gcMax = 0;
@@ -331,7 +403,17 @@ public final class SpikeRecorder {
 							// the sample taken while the recording starts carries everything allocated before it
 							break;
 						}
-						allocations.merge(frame, e.getLong("weight"), Long::sum);
+						jdk.jfr.consumer.RecordedClass made = e.getClass("objectClass");
+						String what = (made == null ? "" : made.getName().replaceAll("^.*\\.", "") + "  in  ") + frame;
+						long weight = e.getLong("weight");
+						allocations.merge(what, weight, Long::sum);
+						RecordedThread by = e.getThread();
+						if (by != null) {
+							First before = first.get(by.getJavaThreadId());
+							if (before == null || e.getStartTime().isBefore(before.at())) {
+								first.put(by.getJavaThreadId(), new First(e.getStartTime(), what, weight));
+							}
+						}
 					}
 					case "jdk.ExecutionSample", "jdk.NativeMethodSample", "jdk.JavaMonitorEnter", "jdk.ThreadPark", "jdk.FileRead", "jdk.FileWrite",
 							"jdk.SocketRead", "jdk.ThreadSleep", "jdk.SafepointBegin" -> {
@@ -356,6 +438,11 @@ public final class SpikeRecorder {
 			long from = nanos(e.getStartTime());
 			long to = nanos(e.getEndTime());
 			String type = e.getEventType().getName();
+			if (type.equals("jdk.ExecutionSample") || type.equals("jdk.NativeMethodSample")) {
+				wholeSamples++;
+				wholeStacks.merge(stack(e.getStackTrace(), 14), 1, Integer::sum);
+				wholeMethods.merge(topFrame(e.getStackTrace(), false), 1, Integer::sum);
+			}
 			for (Spike s : spikes) {
 				if (to < s.fromNanos - 2_000_000L || from > s.toNanos + 2_000_000L) {
 					continue;
@@ -402,7 +489,15 @@ public final class SpikeRecorder {
 		if (renderThread == null) {
 			out.append("(The render thread wasn't seen in the samples.)\n");
 		}
-		out.append("\n---- What the render thread did during the spikes (all spikes together) ----\n");
+		out.append(String.format(Locale.ROOT, "%n---- Where the render thread spends its time (whole recording, %d samples) ----%n", wholeSamples));
+		if (wholeSamples > 0) {
+			int totalSamples = wholeSamples;
+			wholeMethods.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(25)
+					.forEach(en -> out.append(String.format(Locale.ROOT, "%5.1f%%  %s%n", 100.0 * en.getValue() / totalSamples, en.getKey())));
+			out.append("\n---- Hottest render thread stacks (whole recording) ----\n");
+			appendTop(out, wholeStacks, 10);
+		}
+		out.append("\n---- What the render thread did during the ").append(realSpikes > 0 ? "spikes" : "slowest frames").append(" (all together) ----\n");
 		appendTop(out, allStacks, 12);
 		out.append("\n---- The worst spikes ----\n");
 		List<Spike> worst = new ArrayList<>(spikes);
@@ -413,11 +508,13 @@ public final class SpikeRecorder {
 			s.causes.stream().distinct().limit(6).forEach(c -> out.append("  ! ").append(c).append('\n'));
 			appendTop(out, s.stacks, 3);
 		}
+		first.values().forEach(f -> allocations.merge(f.what(), -f.weight(), Long::sum));
+		allocations.values().removeIf(bytes -> bytes <= 0);
 		out.append("\n---- Biggest allocators (whole recording, causes GC) ----\n");
 		allocations.entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue().reversed()).limit(10)
 				.forEach(en -> out.append(String.format(Locale.ROOT, "%8.1f MB  %s%n", en.getValue() / 1048576.0, en.getKey())));
 		String text = out.length() > 120_000 ? out.substring(0, 120_000) + "\n[... cut ...]\n" : out.toString();
-		return new Analysis(text, spikes.size());
+		return new Analysis(text, realSpikes);
 	}
 
 	private static void appendTop(StringBuilder out, Map<String, Integer> stacks, int count) {
@@ -494,16 +591,18 @@ public final class SpikeRecorder {
 	/** A small "recording" label at the top while it runs. */
 	public static void renderHud(DrawContext context, int screenWidth) {
 		int left = secondsLeft();
-		if (left < 0 && !analysing) {
+		boolean waiting = showReport;
+		if (left < 0 && !analysing && !waiting) {
 			return;
 		}
 		TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
-		String label = left >= 0 ? "Recording lag spikes  " + left + " s" : "Analysing lag spikes...";
+		String label = left >= 0 ? "Recording lag spikes  " + left + " s" : analysing ? "Analysing lag spikes..."
+				: "Lag report ready: open Report a bug and press Send";
 		int w = textRenderer.getWidth(label) + 18;
 		int x = (screenWidth - w) / 2;
 		net.veloclient.velo.client.gui.widget.VeloDraw.fillRounded(context, x, 4, w, 14, 7, 0xC0101014);
 		boolean blink = (System.currentTimeMillis() / 500) % 2 == 0;
-		net.veloclient.velo.client.gui.widget.VeloDraw.fillCircle(context, x + 8f, 11f, 2.5f, blink || left < 0 ? 0xFFFF3B47 : 0x60FF3B47);
+		net.veloclient.velo.client.gui.widget.VeloDraw.fillCircle(context, x + 8f, 11f, 2.5f, blink || left < 0 && !waiting ? 0xFFFF3B47 : 0x60FF3B47);
 		context.drawTextWithShadow(textRenderer, label, x + 14, 7, 0xFFFFFFFF);
 	}
 }

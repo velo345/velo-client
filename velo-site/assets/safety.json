@@ -1,0 +1,46 @@
+{
+  "_comment": "VirusTotal results per release file (home Safety section + checksums on /download). Fill sha256 + url (VirusTotal report) + malicious/total after each release, then rebuild. 'note' explains any detection. Scanned: 2026-12-03 (v1.6.2).",
+  "files": [
+    {
+      "name": "Velo-Client-Setup-1.6.2.exe",
+      "label": "Windows installer",
+      "sha256": "56ce58ccdf5e21df6ca8dcdbca90c850739ec4bbdcd20b1051f0e32e99508ef7",
+      "url": "https://www.virustotal.com/gui/file/56ce58ccdf5e21df6ca8dcdbca90c850739ec4bbdcd20b1051f0e32e99508ef7",
+      "malicious": 0,
+      "total": 56
+    },
+    {
+      "name": "velo-client-1.6.2+26.2.jar",
+      "label": "Mod for 26.2",
+      "sha256": "bb087052c45f19420a35c221f32bb7df805df1b5f4791c9b47f7cb5860035bbd",
+      "url": "https://www.virustotal.com/gui/file/bb087052c45f19420a35c221f32bb7df805df1b5f4791c9b47f7cb5860035bbd",
+      "malicious": 0,
+      "total": 63
+    },
+    {
+      "name": "velo-client-1.6.2+1.21.11.jar",
+      "label": "Mod for 1.21.11",
+      "sha256": "7afb5bd06823491efcd42873e440e60c2056b0ab7ee368009e9b9bad25aee721",
+      "url": "https://www.virustotal.com/gui/file/7afb5bd06823491efcd42873e440e60c2056b0ab7ee368009e9b9bad25aee721",
+      "malicious": 0,
+      "total": 64
+    },
+    {
+      "name": "velo-client-1.2.0+mc1.8.9.jar",
+      "label": "Mod for 1.8.9",
+      "sha256": "850ef2b476f3caf21c656e7caaf8101e91f4eabd25e637272bc6888efe8f4627",
+      "url": "https://www.virustotal.com/gui/file/850ef2b476f3caf21c656e7caaf8101e91f4eabd25e637272bc6888efe8f4627",
+      "malicious": 0,
+      "total": 65
+    },
+    {
+      "name": "Velo.Client.Launcher-1.6.2.exe",
+      "label": "Windows launcher (standalone)",
+      "sha256": "aa3fd553b8d202c3ddae08f1dc08c8ee0b1dd6645bf05371431992b86b54b41e",
+      "url": "https://www.virustotal.com/gui/file/aa3fd553b8d202c3ddae08f1dc08c8ee0b1dd6645bf05371431992b86b54b41e",
+      "malicious": 2,
+      "total": 59,
+      "note": "2 heuristic flags (Gridinsoft, VBA32) on the large unsigned exe, no major engine detects anything"
+    }
+  ]
+}

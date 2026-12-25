@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.compat;
 
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*/^* 1.21.1 stand-in for Fabric's vanilla HUD element ids (only used as anchors by {@link HudElementRegistry}). ^/
 public final class VanillaHudElements {
 	public static final Object HOTBAR = "hotbar";

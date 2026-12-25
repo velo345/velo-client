@@ -28,7 +28,7 @@ public abstract class EmojiSuggestMixin {
 	}
 
 	@Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true, require = 0)
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*private void velo$emojiKeys(int key, int scanCode, int modifiers, CallbackInfoReturnable<Boolean> cir) {
 		if (!EmojiChatModule.suggestions() || chatField == null || !EmojiSuggest.visible()) {
 			return;

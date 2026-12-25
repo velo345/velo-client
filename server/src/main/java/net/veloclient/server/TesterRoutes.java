@@ -225,6 +225,10 @@ final class TesterRoutes {
 				if (tester.newestInstaller(os) != null) {
 					links.put(os, base + os);
 				}
+				// the native (Rust) launcher's installer, once the build carries one (docs/rust-launcher-switch.md)
+				if (tester.newestInstaller("native-" + os) != null) {
+					links.put("native-" + os, base + "native-" + os);
+				}
 			}
 			for (String mc : tester.newestJarVersions()) {
 				links.put("jar-" + mc, base + "jar-" + mc);

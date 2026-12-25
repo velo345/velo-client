@@ -35,6 +35,10 @@ public final class WingModel {
 		public final float[] glowKey;
 		/** The vertices particles start from; null without particles. */
 		public final int[] sources;
+		/** A block-built pair's bones (the .vmesh's "VBN1" part), or null: then the wing bends smoothly. */
+		public Bones bones;
+		/** Per vertex of a block-built pair: 0 = its face has no glow layer, else 1 + how far along the wing (0..254); or null. */
+		public byte[] blockGlow;
 
 		Half(int side, float[] geometry, float[] uv, float[] weight, int[] triangles) {
 			this(side, geometry, uv, weight, triangles, null, null, null, null, null, null, null);
@@ -62,7 +66,33 @@ public final class WingModel {
 		}
 	}
 
+	/**
+	 * The joints of a block-built wing (made in Blockbench, see tools/cosmetics/blockwings): every vertex belongs to one
+	 * bone, a bone turns around its pivot with the wingbeat ({@code bend}), flutters on its own ({@code amp}, {@code hz},
+	 * {@code phase}) and may float up and down ({@code bob}); children move with their parent. Pivots are in the half's
+	 * space (relative to the hinge, body axes, blocks).
+	 */
+	public static final class Bones {
+		public int count;
+		public int[] parent;
+		/** 0 = pitch (trailing edge swings back), 1 = fold (like the sweep), 2 = raise (like the lift). */
+		public int[] axis;
+		public float[] pivot;
+		public float[] bend;
+		public float[] amp;
+		public float[] hz;
+		public float[] phase;
+		public float[] bob;
+		/** Which bone each vertex belongs to. */
+		public byte[] vertex;
+		/** Scratch: the bones' matrices (3x4 each) and the posed vertices (render thread). */
+		public float[] matrix;
+		public float[] posed;
+	}
+
 	public final Half[] halves;
+	/** A block-built pair's glow layer (the lower half of its texture): -1 none, 0 steady, 1 breathing, 2 flicker, 3 running outwards. */
+	public int blockGlowMode = -1;
 	/** How it shines ({@link WingRigs#shine}), or null. */
 	public final WingRigs.Shine shine;
 	/** What it does on top of its wingbeat ({@link WingRigs#effect}), or null. */
@@ -136,8 +166,12 @@ public final class WingModel {
 			}
 			WingRigs.Arms arms = motion == null ? null : WingRigs.arms(g, 6, half.triangles, motion);
 			out[h] = new Half(half.side, g, half.uv, half.weight, half.triangles, half.gear, half.gearPivot, half.gearRatio, arms, mask, key, sources);
+			out[h].bones = half.bones;
+			out[h].blockGlow = half.blockGlow;
 		}
-		return new WingModel(out, shine, effect);
+		WingModel rigged = new WingModel(out, shine, effect);
+		rigged.blockGlowMode = geared.blockGlowMode;
+		return rigged;
 	}
 
 	/** This model with pair {@code id}'s gears ({@link WingRigs#rig}) added to each half, or itself if it has none. */
@@ -212,12 +246,18 @@ public final class WingModel {
 		return new WingModel(out);
 	}
 
+	/**
+	 * Where {@link #load} reads from: the jar here; the modern client sets RemoteAssets (the jar's copy, else the download
+	 * from the Velo server). A hook rather than a call so this file stays version-free (1.8.9 compiles it too).
+	 */
+	public static java.util.function.Function<String, InputStream> opener = WingModel.class::getResourceAsStream;
+
 	/** Reads {@code /assets/velo-client/cosmetics/wings/<id>.vmesh}, scaled to blocks. */
 	public static WingModel load(String id, float scale) throws IOException {
 		String path = "/assets/velo-client/cosmetics/wings/" + id + ".vmesh";
-		try (InputStream raw = WingModel.class.getResourceAsStream(path)) {
+		try (InputStream raw = opener.apply(path)) {
 			if (raw == null) {
-				throw new IOException("Missing " + path);
+				throw new IOException("Not downloaded yet: " + path);
 			}
 			return read(raw, path, scale);
 		}
@@ -237,11 +277,15 @@ public final class WingModel {
 				throw new IOException("Damaged wing mesh: " + path);
 			}
 			Half[] halves = new Half[count];
+			float[] hinges = new float[count * 3];
 			for (int h = 0; h < count; h++) {
 				float hx = in.readFloat();
 				float hy = in.readFloat();
 				float hz = in.readFloat();
 				float span = Math.max(1e-3f, in.readFloat());
+				hinges[h * 3] = hx;
+				hinges[h * 3 + 1] = hy;
+				hinges[h * 3 + 2] = hz;
 				int vertices = in.readInt();
 				if (vertices < 0 || vertices > 200_000) {
 					throw new IOException("Damaged wing mesh: " + path);
@@ -284,7 +328,75 @@ public final class WingModel {
 				}
 				halves[h] = new Half(sideSum < 0 ? -1 : 1, geometry, uv, weight, triangles);
 			}
-			return new WingModel(halves);
+			WingModel model = new WingModel(halves);
+			readBones(in, model, hinges, scale);
+			return model;
+		}
+	}
+
+	/** The optional "VBN1" part after the mesh (block-built pairs): bones, each vertex's bone and its glow. Absent or damaged: none. */
+	private static void readBones(DataInputStream in, WingModel model, float[] hinges, float scale) {
+		try {
+			byte[] magic = new byte[4];
+			in.readFully(magic);
+			if (!"VBN1".equals(new String(magic, java.nio.charset.StandardCharsets.US_ASCII))) {
+				return;
+			}
+			int mode = in.readInt();
+			Bones[] bones = new Bones[model.halves.length];
+			byte[][] glow = new byte[model.halves.length][];
+			for (int h = 0; h < model.halves.length; h++) {
+				int n = in.readInt();
+				if (n < 1 || n > 64) {
+					return;
+				}
+				Bones b = new Bones();
+				b.count = n;
+				b.parent = new int[n];
+				b.axis = new int[n];
+				b.pivot = new float[n * 3];
+				b.bend = new float[n];
+				b.amp = new float[n];
+				b.hz = new float[n];
+				b.phase = new float[n];
+				b.bob = new float[n];
+				for (int i = 0; i < n; i++) {
+					b.parent[i] = in.readInt();
+					// model space -> the half's space, like the vertices
+					b.pivot[i * 3] = (in.readFloat() - hinges[h * 3]) * scale;
+					b.pivot[i * 3 + 1] = -(in.readFloat() - hinges[h * 3 + 1]) * scale;
+					b.pivot[i * 3 + 2] = -(in.readFloat() - hinges[h * 3 + 2]) * scale;
+					b.axis[i] = in.readInt();
+					b.bend[i] = in.readFloat();
+					b.amp[i] = in.readFloat();
+					b.hz[i] = in.readFloat();
+					b.phase[i] = in.readFloat();
+					b.bob[i] = in.readFloat() * scale;
+					if (b.parent[i] >= i || b.parent[i] < -1) {
+						return;
+					}
+				}
+				int vertices = model.halves[h].vertexCount();
+				b.vertex = new byte[vertices];
+				in.readFully(b.vertex);
+				for (byte v : b.vertex) {
+					if ((v & 0xFF) >= n) {
+						return;
+					}
+				}
+				glow[h] = new byte[vertices];
+				in.readFully(glow[h]);
+				b.matrix = new float[n * 12];
+				b.posed = new float[vertices * 6];
+				bones[h] = b;
+			}
+			for (int h = 0; h < model.halves.length; h++) {
+				model.halves[h].bones = bones[h];
+				model.halves[h].blockGlow = mode >= 0 ? glow[h] : null;
+			}
+			model.blockGlowMode = mode;
+		} catch (IOException e) {
+			// an older mesh ends here
 		}
 	}
 }

@@ -7,7 +7,8 @@ import org.lwjgl.vulkan.VkAllocationCallbacks;
 import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkGraphicsPipelineCreateInfo;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
 import java.nio.LongBuffer;
 *///?}
@@ -22,12 +23,12 @@ import org.spongepowered.asm.mixin.Mixin;
 /*@Mixin(VulkanRenderPipeline.class)
 public abstract class VulkanPipelineCacheMixin {
 
-	@Redirect(method = "compile", at = @At(value = "INVOKE",
+	@WrapOperation(method = "compile", at = @At(value = "INVOKE",
 			target = "Lorg/lwjgl/vulkan/VK12;vkCreateGraphicsPipelines(Lorg/lwjgl/vulkan/VkDevice;JLorg/lwjgl/vulkan/VkGraphicsPipelineCreateInfo$Buffer;Lorg/lwjgl/vulkan/VkAllocationCallbacks;Ljava/nio/LongBuffer;)I"),
 			require = 1)
 	private static int velo$usePipelineCache(VkDevice device, long cache, VkGraphicsPipelineCreateInfo.Buffer info,
-			VkAllocationCallbacks allocator, LongBuffer pipelines) {
-		return VulkanPipelineCache.createGraphicsPipelines(device, cache, info, allocator, pipelines);
+			VkAllocationCallbacks allocator, LongBuffer pipelines, Operation<Integer> original) {
+		return VulkanPipelineCache.createGraphicsPipelines(device, cache, info, allocator, pipelines, original);
 	}
 }
 *///?} else {

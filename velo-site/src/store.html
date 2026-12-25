@@ -1,6 +1,6 @@
 <!--page {
 	"title": "Store – Minecraft Wings, Animated Cloaks & Auras · Velo Client",
-	"description": "The Velo Client Store: animated 3D wings, cloaks, auras, emotes, kill effects and bodywear - hats, glasses, chains, scarves, watches, shoes, backpacks - for Minecraft that every Velo player sees. Sign in with your launcher code, buy with Velo Coins, get Velo+.",
+	"description": "The Velo Client Store: animated 3D wings, cloaks, auras, emotes, kill effects and bodywear - hats, glasses, chains, scarves, watches, shoes, backpacks - for Minecraft that every Velo player sees. Sign in with Microsoft, buy with Velo Coins, get Velo+.",
 	"path": "/store",
 	"active": "store",
 	"priority": "0.9",
@@ -21,23 +21,25 @@
     </div>
   </header>
 
+  <section class="store-section" id="featured" aria-label="Featured collection"><div class="skeleton" style="height:min(560px,70vh)"></div></section>
+
   {{> sale-hero}}
+
+
+  <nav class="store-tabs" aria-label="Store sections" id="store-tabs">
+    <a href="#featured">Featured</a><a href="#daily">Daily picks</a><a href="#wings">Wings</a><a href="#capes">Cloaks</a><a href="#auras">Auras</a><a href="#emotes">Emotes</a><a href="#killfx">Kill FX</a><a href="#headwear">Headwear</a><a href="#wear">Bodywear</a><a href="#pets">Pets</a><a href="#shields" hidden>Shields</a><a href="#bundles">Bundles</a><a href="#coins">Velo Coins</a><a href="#plus">Velo+</a>
+  </nav>
+
+  <section class="store-section" id="daily" aria-labelledby="daily-h">
+    <div class="store-section-head"><h2 id="daily-h">Daily picks</h2><span data-daily-ends></span></div>
+    <div class="items" data-grid="daily"><div class="skeleton" style="height:280px"></div><div class="skeleton" style="height:280px"></div><div class="skeleton" style="height:280px"></div><div class="skeleton" style="height:280px"></div></div>
+  </section>
 
   <a class="store-discord fade-up" style="--d:.6s" href="{{links.discord}}" rel="noopener" target="_blank">
     <span class="store-discord-icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18.2 18.2 0 0 0-5.6 0L8.6 3a19.6 19.6 0 0 0-4.9 1.5C.6 9.1-.3 13.6.2 18.1a19.8 19.8 0 0 0 6 3l1.3-2.1a12.8 12.8 0 0 1-2-1l.5-.4a14.1 14.1 0 0 0 12 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.6-5.2-.9-9.7-3.5-13.7zM8.1 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm7.8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg></span>
     <span class="store-discord-text"><strong>Join the Velo Discord &middot; free Velo Neon cloak</strong><span>Giveaways, sales first, the VIP role and help. Link your Minecraft account there and the cloak is yours.</span></span>
     <span class="btn store-discord-btn">Join the Discord</span>
   </a>
-
-  <nav class="store-tabs" aria-label="Store sections" id="store-tabs">
-    <a href="#featured">Featured</a><a href="#daily">Daily picks</a><a href="#wings">Wings</a><a href="#capes">Cloaks</a><a href="#auras">Auras</a><a href="#emotes">Emotes</a><a href="#killfx">Kill FX</a><a href="#wear">Bodywear</a><a href="#pets">Pets</a><a href="#bundles">Bundles</a><a href="#coins">Velo Coins</a><a href="#plus">Velo+</a>
-  </nav>
-
-  <section class="store-section" id="featured" aria-label="Featured collection"><div class="skeleton" style="height:340px"></div></section>
-  <section class="store-section" id="daily" aria-labelledby="daily-h">
-    <div class="store-section-head"><h2 id="daily-h">Daily picks</h2><span data-daily-ends></span></div>
-    <div class="items" data-grid="daily"><div class="skeleton" style="height:280px"></div><div class="skeleton" style="height:280px"></div><div class="skeleton" style="height:280px"></div><div class="skeleton" style="height:280px"></div></div>
-  </section>
 
   <div class="toolbar reveal" id="tools">
     <label class="sr-only" for="store-search">Search the Store</label>
@@ -68,13 +70,21 @@
     <div class="store-section-head"><h2 id="killfx-h">Kill effects <span class="pill">New</span></h2><span>Custom particles and sounds where your kills fall - shatter, orbital strike, black hole, phoenix and more, in your colour.</span></div>
     <div class="items" data-grid="killfx"></div>
   </section>
+  <section class="store-section" id="headwear" aria-labelledby="headwear-h">
+    <div class="store-section-head"><h2 id="headwear-h">Headwear <span class="pill">New</span></h2><span>Hats, ears, glasses, masks and headbands - one per slot, all worn at once, most of them in any colour you pick.</span></div>
+    <div class="items" data-grid="headwear"></div>
+  </section>
   <section class="store-section" id="wear" aria-labelledby="wear-h">
-    <div class="store-section-head"><h2 id="wear-h">Bodywear <span class="pill">New</span></h2><span>Hats, ears, glasses, gold chains, scarves, watches, shoes and backpacks - one per slot, all worn at once, most of them in any colour you pick.</span></div>
+    <div class="store-section-head"><h2 id="wear-h">Bodywear <span class="pill">New</span></h2><span>Gold chains, scarves, watches, shoes and backpacks - one per slot, all worn at once, most of them in any colour you pick.</span></div>
     <div class="items" data-grid="wear"></div>
   </section>
   <section class="store-section" id="pets" aria-labelledby="pets-h" hidden>
     <div class="store-section-head"><h2 id="pets-h">Pets <span class="pill">New</span></h2><span>A companion that follows you, does tricks, naps on your shoulder - and grows big enough to ride. Hover one to see it move.</span></div>
     <div class="items" data-grid="pet"></div>
+  </section>
+  <section class="store-section" id="shields" aria-labelledby="shields-h" hidden>
+    <div class="store-section-head"><h2 id="shields-h">Shields <span class="pill">New</span></h2><span>A skin for the shield you hold and block with - pixel-art classics and animated ones, painted on both sides. Hover one to turn it.</span></div>
+    <div class="items" data-grid="shield"></div>
   </section>
   <section class="store-section" id="bundles" aria-labelledby="bundles-h">
     <div class="store-section-head"><h2 id="bundles-h">Bundles</h2><span>Several items for one price. Items you own already are taken off.</span></div>

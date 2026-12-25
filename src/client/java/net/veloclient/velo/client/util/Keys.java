@@ -207,6 +207,24 @@ public final class Keys {
 		return UNKNOWN;
 	}
 
+	/**
+	 * Whether {@code binding} is held, also while a menu that previews the HUD is open: the game releases every binding
+	 * then, so a preview (keystrokes, CPS) reads the keyboard and mouse themselves and shows what you really press.
+	 */
+	public static boolean pressed(net.minecraft.client.option.KeyBinding binding) {
+		if (binding.isPressed() || net.veloclient.velo.client.util.ClientCompat.currentScreen() == null
+				|| !net.veloclient.velo.client.hud.HudSample.lately()) {
+			return binding.isPressed();
+		}
+		String bound = binding.getBoundKeyTranslationKey();
+		return switch (bound) {
+			case "key.mouse.left" -> isMouseDown(MOUSE_LEFT);
+			case "key.mouse.right" -> isMouseDown(MOUSE_RIGHT);
+			case "key.mouse.middle" -> isMouseDown(MOUSE_MIDDLE);
+			default -> !bound.startsWith("key.mouse.") && isKeyDown(net.veloclient.velo.client.keybind.KeybindConfig.currentKeyCode(binding));
+		};
+	}
+
 	public static boolean isKeyDown(int key) {
 		if (key < 0) {
 			return false;

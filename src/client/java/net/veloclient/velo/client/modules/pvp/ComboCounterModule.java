@@ -33,6 +33,11 @@ public final class ComboCounterModule extends AbstractModule implements HudModul
 	}
 
 	@Override
+	public boolean showsNow() {
+		return !hideWhenZero || CombatTracker.combo() > 0 || net.veloclient.velo.client.hud.HudSample.active();
+	}
+
+	@Override
 	public void render(DrawContext context, int x, int y, float tickDelta) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		int combo = CombatTracker.combo();
@@ -45,13 +50,13 @@ public final class ComboCounterModule extends AbstractModule implements HudModul
 		if (net.veloclient.velo.client.hud.HudLook.on()) {
 			if (showBackground && !net.veloclient.velo.client.hud.HudLook.hasBackground()) {
 				// The module's own background still shows when HUD Style has none.
-				VeloDraw.fillRounded(context, x - 4, y - 3, width() + 8, height() + 6, 6, 0x90101014);
+				net.veloclient.velo.client.hud.HudLook.box(context, x - 4, y - 3, width() + 8, height() + 6, 6);
 			}
 			net.veloclient.velo.client.hud.HudLook.stat(context, x, y, String.valueOf(editing && combo == 0 ? 3 : combo), "combo", color);
 			return;
 		}
 		if (showBackground) {
-			VeloDraw.fillRounded(context, x, y, width(), height(), 6, 0x90101014);
+			net.veloclient.velo.client.hud.HudLook.box(context, x, y, width(), height(), 6);
 		}
 		int textWidth = net.veloclient.velo.client.hud.HudLook.measure(label);
 		net.veloclient.velo.client.hud.HudLook.draw(context, label, x + (width() - textWidth) / 2, y + 6, color);

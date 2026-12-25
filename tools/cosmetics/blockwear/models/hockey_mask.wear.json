@@ -1,0 +1,9 @@
+{
+	"name": "Hockey Mask",
+	"slot": "mask",
+	"bone": "head",
+	"tint": true,
+	"price": 900,
+	"accent": "#e8eaf0",
+	"description": "A hard white goalie mask with red marks, air holes and open eyes."
+}

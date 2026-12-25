@@ -102,6 +102,8 @@ final class StoreRoutes {
 				JsonHttp.writeJson(ex, 200, store.buy(s.uuid(), s.username(), JsonHttp.readBody(ex, BuyRequest.class).itemId())));
 		// The Advent calendar (December 1-24): GET the doors, POST open = today's door (the server picks the day).
 		net.veloclient.server.store.AdventCalendar advent = new net.veloclient.server.store.AdventCalendar(store);
+		// Signed-out visitors on the website: just whether it runs and which door is today (rewards stay secret).
+		server.createContext("/v1/advent/public", exchange -> VeloServerApp.handle(exchange, "GET", ex -> JsonHttp.writeJson(ex, 200, advent.publicView())));
 		route(server, registry, "/v1/advent", "GET", (ex, s) -> JsonHttp.writeJson(ex, 200, advent.view(s.uuid(), s.username(), testDay(ex))));
 		route(server, registry, "/v1/advent/open", "POST", (ex, s) -> JsonHttp.writeJson(ex, 200, advent.open(s.uuid(), s.username(), testDay(ex))));
 		route(server, registry, "/v1/advent/reset", "POST", (ex, s) -> JsonHttp.writeJson(ex, 200, advent.resetTest(s.uuid(), s.username(), testDay(ex))));

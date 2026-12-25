@@ -1,0 +1,8 @@
+app	03-settings: 475/497 nodes within 1 px (page 334/352, top bar + banner 50/50, side nav 77/77, backdrop 9/12, f
+data	same: 6, different: 0
+doctor	cases: 337, same: 337, different: 0, steps/units compared: 4496
+flows-fast	same: restore  (8 java / 8 rust mutating requests, 4 files changed on both sides, rust exit 0)
+net-fast	4 of 4 scenarios the same
+ui-geometry	scenes 18, nodes 840, differing nodes 0, scenes with differences 0
+ui-interpolators	spline: largest difference 0.000000
+ui-pixels	pixel scenes: identical

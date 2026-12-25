@@ -80,7 +80,7 @@ final class CustomCapeUploader {
 			if (bytes == null) {
 				bytes = CapeManager.readBundleEntryBytes(definition, entry);
 			}
-			String capeId = upload(base, sessionToken, bytes, definition.animated(), key);
+			String capeId = upload(base, sessionToken, bytes, definition.animated(), key, definition.name());
 			if (capeId != null) {
 				synchronized (CustomCapeUploader.class) {
 					cache().capeIdByKey().put(key, capeId);
@@ -101,8 +101,10 @@ final class CustomCapeUploader {
 		}
 	}
 
-	private static String upload(String base, String sessionToken, byte[] bytes, boolean gif, String key) throws Exception {
-		HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/v1/cape/upload"))
+	private static String upload(String base, String sessionToken, byte[] bytes, boolean gif, String key, String name) throws Exception {
+		// named, so it shows in My Uploads (and, once approved, in Community) under its Locker name
+		HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/v1/cape/upload?shared=" + (VeloServerClient.shareCustomCapes ? "1" : "0") + "&name="
+				+ java.net.URLEncoder.encode(name == null ? "" : name, java.nio.charset.StandardCharsets.UTF_8)))
 				.header("Authorization", "Bearer " + sessionToken)
 				.header("Content-Type", gif ? "image/gif" : "image/png")
 				.timeout(Duration.ofSeconds(60))

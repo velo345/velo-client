@@ -29,14 +29,28 @@ public final class DecoupledPresent {
 	}
 
 	/**
-	 * macOS runs Vulkan through MoltenVK on a CAMetalLayer, which only has 2-3 drawables and whose acquire waits on
-	 * {@code nextDrawable} whatever timeout it's given - a non-waiting acquire there just misses frames instead of
-	 * freeing the render thread, so decoupled present stays off and the Mac keeps vanilla's pacing.
+	 * macOS runs Vulkan through MoltenVK on a CAMetalLayer, which has only 2-3 drawables and only the present modes FIFO
+	 * and IMMEDIATE. MoltenVK's {@code vkAcquireNextImageKHR} never waits (it ignores the timeout and never answers
+	 * VK_NOT_READY): the Metal drawable is taken later, when the frame's blit into the swapchain image is encoded inside
+	 * the end-of-frame queue submit - so there is no miss for this mixin to see, and a 4th image is clamped to 3. Decoupled
+	 * present would be a no-op there; the Mac keeps vanilla's pacing. What a Mac can do instead: docs/macos_present_wait.md.
 	 */
 	private static final boolean MAC = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
 
+	/**
+	 * Polydium takes the swapchain image itself, right before the blit (its own present thread): our late acquire in front of
+	 * it made its acquire the second one - "Cannot acquire a surface while it is already acquired" (BUG-241).
+	 */
+	private static final boolean POLYDIUM = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("polydium");
+
 	public static boolean active() {
-		if (!PerformanceBoostModule.decoupledPresent || MAC) {
+		if (!PerformanceBoostModule.decoupledPresent || MAC || POLYDIUM) {
+			return false;
+		}
+		// Vulkan only. On the OpenGL backend (26.2+ on old Intel graphics) an acquire never waits, so there's nothing to
+		// gain - and the late acquire before the blit could take the surface the moment the window came back from
+		// minimized (alt-tab), skipping vanilla's resize and blitting into a window Intel's driver then crashed in.
+		if (net.veloclient.velo.client.util.GpuInfo.openGl()) {
 			return false;
 		}
 		net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();

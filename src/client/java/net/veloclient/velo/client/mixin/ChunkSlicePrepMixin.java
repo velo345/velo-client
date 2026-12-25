@@ -29,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * It also reads the system clock once per visible section (for the chunk fade-in), which alone was
  * ~4% of the render thread; one reading per frame is used for all sections instead.
  */
-//? if >=26.1 {
+//? if >=26.1 && <26.3 {
 /*@Mixin(LevelRenderer.class)
 public abstract class ChunkSlicePrepMixin {
 
@@ -48,6 +48,23 @@ public abstract class ChunkSlicePrepMixin {
 	}
 
 	@WrapOperation(method = "prepareChunkRenders", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher;getRenderSectionSlice(Lnet/minecraft/client/renderer/chunk/SectionMesh;Lnet/minecraft/client/renderer/chunk/ChunkSectionLayer;)Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSectionBufferSlice;"),
+			require = 0)
+	private SectionRenderDispatcher.RenderSectionBufferSlice velo$skipEmptyLayer(SectionRenderDispatcher dispatcher,
+			SectionMesh mesh, ChunkSectionLayer layer, Operation<SectionRenderDispatcher.RenderSectionBufferSlice> original) {
+		if (PerformanceBoostModule.fastDrawPath && mesh.getSectionDraw(layer) == null) {
+			return null;
+		}
+		return original.call(dispatcher, mesh, layer);
+	}
+}
+*///?} else if >=26.3 {
+/*// 26.3: the per-section loop moved to extractSectionDrawGroups (prepareChunkRenders gained a boolean) and vanilla reads
+// the clock once per frame itself - only the empty-layer skip is left. Checked with javap against the 26.3 client jar.
+@Mixin(LevelRenderer.class)
+public abstract class ChunkSlicePrepMixin {
+
+	@WrapOperation(method = "extractSectionDrawGroups", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher;getRenderSectionSlice(Lnet/minecraft/client/renderer/chunk/SectionMesh;Lnet/minecraft/client/renderer/chunk/ChunkSectionLayer;)Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSectionBufferSlice;"),
 			require = 0)
 	private SectionRenderDispatcher.RenderSectionBufferSlice velo$skipEmptyLayer(SectionRenderDispatcher dispatcher,

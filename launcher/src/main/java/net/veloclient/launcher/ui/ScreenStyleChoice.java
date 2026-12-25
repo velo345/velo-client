@@ -137,7 +137,14 @@ public final class ScreenStyleChoice {
 
 	/** Once, for players who had Velo before the question existed. Closing it keeps Velo's menus. */
 	public static void askOnce(Window owner) {
+		askOnce(owner, () -> {
+		});
+	}
+
+	/** {@link #askOnce(Window)}, then {@code then} once it is closed (or right away when there is nothing to ask) - for the next one-time question, so two dialogs never stack. */
+	public static void askOnce(Window owner, Runnable then) {
 		if (chosen()) {
+			then.run();
 			return;
 		}
 		Dialog<Void> dialog = new Dialog<>();
@@ -166,6 +173,7 @@ public final class ScreenStyleChoice {
 			if (!chosen()) {
 				markChosen();   // closed without picking: everything stays as it was
 			}
+			then.run();
 		});
 		dialog.show();
 	}

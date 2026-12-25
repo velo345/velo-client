@@ -37,15 +37,23 @@ float velo_noise(vec2 p) {
             mix(velo_hash2(i + vec2(0.0, 1.0)), velo_hash2(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
-float velo_fbm(vec2 p) {
+float velo_fbm_n(vec2 p, int octaves) {
     float v = 0.0;
     float a = 0.5;
     for (int i = 0; i < 5; i++) {
+        if (i >= octaves) {
+            break;
+        }
         v += velo_noise(p) * a;
         p = p * 2.03 + vec2(1.7, 9.2);
         a *= 0.5;
     }
-    return v;
+    // Same range as the full 5 octaves, so fewer octaves (Low) keep the sky's brightness.
+    return v * (0.96875 / (1.0 - exp2(-float(min(octaves, 5)))));
+}
+
+float velo_fbm(vec2 p) {
+    return velo_fbm_n(p, 5);
 }
 
 // The night sky turns with the sun (Minecraft's stars rotate about the Z axis).
@@ -119,17 +127,25 @@ vec3 velo_milky_way_glow(vec3 dir, float night) {
     if (strength <= 0.0 || night <= 0.0) {
         return vec3(0.0);
     }
+    if (strength * night < 0.004) {
+        return vec3(0.0);
+    }
     vec3 d = velo_sky_rotate(dir);
     // the band's plane, tilted against the sky's axis
     vec3 bandNormal = normalize(vec3(0.35, 0.25, 0.9));
     float h = dot(d, bandNormal);
+    if (h * h * 9.0 > 5.5) {
+        return vec3(0.0); // far off the band: its glow and stars are below 1 %
+    }
     vec3 t = normalize(cross(bandNormal, vec3(0.0, 1.0, 0.0)));
     vec2 uv = vec2(atan(dot(d, t), dot(d, cross(bandNormal, t))), h) * vec2(2.2, 7.0);
     float core = exp(-h * h * 40.0);
     float wide = exp(-h * h * 9.0);
-    float clouds = velo_fbm(uv * 1.3 + 4.0);
-    float dust = smoothstep(0.45, 0.75, velo_fbm(uv * 2.6 + 17.0)) * exp(-h * h * 60.0);
-    vec3 nebula = mix(vec3(0.26, 0.36, 0.78), vec3(0.62, 0.42, 0.78), velo_fbm(uv * 0.8 + 9.0) * 0.7);
+    // Low: three octaves instead of five (the finest two are a few % of the glow; the band is most of the sky cost)
+    int octaves = velo_low() ? 3 : 5;
+    float clouds = velo_fbm_n(uv * 1.3 + 4.0, octaves);
+    float dust = smoothstep(0.45, 0.75, velo_fbm_n(uv * 2.6 + 17.0, octaves)) * exp(-h * h * 60.0);
+    vec3 nebula = mix(vec3(0.26, 0.36, 0.78), vec3(0.62, 0.42, 0.78), velo_fbm_n(uv * 0.8 + 9.0, octaves) * 0.7);
     nebula = mix(nebula, vec3(1.0, 0.82, 0.62), core * 0.5);
     vec3 glow = nebula * (wide * 0.35 + core * 0.9) * (0.4 + clouds * 1.1) * (1.0 - dust * 0.85);
     // dense faint stars inside the band
@@ -198,8 +214,9 @@ vec3 velo_sky(vec3 dir, vec3 vanillaSky, vec3 fog) {
 
     // a deeper, more saturated zenith than vanilla's
     vec3 zenith = velo_tinted(vanillaSky, VeloPack3.x);
-    zenith = mix(vec3(velo_luma(zenith)), zenith, 1.15) * 0.84;
-    vec3 horizon = velo_tinted(mix(fog, vanillaSky, 0.3), VeloPack3.y) * 0.9;
+    // deep, saturated blue overhead; a lighter but still blue horizon (it read white before)
+    zenith = max(mix(vec3(velo_luma(zenith)), zenith, 1.5) * 0.78, 0.0);
+    vec3 horizon = velo_tinted(mix(fog, vanillaSky, 0.55), VeloPack3.y) * 0.95;
     vec3 color = mix(horizon, zenith, pow(up, 0.45));
 
     // Sunrise/sunset: a warm band along the horizon, strongest towards the sun.
@@ -235,5 +252,5 @@ vec3 velo_sky(vec3 dir, vec3 vanillaSky, vec3 fog) {
     color += vec3(0.55, 0.65, 1.0) * (pow(moonHalo, 180.0) * 0.22 + pow(moonHalo, 24.0) * 0.06) * night * (1.0 - rain * 0.6);
 
     // Optionally let the horizon fade into the (vanilla) fog colour.
-    return mix(color, fog, velo_fog_sky_blend() * pow(1.0 - up, 6.0) * 0.6);
+    return mix(color, fog, velo_fog_sky_blend() * pow(1.0 - up, 8.0) * 0.5);
 }

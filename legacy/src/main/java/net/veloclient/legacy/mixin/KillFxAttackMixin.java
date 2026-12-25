@@ -16,5 +16,6 @@ public abstract class KillFxAttackMixin {
 	@Inject(method = "attackEntity", at = @At("HEAD"))
 	private void velo$hit(PlayerEntity player, Entity target, CallbackInfo ci) {
 		LegacyKillFx.onAttack(target);
+		net.veloclient.legacy.feature.Combat.onAttack(target);
 	}
 }

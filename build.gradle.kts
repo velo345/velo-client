@@ -1,3 +1,4 @@
+import java.util.zip.ZipFile
 plugins {
 	// Applies the correct fabric-loom variant for the active node's
 	// Minecraft version (Yarn-mapped pre-26.1, Mojang-mapped 26.1+).
@@ -75,10 +76,125 @@ val dev: SourceSet = sourceSets.create("dev") {
 	compileClasspath += sourceSets["main"].output + sourceSets["client"].output + sourceSets["client"].compileClasspath
 	runtimeClasspath += sourceSets["main"].output + sourceSets["client"].output + sourceSets["client"].runtimeClasspath
 }
+// Velo's own Vulkan renderer: vulkan/ for 1.21.11 (every build, on by default there), vulkan/java261 for 26.1 (26.1's
+// pluggable GpuBackend, dev builds only). Outside src/ on purpose: Stonecutter never rewrites it, and no other version
+// compiles it.
+val veloVulkan = sc.current.version == "1.21.11" || sc.current.version == "26.1"
+val vulkanShips = sc.current.version == "1.21.11" || veloVulkan && veloDev
+if (veloVulkan) {
+	val vk261 = sc.current.version == "26.1"
+	val vkSet = if (vk261) dev else sourceSets["client"]
+	vkSet.java.srcDir(rootProject.file(if (vk261) "vulkan/java261" else "vulkan/java"))
+	vkSet.resources.srcDir(rootProject.file(if (vk261) "vulkan/resources261" else "vulkan/resources"))
+	// exactly the LWJGL the game ships (3.3.3 on 1.21.11, 3.4.1 on 26.1)
+	val lwjgl = if (vk261) "3.4.1" else "3.3.3"
+	dependencies {
+		for (module in listOf("lwjgl-vulkan", "lwjgl-shaderc", "lwjgl-vma")) {
+			(if (vk261) "devImplementation" else "clientImplementation")("org.lwjgl:$module:$lwjgl")
+			if (vulkanShips) {
+				"include"("org.lwjgl:$module:$lwjgl")
+			}
+		}
+		for (module in listOf("lwjgl-shaderc", "lwjgl-vma")) {
+			for (platform in listOf("natives-linux", "natives-windows")) {
+				(if (vk261) "devRuntimeOnly" else "clientRuntimeOnly")("org.lwjgl:$module:$lwjgl:$platform")
+				if (vulkanShips) {
+					"include"("org.lwjgl:$module:$lwjgl:$platform")
+				}
+			}
+		}
+	}
+}
+// Shader packs on Vulkan (shaderpack/, experimental): like vulkan/ outside src/ so Stonecutter never rewrites it.
+// 26.2 / 26.3 run them on the game's own Vulkan: part of the client source set, every build has them (Video Settings >
+// Shader Packs...). 26.1 needs Velo's own Vulkan renderer (dev builds only), so there it stays in the dev source set.
+// docs/shaderpacks-vulkan.md has the design.
+// The runtime is written against 26.2's blaze3d API; the few calls whose shape differs per version go through
+// shaderpack/java<ver>/.../runtime/PackGpu. 26.3 moved the render API to com.mojang.renderpearl: there the shared tree is
+// compiled from a copy with the package names from shaderpack/renames-26.3.txt (exact class names, longest first), so new
+// files in shaderpack/java carry over without a second copy in the repo.
+if (sc.current.version == "26.2") {
+	sourceSets["client"].java.srcDir(rootProject.file("shaderpack/java"))
+	sourceSets["client"].java.srcDir(rootProject.file("shaderpack/java262"))
+}
+if (sc.current.version == "26.3") {
+	val renameFile = rootProject.file("shaderpack/renames-26.3.txt")
+	val shaderpack263 = tasks.register<Sync>("shaderpackSources263") {
+		from(rootProject.file("shaderpack/java"))
+		into(layout.buildDirectory.dir("generated/shaderpack263"))
+		inputs.file(renameFile)
+		val renames = renameFile.readLines().filter { it.isNotBlank() }.map { it.trim().split(Regex("\\s+")) }
+				.sortedByDescending { it[0].length }
+				.map { Regex(Regex.escape(it[0]) + "(?![A-Za-z0-9_])") to it[1] }
+		filter { line: String -> renames.fold(line) { acc, (from, to) -> if (acc.contains("com.mojang.blaze3d")) from.replace(acc, to) else acc } }
+	}
+	sourceSets["client"].java.srcDir(shaderpack263)
+	sourceSets["client"].java.srcDir(rootProject.file("shaderpack/java263"))
+}
+// 26.1 has no Vulkan of its own: the packs run on Velo's Vulkan device (vulkan/java261, VeloVkExtras for float targets and
+// several targets per pass). The shared tree is compiled from a copy whose 26.2-only types (GpuFormat, BindGroupLayout,
+// ColorTargetState, the pipeline builder, pass/encoder/device calls) point at stand-ins in shaderpack/java261/.../compat,
+// per shaderpack/renames-26.1.txt. Terrain/shadow (SodiumTerrain) and entity programs (VeloVkExtras.passHook) run on Velo's Vulkan.
+if (sc.current.version == "26.1") {
+	val renameFile = rootProject.file("shaderpack/renames-26.1.txt")
+	val shaderpack261 = tasks.register<Sync>("shaderpackSources261") {
+		from(rootProject.file("shaderpack/java")) {
+			exclude("**/runtime/PackEntities.java", "**/runtime/PackTerrain.java", "**/runtime/PackShadow.java")
+		}
+		into(layout.buildDirectory.dir("generated/shaderpack261"))
+		inputs.file(renameFile)
+		val renames = renameFile.readLines().filter { it.isNotBlank() }.map { it.trim().split(Regex("\\s+")) }
+				.sortedByDescending { it[0].length }
+				.map { Regex(Regex.escape(it[0]) + "(?![A-Za-z0-9_])") to it[1] }
+		filter { line: String -> renames.fold(line) { acc, (from, to) -> from.replace(acc, to) } }
+	}
+	dev.java.srcDir(shaderpack261)
+	dev.java.srcDir(rootProject.file("shaderpack/java261"))
+}
+// 1.21.11 (Yarn names, Velo's Vulkan in vulkan/java): the shared tree plus 26.1's stand-ins (shaderpack/java261: terrain and
+// shadow on SodiumTerrain) renamed by shaderpack/renames-1.21.11.txt (26.1's compat renames, then Mojang -> Yarn names for
+// the game's classes and calls), and 1.21.11's own stand-ins written in Yarn (shaderpack/java1211, not renamed; a file
+// there replaces the one of the same name).
+if (sc.current.version == "1.21.11") {
+	val renameFile = rootProject.file("shaderpack/renames-1.21.11.txt")
+	val own1211 = rootProject.file("shaderpack/java1211")
+	val shaderpack1211 = tasks.register<Sync>("shaderpackSources1211") {
+		val renames = renameFile.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { it.trim().split(Regex("\\s+")) }
+				.sortedByDescending { it[0].length }
+				.map {
+					val word = { c: Char -> c.isLetterOrDigit() || c == '_' }
+					Regex((if (word(it[0].first())) "(?<![A-Za-z0-9_])" else "") + Regex.escape(it[0])
+							+ (if (word(it[0].last())) "(?![A-Za-z0-9_])" else "")) to it[1]
+				}
+		val replaced = own1211.walkTopDown().filter { it.isFile }.map { it.relativeTo(own1211).invariantSeparatorsPath }.toSet()
+		from(rootProject.file("shaderpack/java")) {
+			exclude("**/runtime/PackEntities.java", "**/runtime/PackTerrain.java", "**/runtime/PackShadow.java")
+			exclude { it.relativePath.pathString in replaced }
+			filter { line: String -> renames.fold(line) { acc, (from, to) -> from.replace(acc, to) } }
+		}
+		from(rootProject.file("shaderpack/java261")) {
+			exclude("**/runtime/compat/**")
+			exclude { it.relativePath.pathString in replaced }
+			filter { line: String -> renames.fold(line) { acc, (from, to) -> from.replace(acc, to) } }
+		}
+		from(own1211)
+		into(layout.buildDirectory.dir("generated/shaderpack1211"))
+		inputs.file(renameFile)
+		inputs.dir(own1211)
+	}
+	dev.java.srcDir(shaderpack1211)
+}
 if (veloDev) {
 	tasks.named<Jar>("jar") { from(dev.output) }
 	// Dev client runs (screenshot tours of dev features) need the dev classes too.
-	tasks.named<JavaExec>("runClient") { classpath(dev.output) }
+	tasks.named<JavaExec>("runClient") {
+		classpath(dev.output)
+		// Velo's Vulkan (1.21.11/26.1): its LWJGL modules are jar-in-jar in a dev jar, so a dev run needs them on the classpath
+		if (sc.current.version == "26.1") {
+			classpath(configurations["devRuntimeClasspath"].filter { f ->
+				listOf("lwjgl-vulkan-", "lwjgl-shaderc-", "lwjgl-vma-").any { f.name.startsWith(it) } })
+		}
+	}
 	// ...and its resources (pet textures, note art) as part of the mod, not just loose classpath files.
 	loom.mods.named("velo-client") { sourceSet(dev) }
 }
@@ -102,6 +218,8 @@ tasks.named<JavaExec>("runClient") {
 	jvmArgs("-Djava.awt.headless=false")
 	// Dev hook: extra JVM flags for the game process only (e.g. a Flight Recorder profile),
 	// without JAVA_TOOL_OPTIONS also hitting the Gradle JVMs.
+	// Dev hook: extra program arguments (e.g. --quickPlaySingleplayer <world>)
+	System.getenv("VELO_RUN_ARGS")?.trim()?.takeIf { it.isNotEmpty() }?.let { args(it.split(" ")) }
 	System.getenv("VELO_RUN_JVM_ARGS")?.trim()?.takeIf { it.isNotEmpty() }?.let { jvmArgs(it.split(" ")) }
 }
 
@@ -118,10 +236,23 @@ dependencies {
 		loomx.applyMojangMappings()
 	}
 	modImplementation("net.fabricmc:fabric-loader:${property("deps.fabric_loader")}")
+	// FPS benchmarks: -PbenchPackDir=<dir> -PbenchPackFor=<mc> runs the dev game with the launcher's performance mods (pack-<mc>.txt there, one Modrinth coordinate a line).
+	(findProperty("benchPackDir") as String?)?.takeIf { findProperty("benchPackFor") == sc.current.version }?.let { dir ->
+		file("$dir/pack-${sc.current.version}.txt").readLines().filter { it.isNotBlank() }.forEach { "modLocalRuntime"(it.trim()) }
+	}
 	modImplementation("net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
 	// Velo Browser: the Java side of CinemaMod's java-cef build (BSD, libs/jcef-cinemamod-<commit>.jar - must match the
 	// native bundle browser/CefRuntime downloads). Packed into the mod jar below; the natives come at first use.
 	"clientImplementation"(files(rootProject.file("libs/jcef-cinemamod-eaeb3d4.jar")))
+	// WebP pictures (Modrinth's mod icons and galleries, Minecraft reads only PNG): TwelveMonkeys ImageIO, pure Java, BSD-3.
+	for (module in listOf("common:common-lang", "common:common-io", "common:common-image", "imageio:imageio-core", "imageio:imageio-metadata",
+			"imageio:imageio-webp")) {
+		val (group, name) = module.split(":")
+		"clientImplementation"("com.twelvemonkeys.$group:$name:3.12.0")
+		"include"("com.twelvemonkeys.$group:$name:3.12.0")
+	}
+	// Party voice: Concentus, a pure-Java Opus codec (BSD, libs/concentus-1.0.2.jar - io.github.jaredmdobson:concentus).
+	"clientImplementation"(files(rootProject.file("libs/concentus-1.0.2.jar")))
 	// Velo Rewind records Simple Voice Chat through its client API (a plugin it calls when installed; nothing happens otherwise).
 	"clientCompileOnly"("de.maxhenkel.voicechat:voicechat-api:2.6.27")
 	// Velo Shaders' shadow pass draws Sodium's chunk meshes a second time from the sun, so it compiles
@@ -130,6 +261,10 @@ dependencies {
 		// Velo Turbo's Sodium tweaks on 1.21.11 (the build the launcher installs there)
 		modCompileOnly("maven.modrinth:sodium:mc1.21.11-0.8.15-beta.1-fabric")
 	}
+	if (sc.current.version == "26.1") {
+		// What the launcher installs for 26.1 - Velo's own Vulkan renderer (vulkan/java261) drives its terrain.
+		modCompileOnly("maven.modrinth:sodium:mc26.1.1-0.8.9-fabric")
+	}
 	if (sc.current.version == "26.2") {
 		modCompileOnly("maven.modrinth:sodium:mc26.2-0.9.2-fabric")
 	}
@@ -137,6 +272,21 @@ dependencies {
 		// What the launcher installs for 26.3 (the newest Modrinth build).
 		modCompileOnly("maven.modrinth:sodium:mc26.3-0.9.3-beta.1-fabric")
 	}
+	if (sc.current.version == "26.4") {
+		modCompileOnly("maven.modrinth:sodium:mc26.4-0.9.4-fabric")
+	}
+}
+
+// 26.4 reworked the render internals the GPU optimizations and Velo Shaders hook (SubmitNodeStorage features, the pass API,
+// pipeline building). Until they are ported their mixins are neither compiled nor listed on 26.4 - the modules stay on their
+// vanilla paths there. Everything else (HUD, GUI, PvP, utility modules) runs the same code as on the other versions.
+val mixins264Off = listOf(
+	// Still being ported to 26.4's parameterised pipelines (each comes off this list once it is verified in game)
+	"TurboTerrainOcclusionPassMixin", "VulkanShaderCacheMixin", "RewindBackgroundMixin", "VeloShadowPackTerrainMixin",
+	"VeloShadowSodiumMixin", "VeloShadersPackWeatherMixin"
+)
+if (sc.current.version == "26.4") {
+	sourceSets["client"].java.exclude(mixins264Off.map { "**/mixin/$it.java" })
 }
 
 tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
@@ -153,7 +303,10 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
 	inputs.property("minecraftDependency", minecraftDependency)
 	inputs.property("javaVersion", javaVersion)
 	// The dev build's own mixins (src/dev/resources/velo-dev.mixins.json) are only listed in a dev jar.
-	val devMixins = if (veloDev && rootProject.file("src/dev/resources/velo-dev.mixins.json").exists()) ",\n\t\t\"velo-dev.mixins.json\"" else ""
+	var devMixins = if (veloDev && rootProject.file("src/dev/resources/velo-dev.mixins.json").exists()) ",\n\t\t\"velo-dev.mixins.json\"" else ""
+	if (vulkanShips) {
+		devMixins += ",\n\t\t\"velo-vulkan.mixins.json\""
+	}
 	inputs.property("devMixins", devMixins)
 
 	filesMatching("fabric.mod.json") {
@@ -166,15 +319,162 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
 // load, and 1.21.x has no minecraft:sample_lightmap.glsl: the import failed, the whole resource reload failed and the
 // game stayed black (Velo 1.2.2 on 1.21.11, 2026-11-07). Older jars don't ship them at all.
 tasks.named<ProcessResources>("processClientResources") {
+	// 26.4 renamed vanilla's core/screenquad to screentriangle; Velo's own post passes still name the old one, so it ships
+	// as a copy (same vertex-index trick) there and nowhere else.
+	if (sc.current.version != "26.4") {
+		exclude("assets/minecraft/shaders/core/screenquad.vsh")
+	}
+	if (sc.current.version == "26.4") {
+		val off = mixins264Off.map { "\"$it\"" }.toSet()
+		filesMatching("velo-client.*mixins.json") {
+			filter { line: String -> if (line.trim().trimEnd(',') in off) null else line }
+		}
+	}
+	// the first-person held item outline (1.21.9+ GPU held meshes) imports dynamictransforms.glsl, which 1.21.5 and older lack
+	if (sc.current.parsed < "1.21.5") {
+		exclude("assets/velo-client/shaders/core/held_outline.vsh")
+	}
 	if (sc.current.parsed < "26.2") {
 		exclude("assets/velo-client/shaders/core/cosmetic*.vsh")
 		// GPU item/model meshes (26.2+) import the same 26.2-only includes: Velo 1.5.0 was black / text-less on 1.21.x
 		exclude("assets/velo-client/shaders/core/held_mesh*.vsh")
 		exclude("assets/velo-client/shaders/core/model_mesh*.vsh")
+		exclude("assets/velo-client/shaders/core/text_*mesh*.vsh")
+	}
+	// GPU text meshes' renderpearl shader: 26.3's jar only
+	if (sc.current.version != "26.3") {
+		exclude("assets/velo-client/shaders/core/text_mesh_rp.vsh")
+	}
+	// GPU entities (GpuModelMeshes) run on 26.2 and 26.3, each with its own vertex shader: no other jar ships one (an unused
+	// shader whose import is missing would fail the whole resource reload there)
+	if (sc.current.version != "26.2") {
+		exclude("assets/velo-client/shaders/core/entity_gpu.vsh")
+		// GPU block displays (GpuBlockDisplays): 26.2 only, imports 26.2's sample_lightmap include
+		exclude("assets/velo-client/shaders/core/block_display_gpu.vsh")
+	}
+	// the 26.1 variant (uniform-buffer windows): only its jar ships it
+	if (sc.current.version != "26.1") {
+		exclude("assets/velo-client/shaders/core/entity_gpu_261.vsh")
+		exclude("assets/velo-client/shaders/core/block_display_gpu_261.vsh")
+	}
+	// the 26.3 (renderpearl) variant: #include + explicit locations, only its jar ships it
+	if (sc.current.parsed < "26.3") {
+		exclude("assets/velo-client/shaders/core/entity_gpu_rp.vsh")
+		exclude("assets/velo-client/shaders/core/block_display_gpu_rp.vsh")
+	}
+	// Velo Christmas pack: min_format / max_format are 1.21.9+; older versions get pack_format + supported_formats
+	if (sc.current.parsed < "1.21.9") {
+		val legacyFormat = if (sc.current.version == "1.21.1") "34" else "46"
+		inputs.property("veloChristmasFormat", legacyFormat)
+		filesMatching("resourcepacks/velo_christmas/pack.mcmeta") {
+			filter { line: String ->
+				when {
+					line.contains("min_format") -> "\t\t\"pack_format\": $legacyFormat, \"supported_formats\": {\"min_inclusive\": $legacyFormat, \"max_inclusive\": 999},"
+					line.contains("max_format") -> "\t\t\"_\": 0"
+					else -> line
+				}
+			}
+		}
+	}
+	// 1.21.4 reads every post chain at resource load, in its own (pre-1.21.5) format: Velo's would only log parse errors
+	// there, and the modules using them (Motion Blur, Color Grading, Skybox, Lyrics pulse) are off on 1.21.4.
+	if (sc.current.version == "1.21.4") {
+		exclude("assets/velo-client/post_effect/**")
+		exclude("assets/velo-client/shaders/post/**")
+	}
+	// Velo Shaders on 26.1 and 1.21.11: the screen passes only (grade, and the light chain without shadow maps) - post chains,
+	// post shaders and includes are the same there as on 26.2 - as their own built-in pack, without the 26.2 pack's core and
+	// Sodium shader overrides (written for 26.2's shader interfaces)
+	if (sc.current.version == "26.1" || sc.current.version == "1.21.11") {
+		val packFormat = if (sc.current.version == "26.1") "84" else "75"
+		inputs.property("veloShadersPostFormat", packFormat)
+		from(rootProject.file("src/client/resources/resourcepacks/velo_shaders_26_2")) {
+			include("assets/minecraft/post_effect/**", "assets/minecraft/shaders/post/**", "assets/velo-client/textures/effect/**", "pack.mcmeta")
+			include(listOf("globals", "velo_lib", "velo_post", "velo_depth").map { "assets/minecraft/shaders/include/$it.glsl" })
+			filesMatching("pack.mcmeta") {
+				filter { line: String -> line.replace(Regex("\"(min|max)_format\": \\d+"), "\"$1_format\": $packFormat") }
+			}
+			into("resourcepacks/velo_shaders_post")
+		}
+		// 1x1 stand-ins for the sun shadow maps the light chain names (no shadow map here: the chain reads it as unused)
+		from(rootProject.file("shaderpack/velo_shaders_post")) {
+			into("resourcepacks/velo_shaders_post")
+		}
+	}
+	// Velo Shaders' built-in pack: each jar ships only the one VeloShadersModule.PACK_NAME registers (26_3 on 26.3+, 26_2
+	// below) - both were in every jar (~0.9 MB each, cloud_noise.png twice)
+	if (sc.current.parsed >= "26.3") {
+		exclude("resourcepacks/velo_shaders_26_2/**")
+	} else {
+		exclude("resourcepacks/velo_shaders_26_3/**")
 	}
 	// written against 1.21.11's includes: only its jar ships it
 	if (sc.current.version != "1.21.11") {
 		exclude("assets/velo-client/shaders/core/gpu_cosmetic_1211.vsh")
+	}
+	// GPU block displays on 1.21.11 and 1.21.10 (same entity shader there)
+	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
+		exclude("assets/velo-client/shaders/core/block_display_gpu_1211.vsh")
+	}
+	// GPU entities on 1.21.10 / 1.21.11 (same entity shaders there)
+	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
+		exclude("assets/velo-client/shaders/core/entity_gpu_1211.vsh")
+	}
+	// GPU particles (GpuParticles): one vertex shader per renderer generation, each only in its own jar
+	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
+		exclude("assets/velo-client/shaders/core/particle_gpu_1211.vsh")
+	}
+	if (sc.current.version != "26.1" && sc.current.version != "26.2") {
+		exclude("assets/velo-client/shaders/core/particle_gpu_261.vsh")
+	}
+	if (sc.current.parsed < "26.3") {
+		exclude("assets/velo-client/shaders/core/particle_gpu_rp.vsh")
+	}
+	// GPU text (GpuTextMeshes) on 1.21.11: written against its text shaders, only its jar ships it
+	if (sc.current.version != "1.21.11") {
+		exclude("assets/velo-client/shaders/core/gpu_text_1211.vsh")
+	}
+	// GPU held items (GpuHeldMeshes): one vertex shader per renderer generation, each only in its own jar
+	if (sc.current.version != "1.21.11" && sc.current.version != "1.21.10") {
+		exclude("assets/velo-client/shaders/core/held_item_1211.vsh")
+	}
+	if (sc.current.version != "26.1") {
+		exclude("assets/velo-client/shaders/core/held_item_261.vsh")
+	}
+	if (sc.current.parsed < "26.3") {
+		exclude("assets/velo-client/shaders/core/held_item_rp.vsh")
+	}
+	// the build stops on the mistake the excludes above are there for: a shader whose include this version doesn't have
+	val classpath: FileCollection = sourceSets["client"].compileClasspath
+	val minecraft: String = sc.current.version
+	doLast {
+		val known = mutableSetOf<String>()
+		for (jar in classpath.files.filter { it.name.startsWith("minecraft-") && it.name.endsWith(".jar") }) {
+			val zip = ZipFile(jar)
+			try {
+				val entries = zip.entries()
+				while (entries.hasMoreElements()) {
+					val name: String = entries.nextElement().name
+					if (name.contains("/shaders/include/")) {
+						known.add(name)
+					}
+				}
+			} finally {
+				zip.close()
+			}
+		}
+		check(known.isNotEmpty()) { "shader import check: no Minecraft shader includes found on the classpath" }
+		val import = Regex("""(?m)^\s*#(?:moj_import|include)\s*<([a-z0-9_.-]+):([^>]+)>""")
+		val root = (this as ProcessResources).destinationDir
+		root.resolve("assets").walkTopDown().filter { it.extension in setOf("vsh", "fsh", "glsl") }.forEach { shader ->
+			import.findAll(shader.readText()).forEach { found ->
+				val (namespace, file) = found.destructured
+				val wanted = "assets/$namespace/shaders/include/$file"
+				check(namespace == "sodium" || wanted in known || root.resolve(wanted).isFile) {
+					"${shader.relativeTo(root)} imports $wanted, which $minecraft does not have: the game would not load. Exclude it above."
+				}
+			}
+		}
 	}
 }
 
@@ -231,7 +531,8 @@ java {
 	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
 	// if it is present.
 	// If you remove this line, sources will not be generated.
-	withSourcesJar()
+	// Not on CI: remapping seven sources jars ran the hosted runners out of heap (tester 1.6.3.2/1.6.3.3), and no build ships them.
+	if (System.getenv("CI") == null) withSourcesJar()
 
 	sourceCompatibility = requiredJava
 	targetCompatibility = requiredJava
@@ -251,6 +552,10 @@ tasks.named<Jar>("jar") {
 // The java-cef classes travel inside the Velo jar (org.cef.* - the natives bind to these names, so no relocation).
 tasks.named<Jar>("jar") {
 	from(zipTree(rootProject.file("libs/jcef-cinemamod-eaeb3d4.jar"))) {
+		exclude("META-INF/MANIFEST.MF")
+	}
+	// Concentus (party voice Opus) travels inside the Velo jar too.
+	from(zipTree(rootProject.file("libs/concentus-1.0.2.jar"))) {
 		exclude("META-INF/MANIFEST.MF")
 	}
 }

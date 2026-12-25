@@ -122,7 +122,7 @@ public final class SoundVolumeBridge {
 	/** Re-applies the volumes to every sound that's playing right now (music, rain...), like moving a vanilla slider does. */
 	public static void refreshPlaying() {
 		try {
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*// 1.21.1 refreshes every playing sound for any category but the master one.
 			net.minecraft.client.MinecraftClient.getInstance().getSoundManager().updateSoundVolume(net.minecraft.sound.SoundCategory.MUSIC, 1f);
 			*///?} else if <1.21.11 {

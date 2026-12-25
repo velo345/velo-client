@@ -53,7 +53,7 @@ public abstract class RecipeBookCenterMixin {
 		cir.setReturnValue((width - backgroundWidth) / 2);
 	}
 }
-//?} else {
+//?} else if <26.4 {
 /*@Mixin(net.minecraft.client.gui.screens.recipebook.RecipeBookComponent.class)
 public abstract class RecipeBookCenterMixin {
 
@@ -94,6 +94,33 @@ public abstract class RecipeBookCenterMixin {
 		}
 		xOffset = offset;
 		cir.setReturnValue((width - imageWidth) / 2);
+	}
+}
+*///?} else {
+/*@Mixin(net.minecraft.client.gui.screens.recipebook.RecipeBookComponent.class)
+public abstract class RecipeBookCenterMixin {
+
+	@Shadow
+	private int xOffset;
+
+	@Shadow
+	private boolean widthTooNarrow;
+
+	@Shadow
+	private int screenWidth;
+
+	// 26.4: initVisuals sets xOffset = 86 and places the widgets from it; the container's own spot is
+	// AbstractRecipeBookScreen.updateScreenPositions (RecipeBookScreenCenterMixin).
+	@Inject(method = "initVisuals", at = @At(value = "FIELD", target = "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;xOffset:I",
+			opcode = org.objectweb.asm.Opcodes.PUTFIELD, shift = At.Shift.AFTER), require = 0)
+	private void velo$centerWidgets(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		if (widthTooNarrow || !CenteredInventoryModule.on()) {
+			return;
+		}
+		int offset = CenteredInventoryModule.bookOffset(screenWidth, 176);
+		if (offset >= 0) {
+			xOffset = offset;
+		}
 	}
 }
 *///?}

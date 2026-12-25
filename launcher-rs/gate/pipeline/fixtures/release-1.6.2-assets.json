@@ -1,0 +1,60 @@
+{
+ "_": "asset names of the real v1.6.2 release (https://velo-client.com/dl/releases.json, 2026-12-01): today's mode java must pass on them",
+ "tag_name": "v1.6.2",
+ "assets": [
+  {
+   "name": "velo-client-1.2.0+mc1.8.9.jar"
+  },
+  {
+   "name": "velo-client-1.6.2+1.21.1.jar"
+  },
+  {
+   "name": "velo-client-1.6.2+1.21.10.jar"
+  },
+  {
+   "name": "velo-client-1.6.2+1.21.11.jar"
+  },
+  {
+   "name": "velo-client-1.6.2+26.1.jar"
+  },
+  {
+   "name": "velo-client-1.6.2+26.2.jar"
+  },
+  {
+   "name": "velo-client-1.6.2+26.3.jar"
+  },
+  {
+   "name": "velo-client-launcher-1.6.2-app-linux-x64.zip"
+  },
+  {
+   "name": "velo-client-launcher-1.6.2-app-macos-arm64.zip"
+  },
+  {
+   "name": "velo-client-launcher-1.6.2-app-macos-x64.zip"
+  },
+  {
+   "name": "velo-client-launcher-1.6.2-app-windows-x64.zip"
+  },
+  {
+   "name": "velo-client-launcher-1.6.2-linux-x64.tar.gz"
+  },
+  {
+   "name": "velo-client-launcher-1.6.2-macos-arm64.dmg"
+  },
+  {
+   "name": "velo-client-launcher-1.6.2-macos-x64.dmg"
+  },
+  {
+   "name": "velo-client-launcher_1.6.2_amd64.deb"
+  },
+  {
+   "name": "Velo-Client-Setup-1.6.2.exe"
+  },
+  {
+   "name": "velo-server.jar"
+  },
+  {
+   "name": "Velo.Client.Launcher-1.6.2.exe"
+  }
+ ]
+}

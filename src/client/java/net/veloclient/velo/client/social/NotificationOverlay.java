@@ -148,7 +148,7 @@ public final class NotificationOverlay {
 	}
 
 	public static void renderOverScreen(Screen screen, DrawContext context, int mouseX, int mouseY) {
-		draw(context, screen.width, screen.height, mouseX, mouseY, false);
+		draw(context, context.getScaledWindowWidth(), context.getScaledWindowHeight(), mouseX, mouseY, false);
 	}
 
 	/** @return true if the click hit a popup (and was handled), so the screen underneath shouldn't get it. */

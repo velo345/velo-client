@@ -95,6 +95,24 @@ public final class StoreAssets {
 		return item.gifResource() != null || net.veloclient.velo.client.cosmetics.CosmeticsCatalog.file(item.gifSha()) != null;
 	}
 
+	/** {@link #ready} for a Store try-on: a cloak you don't own counts with the server's small watermarked still. */
+	public static boolean readyToTry(StoreItem item) {
+		return item.gifResource() != null || net.veloclient.velo.client.cosmetics.CosmeticsCatalog.file(item.gifSha(), true) != null;
+	}
+
+	/** {@link #openGif} for a Store try-on (the watermarked still of a cloak you don't own). Check {@link #readyToTry} first. */
+	public static InputStream openToTry(StoreItem item) {
+		java.nio.file.Path file = item.gifResource() == null ? net.veloclient.velo.client.cosmetics.CosmeticsCatalog.file(item.gifSha(), true) : null;
+		if (file == null) {
+			return openGif(item);
+		}
+		try {
+			return java.nio.file.Files.newInputStream(file);
+		} catch (IOException e) {
+			throw new RuntimeException("Failed to open store item " + item.id(), e);
+		}
+	}
+
 	/** The item's GIF: bundled, or the downloaded file of a server-only cape. Check {@link #ready} first. */
 	public static InputStream openGif(StoreItem item) {
 		if (item.gifResource() == null) {

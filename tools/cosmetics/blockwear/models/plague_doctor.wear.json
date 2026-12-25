@@ -1,0 +1,9 @@
+{
+	"name": "Plague Doctor",
+	"slot": "mask",
+	"bone": "head",
+	"tint": true,
+	"price": 1200,
+	"accent": "#7c482a",
+	"description": "A leather beak mask with round brass goggles."
+}

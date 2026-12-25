@@ -20,6 +20,7 @@ public final class WindowFront {
 	private static long getAsyncKeyState;
 	private static long getSystemMetrics;
 	private static long mapVirtualKey;
+	private static long isIconic;
 	private static boolean loaded;
 	private static long hwnd;
 	/** A mouse grab was refused because another window was in front; done when the game comes to the front. */
@@ -41,6 +42,7 @@ public final class WindowFront {
 				getAsyncKeyState = user32.getFunctionAddress("GetAsyncKeyState");
 				getSystemMetrics = user32.getFunctionAddress("GetSystemMetrics");
 				mapVirtualKey = user32.getFunctionAddress("MapVirtualKeyW");
+				isIconic = user32.getFunctionAddress("IsIconic");
 			} catch (Throwable t) {
 				getForegroundWindow = 0;
 				getAsyncKeyState = 0;
@@ -107,6 +109,26 @@ public final class WindowFront {
 			return org.lwjgl.system.JNI.callP(getForegroundWindow) == own;
 		} catch (Throwable t) {
 			return true;
+		}
+	}
+
+	/**
+	 * True when Windows has the game window minimized right now (alt-tab out of fullscreen minimizes it). Asks Windows
+	 * directly - {@code IsIconic} is safe from any thread, unlike the game's own iconified flag, which its event
+	 * callbacks set some time later. False elsewhere or when unknown.
+	 */
+	public static boolean iconic() {
+		if (!WINDOWS || !load() || isIconic == 0) {
+			return false;
+		}
+		long own = hwnd();
+		if (own == 0) {
+			return false;
+		}
+		try {
+			return org.lwjgl.system.JNI.callPI(own, isIconic) != 0;
+		} catch (Throwable t) {
+			return false;
 		}
 	}
 

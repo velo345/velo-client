@@ -5,14 +5,14 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.gui.widget.ClickableWidget;
 //? if <26.1 {
-//? if >=1.21.2 {
+//? if >=1.21.5 {
 import net.minecraft.client.render.entity.EntityRenderManager;
 //?}
 import net.minecraft.client.render.entity.EntityRenderer;
-//? if >=1.21.2 {
+//? if >=1.21.5 {
 import net.minecraft.client.render.entity.state.EntityRenderState;
 //?}
-//? if >=1.21.2 {
+//? if >=1.21.5 {
 import net.minecraft.client.render.entity.state.LivingEntityRenderState;
 //?}
 import net.minecraft.entity.EntityPose;
@@ -63,6 +63,11 @@ import org.joml.Vector3f;
  * cosmetics on a bare render state - unless a fallback picture was given.
  */
 public final class EntityPreviewWidget extends ClickableWidget {
+	/** Hidden while the real player stands there instead. */
+	public void show(boolean shown) {
+		this.visible = shown;
+	}
+
 
 	private static final float DEGREES_PER_DRAG_PIXEL = 0.6f;
 	private static final float MIN_ZOOM = 0.6f;
@@ -141,7 +146,7 @@ public final class EntityPreviewWidget extends ClickableWidget {
 		if (player == null) {
 			return;
 		}
-		//? if >=1.21.2 {
+		//? if >=1.21.5 {
 		var pose = context.getMatrices();
 		org.joml.Vector2f a = pose.transformPosition(x1, y1, new org.joml.Vector2f());
 		org.joml.Vector2f b = pose.transformPosition(x2, y2, new org.joml.Vector2f());
@@ -162,6 +167,70 @@ public final class EntityPreviewWidget extends ClickableWidget {
 			drawRotatableEntity(context, x1, y1, x2, y2, size, yawDegrees, player, null, false);
 		} finally {
 			hideArmor = armor;
+		}
+	}
+
+	/** False where the game can't draw a player without a world (1.21.1, 1.21.4). */
+	//? if >=1.21.5 {
+	public static final boolean STANDING = true;
+	//?} else {
+	/*public static final boolean STANDING = false;
+	*///?}
+
+	/** You without a world (title screen), with every cosmetic you wear. One per screen. */
+	public static void drawStanding(DrawContext context, int x1, int y1, int x2, int y2, int size, float yawDegrees) {
+		drawMenuAvatar(context, x1, y1, x2, y2, size, yawDegrees, null, false);
+	}
+
+	/** {@link #drawStanding}, seen from a camera that looks down by {@code pitch} radians. */
+	public static void drawStanding(DrawContext context, int x1, int y1, int x2, int y2, int size, float yawDegrees, float pitch) {
+		menuPitch = pitch;
+		try {
+			drawMenuAvatar(context, x1, y1, x2, y2, size, yawDegrees, null, false);
+		} finally {
+			menuPitch = 0;
+		}
+	}
+
+	private static float menuPitch;
+
+	// a figure standing in the title screen's place takes its light: the picture it is drawn into is laid down in this colour
+	private static final java.util.Map<Object, Integer> TINTS = new java.util.WeakHashMap<>();
+	private static int figureTint = -1;
+
+	/** ARGB multiplied over the standing figures drawn from here on; -1: as lit as in a menu. */
+	public static void tint(int argb) {
+		figureTint = argb;
+	}
+
+	/** The colour the picture of {@code renderState} is laid down in (see PipTintMixin). */
+	public static int tintOf(Object renderState) {
+		return TINTS.getOrDefault(renderState, -1);
+	}
+
+	/** The title screen's player: stride and limb swing for the walk-in, and where the head looks. */
+	private static float walkPos, walkAmp, headYaw, headPitch;
+	private static boolean posed;
+
+	public static void titlePose(float stride, float swing, float yaw, float pitch) {
+		walkPos = stride;
+		walkAmp = swing;
+		headYaw = yaw;
+		headPitch = pitch;
+		posed = true;
+	}
+
+	public static void titlePoseDone() {
+		posed = false;
+	}
+
+	/** Your player in a module preview box, standing and sized like this widget's; {@code hurtPulse} as {@link #hurtPulse()}. */
+	public static void drawPreviewDoll(DrawContext context, int x, int y, int width, int height, boolean hurtPulse) {
+		hurtNow = hurtPulse && System.currentTimeMillis() % 1400 < 350;
+		try {
+			drawDoll(context, x, y, x + width, y + height, Math.round(Math.min(width, height) * 2 / 5f), 20f);
+		} finally {
+			hurtNow = false;
 		}
 	}
 
@@ -209,7 +278,7 @@ public final class EntityPreviewWidget extends ClickableWidget {
 		int size = Math.round(Math.min(getWidth(), getHeight()) * 2 / 5f * zoom);
 		// The entity is drawn as its own picture-in-picture element, which ignores the GUI pose: map the box (dense Velo
 		// windows, the window open animation) by hand.
-		//? if >=1.21.2 {
+		//? if >=1.21.5 {
 		var pose = context.getMatrices();
 		org.joml.Vector2f a = pose.transformPosition(x1, y1, new org.joml.Vector2f());
 		org.joml.Vector2f b = pose.transformPosition(x2, y2, new org.joml.Vector2f());
@@ -234,7 +303,7 @@ public final class EntityPreviewWidget extends ClickableWidget {
 
 	}
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*// 1.21.1 draws the entity itself inside the GUI pose; turned by setting its yaw for the one draw.
 	private static void drawRotatableEntity(DrawContext context, int x1, int y1, int x2, int y2, int size, float yawDegrees, net.minecraft.entity.LivingEntity entity,
 			net.veloclient.velo.client.cosmetics.wings.WingsPreview.Tag wingsTag, boolean tagged) {
@@ -302,6 +371,12 @@ public final class EntityPreviewWidget extends ClickableWidget {
 	 * so a different pose looked like "the character stays the same" (VELO-205).
 	 */
 	private static void showcasePose(EntityRenderState state, net.veloclient.velo.client.cosmetics.wings.WingsPreview.Tag tag) {
+		if (posed && state instanceof LivingEntityRenderState living) {
+			living.limbSwingAnimationProgress = walkPos;
+			living.limbSwingAmplitude = walkAmp;
+			living.relativeHeadYaw = headYaw;
+			living.pitch = headPitch;
+		}
 		if (tag == null || tag.showcase() == null) {
 			return;
 		}
@@ -345,8 +420,11 @@ public final class EntityPreviewWidget extends ClickableWidget {
 			net.veloclient.velo.client.cosmetics.wings.WingsPreview.tag(state, wingsTag);
 		}
 		showcasePose(state, tagged ? wingsTag : null);
+		TINTS.put(state, figureTint);
 		state.bodyYaw = 180f + yawDegrees;
-		context.addEntity(state, (float) size, new Vector3f(0, MenuAvatar.HEIGHT / 2f, 0), worldRotation, new Quaternionf(), x1, y1, x2, y2);
+		Quaternionf tilt = new Quaternionf().rotateX(-menuPitch);
+		worldRotation.mul(tilt);
+		context.addEntity(state, (float) size, new Vector3f(0, MenuAvatar.HEIGHT / 2f, 0), worldRotation, tilt, x1, y1, x2, y2);
 	}
 
 	@SuppressWarnings({"unchecked", "rawtypes"})
@@ -392,6 +470,12 @@ public final class EntityPreviewWidget extends ClickableWidget {
 
 	// A Store card's pose is the whole preview's pose, not only the wings' (VELO-205) - see the other version's copy.
 	private static void showcasePose(EntityRenderState state, net.veloclient.velo.client.cosmetics.wings.WingsPreview.Tag tag) {
+		if (posed && state instanceof LivingEntityRenderState living) {
+			living.walkAnimationPos = walkPos;
+			living.walkAnimationSpeed = walkAmp;
+			living.yRot = headYaw;
+			living.xRot = headPitch;
+		}
 		if (tag == null || tag.showcase() == null) {
 			return;
 		}
@@ -435,8 +519,11 @@ public final class EntityPreviewWidget extends ClickableWidget {
 			net.veloclient.velo.client.cosmetics.wings.WingsPreview.tag(state, wingsTag);
 		}
 		showcasePose(state, tagged ? wingsTag : null);
+		TINTS.put(state, figureTint);
 		state.bodyRot = 180f + yawDegrees;
-		context.entity(state, (float) size, new Vector3f(0, MenuAvatar.HEIGHT / 2f, 0), worldRotation, new Quaternionf(), x1, y1, x2, y2);
+		Quaternionf tilt = new Quaternionf().rotateX(-menuPitch);
+		worldRotation.mul(tilt);
+		context.entity(state, (float) size, new Vector3f(0, MenuAvatar.HEIGHT / 2f, 0), worldRotation, tilt, x1, y1, x2, y2);
 	}
 
 	@SuppressWarnings({"unchecked", "rawtypes"})
@@ -451,7 +538,7 @@ public final class EntityPreviewWidget extends ClickableWidget {
 	}
 	*///?}
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*@Override
 	public boolean mouseDragged(double mouseX, double mouseY, int button, double offsetX, double offsetY) {
 		if (dragging) {

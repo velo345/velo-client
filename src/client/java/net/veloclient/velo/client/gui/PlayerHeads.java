@@ -8,7 +8,8 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
-import net.veloclient.velo.client.gui.widget.VeloDraw;
+import net.veloclient.velo.client.gui.widget.SkinModelPreview;
+import net.veloclient.velo.client.util.ClientCompat;
 import net.veloclient.velo.config.VeloPaths;
 
 import java.io.ByteArrayInputStream;
@@ -48,22 +49,31 @@ public final class PlayerHeads {
 	private PlayerHeads() {
 	}
 
-	/** Draws {@code uuid}'s face at (x, y), or a colored placeholder with the name's initial while it loads. */
+	/**
+	 * Draws {@code uuid}'s face at (x, y). Your own head comes from the skin the game has on you (so it is right
+	 * offline too); anyone whose skin isn't there yet gets the game's default head.
+	 */
 	public static void draw(DrawContext context, String uuid, String name, int x, int y, int size) {
+		if (uuid != null && key(uuid).equals(key(String.valueOf(ClientCompat.sessionUuid())))) {
+			face(context, SkinModelPreview.currentTexture(), x, y, size);
+			return;
+		}
 		Identifier texture = textureFor(uuid);
 		if (texture != null) {
 			context.drawTexture(RenderPipelines.GUI_TEXTURED, texture, x, y, 0f, 0f, size, size, 8, 8, 8, 8);
 			return;
 		}
-		int hue = name == null ? 0 : Math.abs(name.hashCode());
-		int color = 0xFF000000 | java.awt.Color.HSBtoRGB((hue % 360) / 360f, 0.45f, 0.55f);
-		VeloDraw.fillRounded(context, x, y, size, size, Math.max(1, size / 6), color);
-		if (name != null && !name.isEmpty() && size >= 10) {
-			var textRenderer = MinecraftClient.getInstance().textRenderer;
-			String initial = name.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
-			context.drawTextWithShadow(textRenderer, initial, x + (size - textRenderer.getWidth(initial)) / 2,
-					y + (size - 8) / 2, 0xFFFFFFFF);
-		}
+		face(context, Identifier.of("minecraft", "textures/entity/player/wide/steve.png"), x, y, size);
+	}
+
+	/** Face plus hat layer, straight from a whole 64x64 skin. */
+	private static void face(DrawContext context, Identifier skin, int x, int y, int size) {
+		context.drawTexture(RenderPipelines.GUI_TEXTURED, skin, x, y, 8f, 8f, size, size, 8, 8, 64, 64);
+		context.drawTexture(RenderPipelines.GUI_TEXTURED, skin, x, y, 40f, 8f, size, size, 8, 8, 64, 64);
+	}
+
+	private static String key(String uuid) {
+		return uuid.replace("-", "").toLowerCase(java.util.Locale.ROOT);
 	}
 
 	/** The registered head texture, or null while it's still loading (a fetch is started on first call). */

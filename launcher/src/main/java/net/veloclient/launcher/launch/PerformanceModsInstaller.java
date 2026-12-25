@@ -489,7 +489,8 @@ public final class PerformanceModsInstaller {
 			if (ours != null && (!wanted || stale)) {
 				Files.deleteIfExists(ours);
 				Files.deleteIfExists(modsDir.resolve(state.vulkanModFile + ".disabled"));
-				LauncherLog.info("Removed " + state.vulkanModFile + (stale ? " - the profile now runs another version" : " - back on OpenGL"));
+				LauncherLog.info("Removed " + state.vulkanModFile + (stale ? " - the profile now runs another version"
+						: GraphicsApi.ownRenderer(version.id()) ? " - Velo's own Vulkan renderer does it now" : " - back on OpenGL"));
 				state.vulkanModFile = null;
 				state.vulkanModGameVersion = null;
 				ours = null;

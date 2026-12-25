@@ -13,7 +13,8 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 *///?}
@@ -118,15 +119,15 @@ public abstract class VulkanPassBarrierMixin {
 		}
 	}
 
-	@Redirect(method = "createRenderPass(Lcom/mojang/blaze3d/systems/RenderPassDescriptor;)Lcom/mojang/blaze3d/systems/RenderPassBackend;", at = @At(value = "INVOKE",
+	@WrapOperation(method = "createRenderPass(Lcom/mojang/blaze3d/systems/RenderPassDescriptor;)Lcom/mojang/blaze3d/systems/RenderPassBackend;", at = @At(value = "INVOKE",
 			target = "Lorg/lwjgl/vulkan/KHRDynamicRendering;vkCmdBeginRenderingKHR(Lorg/lwjgl/vulkan/VkCommandBuffer;Lorg/lwjgl/vulkan/VkRenderingInfo;)V"))
-	private void velo$maybeContinue(VkCommandBuffer commandBuffer, VkRenderingInfo info) {
+	private void velo$maybeContinue(VkCommandBuffer commandBuffer, VkRenderingInfo info, Operation<Void> original) {
 		if (velo$mergeNext) {
 			velo$mergeNext = false;
 			PassBarriers.countMerged();
 			return; // still inside the previous pass's rendering instance
 		}
-		KHRDynamicRendering.vkCmdBeginRenderingKHR(commandBuffer, info);
+		original.call(commandBuffer, info);
 	}
 
 	@Inject(method = "submitRenderPass", at = @At("HEAD"))
@@ -139,26 +140,26 @@ public abstract class VulkanPassBarrierMixin {
 		velo$inPassOp = false;
 	}
 
-	@Redirect(method = "submitRenderPass", at = @At(value = "INVOKE",
+	@WrapOperation(method = "submitRenderPass", at = @At(value = "INVOKE",
 			target = "Lorg/lwjgl/vulkan/KHRDynamicRendering;vkCmdEndRenderingKHR(Lorg/lwjgl/vulkan/VkCommandBuffer;)V"))
-	private void velo$maybeKeepOpen(VkCommandBuffer commandBuffer) {
+	private void velo$maybeKeepOpen(VkCommandBuffer commandBuffer, Operation<Void> original) {
 		if (velo$mainTargetPass && PassBarriers.enabled() && velo$openKey != null) {
 			velo$open = true; // closed (end + barrier) by whatever records next, unless it's a mergeable pass
 			return;
 		}
-		KHRDynamicRendering.vkCmdEndRenderingKHR(commandBuffer);
+		original.call(commandBuffer);
 	}
 
-	@Redirect(method = "submitRenderPass", at = @At(value = "INVOKE",
+	@WrapOperation(method = "submitRenderPass", at = @At(value = "INVOKE",
 			target = "Lcom/mojang/blaze3d/vulkan/VulkanCommandEncoder;memoryBarrier(Lorg/lwjgl/system/MemoryStack;)V"))
-	private void velo$preciseBarrier(VulkanCommandEncoder self, MemoryStack stack) {
+	private void velo$preciseBarrier(VulkanCommandEncoder self, MemoryStack stack, Operation<Void> original) {
 		if (velo$open) {
 			return; // deferred to velo$closeOpen
 		}
 		if (velo$mainTargetPass && PassBarriers.enabled()) {
 			PassBarriers.afterMainTargetPass(commandBuffer(), stack);
 		} else {
-			memoryBarrier(stack);
+			original.call(self, stack);
 		}
 	}
 
@@ -179,10 +180,10 @@ public abstract class VulkanPassBarrierMixin {
 
 	private static final boolean PROFILE_OPS = Boolean.getBoolean("velo.profileOps");
 
-	@Redirect(method = {"clearColorTexture", "clearColorAndDepthTextures", "clearDepthTexture", "writeToBuffer", "copyToBuffer",
+	@WrapOperation(method = {"clearColorTexture", "clearColorAndDepthTextures", "clearDepthTexture", "writeToBuffer", "copyToBuffer",
 			"writeToTexture", "copyBufferToTexture", "copyTextureToBuffer", "copyTextureToTexture"}, at = @At(value = "INVOKE",
 			target = "Lcom/mojang/blaze3d/vulkan/VulkanCommandEncoder;memoryBarrier(Lorg/lwjgl/system/MemoryStack;)V"), require = 0)
-	private void velo$transferBarrier(VulkanCommandEncoder self, MemoryStack stack) {
+	private void velo$transferBarrier(VulkanCommandEncoder self, MemoryStack stack, Operation<Void> original) {
 		// Stack-walk labels cost ~6% of the render thread, which skewed every profile run: only with -Dvelo.profileOps.
 		if (net.veloclient.velo.client.devtools.RenderProfiler.ENABLED && PROFILE_OPS) {
 			net.veloclient.velo.client.devtools.RenderProfiler.op("xfer:" + StackWalker.getInstance().walk(f -> f.skip(1).findFirst().map(StackWalker.StackFrame::getMethodName).orElse("?"))
@@ -197,7 +198,7 @@ public abstract class VulkanPassBarrierMixin {
 		if (PassBarriers.enabled()) {
 			PassBarriers.afterTransfer(commandBuffer(), stack);
 		} else {
-			memoryBarrier(stack);
+			original.call(self, stack);
 		}
 	}
 }

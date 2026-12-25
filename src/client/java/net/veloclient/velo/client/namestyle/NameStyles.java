@@ -459,12 +459,16 @@ public final class NameStyles {
 
 	// ---- Drawing ----
 
+	/** Dev (FontBench): how many marked letters were given a colour so far - a name that animates is restyled every frame. */
+	public static volatile long restyled;
+
 	/** Called for every glyph drawn: a marked letter of a styled name gets this frame's colour; anything else is returned as is. */
 	public static Style restyle(Style style) {
 		int[] marker = markerOf(style);
 		if (marker == null) {
 			return style;
 		}
+		restyled++;
 		NameStyle nameStyle = styleFor(style.getInsertion(), marker[0]);
 		if (nameStyle == null) {
 			return style;
@@ -476,7 +480,7 @@ public final class NameStyles {
 			// A soft halo in the letter's own colour (translucent), not a hard dark copy. In chat and the tab list the text
 			// is small: a strong coloured copy one pixel off smears the letters, so it's kept faint there.
 			int alpha = marker[0] == CHAT || marker[0] == TAB ? 0x48000000 : 0x8C000000;
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*// (1.21.1: text has no own shadow colour)
 			*///?} else {
 			out = out.withShadowColor(alpha | NameStyleEffects.glow(rgb));

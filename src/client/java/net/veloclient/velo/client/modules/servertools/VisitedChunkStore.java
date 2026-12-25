@@ -24,6 +24,6 @@ final class VisitedChunkStore {
 	}
 
 	static void save(Set<String> visited) {
-		ConfigManager.save(MODULE_ID, new Data(new ArrayList<>(visited)));
+		ConfigManager.saveLater(MODULE_ID, new Data(new ArrayList<>(visited)));
 	}
 }

@@ -1,0 +1,10 @@
+{
+	"name": "Firebird Wings",
+	"description": "Pointed feathers that run from yellow at the root to deep red at the tip.",
+	"price": 2500,
+	"accent": "#ff8a1a",
+	"style": "feathered",
+	"glow": "none",
+	"scale": 1.0,
+	"bones": {}
+}

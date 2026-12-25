@@ -1,0 +1,13 @@
+{
+ "slot": "headband",
+ "name": "Velo Headband",
+ "price": 1100,
+ "accent": "#d8222f",
+ "description": "A black band with the Velo logo on the front - every few seconds it glitches.",
+ "bone": "head",
+ "mirror": null,
+ "tint": false,
+ "frames": 40,
+ "frametime": 100,
+ "smooth": true
+}

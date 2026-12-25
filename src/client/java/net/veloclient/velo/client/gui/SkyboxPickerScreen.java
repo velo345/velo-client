@@ -50,6 +50,12 @@ public final class SkyboxPickerScreen extends VeloWindow {
 		this.pick = pick;
 	}
 
+	/** An imported picture was saved over (Skybox Maker): its thumbnail is made again the next time it shows. */
+	public static void forget(String name) {
+		IMPORTED_THUMBS.remove(name);
+		REQUESTED.remove(name);
+	}
+
 	@Override
 	protected void layoutContent() {
 		this.clearChildren();
@@ -95,7 +101,7 @@ public final class SkyboxPickerScreen extends VeloWindow {
 			}
 			boolean hover = VeloUi.inside(mouseX, mouseY, cx, cy, cardW, cardH) && mouseY >= top && mouseY < bottom;
 			boolean active = name.equals(selected);
-			VeloDraw.fillRounded(context, cx, cy, cardW, cardH, 6, hover ? 0xFF2C2A30 : 0xFF1C1A1E);
+			VeloDraw.fillRounded(context, cx, cy, cardW, cardH, 6, hover ? 0xFF2C2A30 : 0xFF222326);
 			Identifier thumb = thumbnail(name);
 			if (thumb != null) {
 				boolean preset = presetPreview.apply(name) != null;

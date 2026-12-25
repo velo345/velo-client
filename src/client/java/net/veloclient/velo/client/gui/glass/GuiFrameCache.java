@@ -17,6 +17,7 @@ public final class GuiFrameCache {
 	private int recordedScale;
 	private boolean valid;
 	private boolean recording;
+	private boolean ibeam;
 	private static long intervalNs = 1_000_000_000L / 240;
 	private static long refreshCheckedAt;
 	private static boolean broken;
@@ -95,6 +96,9 @@ public final class GuiFrameCache {
 				}
 			}
 		}
+		if (ibeam) {
+			net.veloclient.velo.client.util.IBeamCursor.ibeam(context);
+		}
 		return true;
 		*///?} else {
 		return false;
@@ -120,6 +124,7 @@ public final class GuiFrameCache {
 		args.clear();
 		accessor.velo$setState(recorder);
 		recording = true;
+		net.veloclient.velo.client.util.IBeamCursor.takeAsked();
 		recordedWidth = width;
 		recordedHeight = height;
 		recordedScale = net.veloclient.velo.client.util.ClientCompat.guiScale();
@@ -136,6 +141,7 @@ public final class GuiFrameCache {
 		swappedOut = null;
 		recording = false;
 		valid = completed;
+		ibeam = net.veloclient.velo.client.util.IBeamCursor.takeAsked();
 		recordedAt = System.nanoTime();
 		if (BENCH && recordedAt - loggedAt > 2_000_000_000L) {
 			loggedAt = recordedAt;

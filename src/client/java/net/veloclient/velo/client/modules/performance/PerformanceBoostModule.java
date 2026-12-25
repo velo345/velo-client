@@ -87,6 +87,12 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	 * render-thread time. Read by the GuiLayer* and VulkanDrawState mixins.
 	 */
 	public static volatile boolean fastDrawPath = true;
+	// 26.4's Vulkan backend allocates a descriptor set per draw instead of pushing descriptors: the partial push has nothing to patch
+	//? if >=26.4 {
+	/*public static final boolean NO_PUSH_DESCRIPTORS = true;
+	*///?} else {
+	public static final boolean NO_PUSH_DESCRIPTORS = false;
+	//?}
 	/** Velo Turbo master switch (for A/B runs: -Dvelo.renderProfileAB=turbo flips it); each part also has its own. */
 	public static volatile boolean turbo = !Boolean.getBoolean("velo.turboOff");
 	/** Velo Turbo: skip particles in chunk sections Sodium culled (behind walls, underground). */
@@ -99,8 +105,10 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	 * (darkening blend) can't live in a transparent texture, so they were only drawn in the frames that re-recorded the
 	 * canvas - in every frame in between they were missing (crosshair blinking, edges flashing dark/light: VELO-215,
 	 * VELO-228, VELO-247). 1.6.1 made it opt-in; a player who switched it on still got exactly that flicker.
+	 * 2026-12-15: those elements are now handed to every frame that shows the canvas (HudFrameCache.replayLive), so the
+	 * in-between frames are the same picture as the recording ones - on by default again; {@code -Dvelo.hudCanvas=false} off.
 	 */
-	public static volatile boolean hudCanvas = Boolean.getBoolean("velo.hudCanvas");
+	public static volatile boolean hudCanvas = !"false".equals(System.getProperty("velo.hudCanvas"));
 	/**
 	 * Velo Turbo "Terrain Culling Window" (Sodium 0.9, 26.2+): ms Sodium's culling may stay put while the camera moves a
 	 * little; 0 = off. Off by default since 1.6.1: with fast turns / sprinting the reused visibility could miss chunks for a
@@ -122,6 +130,36 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	 * shine, particles), auras draw fewer particles.
 	 */
 	public static volatile boolean lightCosmetics = false;
+	/**
+	 * Velo Turbo "Multi-Core Entity Prep" (26.x): mob render states are extracted on a few helper threads plus the render
+	 * thread (see ParallelExtract). Never active with fewer than 4 cores or little RAM; -Dvelo.noParallelExtract=true kills it.
+	 * Opt-in (experimental) until a quiet-machine benchmark confirms the adaptive choice: forced on, a crowd while flying
+	 * measured slightly slower (2026-12-02). -Dvelo.parallelExtract=true turns it on for tests.
+	 */
+	public static volatile boolean parallelExtract = Boolean.getBoolean("velo.parallelExtract");
+	/**
+	 * Velo Turbo "GPU Entities" (26.2): entity models drawn from meshes kept on the graphics card, only part matrices
+	 * uploaded per frame (see GpuModelMeshes). Only on known dedicated GPUs and without mods that render entities
+	 * themselves; -Dvelo.noGpuEntities=true kills it.
+	 */
+	public static volatile boolean gpuEntities = !Boolean.getBoolean("velo.noGpuEntities");
+	/**
+	 * Velo Turbo "GPU Particles" (1.21.10 and newer): the graphics card builds each particle's quad (see GpuParticles). Only on
+	 * known dedicated GPUs; -Dvelo.gpuParticles=false kills it.
+	 */
+	public static volatile boolean gpuParticles = true;
+	/** Fewer chunk searches (Sodium up to 0.8): see {@link ChunkSearchPacing}. */
+	public static volatile boolean searchPacing = true;
+	/** Particle math shared with helper threads (1.21.10/11): see {@link ParallelParticles}. */
+	public static volatile boolean particleThreads = true;
+	/** Entity light, name tag, size, leash and hand items re-read once per tick (1.21.4+): see {@link MobTickCache}. */
+	public static volatile boolean mobTickCache = true;
+	/**
+	 * Velo Turbo "GPU Spawn Decorations" (26.2, 26.3, 1.21.11; opt-in on 26.1 and 1.21.10): block display entities (what
+	 * server spawns are built from) drawn instanced from meshes kept on the graphics card, only a matrix and a light per
+	 * display uploaded per frame (see GpuBlockDisplays). Same GPU gate as GPU Entities; -Dvelo.noGpuBlockDisplays=true kills it.
+	 */
+	public static volatile boolean gpuBlockDisplays = !Boolean.getBoolean("velo.noGpuBlockDisplays");
 
 	private static final List<String> PRESETS = List.of("Auto", "Default", "Max FPS", "Medium Quality", "High Quality");
 	/** Quality steps Auto moves through, best first. */
@@ -159,8 +197,6 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	private int autoHigh;
 	private long autoCooldownUntil;
 	private long autoTicks;
-	/** While Auto applies a step, view distance is left alone (changing it reloads every chunk). */
-	private boolean keepDistance;
 	private boolean dynamicFps = true;
 	private String vsyncMode = "Off";
 
@@ -215,6 +251,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 			highWindows = 0;
 			if (++lowWindows >= 2 && distance > ADAPTIVE_MIN_DISTANCE) {
 				options.getViewDistance().setValue(distance - 1);
+				rememberAdaptive(adaptiveBaseline, distance - 1);
 				refreshRendering();
 				lowWindows = 0;
 			}
@@ -222,6 +259,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 			lowWindows = 0;
 			if (++highWindows >= 5 && distance < adaptiveBaseline) {
 				options.getViewDistance().setValue(distance + 1);
+				rememberAdaptive(adaptiveBaseline, distance + 1);
 				refreshRendering();
 				highWindows = 0;
 			}
@@ -279,10 +317,18 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 		*///?} else {
 		/*boolean inMenu = client.gui.screen() != null || !client.isWindowActive();
 		*///?}
+		if (newProfile && isEnabled()) {
+			newProfile = false;
+			applyNewProfileLook();
+		}
 		if (!isEnabled() || !preset.equals("Auto") || client.world == null || client.player == null || inMenu) {
 			autoFpsSum = 0;
 			autoSamples = 0;
 			return;
+		}
+		if (autoLevel == 0 && !autoRestored) {
+			autoRestored = true;
+			restoreAutoOwn(); // the game was closed while Auto had lowered something
 		}
 		autoFpsSum += VideoOptions.currentFps();
 		if (++autoSamples < ADAPTIVE_WINDOW_TICKS) {
@@ -314,15 +360,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 			autoLow = 0;
 			autoHigh = 0;
 			autoCooldownUntil = autoTicks + 400;
-			// While playing, Auto only steps the settings that don't rebuild terrain (particles, shadows, clouds, entity
-			// distance, weather). Graphics mode, smooth lighting, leaves, biome blend and mipmaps each rebuilt every loaded
-			// chunk (mipmaps even reloaded the texture atlas) - the "chunks reload by themselves" players saw every 20 s.
-			autoCheapOnly = true;
-			try {
-				applyPreset("Auto");
-			} finally {
-				autoCheapOnly = false;
-			}
+			applyAutoLevel(); // not the whole preset: that also switches VSync off, which may have been turned on since
 			if (autoNotify) {
 				net.veloclient.velo.client.social.NotificationOverlay.show(new net.veloclient.velo.client.social.NotificationOverlay.Toast(
 						null, null, "Auto graphics: " + AUTO_LEVELS.get(autoLevel), String.format(java.util.Locale.ROOT,
@@ -339,6 +377,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				options.getViewDistance().setValue(adaptiveBaseline);
 				refreshRendering();
 			}
+			rememberAdaptive(adaptiveBaseline, adaptiveBaseline);
 		}
 		adaptiveBaseline = -1;
 		lowWindows = 0;
@@ -361,7 +400,13 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 		previousInactivityLimit = options.getInactivityFpsLimit().getValue();
 		//?}
 
-		if (restoredFromProfileNanos != 0 && System.nanoTime() - restoredFromProfileNanos < 3_000_000_000L) {
+		boolean start = keepsGameOptions();
+		if (start) {
+			// the game starting: options.txt already holds what the player set, nothing goes over it
+			restoredFromProfileNanos = 0;
+			dynamicFps = dynamicFpsOn();
+			restoreAdaptiveAfterRestart();
+		} else if (restoredFromProfileNanos != 0 && System.nanoTime() - restoredFromProfileNanos < 3_000_000_000L) {
 			// Started with the saved profile: its fields already hold exactly what the player set - re-applying the
 			// preset here overwrote every tweak made after picking it (view distance, clouds, VSync...) on each start.
 			restoredFromProfileNanos = 0;
@@ -369,7 +414,9 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 			applyPresetAndRefresh(preset);
 		}
 		// (Not while profiling: the profiled window has no focus or input, and AFK capping would hold it at 30 FPS.)
-		if (dynamicFps && !net.veloclient.velo.client.devtools.RenderProfiler.ENABLED && !Boolean.getBoolean("velo.benchNoAfk")) {
+		if (start) {
+			// the inactivity limit is the game's own setting too
+		} else if (dynamicFps && !net.veloclient.velo.client.devtools.RenderProfiler.ENABLED && !Boolean.getBoolean("velo.benchNoAfk")) {
 			//? if <1.21.2 {
 			/*// 1.21.1 keeps its own background FPS
 			*///?} else {
@@ -399,6 +446,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 			return;
 		}
 		restoreAdaptiveBaseline();
+		restoreAutoOwn();
 		GameOptions options = MinecraftClient.getInstance().options;
 		options.getPreset().setValue(previousGraphics);
 		options.getParticles().setValue(previousParticles);
@@ -418,8 +466,160 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 		refreshRendering();
 	}
 
-	/** Auto's in-game steps: only settings that don't rebuild chunks (see tickAuto). */
-	private boolean autoCheapOnly;
+	private boolean autoRestored;
+
+	/** Minecraft has never saved options in this game folder: a profile on its first start. */
+	private static boolean newProfile;
+
+	/** Like {@link #newProfile}, but stays true: this folder's settings still come from the Velo profile. */
+	static boolean freshGameFolder;
+
+	/** The game is starting in a folder with settings of its own: Velo must not write over them. */
+	static boolean keepsGameOptions() {
+		return net.veloclient.velo.profile.ModuleStateStore.startingUp() && !freshGameFolder;
+	}
+
+	private boolean dynamicFpsOn() {
+		//? if <1.21.2 {
+		/*return dynamicFps;
+		*///?} else {
+		return MinecraftClient.getInstance().options.getInactivityFpsLimit().getValue() == InactivityFpsLimit.AFK;
+		//?}
+	}
+
+	private static java.nio.file.Path adaptiveOwnFile() {
+		return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("velo-client").resolve("adaptive-distance-own.txt");
+	}
+
+	/** Keeps the player's view distance next to the lowered one, in case the game closes while it is lowered. */
+	private static void rememberAdaptive(int own, int lowered) {
+		try {
+			if (lowered >= own) {
+				java.nio.file.Files.deleteIfExists(adaptiveOwnFile());
+			} else {
+				java.nio.file.Files.createDirectories(adaptiveOwnFile().getParent());
+				java.nio.file.Files.writeString(adaptiveOwnFile(), own + " " + lowered);
+			}
+		} catch (java.io.IOException ignored) {
+			// the next change tries again
+		}
+	}
+
+	/** Gives the own view distance back, unless it was changed since Velo lowered it. */
+	private static void restoreAdaptiveAfterRestart() {
+		try {
+			String[] saved = java.nio.file.Files.readString(adaptiveOwnFile()).strip().split(" ");
+			GameOptions options = MinecraftClient.getInstance().options;
+			if (options.getViewDistance().getValue() == Integer.parseInt(saved[1])) {
+				options.getViewDistance().setValue(Integer.parseInt(saved[0]));
+			}
+			java.nio.file.Files.delete(adaptiveOwnFile());
+		} catch (java.io.IOException | RuntimeException ignored) {
+			// none saved
+		}
+	}
+
+	/** Called from client init, before Minecraft reads (and later saves) options.txt. */
+	public static void checkForNewProfile() {
+		java.nio.file.Path options = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("options.txt");
+		try {
+			// the game writes a "version:" line with every save; the launcher's starting values and none at all have none
+			newProfile = !java.nio.file.Files.exists(options)
+					|| java.nio.file.Files.readString(options, java.nio.charset.StandardCharsets.ISO_8859_1).lines().noneMatch(l -> l.startsWith("version:"));
+		} catch (java.io.IOException e) {
+			newProfile = false;
+		}
+		freshGameFolder = newProfile;
+	}
+
+	/**
+	 * A new profile's starting look: full vanilla graphics, with only the three settings that cost FPS for little to see
+	 * turned down (texture filtering, fancy clouds, entity shadows). Existing profiles are never touched.
+	 */
+	private void applyNewProfileLook() {
+		if (preset.equals("High Quality")) {
+			return;
+		}
+		GameOptions options = MinecraftClient.getInstance().options;
+		VideoOptions.setTextureFilteringOff();
+		options.getEntityShadows().setValue(false);
+		if (options.getCloudRenderMode().getValue() == CloudRenderMode.FANCY) {
+			options.getCloudRenderMode().setValue(CloudRenderMode.FAST);
+		}
+		VideoOptions.save();
+	}
+
+	private static java.nio.file.Path autoOwnFile() {
+		return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("velo-client").resolve("auto-graphics-own.txt");
+	}
+
+	/** The player's own particles, shadows, clouds and entity distance from before Auto lowered them, or null. */
+	private static String[] readAutoOwn() {
+		try {
+			String[] own = java.nio.file.Files.readString(autoOwnFile()).strip().split(" ");
+			return own.length == 4 ? own : null;
+		} catch (java.io.IOException e) {
+			return null;
+		}
+	}
+
+	private static void forgetAutoOwn() {
+		try {
+			java.nio.file.Files.deleteIfExists(autoOwnFile());
+		} catch (java.io.IOException ignored) {
+			// stays until the next try
+		}
+	}
+
+	private static void restoreAutoOwn() {
+		String[] own = readAutoOwn();
+		if (own == null) {
+			return;
+		}
+		GameOptions options = MinecraftClient.getInstance().options;
+		try {
+			options.getParticles().setValue(ParticlesMode.values()[Integer.parseInt(own[0])]);
+			options.getEntityShadows().setValue(Boolean.parseBoolean(own[1]));
+			options.getCloudRenderMode().setValue(CloudRenderMode.values()[Integer.parseInt(own[2])]);
+			options.getEntityDistanceScaling().setValue(Double.parseDouble(own[3]));
+		} catch (RuntimeException ignored) {
+			// a damaged file: the current settings stay
+		}
+		forgetAutoOwn();
+	}
+
+	/**
+	 * Auto never raises anything above what the player set. At full speed their settings stay as they are; while the FPS
+	 * are under the target it lowers the four settings that don't rebuild terrain (rebuilding made chunks "reload by
+	 * themselves"), and gives the old values back afterwards. They are kept in a file so a restart doesn't lose them.
+	 */
+	private void applyAutoLevel() {
+		if (autoLevel <= 0) {
+			restoreAutoOwn();
+			return;
+		}
+		GameOptions options = MinecraftClient.getInstance().options;
+		String[] own = readAutoOwn();
+		if (own == null) {
+			own = new String[] {String.valueOf(options.getParticles().getValue().ordinal()), String.valueOf(options.getEntityShadows().getValue()),
+					String.valueOf(options.getCloudRenderMode().getValue().ordinal()), String.valueOf(options.getEntityDistanceScaling().getValue())};
+			try {
+				java.nio.file.Files.createDirectories(autoOwnFile().getParent());
+				java.nio.file.Files.writeString(autoOwnFile(), String.join(" ", own));
+			} catch (java.io.IOException e) {
+				return; // without a way back, change nothing
+			}
+		}
+		boolean lowest = autoLevel >= AUTO_LEVELS.size() - 1;
+		// particles count down in quality (all, decreased, minimal), clouds count up (off, fast, fancy)
+		options.getParticles().setValue(ParticlesMode.values()[Math.max(Integer.parseInt(own[0]), lowest ? 2 : 1)]);
+		options.getEntityShadows().setValue(false);
+		options.getCloudRenderMode().setValue(CloudRenderMode.values()[Math.min(Integer.parseInt(own[2]), lowest ? 0 : 1)]);
+		options.getEntityDistanceScaling().setValue(Math.min(Double.parseDouble(own[3]), lowest ? 0.5 : 1.0));
+		if (lowest) {
+			VideoOptions.setWeatherRadius(3);
+		}
+	}
 
 	/** Every option that changes block meshes or the block atlas: when one of them changes, the loaded chunks are rebuilt. */
 	private static String meshKey() {
@@ -446,26 +646,15 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 
 	private void applyPreset(String name) {
 		GameOptions options = MinecraftClient.getInstance().options;
-		if (autoCheapOnly && !name.equals("Auto")) {
-			options.getParticles().setValue(name.equals("High Quality") ? ParticlesMode.ALL : name.equals("Medium Quality") ? ParticlesMode.DECREASED
-					: ParticlesMode.MINIMAL);
-			options.getEntityShadows().setValue(name.equals("High Quality"));
-			options.getCloudRenderMode().setValue(name.equals("High Quality") ? CloudRenderMode.FANCY : name.equals("Medium Quality")
-					? CloudRenderMode.FAST : CloudRenderMode.OFF);
-			options.getEntityDistanceScaling().setValue(name.equals("High Quality") ? 1.5 : name.equals("Medium Quality") ? 1.0 : 0.5);
-			if (name.equals("Max FPS")) {
-				VideoOptions.setWeatherRadius(3);
-			}
+		if (name.equals("Auto")) {
+			applyVsyncMode("Off");
+			applyAutoLevel();
 			return;
 		}
-		if (name.equals("Auto")) {
-			keepDistance = true;
-			try {
-				applyPreset(AUTO_LEVELS.get(Math.max(0, Math.min(AUTO_LEVELS.size() - 1, autoLevel))));
-			} finally {
-				keepDistance = false;
-			}
-			return;
+		if (name.equals("Default")) {
+			restoreAutoOwn(); // "your own settings" includes what Auto had lowered
+		} else {
+			forgetAutoOwn();
 		}
 		switch (name) {
 			// One fast preset (it used to be two, "Performance" and "Max FPS", that differed only by 2 chunks of view
@@ -474,12 +663,8 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				options.getPreset().setValue(GraphicsMode.FAST);
 				options.getParticles().setValue(ParticlesMode.MINIMAL);
 				options.getEntityShadows().setValue(false);
-				if (!keepDistance) {
-					options.getViewDistance().setValue(Math.min(options.getViewDistance().getValue(), 8));
-				}
-				if (!keepDistance) {
-					options.getSimulationDistance().setValue(Math.min(options.getSimulationDistance().getValue(), 8));
-				}
+				options.getViewDistance().setValue(Math.min(options.getViewDistance().getValue(), 8));
+				options.getSimulationDistance().setValue(Math.min(options.getSimulationDistance().getValue(), 8));
 				applyVsyncMode("Off");
 				options.getCloudRenderMode().setValue(CloudRenderMode.OFF);
 				options.getBiomeBlendRadius().setValue(0);
@@ -492,9 +677,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				options.getPreset().setValue(GraphicsMode.FAST);
 				options.getParticles().setValue(ParticlesMode.DECREASED);
 				options.getEntityShadows().setValue(false);
-				if (!keepDistance) {
-					options.getViewDistance().setValue(Math.max(options.getViewDistance().getValue(), heapSafeDistance(12)));
-				}
+				options.getViewDistance().setValue(Math.max(options.getViewDistance().getValue(), heapSafeDistance(12)));
 				applyVsyncMode("Off");
 				options.getCloudRenderMode().setValue(CloudRenderMode.FAST);
 				options.getBiomeBlendRadius().setValue(2);
@@ -508,9 +691,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				options.getPreset().setValue(GraphicsMode.FANCY);
 				options.getParticles().setValue(ParticlesMode.ALL);
 				options.getEntityShadows().setValue(true);
-				if (!keepDistance) {
-					options.getViewDistance().setValue(Math.max(options.getViewDistance().getValue(), heapSafeDistance(16)));
-				}
+				options.getViewDistance().setValue(Math.max(options.getViewDistance().getValue(), heapSafeDistance(16)));
 				applyVsyncMode("Off");
 				options.getCloudRenderMode().setValue(CloudRenderMode.FANCY);
 				options.getBiomeBlendRadius().setValue(5);
@@ -562,7 +743,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 					if (v.equals("Auto")) {
 						autoLevel = 0;
 					}
-					if (isEnabled()) {
+					if (isEnabled() && !keepsGameOptions()) {
 						applyPresetAndRefresh(preset);
 					}
 				}),
@@ -574,9 +755,20 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				new ConfigField.SliderField("Max FPS", 10, 260,
 						() -> options.getMaxFps().getValue(), v -> options.getMaxFps().setValue((int) v),
 						v -> (int) v >= 260 ? "Unlimited" : String.valueOf((int) v)),
-				new ConfigField.ChoiceField("VSync Mode", List.of("Off", "On", "Adaptive"), () -> vsyncMode, this::applyVsyncMode),
+				new ConfigField.ChoiceField("VSync Mode", List.of("Off", "On", "Adaptive"),
+						() -> !options.getEnableVsync().getValue() ? "Off" : vsyncMode.equals("Adaptive") ? "Adaptive" : "On", v -> {
+							if (!keepsGameOptions()) {
+								applyVsyncMode(v);
+								return;
+							}
+							// only Adaptive is Velo's own: the game knows just on and off
+							vsyncMode = v;
+							if (v.equals("Adaptive") && options.getEnableVsync().getValue()) {
+								net.veloclient.velo.client.util.Keys.setSwapInterval(-1);
+							}
+						}),
 				new ConfigField.ToggleField("Uncapped Rendering (decoupled present, Vulkan)", () -> decoupledPresent, v -> decoupledPresent = v),
-				new ConfigField.ToggleField("Dynamic FPS (throttle when unfocused/AFK)", () -> dynamicFps, v -> {
+				new ConfigField.ToggleField("Dynamic FPS (throttle when unfocused/AFK)", this::dynamicFpsOn, v -> {
 					dynamicFps = v;
 					if (isEnabled() && !net.veloclient.velo.client.devtools.RenderProfiler.ENABLED && !Boolean.getBoolean("velo.benchNoAfk")) {
 						//? if <1.21.2 {
@@ -634,7 +826,12 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				new ConfigField.ToggleField("Entity Shadows", () -> options.getEntityShadows().getValue(),
 						v -> { options.getEntityShadows().setValue(v); refreshRendering(); }),
 				new ConfigField.ToggleField("Clouds", () -> options.getCloudRenderMode().getValue() != CloudRenderMode.OFF,
-						v -> { options.getCloudRenderMode().setValue(v ? CloudRenderMode.FAST : CloudRenderMode.OFF); refreshRendering(); }),
+						v -> {
+							// on keeps Fancy clouds Fancy
+							CloudRenderMode now = options.getCloudRenderMode().getValue();
+							options.getCloudRenderMode().setValue(!v ? CloudRenderMode.OFF : now == CloudRenderMode.OFF ? CloudRenderMode.FAST : now);
+							refreshRendering();
+						}),
 				new ConfigField.ToggleField("Smooth Lighting", VideoOptions::smoothLighting,
 						v -> { VideoOptions.setSmoothLighting(v); reloadRendering(); }),
 				new ConfigField.ToggleField("Fancy Leaves", VideoOptions::fancyLeaves,
@@ -651,6 +848,21 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 						v -> VideoOptions.setChunkFade(v ? 0.75 : 0.0)),
 				new ConfigField.HeaderField("Velo Engine"),
 				new ConfigField.ToggleField("Fast Draw Path (GUI layering + Vulkan draw state)", () -> fastDrawPath, v -> fastDrawPath = v),
+				new ConfigField.ToggleField("Multi-Core Entity Prep (experimental, 26.x, 4+ cores)", () -> parallelExtract, v -> parallelExtract = v),
+				new ConfigField.ToggleField("GPU Entities (models drawn on the graphics card)", () -> gpuEntities, v -> gpuEntities = v),
+				//? if >=1.21.9 {
+				new ConfigField.ToggleField("GPU Particles (built on the graphics card)", () -> gpuParticles, v -> gpuParticles = v),
+				//?}
+				//? if <26.2 {
+				new ConfigField.ToggleField("Fewer Chunk Searches (high FPS)", () -> searchPacing, v -> searchPacing = v),
+				//?}
+				//? if >=1.21.9 && <26.1 {
+				new ConfigField.ToggleField("Particles on Several Cores", () -> particleThreads, v -> particleThreads = v),
+				//?}
+				//? if >=1.21.4 {
+				new ConfigField.ToggleField("Mob Details Once per Tick", () -> mobTickCache, v -> mobTickCache = v),
+				//?}
+				new ConfigField.ToggleField("GPU Spawn Decorations (instanced on the graphics card)", () -> gpuBlockDisplays, v -> gpuBlockDisplays = v),
 				// "HUD Caching" is the one switch for every HUD cache: off = the whole HUD is drawn live every frame
 				// (Velo's HUD frame cache and Gnetum's HUD framebuffer included, see HudFrameCache.allowed / HudCacheTuner).
 				new ConfigField.ToggleField("HUD Caching (~20Hz overlay updates)", () -> hudCachingEnabled, v -> {
@@ -659,7 +871,7 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 				})
 ));
 		if (VideoOptions.hasGraphicsBackendChoice()) {
-			fields.add(new ConfigField.ChoiceField("Graphics API (restart)", List.of("Default", "OpenGL", "Vulkan"),
+			fields.add(new ConfigField.ChoiceField("Graphics API (restart)", VideoOptions.graphicsBackends(),
 					VideoOptions::graphicsBackend, VideoOptions::setGraphicsBackend));
 		}
 		// Cosmetics: their own module (detail per player, GPU path) - one click from here.
@@ -808,6 +1020,11 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 		return null;
 	}
 
+	/** For the anonymous performance report: "off", a preset's name, or "Auto/<level>". */
+	public String telemetryPreset() {
+		return !isEnabled() ? "off" : preset.equals("Auto") ? "Auto/" + autoLevelName() : preset;
+	}
+
 	private String autoLevelName() {
 		return AUTO_LEVELS.get(Math.max(0, Math.min(AUTO_LEVELS.size() - 1, autoLevel))).replace(" Quality", "");
 	}
@@ -881,6 +1098,16 @@ public final class PerformanceBoostModule extends AbstractModule implements Conf
 	@Override
 	public void restoreExtraState(String state) {
 		restoredFromProfileNanos = System.nanoTime(); // only the enable right after this restore keeps the fields
+	}
+
+	/** The fields that only show one of the game's own settings. */
+	private static final java.util.Set<String> GAME_OPTIONS = java.util.Set.of("Max FPS", "Dynamic FPS (throttle when unfocused/AFK)",
+			"View Distance", "Simulation Distance", "Turbo Entities (entity distance)", "Particles", "Entity Shadows", "Clouds",
+			"Smooth Lighting", "Fancy Leaves", "Improved Transparency", "Biome Blend", "Mipmap Levels", "Chunk Fade-In");
+
+	@Override
+	public boolean restoreAtStart(String label) {
+		return freshGameFolder || !GAME_OPTIONS.contains(label);
 	}
 
 	/** The Graphics API belongs to options.txt (the launcher sets it there) - a profile copy would overwrite the launcher's choice. */

@@ -27,11 +27,18 @@ public final class FlySpeedModule extends AbstractModule implements Configurable
 			"key.velo-client.fly_speed", InputUtil.Type.KEYSYM, net.veloclient.velo.client.util.Keys.UNKNOWN, VeloKeybinds.CATEGORY));
 
 	private static final float VANILLA = 0.05f;
+	/**
+	 * Highest multiplier on a server. Sprint-flying settles at about 1.01 x multiplier blocks a tick, and a vanilla, Spigot
+	 * or Paper server pulls you back ("moved too quickly") once one tick's move is over 10 blocks (100 squared). At 10x
+	 * that limit is crossed a second after take-off, so the boost seemed to vanish; 9x stays under it, climbing included.
+	 * Singleplayer has no such check.
+	 */
+	private static final double SERVER_MAX = 9;
 	private double speed = 3;
 	private boolean applied;
 
 	public FlySpeedModule() {
-		super("fly-speed", "Fly Speed", "Fly faster in creative, spectator and singleplayer (up to 10x).",
+		super("fly-speed", "Fly Speed", "Fly faster in creative, spectator and singleplayer (up to 10x, 9x on servers).",
 				ModuleCategory.QOL, SafetyTag.CHECK_SERVER_RULES, false);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (TOGGLE_KEY.wasPressed()) {
@@ -57,6 +64,11 @@ public final class FlySpeedModule extends AbstractModule implements Configurable
 		return speed;
 	}
 
+	/** The multiplier actually used: on a server capped to what its movement check accepts. */
+	private float appliedSpeed(boolean singleplayer) {
+		return (float) (VANILLA * (singleplayer ? speed : Math.min(speed, SERVER_MAX)));
+	}
+
 	private void tick() {
 		//? if <26.1 {
 		var player = net.minecraft.client.MinecraftClient.getInstance().player;
@@ -64,9 +76,10 @@ public final class FlySpeedModule extends AbstractModule implements Configurable
 			applied = false;
 			return;
 		}
-		boolean allowed = ClientCompat.isSingleplayer() || player.isCreative() || player.isSpectator();
+		boolean singleplayer = ClientCompat.isSingleplayer();
+		boolean allowed = singleplayer || player.isCreative() || player.isSpectator();
 		if (isEnabled() && allowed) {
-			player.getAbilities().setFlySpeed((float) (VANILLA * speed));
+			player.getAbilities().setFlySpeed(appliedSpeed(singleplayer));
 			applied = true;
 		} else if (applied) {
 			player.getAbilities().setFlySpeed(VANILLA);
@@ -78,9 +91,10 @@ public final class FlySpeedModule extends AbstractModule implements Configurable
 			applied = false;
 			return;
 		}
-		boolean allowed = ClientCompat.isSingleplayer() || player.isCreative() || player.isSpectator();
+		boolean singleplayer = ClientCompat.isSingleplayer();
+		boolean allowed = singleplayer || player.isCreative() || player.isSpectator();
 		if (isEnabled() && allowed) {
-			player.getAbilities().setFlyingSpeed((float) (VANILLA * speed));
+			player.getAbilities().setFlyingSpeed(appliedSpeed(singleplayer));
 			applied = true;
 		} else if (applied) {
 			player.getAbilities().setFlyingSpeed(VANILLA);

@@ -1,0 +1,196 @@
+<section class="screen full" id="s-locker" data-title="Locker">
+<template class="bar"><label class="in" id="locker-search"><span data-i="search" style="display:contents"></span><input placeholder="Search" aria-label="Search the locker" spellcheck="false"></label><button class="btn" id="locker-up"><span data-i="upload" style="display:contents"></span><span class="t">Upload cloak</span></button></template>
+<style>
+#s-locker .stage{position:absolute;left:0;top:0;width:420px;height:596px;overflow:hidden;background:var(--side)}
+#s-locker .bg{position:absolute;inset:0;width:100%;height:100%;object-position:25% 50%}
+#s-locker .shade{position:absolute;left:125px;top:518px;width:170px;height:12px;background:#0008;transition:transform .45s var(--ease)}
+#s-locker .who{position:absolute;left:40px;top:185px;width:340px;height:339px;transform-origin:50% 100%;transition:transform .45s var(--ease)}
+#s-locker .hop{position:absolute;inset:0}#s-locker .hop>.vp{position:absolute;inset:0}
+#s-locker .foe{position:absolute;left:127px;top:185px;width:340px;height:339px;transform:scale(.76);transform-origin:50% 100%;opacity:0;visibility:hidden;transition:opacity .3s}
+#s-locker .foe .vp{position:absolute;inset:0;transform-origin:50% 100%}
+#s-locker .fx{position:absolute;left:137px;top:291px;width:320px;height:320px;opacity:0;pointer-events:none}
+#s-locker .tag{position:absolute;left:210px;top:148px;transition:transform .35s var(--ease)}
+#s-locker .tag span{transform:translateX(-50%);display:flex;align-items:center;gap:7px;font-weight:600;font-size:14px;background:#0c0b0dcc;border-radius:6px;padding:4px 10px;white-space:nowrap}#s-locker .tag img{height:15px}
+#s-locker .stage.duel .who{transform:translateX(-87px) scale(.76)}#s-locker .stage.duel .shade{transform:translateX(-87px) scaleX(.76)}#s-locker .stage.duel .foe{opacity:1;visibility:visible}#s-locker .stage.duel .tag{transform:translate(-87px,78px)}
+#s-locker .stage.hat .tag{transform:translateY(-84px)}#s-locker .stage.duel.hat .tag{transform:translate(-87px,14px)}
+#s-locker .cap{position:absolute;left:0;right:0;bottom:0;height:60px;padding:0 28px;display:flex;align-items:center;gap:10px;background:var(--side)}
+#s-locker .cap h2{font-size:18px}#s-locker .cap p{font-size:12.5px}
+#s-locker .looks{position:absolute;left:0;top:596px;width:420px;height:204px;background:var(--side);border-top:1px solid var(--line)}
+#s-locker .looks .hd2{padding:12px 28px 0;height:46px;display:flex;align-items:center;gap:8px}#s-locker .looks h2{font-size:15px;font-family:var(--fb);font-weight:600;letter-spacing:0}
+#s-locker .lrow{display:flex;gap:8px;padding:10px 28px 0;overflow-x:auto;overflow-y:hidden;height:150px;scrollbar-width:none}
+#s-locker .lk{position:relative;flex:none;width:85px;height:132px;border-radius:var(--r);background:var(--s1);overflow:hidden}
+#s-locker .lk>.go{position:absolute;inset:0;width:100%;border-radius:var(--r)}#s-locker .lk>.go:focus-visible{outline-offset:-2px}
+#s-locker .lk .fig{position:absolute;left:0;right:0;top:20px;height:84px;pointer-events:none}
+#s-locker .lk .nm{position:absolute;left:0;right:0;bottom:0;height:28px;line-height:28px;padding:0 8px;background:var(--s2);font-weight:500;font-size:12.5px;text-align:center;transition:background .15s;pointer-events:none}
+#s-locker .lk input.nm{pointer-events:auto;width:100%;border-radius:0;background:var(--text);color:#141114}
+#s-locker .lk:hover .nm:not(input){background:var(--s3)}#s-locker .lk.on .nm:not(input){background:var(--red);color:#fff}
+#s-locker .lk .more{padding:0;position:absolute;right:4px;top:4px;width:26px;height:26px;border-radius:6px;display:grid;place-items:center;background:var(--s3);opacity:0}#s-locker .lk:hover .more,#s-locker .lk .more:focus-visible{opacity:1}#s-locker .lk .more svg{width:15px;height:15px}
+#s-locker .cats{position:absolute;left:448px;top:68px;width:592px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#s-locker .cats button{height:38px;border-radius:8px;padding:0 10px;display:flex;align-items:center;gap:7px;background:var(--s1);font-size:13px;font-weight:500;color:var(--mute);transition:background .15s,color .15s}
+#s-locker .cats button:hover{background:var(--s2);color:var(--text)}
+#s-locker .cats button.on{background:var(--s3);color:var(--text)}
+#s-locker .cats .on svg{color:var(--red)}
+#s-locker .cats b{margin-left:auto;font-size:12px;font-weight:500;color:var(--dim)}
+#s-locker .cats .on b{color:var(--text)}
+#s-locker .art.sample{display:grid;place-items:center;font-size:22px;font-weight:600}
+#s-locker .sample img{height:48px}
+#s-locker .extra{position:absolute;pointer-events:none;filter:drop-shadow(0 6px 5px #0005)}
+#s-locker .extra.pet{left:32px;bottom:0}
+#s-locker .extra.shield{right:46px;top:133px}
+#s-locker .extra.body{left:123px;top:80px}
+#s-locker .ward{position:absolute;left:444px;top:194px;right:0;bottom:0;padding:16px 0 28px 4px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--s3) transparent}
+#s-locker .grid{display:grid;gap:12px;width:592px;grid-template-columns:repeat(var(--n),1fr)}
+#s-locker .shop{width:592px;display:flex;align-items:center;margin:26px 0 12px}#s-locker .shop button{padding:0;color:var(--mute);font-weight:500}#s-locker .shop button:hover{color:var(--text)}
+#s-locker .none{width:592px;padding:120px 0;text-align:center}#s-locker .none h2{margin-bottom:14px}#s-locker .none .r{justify-content:center;flex-wrap:wrap;gap:6px}
+#s-locker .it{position:relative;border-radius:var(--r);background:var(--s1);overflow:hidden}
+#s-locker .it>.go{padding:0;display:block;width:100%;border-radius:var(--r)}#s-locker .it>.go:focus-visible{outline-offset:-2px}
+#s-locker .art{display:block;position:relative;height:var(--h);background-size:cover;background-position:center;background-repeat:no-repeat;transition:transform .35s var(--ease);pointer-events:none}
+#s-locker .it:hover .art{transform:scale(1.04)}
+#s-locker .ft{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;height:36px;padding:0 11px;background:var(--s2);font-weight:600;font-size:13px;transition:background .15s,color .15s}#s-locker .ft svg{width:15px;height:15px}
+#s-locker .it.buy .ft{height:52px;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px}#s-locker .ft .pr{display:flex;align-items:center;gap:5px;color:var(--gold);font-size:12.5px}#s-locker .ft .pr img{width:14px;height:14px}
+#s-locker .it:hover .ft{background:var(--s3)}#s-locker .it.on .ft{background:var(--red);color:#fff}#s-locker .it.try .ft{background:var(--text);color:#141114}#s-locker .it.try .pr{color:#5c4300}
+#s-locker .st{padding:0;position:absolute;right:6px;top:6px;width:30px;height:30px;display:grid;place-items:center;border-radius:6px;background:#0c0b0dd9;color:var(--text);opacity:0;transition:opacity .15s}#s-locker .st svg{width:16px;height:16px}#s-locker .it:hover .st,#s-locker .st:focus-visible,#s-locker .it.fav .st{opacity:1}#s-locker .it.fav .st svg{fill:currentColor}
+#s-locker .c-skin .art,#s-locker .c-head .art{background:none}
+#s-locker .fig.vp,#s-locker .art .vp{cursor:inherit}#s-locker .fig *,#s-locker .art *{animation:none!important}#s-locker .fig .cl{transform:rotateX(-9deg)}#s-locker .fig .wl{transform:rotateY(140deg)}#s-locker .fig .wr{transform:rotateY(40deg)}
+#locker-search{position:absolute;left:448px;width:164px}#locker-up{position:absolute;left:622px}
+#locker-dlg .drop{width:170px;height:272px;border-radius:var(--r);background:var(--s2) center/cover no-repeat;display:grid;place-items:center;color:var(--mute);flex:none}#locker-dlg .drop:hover,#locker-dlg .drop.over{background-color:var(--s3);color:var(--text)}#locker-dlg .drop.has>*{display:none}
+#locker-dlg .in{background:var(--s2)}#locker-dlg .btn:disabled{background:var(--s2);color:var(--dim);cursor:default}
+</style>
+<div class="stage"><canvas class="bg"></canvas><div class="shade"></div>
+ <div class="who"><div class="hop"><div class="me"></div></div></div>
+ <div class="foe"><div class="dummy"></div></div><img class="fx" alt="">
+ <div class="tag"><span><img data-a="badge_velo" alt="">Velo2k</span></div>
+ <div class="cap"><div class="c min0"><h2 class="ell"></h2><p class="mute ell num"></p></div><span class="sp"></span><button class="ib" title="Play the effect" data-i="play"></button><button class="btn act"></button></div></div>
+<div class="looks"><div class="hd2"><h2>Saved looks</h2><span class="sp"></span><button class="btn g s" data-k="rnd" style="margin-right:-3px"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h3.500c5 0 6 10 11 10H21M3 17h3.500c1.700 0 2.900-1.200 3.900-2.700M13.600 9.700c1-1.500 2.200-2.700 3.900-2.700H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>Surprise me</button><button class="btn s" data-k="save"><span data-i="plus" style="display:contents"></span>Save look</button></div><div class="lrow"></div></div>
+<div class="cats" role="group" aria-label="Cosmetic categories"></div>
+<div class="ward"><div class="grid own"></div><div class="shop"><h2>Try on from the store</h2><span class="sp"></span><button data-go="store">Open store</button></div><div class="grid new"></div><div class="none"></div></div>
+<script>Velo.screen('locker',{
+init(r){const{$,$$,A,icon,anim,data}=Velo,S=Velo.state,q=s=>$(s,r),T=this;
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* id, name, price (0 = comes with Velo), owned */
+const C={
+ skin:{l:'Skins',one:'skin',n:4,h:186,yaw:-24,it:[['velo','Everyday'],['violet','Violet'],['white','Snow white'],['flannel','Flannel'],['pink','Pink hair'],['ender','Ender'],['duck','Rubber duck'],['cyan','Neon cyan'],['pumpkin','Pumpkin'],['ghost','Ghost']].map(a=>[...a,0,1])},
+ cloak:{l:'Cloaks',one:'cloak',n:4,h:222,yaw:156,p:'cloak_',it:[['velo_neon','Velo Neon',0,1],['snow_globe','Snow Globe',1350,1],['alpine_dawn','Alpine Dawn',1700,1],['dragon_eye','Dragon Eye',1700,1],['koi_pond','Koi Pond',1700,1],['wildfire','Wildfire',1100,1],['kintsugi','Kintsugi',1200,1],['prism','Prism',1700,1],['crimson_storm','Crimson Storm',1200,1],['aurora_cabin','Aurora Cabin',1700,1],['obsidian','Obsidian',1100,1],['glacier','Glacier',1100,1],['hearth','Cozy Hearth',1350],['evergreen','Evergreen',1350],['eclipse','Eclipse',1250],['clockwork','Clockwork',1700],['silent_night','Silent Night',1350],['plasma_orb','Plasma Orb',1700],['hieroglyph','Hieroglyph',1200],['abyss','Abyss',1700],['gift_wrap','Gift Wrap',1200],['thunderstrike','Thunderstrike',1200],['circuit','Circuit',1350],['heaven','Heaven',1100],['supernova','Supernova',1700]]},
+ wings:{l:'Wings',one:'wings',n:2,h:196,yaw:166,p:'wings_',it:[['shadowfang','Shadowfang Wings',1950,1],['phoenix','Phoenix Wings',2250,1],['frost','Frost Wings',1950,1],['angelic','Angelic Wings',2100,1],['clockwork','Clockwork Wings',2250],['wraith','Wraith Wings',1950],['bonedragon','Bone Dragon Wings',2100],['cobweb','Cobweb Wings',1800],['raven','Raven Wings',1700]]},
+ aura:{l:'Auras',one:'aura',n:3,h:189,yaw:-20,p:'aura_',it:[['blades','Spirit Blades',2100,1],['sakura','Sakura Storm',1700,1],['frost','Frost Halo',1400,1],['soul','Soulfire',1800,1],['lantern','Sky Lanterns',1700,1],['lucky','Lucky',0,1],['orbit','Celestial Orbit',1550,1],['dragon','Yin & Yang',2250],['bloom','Bloom',1550],['chrono','Timekeeper',1950],['festive','Festive',1800],['matrix','Code Rain',1700],['inferno','Inferno',1700],['aurora','Aurora',1800],['heartbeat','Heartbeat',1550],['void','Void Rift',1700],['crystal','Amethyst',1800],['hologram','Hologram',1950],['bass','Bass Drop',1800],['ribbon','Silk Ribbons',1700],['seraph','Seraph',1800],['koi','Koi Pond',1950],['butterfly','Butterflies',1700],['galaxy','Galaxy',1950],['ember','Ember Spiral',1400],['storm','Storm Sparks',1700],['raincloud','Rain Cloud',1700],['firework','Fireworks',1950],['pyjama','Pyjama',1800]]},
+ kill:{l:'Kill effects',one:'kill effect',n:2,h:190,yaw:38,p:'kill_',it:[['thunder','Thunder God',1700,1],['blackhole','Black Hole',1700,1],['shatter','Shatter',1250,1],['jackpot','Jackpot',1400,1],['supernova','Supernova',1950],['orbital','Orbital Strike',1700],['meteor','Meteor',1800],['phoenix','Phoenix',1950],['frostbite','Frostbite',1550],['shadow','Shadow',1700],['tornado','Tornado',1400],['reaper','Soul Reaper',1700],['glitch','Glitch',1400],['katana','Katana',1550],['grave','R.I.P.',1250]]},
+ head:{l:'Headwear',one:'headwear',n:3,h:189,yaw:-28,it:[['top_hat','Top Hat',1000,1],['santa_hat','Santa Hat',850,1],['crown','Royal Crown',1700],['witch_hat','Witch Hat',1000],['cowboy_hat','Cowboy Hat',850],['cat_ears','Cat Ears',650]]}};
+/* Local samples for the additional launcher slots. */
+const samples={
+ nameStyle:['Name style',['ember','Ember'],['ice','Glacier'],['mint','Mint']],
+ badge:['Badges',['velo','Velo'],['og','Original'],['plus','Velo+']],
+ body:['Bodywear',['ruby','Ruby scarf'],['ocean','Ocean scarf'],['gold','Gold scarf']],
+ shield:['Shields',['ruby','Crimson'],['ocean','Deep sea'],['gold','Sunburst']],
+ pet:['Pets',['fox','Fox'],['cat','Black cat'],['snow','Snow fox']],
+ emote:['Emotes',['jump','Jump'],['spin','Spin'],['bow','Bow']]
+};
+for(const [k,[l,...items]] of Object.entries(samples)){
+ C[k]={l,one:k==='nameStyle'?'name style':k==='body'?'bodywear':k,n:3,h:156,yaw:0,it:items.map(a=>[...a,0,1])};
+}
+S.look.badge??='velo';
+const symbols={skin:'user',head:'layers',body:'hanger',cloak:'image',wings:'feather',aura:'flame',pet:'paw',shield:'shield',nameStyle:'type',badge:'star',emote:'smile',kill:'sword'};
+const paths={type:'M4 7V4h16v3M12 4v16m-4 0h8',smile:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M8 14q4 5 8 0M9 9v1m6-1v1',feather:'M3 21 15 9M6 18v-6l8-8a4.25 4.25 0 0 1 6 6l-8 8H6m5-5h6',paw:'M6 17q6-12 12 0c2 6-4 3-6 3s-8 3-6-3M4 9a1.5 2 0 1 0 .1 0M9 4a1.5 2 0 1 0 .1 0M15 4a1.5 2 0 1 0 .1 0M20 9a1.5 2 0 1 0 .1 0'};
+const K=Object.keys(symbols);
+const ink={ember:'#ff8866',ice:'#80cfff',mint:'#70efbb',ruby:'#db344a',ocean:'#278ad5',gold:'#ffbc36',fox:'#e88137',cat:'#45404e',snow:'#dce3f2'};
+const sample=(k,id)=>{
+ if(k==='badge')return `<img alt="" src="${A('badge_'+id)}">`;
+ if(k==='nameStyle')return `<span style="color:${ink[id]}">Velo2k</span>`;
+ if(k==='emote')return icon({jump:'up',spin:'refresh',bow:'down'}[id],36);
+ const shape={
+ body:'<path d="M0 5h16v3H6v7H3V8H0z"/><path fill="#fff5" d="M0 5h16v1H0zm3 8h3v1H3z"/>',
+ shield:'<path fill="#c6bdab" d="M1 0h14v12h-2v2h-3v2H6v-2H3v-2H1z"/><path d="M2 1h12v10h-2v2h-2v1H6v-1H4v-2H2z"/><path fill="#fff" d="M7 3h2v3h2v2H9v3H7V8H5V6h2z"/>',
+ pet:'<path d="M2 1h3v3h6V1h3v10h-2v5H9v-2H7v2H4v-5H2z"/><path fill="#faf1de" d="M2 8h12v3H2zM6 11h4v3H6z"/><path fill="#18151c" d="M4 6h2v2H4zm6 0h2v2h-2zM7 8h2v2H7z"/>'
+ };
+ return `<svg width="${k==='body'?94:80}" viewBox="0 0 16 16" fill="${ink[id]}">${shape[k]}</svg>`;
+};
+const names=data.names??={};K.forEach(k=>C[k].it=C[k].it.map(([id,name,price,own],i)=>({k,id,name,price:price||0,own:!!own,base:!!own,fav:false,ord:i,o0:i})));
+const find=(k,id)=>C[k].it.find(i=>i.id===id);find('cloak','velo_neon').fav=true;C.cloak.it.forEach(i=>names[i.id]=i.name);
+S.look.kill??='thunder';S.look.head??=null;
+const pick=l=>Object.fromEntries(K.map(k=>[k,l[k]||null])),same=(a,b)=>K.every(k=>(a[k]||null)===(b[k]||null));
+/* headwear is built from boxes on the real 3D head: w h d x y z colour, in skin pixels */
+const HAT={top_hat:[[13,.8,13,0,-8.7,0,'#26222a'],[8.9,1.7,8.9,0,-9.9,0,'#b3202e'],[8.6,5.2,8.6,0,-13.3,0,'#26222a']],
+ santa_hat:[[9.6,2,9.6,0,-8.2,0,'#f3eeee'],[8.8,2.4,8.8,0,-10.3,0,'#c8202c'],[6.8,2.2,6.8,.8,-12.5,0,'#c8202c'],[4.4,2,4.4,2.4,-14.4,0,'#c8202c'],[2.6,2.6,2.6,5.4,-14,0,'#f3eeee']],
+ crown:[[9.4,2,9.4,0,-8.8,0,'#e2b036'],...[[-3.8,-3.8],[0,-3.8],[3.8,-3.8],[-3.8,0],[3.8,0],[-3.8,3.8],[0,3.8],[3.8,3.8]].map(([x,z])=>[1.8,2.2,1.8,x,-10.8,z,'#f0c442']),[1.4,1.2,.4,0,-8.8,4.8,'#c8202c'],[1.2,1,.4,-3,-8.8,4.8,'#3e78d6'],[1.2,1,.4,3,-8.8,4.8,'#3e78d6']],
+ witch_hat:[[15,.8,15,0,-8.7,0,'#332a40'],[9,1.7,9,0,-9.9,0,'#7b3fc4'],[8.4,2,8.4,0,-11.7,0,'#332a40'],[6,2,6,.5,-13.7,0,'#332a40'],[3.8,1.8,3.8,1.4,-15.5,0,'#332a40'],[2,1.4,2,2.8,-16.8,0,'#332a40'],[2,1.7,.4,0,-9.9,4.6,'#e2b036']],
+ cowboy_hat:[[14,.8,11,0,-8.7,0,'#7a4a26'],[1,1.6,11,-7,-9.4,0,'#7a4a26'],[1,1.6,11,7,-9.4,0,'#7a4a26'],[8.9,1.2,8.9,0,-9.7,0,'#3a2010'],[8.4,3,8,0,-11.8,0,'#8a5730'],[6.4,.8,6,0,-13.6,0,'#8a5730']],
+ cat_ears:[[9.4,.8,1.4,0,-8.7,0,'#26222a'],...[-1,1].flatMap(s=>[[3.4,1.6,1.6,s*3,-9.8,0,'#26222a'],[2.4,1.2,1.6,s*3.3,-11.2,0,'#26222a'],[1.2,1,1.6,s*3.6,-12.2,0,'#26222a'],[1.8,1.8,.3,s*3.1,-10.1,.9,'#ff9ccb']])]};
+const hat=(el,id)=>{const h=$('.hd',el);if(!h)return;$$('.hat',h).forEach(e=>e.remove());const U=n=>`calc(var(--u)*${n})`;(HAT[id]||[]).forEach(([w,ht,d,x,y,z,c])=>{const b=document.createElement('div');b.className='bx hat';b.style.cssText=`left:0;transform:translate3d(${U(x)},${U(y)},${U(z)})`;[[w,ht,'',d,1],[w,ht,'rotateY(180deg)',d,.86],[d,ht,'rotateY(-90deg)',w,.72],[d,ht,'rotateY(90deg)',w,.8],[w,d,'rotateX(90deg)',ht,1.15],[w,d,'rotateX(-90deg)',ht,.55]].forEach(([fw,fh,t,o,l])=>{const f=document.createElement('div');f.className='f';f.style.cssText=`width:${U(fw)};height:${U(fh)};margin-left:${U(-fw/2)};margin-top:${U(-fh/2)};background:${c};transform:${t} translateZ(${U(o/2)});filter:brightness(${l})`;b.append(f)});h.append(b)})};
+/* stage */
+const stage=q('.stage'),bg=Velo.scene(q('.bg'),S.profile.world,{animate:true});Velo.on('profile',p=>bg.set(p.world));
+const me=q('.me'),pl=Velo.player(me,{...S.look,u:10.6,yaw:-24}),foe=Velo.player(q('.dummy'),{skin:'ghost',u:10.6,yaw:-38,drag:false}),fx=q('.fx'),cap=q('.cap'),act=$('.act',cap),rep=$('.ib',cap);
+let cat='cloak',hov=null,trial=null,query='',drawn='',busy=false,ht,last;
+const face=(ms=650)=>{const y=C[cat].yaw,t=y+360*Math.round((pl.yaw-y)/360);if(Math.abs(t-pl.yaw)>4)pl.turn(t,ms)};
+const draw=l=>{const key=K.map(k=>l[k]).join();if(key===drawn)return;drawn=key;pl.set({skin:l.skin,cloak:l.cloak,wings:l.wings,aura:l.aura});hat(me,l.head);
+ const tag=q('.tag span');tag.style.color=ink[l.nameStyle]||'';tag.innerHTML=(l.badge?sample('badge',l.badge):'')+'Velo2k';
+ $$('.extra',me.parentElement).forEach(e=>e.remove());
+ for(const k of ['body','shield','pet'])if(l[k])me.insertAdjacentHTML('afterend',`<span class="extra ${k}">${sample(k,l[k])}</span>`);
+ stage.classList.toggle('hat',!!l.head)};
+const duel=id=>{const d=q('.dummy');d.getAnimations().concat(fx.getAnimations()).forEach(a=>a.cancel());if(!id)return;fx.src=A('kill_'+id);anim(d,[{transform:'none',opacity:1},{transform:'rotate(86deg)',opacity:1,offset:.17},{transform:'rotate(86deg)',opacity:0,offset:.2},{transform:'none',opacity:0,offset:.9},{transform:'none',opacity:1}],{duration:2200,easing:'ease-in'});anim(fx,[{opacity:0,transform:'scale(.4)'},{opacity:1,transform:'scale(1)',offset:.3},{opacity:1,transform:'scale(1.04)',offset:.75},{opacity:0,transform:'scale(1.12)'}],{duration:1600,delay:330})};
+const stageUp=()=>{const v=hov||trial,c=C[cat],w=find(cat,S.look[cat]),i=v||w;if(!busy)draw(v?{...S.look,[v.k]:v.id}:S.look);
+ $('h2',cap).textContent=i?i.name:`No ${c.one} on`;const p=$('p',cap),need=v&&!v.own?v.price-S.coins:0;
+ p.textContent=!i?'Pick one on the right':i===w&&i.own?'Wearing it now':i.own?'Click to wear':need>0?`${i.price.toLocaleString('en')} coins, you need ${need.toLocaleString('en')} more`:`${i.price.toLocaleString('en')} coins`;
+ const b=trial&&(!hov||hov===trial);act.style.display=b||(!hov&&w&&cat!=='skin')?'':'none';act.className='btn act'+(b?' p':'');act.textContent=b?(need>0?'Get coins':'Buy and wear'):'Take off';rep.title=cat==='emote'?'Play emote':'Play the effect';rep.style.display=(cat==='kill'||cat==='emote')&&i&&!hov?'':'none'};
+rep.onclick=()=>cat==='emote'?perform(S.look.emote):duel((trial||{id:S.look.kill}).id);
+act.onclick=()=>{if(!trial)return wear(find(cat,S.look[cat]));const i=trial;if(i.price>S.coins)return Velo.go('store','coins');const c=S.coins,o=pick(S.look);Velo.setCoins(c-i.price);have(i,true);trial=null;put({[i.k]:i.id});place(true);hop();say(`${i.name} is yours`,()=>{have(i,false);Velo.setCoins(S.coins+i.price);rowUp();put(o);place(true)})};
+/* S.owned (Set of 'cloak_abyss' keys) is shared with the Store; what you had from the start and headwear, which the Store does not sell, stay local */
+const have=(i,y,tell=true)=>{i.own=y;i.ord=y?-Date.now():i.o0;dirty(i);if(!y)looks.forEach(l=>{if(l[i.k]===i.id)l[i.k]=null});if(tell){S.owned??=new Set;S.owned[y?'add':'delete'](i.k+'_'+i.id)}};
+const pull=()=>{if(!S.owned)return;let n=0;K.forEach(k=>{if(k==='skin'||k==='head')return;C[k].it.forEach(i=>{const y=i.base||S.owned.has(k+'_'+i.id);if(y!==i.own){have(i,y,false);n++}})});if(n)rowUp()};
+const hop=()=>anim(q('.hop'),[{transform:'none'},{transform:'translateY(-16px)',offset:.4},{transform:'none'}],{duration:340});
+const say=(m,fn)=>{last?.remove();Velo.toast(m,fn&&'Undo',fn);last=$('#toasts').lastElementChild};
+const put=o=>Velo.setLook(o);
+const perform=id=>{if(id==='spin')pl.turn(pl.yaw+360,750);else anim(me.parentElement,[{transform:'none'},{transform:id==='jump'?'translateY(-56px)':'translateY(34px) scaleY(.8)'},{transform:'none'}],{duration:570})};
+const wear=i=>{const w=S.look[i.k]===i.id,o=pick(S.look);if(!i.own){trial=trial===i?null:i;hov=null;if(trial){hop();face();if(i.k==='kill')duel(i.id)}return sync()}
+ trial=null;if(w&&i.k==='skin')return hop(),sync();hov=null;put({[i.k]:w?null:i.id});if(i.k==='emote'){if(!w)perform(i.id)}else{hop();if(!w)face()}say(w?`${i.name} is off`:`Wearing ${i.name}`,()=>put(o))};
+/* swap everything mid-spin */
+const swap=(l,m)=>{const o=pick(S.look);trial=hov=null;busy=true;pl.turn(C[cat].yaw+360*Math.round((pl.yaw-C[cat].yaw)/360)+360,950);put(pick(l));setTimeout(()=>{busy=false;stageUp()},170);if(m)say(m,()=>swap(o))};
+/* wardrobe */
+const own=q('.own'),neu=q('.new'),shop=q('.shop'),none=q('.none'),tiles=new Map,cats=q('.cats');
+cats.innerHTML=K.map(k=>{
+ const n=symbols[k],svg=paths[n]?`<svg class="i" style="width:16px;height:16px" viewBox="0 0 24 24"><path d="${paths[n]}"/></svg>`:icon(n,16);
+ return `<button data-c="${k}">${svg}${C[k].l}<b class="num"></b></button>`;
+}).join('');
+cats.onkeydown=e=>{
+ const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-4,ArrowDown:4}[e.key];
+ if(!step)return;
+ e.preventDefault();
+ cats.children[(K.indexOf(e.target.dataset.c)+step+K.length)%K.length].focus();
+};
+const tile=i=>{let e=tiles.get(i);if(e)return e;const c=C[i.k];e=document.createElement('div');e._i=i;e.className=`it c-${i.k}`+(i.own?'':' buy');e.innerHTML=`<button class="go"><span class="art"></span><span class="ft"><span class="ell">${esc(i.name)}</span>${i.own?'':`<span class="pr num"><img data-a="coin" alt="Velo Coins">${i.price.toLocaleString('en')}</span>`}</span></button><button class="st">${icon('star')}</button>`;
+ const a=$('.art',e);if(samples[i.k]){a.classList.add('sample');a.innerHTML=sample(i.k,i.id)}else if(c.p){a.style.backgroundImage=`url("${A(c.p+i.id)}")`;if(i.k==='wings')a.style.backgroundSize='auto 118%';if(i.k==='aura')a.style.cssText+=';background-size:118%;background-position:50% 4%';if(i.k==='kill')a.style.cssText+=';background-size:auto 150%;background-position:50% 62%'}
+ else{const p=document.createElement('div');a.append(p);const h=i.k==='head';p.style.cssText=h?'position:absolute;left:0;right:0;top:86px;height:72px':'position:absolute;left:0;right:0;top:18px;height:151px';Velo.player(p,{skin:h?S.look.skin:i.id,u:h?8.4:4.7,yaw:h?-32:-26,drag:false});if(h){$$('.bd,.ar,.al,.lr,.ll',p).forEach(x=>x.remove());hat(p,i.id)}}
+ tiles.set(i,e);return e},dirty=i=>{tiles.get(i)?.remove();tiles.delete(i)};
+const hit=(i,s=query)=>i.name.toLowerCase().includes(s);
+const place=flip=>{const at=new Map;if(flip)$$('.it',r).forEach(e=>at.set(e._i,e.getBoundingClientRect()));const c=C[cat],l=c.it.filter(i=>hit(i)).sort((a,b)=>b.fav-a.fav||a.ord-b.ord),o=l.filter(i=>i.own),n=l.filter(i=>!i.own);
+ for(const g of[own,neu]){g.style.setProperty('--n',c.n);g.style.setProperty('--h',c.h+'px')}own.replaceChildren(...o.map(tile));neu.replaceChildren(...n.map(tile));own.style.display=o.length?'':'none';shop.style.display=n.length?'':'none';shop.style.marginTop=o.length?'':'0';
+ none.style.display=l.length?'none':'';if(!l.length){const x=K.filter(k=>k!==cat&&C[k].it.some(i=>hit(i)));none.innerHTML=`<h2>No ${c.l.toLowerCase()} called "${esc(query)}"</h2><div class="r">${x.length?x.map(k=>`<button class="btn" data-c="${k}">Show ${C[k].l.toLowerCase()}</button>`).join(''):'<button class="btn" data-k="clear">Clear search</button>'}</div>`}
+ K.forEach(k=>$(`[data-c=${k}] b`,cats).textContent=C[k].it.filter(i=>query?hit(i):i.own).length);
+ if(flip){const z=$('#win').getBoundingClientRect().width/1280;$$('.it',r).forEach(e=>{const a=at.get(e._i),b=e.getBoundingClientRect();if(!a)anim(e,[{opacity:0,transform:'scale(.92)'},{opacity:1,transform:'none'}],{duration:240});else if(a.x!==b.x||a.y!==b.y)anim(e,[{transform:`translate(${(a.x-b.x)/z}px,${(a.y-b.y)/z}px)`},{transform:'none'}],{duration:400})})}mark()};
+const mark=()=>{tiles.forEach((e,i)=>{const on=S.look[i.k]===i.id,g=e.firstChild,f=$('.ft',e);e.classList.toggle('on',on);e.classList.toggle('try',trial===i);e.classList.toggle('fav',i.fav);g.setAttribute('aria-pressed',on);g.title=on?(i.k==='skin'?'':'Take off'):i.own?'Wear':'Try on';$('.st',e).title=i.fav?'Remove from favourites':'Move to the front';$('.ck',f)?.remove();if(on)f.insertAdjacentHTML('beforeend',`<span class="ck">${icon('check')}</span>`)});$$('.lk',row).forEach(e=>e.classList.toggle('on',same(e._l,S.look)))};
+const sync=()=>{stageUp();mark()};
+const show=k=>{cat=k;hov=trial=null;clearTimeout(ht);$$('button',cats).forEach(b=>b.setAttribute('aria-pressed',b.classList.toggle('on',b.dataset.c===k)));stage.classList.toggle('duel',k==='kill');duel(null);q('.ward').scrollTop=0;place();stageUp();face(800);Velo.stagger($$('.it',r).slice(0,12),{y:16,d:22});const u=$('#locker-up .t');if(u)u.textContent=k==='skin'?'Upload skin':'Upload cloak'};
+const peek=(i,ms)=>{clearTimeout(ht);ht=setTimeout(()=>{if(hov===i)return;hov=i;stageUp();if(i){face();if(i.k==='kill')duel(i.id)}else duel(null)},ms)};
+let px,py;document.addEventListener('pointermove',e=>{px=e.clientX;py=e.clientY},true);
+const ward=q('.ward');ward.addEventListener('pointerover',e=>{if(e.clientX===px&&e.clientY===py)return;/* the page moved, not the mouse */const t=e.target.closest('.it');t?peek(t._i,60):peek(null,160)});ward.addEventListener('pointerleave',()=>peek(null,160));
+ward.addEventListener('focusin',e=>{if(e.target.matches('.go:focus-visible'))peek(e.target.parentElement._i,0)});ward.addEventListener('focusout',()=>peek(null,160));
+r.addEventListener('click',e=>{const c=e.target.closest('[data-c]');if(c)return show(c.dataset.c);const t=e.target.closest('.it');if(t){const i=t._i;if(e.target.closest('.st')){i.fav=!i.fav;place(true)}else{clearTimeout(ht);wear(i)}return}
+ const k=e.target.closest('[data-k]')?.dataset.k;if(k==='clear'){query='';$('#locker-search input').value='';place(true)}
+ if(k==='rnd'){const any=(l,p)=>Math.random()<p?l[Math.random()*l.length|0].id:null,o=k=>C[k].it.filter(i=>i.own&&i.id!==S.look[k]);swap({skin:any(o('skin'),1),cloak:any(o('cloak'),.9),wings:any(o('wings'),.5),aura:any(o('aura'),.8),kill:any(o('kill'),1),head:any(o('head'),.4)},'Random look on')}
+ if(k==='save'){const f=looks.find(l=>same(l,S.look));if(f)return anim([...row.children].find(e=>e._l===f),[{transform:'none'},{transform:'translateY(-8px)'},{transform:'none'}],{duration:300}),say(`Already saved as ${esc(f.name)}`);let n=looks.length+1;while(looks.some(l=>l.name==='Look '+n))n++;const l={...pick(S.look),name:'Look '+n};looks.push(l);rowUp();const x=row.lastElementChild;x.scrollIntoView({behavior:'smooth',inline:'end',block:'nearest'});anim(x,[{opacity:0,transform:'translateY(-40px) scale(1.15)'},{opacity:1,transform:'none'}],{duration:420});rename(x)}});
+/* saved looks */
+const row=q('.lrow'),looks=[{name:'Everyday',...pick(S.look)},{name:'Winter',skin:'white',cloak:'snow_globe',wings:'frost',aura:'frost',kill:'shatter',head:'santa_hat'},{name:'Nightfall',skin:'violet',cloak:'obsidian',wings:'shadowfang',aura:'soul',kill:'blackhole',head:null},{name:'Firebird',skin:'pumpkin',cloak:'wildfire',wings:'phoenix',aura:'lantern',kill:'jackpot',head:null}];
+const rename=e=>{const l=e._l,n=$('.nm',e),i=document.createElement('input');i.className='nm';i.value=l.name;i.maxLength=12;i.setAttribute('aria-label','Name of this look');n.replaceWith(i);i.focus({preventScroll:true});i.select();let d=false;const f=k=>{if(d)return;d=true;if(k&&i.value.trim())l.name=i.value.trim();n.textContent=l.name;i.replaceWith(n)};i.onblur=()=>f(1);i.onkeydown=x=>{x.stopPropagation();if(x.key==='Enter')f(1);if(x.key==='Escape')f(0)}};
+const rowUp=()=>{const old=new Map([...row.children].map(e=>[e._l,e.offsetLeft]));row.replaceChildren(...looks.map(l=>{const e=document.createElement('div');e._l=l;e.className='lk';e.innerHTML=`<button class="go" aria-label="Wear ${esc(l.name)}"></button><div class="fig"></div><span class="nm ell">${esc(l.name)}</span><button class="more" title="More">${icon('more')}</button>`;const p=Velo.player($('.fig',e),{...l,aura:null,u:2.6,yaw:-24,drag:false});hat(e,l.head);e.onpointerenter=()=>p.turn(156,500);e.onpointerleave=()=>p.turn(-24,500);
+ $('.go',e).onclick=()=>same(l,S.look)?hop():swap(l,`${esc(l.name)} is on`);$('.more',e).onclick=x=>Velo.menu(x.currentTarget,[{label:'Rename',icon:'edit',on:()=>rename(e)},{label:'Replace with what I wear',icon:'refresh',on:()=>{const o={...l};Object.assign(l,pick(S.look));rowUp();say(`${esc(l.name)} updated`,()=>{Object.assign(l,o);rowUp()})}},'-',{label:'Delete',icon:'trash',bad:true,on:()=>{const n=looks.indexOf(l);looks.splice(n,1);rowUp();say(`${esc(l.name)} deleted`,()=>{looks.splice(n,0,l);rowUp()})}}]);return e}));
+ [...row.children].forEach(e=>{const a=old.get(e._l);if(a!==undefined&&a!==e.offsetLeft)anim(e,[{transform:`translateX(${a-e.offsetLeft}px)`},{transform:'none'}])});mark()};
+row.addEventListener('wheel',e=>{row.scrollLeft+=e.deltaY},{passive:true});
+/* Home wears the headwear too */
+let skin=S.look.skin;Velo.on('look',l=>{if(l.skin!==skin){skin=l.skin;C.head.it.forEach(dirty);if(cat==='head')place()}const h=$('#hp');if(h){hat(h,l.head);const n=$('#s-home .nt');if(n)n.style.marginTop=l.head?'-56px':''}trial=null;sync()});
+const upload=()=>{const sk=cat==='skin',m=Velo.modal(`<div id="locker-dlg" class="r" style="gap:22px;align-items:stretch"><button class="drop" ${sk?'style="height:170px"':''}><span class="c" style="align-items:center;gap:8px;font-weight:500">${icon('image',26)}Choose image</span></button><div class="c" style="flex:1;gap:12px"><h2>${sk?'Upload a skin':'Upload a cloak'}</h2><p class="mute">${sk?'A 64 x 64 skin file (PNG).':'Tall images fit best. The middle is used if yours is wider.'}</p><label class="in"><input maxlength="16" placeholder="Name" aria-label="Name"></label><span class="sp"></span><div class="r" style="justify-content:flex-end"><button class="btn g" data-close>Cancel</button><button class="btn p" disabled>${sk?'Wear skin':'Wear cloak'}</button></div></div></div><input type="file" accept="image/png,image/jpeg,image/webp" hidden>`,{width:520}),d=$('.drop',m.el),f=$('[type=file]',m.el),ok=$('.btn.p',m.el),nm=$('.in input',m.el),msg=$('p',m.el);let url;
+ const load=x=>{if(!x||!x.type.startsWith('image/'))return;const u=URL.createObjectURL(x),im=new Image;im.onload=()=>{if(sk&&(im.width!==64||im.height!==64)){msg.textContent=`This image is ${im.width} x ${im.height}. A skin has to be 64 x 64.`;return}const c=document.createElement('canvas'),g=c.getContext('2d');if(sk){c.width=c.height=64;g.drawImage(im,0,0)}else{c.width=240;c.height=384;const s=Math.max(240/im.width,384/im.height);g.drawImage(im,120-im.width*s/2,192-im.height*s/2,im.width*s,im.height*s)}url=c.toDataURL('image/png');URL.revokeObjectURL(u);d.style.backgroundImage=`url("${url}")`;if(sk)d.style.imageRendering='pixelated';d.classList.add('has');ok.disabled=false;if(!nm.value)nm.value=x.name.replace(/\.\w+$/,'').slice(0,16)};im.onerror=()=>msg.textContent='This file could not be read as an image.';im.src=u};
+ d.onclick=()=>f.click();f.onchange=()=>load(f.files[0]);d.ondragover=e=>{e.preventDefault();d.classList.add('over')};d.ondragleave=()=>d.classList.remove('over');d.ondrop=e=>{e.preventDefault();d.classList.remove('over');load(e.dataTransfer.files[0])};
+ ok.onclick=()=>{const k=sk?'skin':'cloak',i={k,id:'own'+Date.now(),name:nm.value.trim()||(sk?'My skin':'My cloak'),price:0,own:true,base:true,fav:false,ord:-Date.now()};window.ASSETS[k+'_'+i.id]=url;C[k].it.push(i);if(!sk)names[i.id]=esc(i.name);m.close();if(cat!==k)show(k);query='';$('#locker-search input').value='';place(true);wear(i)}};
+rowUp();T.close=()=>{clearTimeout(ht);trial=hov=null;duel(null);last?.remove()};
+T.open=(slot,arg)=>{query='';pull();$('input',slot).oninput=e=>{query=e.target.value.trim().toLowerCase();ward.scrollTop=0;place(true)};$('#locker-up',slot).onclick=upload;let k=C[arg]?arg:K.find(k=>find(k,arg))||cat;pl.set({yaw:C[k].yaw-180});drawn='';show(k)}},
+enter(root,arg,slot){this.open(slot,arg)},
+leave(){this.close()}})</script>
+</section>

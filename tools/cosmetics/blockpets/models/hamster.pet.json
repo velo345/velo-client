@@ -1,0 +1,25 @@
+{
+	"id": "hamster",
+	"name": "Peanut the Hamster",
+	"kind": "walk",
+	"gait": "walk",
+	"scale": 0.6,
+	"leg": 1,
+	"stride": 40,
+	"steps": 6,
+	"wag": 6,
+	"nod": 10,
+	"accent": "#f2a94e",
+	"follow": [
+		15,
+		0,
+		-16
+	],
+	"perch": [
+		6.7,
+		24,
+		-0.4
+	],
+	"price": 1900,
+	"description": "A round block hamster with stuffed cheeks and tiny pink feet. Scurries after you as fast as its legs allow and naps in a ball on your shoulder."
+}

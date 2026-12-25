@@ -1,6 +1,7 @@
 package net.veloclient.launcher.data;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import com.google.gson.GsonBuilder;
 
 import javax.imageio.ImageIO;
@@ -304,21 +305,16 @@ public final class CapeLibrary {
 
 	public static Optional<String> equippedCapeId() {
 		Path file = VeloPaths.accountConfig(EQUIP_STATE_FILE);
-		if (!Files.exists(file)) {
-			return Optional.empty();
-		}
-		try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-			EquipState state = GSON.fromJson(reader, EquipState.class);
-			return state == null ? Optional.empty() : Optional.ofNullable(state.equippedCapeId);
-		} catch (IOException e) {
-			return Optional.empty();
-		}
+		// shared with a running game: a file it's writing right now is read again, not taken as "no cloak"
+		JsonObject o = LockerFiles.readObject(file);
+		return o.has("equippedCapeId") && o.get("equippedCapeId").isJsonPrimitive() ? Optional.of(o.get("equippedCapeId").getAsString()) : Optional.empty();
 	}
 
 	/** Runs after the equipped cape changed (the Locker keeps the worn loadout in step with it). */
 	public static final java.util.List<Runnable> EQUIP_LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
 
 	public static void equip(String capeId) {
+		LockerFiles.requestShow(capeId == null ? null : "cape");
 		saveEquipState(capeId);
 	}
 
@@ -329,8 +325,8 @@ public final class CapeLibrary {
 	private static void saveEquipState(String capeId) {
 		VeloPaths.ensureDirectories();
 		Path file = VeloPaths.accountConfig(EQUIP_STATE_FILE);
-		try (var writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-			GSON.toJson(new EquipState(capeId), writer);
+		try {
+			LockerFiles.write(file, GSON.toJson(new EquipState(capeId)));
 		} catch (IOException e) {
 			throw new RuntimeException("Failed to save cloak equip state", e);
 		}

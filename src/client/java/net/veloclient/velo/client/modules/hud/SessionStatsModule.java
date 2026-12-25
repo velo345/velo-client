@@ -16,12 +16,14 @@ import net.veloclient.velo.client.util.ModuleProfiler;
  * watching for the vanilla death screen opening - never reported anywhere,
  * purely a personal log (design spec section 6.2).
  */
-public final class SessionStatsModule extends AbstractModule implements HudModule {
+public final class SessionStatsModule extends AbstractModule implements HudModule, net.veloclient.velo.client.hud.Plated {
 
 	private final HudPosition position = new HudPosition(0.02f, 0.31f);
 	private int deaths;
 	private long sessionStartMillis;
 	private boolean wasDeathScreenOpen;
+	private long shownSeconds = Long.MIN_VALUE;
+	private String shownTime;
 
 	public SessionStatsModule() {
 		super("session-stats", "Session Stats", "Tracks deaths and time played this session, locally only.",
@@ -63,7 +65,11 @@ public final class SessionStatsModule extends AbstractModule implements HudModul
 	public void render(DrawContext context, int x, int y, float tickDelta) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		long elapsedSeconds = (System.currentTimeMillis() - sessionStartMillis) / 1000;
-		String time = String.format("%02d:%02d:%02d", elapsedSeconds / 3600, (elapsedSeconds / 60) % 60, elapsedSeconds % 60);
+		if (elapsedSeconds != shownSeconds) {
+			shownSeconds = elapsedSeconds;
+			shownTime = String.format("%02d:%02d:%02d", elapsedSeconds / 3600, (elapsedSeconds / 60) % 60, elapsedSeconds % 60);
+		}
+		String time = shownTime;
 		int lineHeight = client.textRenderer.fontHeight + 1;
 		net.veloclient.velo.client.hud.HudLook.draw(context, "Session: " + time, x, y, 0xFFFFFFFF);
 		net.veloclient.velo.client.hud.HudLook.draw(context, "Deaths: " + deaths, x, y + lineHeight, 0xFFFFFFFF);

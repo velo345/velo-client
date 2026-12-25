@@ -105,7 +105,22 @@ public final class VeloKeybindsScreen extends VeloWindow {
 		client.execute(() -> client.setScreen(new VeloKeybindsScreen(parent)));
 	}
 
+	/** Draws list and keyboard once on the loading screen, so opening Keybinds the first time doesn't stall. */
+	public static void warm(java.util.function.Consumer<Screen> draw) {
+		boolean before = mapView;
+		for (boolean map : new boolean[] {false, true}) {
+			mapView = map;
+			draw.accept(new VeloKeybindsScreen(null));
+		}
+		mapView = before;
+	}
+
 	/** Dev-only (screenshot tour): open the list on Movement and Gameplay. */
+	public void keyboardForTour(String keyId, boolean setup) {
+		mapView = true;
+		map.tour(keyId, setup);
+	}
+
 	public static void expandForTour() {
 		mapView = false;
 		EXPANDED.add("minecraft:movement");
@@ -131,9 +146,7 @@ public final class VeloKeybindsScreen extends VeloWindow {
 			scrollTarget = 0;
 		});
 		addDrawableChild(search);
-		// focused right away: type to find an action or a key
-		setFocused(search);
-		search.setFocused(true);
+		// not focused yet, so the box says what it searches; typing anywhere starts in it (see charTyped)
 	}
 
 	private static Identifier icon(String categoryId) {
@@ -164,15 +177,27 @@ public final class VeloKeybindsScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected boolean headerSearch() {
+		return false;
+	}
+
+	// drawn inside the window's content transform, so it moves and holds with the page
+	@Override
+	protected void renderOverlayLayer(DrawContext context, int mouseX, int mouseY, float delta) {
 		hits.clear();
 		stepScroll();
 		int x = contentX();
 		int y = contentY();
 		int width = contentWidth();
 		List<KeyBinding> all = BindingAccess.all();
-		int conflictCount = (int) all.stream().filter(b -> !BindingAccess.conflicts(b).isEmpty()).count();
+		// Once a frame: with a few hundred binds, asking each one again and again made this page stutter.
+		java.util.Set<KeyBinding> conflicting = new java.util.HashSet<>();
+		for (KeyBinding binding : all) {
+			if (!BindingAccess.conflicts(binding).isEmpty()) {
+				conflicting.add(binding);
+			}
+		}
+		int conflictCount = conflicting.size();
 
 		// Top bar: search, keyboard/list, conflicts, reset all, vanilla view.
 		// Right to left: Vanilla view, Reset all, Conflicts; Keyboard / List right after the search box.
@@ -207,7 +232,7 @@ public final class VeloKeybindsScreen extends VeloWindow {
 				conflictsOnly ? 3 : 0, mouseX, mouseY, () -> {
 					if (mapView) {
 						// Jump to the next key two actions fight over.
-						all.stream().filter(b -> !BindingAccess.conflicts(b).isEmpty()).findFirst()
+						all.stream().filter(conflicting::contains).findFirst()
 								.ifPresent(b -> map.select(BindingAccess.keyId(b)));
 						return;
 					}
@@ -271,7 +296,7 @@ public final class VeloKeybindsScreen extends VeloWindow {
 				if (!BindingAccess.categoryId(binding).equals(id)) {
 					continue;
 				}
-				boolean conflict = !BindingAccess.conflicts(binding).isEmpty();
+				boolean conflict = conflicting.contains(binding);
 				if (conflict) {
 					groupConflicts++;
 				}
@@ -452,20 +477,30 @@ public final class VeloKeybindsScreen extends VeloWindow {
 		return listening != null || System.nanoTime() < swallowCharsUntil;
 	}
 
+	private void typeToSearch() {
+		if (search != null && !search.isFocused() && !swallowChar()) {
+			setFocused(search);
+			search.setFocused(true);
+		}
+	}
+
 	//? if <26.1 {
 	@Override
 	public boolean charTyped(net.minecraft.client.input.CharInput input) {
+		typeToSearch();
 		return swallowChar() || super.charTyped(input);
 	}
 	//?} else {
 	/*@Override
 	public boolean charTyped(net.minecraft.client.input.CharacterEvent input) {
+		typeToSearch();
 		return swallowChar() || super.charTyped(input);
 	}
 	*///?}
 
 	@Override
 	public boolean keyPressed(net.minecraft.client.input.KeyInput input) {
+		map.observeKey(input.key());
 		if (listening != null) {
 			KeyBinding binding = listening;
 			listening = null;
@@ -486,6 +521,9 @@ public final class VeloKeybindsScreen extends VeloWindow {
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		if (mapView) {
+			map.observeButton(click.button());
+		}
 		if (listening != null) {
 			KeyBinding binding = listening;
 			listening = null;

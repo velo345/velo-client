@@ -59,7 +59,7 @@ final class Assets {
 			JsonObject manifest = JsonParser.parseString(Net.get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json", 4 << 20).text()).getAsJsonObject();
 			String latest = manifest.getAsJsonObject("latest").get("release").getAsString();
 			Path target = root.resolve(latest);
-			if (!Files.exists(target.resolve(".done3"))) {
+			if (!Files.exists(target.resolve(".done4"))) {
 				String url = null;
 				for (JsonElement v : manifest.getAsJsonArray("versions")) {
 					if (v.getAsJsonObject().get("id").getAsString().equals(latest)) {
@@ -69,14 +69,14 @@ final class Assets {
 				JsonObject meta = JsonParser.parseString(Net.get(url, 4 << 20).text()).getAsJsonObject();
 				String jar = meta.getAsJsonObject("downloads").getAsJsonObject("client").get("url").getAsString();
 				extract(jar, target);
-				Files.writeString(target.resolve(".done3"), latest);
+				Files.writeString(target.resolve(".done4"), latest);
 			}
 			use(target, latest);
 		} catch (Exception e) {
 			System.out.println("[library] assets update failed: " + e);
 			if (dir == null) {
 				try (var list = Files.list(root)) {
-					list.filter(p -> Files.exists(p.resolve(".done3"))).sorted().reduce((a, b) -> b).ifPresent(p -> use(p, p.getFileName().toString()));
+					list.filter(p -> Files.exists(p.resolve(".done4"))).sorted().reduce((a, b) -> b).ifPresent(p -> use(p, p.getFileName().toString()));
 				} catch (IOException ignored) {
 					// stays unavailable
 				}
@@ -95,7 +95,7 @@ final class Assets {
 				String k = e.getKey();
 				if ((k.startsWith("item.minecraft.") || k.startsWith("block.minecraft.")) && k.indexOf('.', k.indexOf("minecraft.") + 10) < 0) {
 					String id = k.substring(k.indexOf("minecraft.") + 10);
-					if (Files.exists(target.resolve("items/" + id + ".json")) || Files.exists(target.resolve("models/item/" + id + ".json"))) {
+					if (!id.equals("air") && (Files.exists(target.resolve("items/" + id + ".json")) || Files.exists(target.resolve("models/item/" + id + ".json")))) {
 						n.putIfAbsent(id, e.getValue().getAsString());
 					}
 				}
@@ -106,7 +106,7 @@ final class Assets {
 		}
 	}
 
-	/** Only what the Library needs: item/block textures and models, font, default skins, the language file. */
+	/** Only what the Library needs: item/block textures and models, entity textures (special item icons, skins), font, the language file. */
 	private static void extract(String jarUrl, Path target) throws IOException, InterruptedException {
 		Files.createDirectories(target);
 		HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build();
@@ -126,7 +126,7 @@ final class Assets {
 				String rel = n.substring("assets/minecraft/".length());
 				boolean want = rel.startsWith("items/") || rel.startsWith("textures/item/") || rel.startsWith("textures/block/") || rel.startsWith("models/item/")
 						|| rel.startsWith("models/block/") || rel.equals("textures/font/ascii.png") || rel.equals("lang/en_us.json")
-						|| rel.startsWith("textures/entity/player/") || rel.startsWith("textures/entity/banner/") || rel.startsWith("textures/gui/sprites/hud/");
+						|| rel.startsWith("textures/entity/") || rel.startsWith("textures/gui/sprites/hud/");
 				if (!want || rel.contains("..")) {
 					continue;
 				}
@@ -287,6 +287,17 @@ final class Assets {
 	private static String firstModel(JsonElement e) {
 		if (e.isJsonObject()) {
 			JsonObject o = e.getAsJsonObject();
+			if (o.has("property") && "minecraft:display_context".equals(o.get("property").getAsString()) && o.has("cases") && o.get("cases").isJsonArray()) {
+				for (JsonElement c : o.getAsJsonArray("cases")) {
+					JsonElement when = c.isJsonObject() ? c.getAsJsonObject().get("when") : null;
+					if (when != null && when.toString().contains("\"gui\"") && c.getAsJsonObject().has("model")) {
+						String r = firstModel(c.getAsJsonObject().get("model"));
+						if (r != null) {
+							return r;
+						}
+					}
+				}
+			}
 			if (o.has("model") && o.get("model").isJsonPrimitive() && "minecraft:model".equals(o.has("type") ? o.get("type").getAsString() : "minecraft:model")) {
 				return o.get("model").getAsString();
 			}
@@ -318,6 +329,10 @@ final class Assets {
 	}
 
 	BufferedImage icon(String id, int size) {
+		BufferedImage special = SpecialIcons.render(this, id, size);
+		if (special != null) {
+			return special;
+		}
 		String ref = modelRef(id);
 		JsonObject m = model(ref);
 		if (ref.startsWith("block/") && m != null && !m.has("textures") && !m.has("parent")) {

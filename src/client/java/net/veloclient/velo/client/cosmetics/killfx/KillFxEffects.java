@@ -49,7 +49,17 @@ public final class KillFxEffects {
 		/** Three katana slashes cross in a flash and the body bursts into cherry blossoms. */
 		KATANA,
 		/** 7-7-7 pops up and a fountain of coins rains down. */
-		JACKPOT
+		JACKPOT,
+		/** The body breaks into chunky cubes that burst apart, bounce over the ground and blink out. */
+		VOXELBREAK,
+		/** Three block pieces drop into place on the spot, the rows flash and clear one by one. */
+		LINECLEAR,
+		/** A cube charges, shoots up on a dotted trail and bursts into a square of cubes. */
+		CUBEROCKET,
+		/** A blocky "GG" spins up out of the ground, swings to a stop and comes apart square by square. */
+		GG,
+		/** The body's cubes are pulled in a spiral into one spinning cube, which squeezes and pops into eight. */
+		VORTEX
 	}
 
 	private static final float TAU = (float) (Math.PI * 2);
@@ -74,6 +84,11 @@ public final class KillFxEffects {
 			case "shadow" -> Kind.SHADOW;
 			case "katana" -> Kind.KATANA;
 			case "jackpot" -> Kind.JACKPOT;
+			case "voxelbreak" -> Kind.VOXELBREAK;
+			case "lineclear" -> Kind.LINECLEAR;
+			case "cuberocket" -> Kind.CUBEROCKET;
+			case "gg" -> Kind.GG;
+			case "vortex" -> Kind.VORTEX;
 			default -> null;
 		};
 	}
@@ -101,6 +116,11 @@ public final class KillFxEffects {
 			case SHADOW -> new int[] {0x2A1638, 0xFF2A4A};
 			case KATANA -> new int[] {0xFFFFFF, 0xFF7FB3};
 			case JACKPOT -> new int[] {0xFFF1A8, 0xFFB52E};
+			case VOXELBREAK -> new int[] {0xDFFFF4, 0x25C7A0};
+			case LINECLEAR -> new int[] {0x35D6F2, 0xA85CF0};
+			case CUBEROCKET -> new int[] {0xFFE86B, 0xFF4FA0};
+			case GG -> new int[] {0xFFF27A, 0xFFA21F};
+			case VORTEX -> new int[] {0xD7B8FF, 0x6A35E8};
 		};
 	}
 
@@ -113,7 +133,9 @@ public final class KillFxEffects {
 	public static float duration(Kind kind) {
 		return switch (kind) {
 			case PHOENIX, REAPER, SUPERNOVA, GRAVE, TORNADO -> 2.6f;
-			case BLACKHOLE -> 2.4f;
+			case BLACKHOLE, GG -> 2.4f;
+			case LINECLEAR, VORTEX -> 2.3f;
+			case CUBEROCKET -> 2.1f;
 			default -> 2.2f;
 		};
 	}
@@ -124,6 +146,8 @@ public final class KillFxEffects {
 			case PHOENIX -> new float[] {2.7f, 1.55f};
 			case SUPERNOVA, TORNADO -> new float[] {1.6f, 1.3f};
 			case JACKPOT, GRAVE -> new float[] {1.4f, 1f};
+			case CUBEROCKET -> new float[] {1.9f, 1.3f};
+			case VOXELBREAK, LINECLEAR, GG, VORTEX -> new float[] {1.2f, 1f};
 			default -> new float[] {1.6f, 1f};
 		};
 	}
@@ -138,6 +162,10 @@ public final class KillFxEffects {
 			case REAPER -> 0.6f;
 			case PHOENIX -> 1.6f;
 			case GRAVE -> 1.2f;
+			case VOXELBREAK -> 0.45f;
+			case LINECLEAR -> 0.68f;
+			case CUBEROCKET, VORTEX -> 0.95f;
+			case GG -> 0.9f;
 			default -> 1.0f;
 		};
 	}
@@ -187,6 +215,11 @@ public final class KillFxEffects {
 		float gravity;
 		float drag;
 		boolean bounce;
+		/** The voxel effects' cubes: tipped by this much, still until {@code hold}, where between the two colours, which piece. */
+		float tilt;
+		float hold;
+		float tone;
+		int pick;
 	}
 
 	/** Particle roles. */
@@ -208,6 +241,7 @@ public final class KillFxEffects {
 	private static final int DARK = 16;
 	private static final int PETAL_BIT = 17;
 	private static final int COIN_BIT = 18;
+	private static final int VOXEL = 19;
 
 	/** One playing kill effect. Not thread-safe - one thread updates and draws it. */
 	public static final class Burst {
@@ -325,6 +359,37 @@ public final class KillFxEffects {
 		}
 
 		private void move(P p, float t) {
+			if (p.role == VOXEL) {
+				if (p.age < p.hold) {
+					return;
+				}
+				p.vy -= p.gravity * t;
+				p.x += p.vx * t;
+				p.y += p.vy * t;
+				p.z += p.vz * t;
+				if (p.y <= p.size && p.vy < 0) {
+					p.y = p.size;
+					if (p.vy > -1.4f) {
+						// Lying still: slid to a stop, flat on a side.
+						p.vy = 0;
+						float k = Math.max(0, 1 - 9 * t);
+						p.vx *= k;
+						p.vz *= k;
+						p.spin *= k;
+						float flat = Math.round(p.tilt / (TAU / 4)) * (TAU / 4);
+						p.tilt += (flat - p.tilt) * Math.min(1, 14 * t);
+					} else {
+						p.vy = -p.vy * 0.42f;
+						p.vx *= 0.5f;
+						p.vz *= 0.5f;
+						p.spin *= 0.5f;
+					}
+				} else {
+					p.tilt += p.spin * 0.8f * t;
+				}
+				p.rot += p.spin * t;
+				return;
+			}
 			if (p.role == INFALL) {
 				// Pulled into the middle (1 block up), faster as it gets closer, swirling round.
 				float dx = -p.x;
@@ -765,6 +830,14 @@ public final class KillFxEffects {
 						sparks(40, 1.2f, 4f, 1f);
 					}
 				}
+				case VOXELBREAK -> {
+					if (at(0)) {
+						breakBody();
+					}
+				}
+				case LINECLEAR -> lineClearCrumbs();
+				case CUBEROCKET, GG, VORTEX -> {
+				}
 			}
 		}
 
@@ -813,10 +886,17 @@ public final class KillFxEffects {
 				case SHADOW -> drawShadow(s, out);
 				case KATANA -> drawKatana(s, out);
 				case JACKPOT -> drawJackpot(s, out);
+				case VOXELBREAK -> {
+				}
+				case LINECLEAR -> drawLineClear(s, out);
+				case CUBEROCKET -> drawCubeRocket(s, out);
+				case GG -> drawGg(s, out);
+				case VORTEX -> drawVortex(s, out);
 			}
 			for (P p : particles) {
 				drawParticle(p, s, out);
 			}
+			drawVoxels(out);
 		}
 
 		private void drawParticle(P p, Settings s, Out out) {
@@ -893,6 +973,16 @@ public final class KillFxEffects {
 					float flip = Math.abs(cos(p.age * p.spin));
 					int c = mix(color(s, 1f, p.seed), color(s, 0f, p.seed), flip * 0.5f);
 					card(out, p.x, p.y, p.z, p.size * 2 * Math.max(0.12f, flip), p.size * 2, 0, AuraEffects.cell(COIN), c, fade);
+				}
+				case VOXEL -> {
+					if (shows(p.age, p.life, 0.3f)) {
+						// Drawn in a little before it flies, flashing white as it goes.
+						float k = p.age < p.hold ? ease(p.age / p.hold) * 0.14f : 0;
+						int c = kind == Kind.LINECLEAR ? pieceColor(s, p.pick) : color(s, p.tone, p.seed);
+						c = mix(c, 0xFFFFFF, p.hold > 0 ? clamp01(1 - Math.abs(p.age - p.hold) * 7) * 0.85f : 0);
+						float half = p.size * (p.age > p.life - 0.3f ? 0.8f : 1);
+						voxel(out, p.x * (1 - k), 0.9f + (p.y - 0.9f) * (1 - k), p.z * (1 - k), half, half, half, p.rot, p.tilt, c);
+					}
 				}
 				default -> {
 				}
@@ -1628,6 +1718,361 @@ public final class KillFxEffects {
 				out.sprite(x, y, z, 0.5f * pop, gold, 0.25f * a, GLOW);
 			}
 			out.sprite(0, 0.03f, 0, 1.8f, gold, 0.3f * clamp01(time * 3) * (1 - leave), DISC);
+		}
+
+		// ---- The voxel effects: Voxel Break, Line Clear, Block Rocket, GG, Cube Vortex ----
+		// Real little boxes (the voxel auras' cube), nothing else: crisp, they blink out instead of fading.
+
+		/** A cube of the body: four pixels of a skin. */
+		private static final float BODY_CUBE = 0.225f;
+		/** Line Clear: a cell of its field, which piece each cell of its three rows (bottom first) belongs to and the pieces' own colours. */
+		private static final float LINE_CELL = 0.3f;
+		private static final int[] LINE_PIECE = {0, 0, 0, 1, 0, 2, 1, 1, 2, 2, 2, 1};
+		private static final int[] LINE_COLORS = {0x35D6F2, 0xF7D038, 0xA85CF0};
+		/** When the first piece lands and how much later each next one; when the bottom row clears and each next one. */
+		private static final float LINE_LAND = 0.26f;
+		private static final float LINE_GAP = 0.2f;
+		private static final float LINE_CLEAR = 0.94f;
+		private static final float LINE_STEP = 0.26f;
+		/** Block Rocket: when it bursts, and how high. */
+		private static final float ROCKET_BURST = 0.6f;
+		private static final float ROCKET_TOP = 2.7f;
+		/** GG: a pixel of the letters, and a G's five rows (five bits each, the left column highest). */
+		private static final float GG_PIXEL = 0.1f;
+		private static final int[] GG_ROWS = {0x0F, 0x10, 0x17, 0x11, 0x0E};
+		/** Cube Vortex: when the middle cube pops. */
+		private static final float VORTEX_POP = 1.58f;
+
+		/** This frame's boxes (eight numbers and a colour each), kept until {@link #drawVoxels}. */
+		private static final int VOXELS = 128;
+		private final float[] voxels = new float[VOXELS * 8];
+		private final int[] voxelColors = new int[VOXELS];
+		private final float[] voxelFar = new float[VOXELS];
+		private final int[] voxelOrder = new int[VOXELS];
+		private int voxelCount;
+		/** Where the viewer is, from the victim's feet - once {@link #viewer} told. */
+		private float viewX;
+		private float viewY;
+		private float viewZ;
+		private boolean viewed;
+
+		/** Where the viewer is now, from the victim's feet (blocks): the voxel effects' boxes are drawn far to near from there. */
+		public void viewer(double x, double y, double z) {
+			viewX = (float) x;
+			viewY = (float) y;
+			viewZ = (float) z;
+			viewed = true;
+		}
+
+		private void voxel(Out out, float x, float y, float z, float hx, float hy, float hz, float yaw, float tilt, int rgb) {
+			if (voxelCount >= VOXELS || hx <= 0.002f || hy <= 0.002f) {
+				return;
+			}
+			int o = voxelCount * 8;
+			voxels[o] = x;
+			voxels[o + 1] = y;
+			voxels[o + 2] = z;
+			voxels[o + 3] = hx;
+			voxels[o + 4] = hy;
+			voxels[o + 5] = hz;
+			voxels[o + 6] = yaw;
+			voxels[o + 7] = tilt;
+			voxelColors[voxelCount] = rgb;
+			voxelCount++;
+		}
+
+		/**
+		 * Draws the frame's boxes, the farthest first: nothing here writes depth, so a box next to another (the letters'
+		 * squares, the rows' blocks) must come after the one behind it. Far is measured from the viewer, or about where one stood.
+		 */
+		private void drawVoxels(Out out) {
+			for (int i = 0; i < voxelCount; i++) {
+				float dx = voxels[i * 8] - (viewed ? viewX : faceX * 6);
+				float dy = voxels[i * 8 + 1] - (viewed ? viewY : 1.7f);
+				float dz = voxels[i * 8 + 2] - (viewed ? viewZ : faceZ * 6);
+				float far = dx * dx + dy * dy + dz * dz;
+				int k = i;
+				while (k > 0 && voxelFar[k - 1] < far) {
+					voxelFar[k] = voxelFar[k - 1];
+					voxelOrder[k] = voxelOrder[k - 1];
+					k--;
+				}
+				voxelFar[k] = far;
+				voxelOrder[k] = i;
+			}
+			for (int i = 0; i < voxelCount; i++) {
+				int o = voxelOrder[i] * 8;
+				AuraEffects.Emitter.cube(out, voxels[o], voxels[o + 1], voxels[o + 2], voxels[o + 3], voxels[o + 4], voxels[o + 5], voxels[o + 6], voxels[o + 7], BLOCK,
+						voxelColors[voxelOrder[i]], 1f);
+			}
+			voxelCount = 0;
+		}
+
+		/** Crisp vanishing: shown until {@code end}, on and off through the last {@code length} seconds. */
+		private static boolean shows(float t, float end, float length) {
+			return t < end && (t < end - length || (int) ((end - t) * 24) % 2 == 1);
+		}
+
+		/** The turn that makes a box face the viewer. */
+		private float faceYaw() {
+			return (float) Math.atan2(faceX, faceZ);
+		}
+
+		/**
+		 * The victim as 26 cubes: {across, up, towards the viewer, part (0 head, 1 body and arms, 2 legs)} of cube
+		 * {@code i} - two legs and the body three cubes high, an arm each side, a head of eight.
+		 */
+		private static float[] bodyCube(int i) {
+			float u = BODY_CUBE;
+			if (i < 6) {
+				return new float[] {(i % 2 - 0.5f) * u, (i / 2 + 0.5f) * u, 0f, 2f};
+			}
+			if (i < 12) {
+				return new float[] {((i - 6) % 2 - 0.5f) * u, ((i - 6) / 2 + 3.5f) * u, 0f, 1f};
+			}
+			if (i < 18) {
+				return new float[] {((i - 12) % 2 * 3 - 1.5f) * u, ((i - 12) / 2 + 3.5f) * u, 0f, 1f};
+			}
+			int j = i - 18;
+			return new float[] {(j % 2 - 0.5f) * u, (j / 4 + 6.5f) * u, (j / 2 % 2 - 0.5f) * u, 0f};
+		}
+
+		/** Voxel Break: the body's cubes, held a moment, then thrown apart - and a few crumbs. */
+		private void breakBody() {
+			float yaw = faceYaw();
+			for (int i = 0; i < 26; i++) {
+				float[] b = bodyCube(i);
+				P p = add(faceZ * b[0] + faceX * b[2], b[1], -faceX * b[0] + faceZ * b[2], rnd(1.5f, 2.1f), BODY_CUBE / 2, VOXEL);
+				p.hold = 0.16f;
+				p.tone = b[3] * 0.5f;
+				p.rot = yaw;
+				float d = Math.max(0.12f, (float) Math.sqrt(p.x * p.x + p.z * p.z));
+				float v = rnd(0.4f, 1f);
+				float a = rnd(0, TAU);
+				float w = rnd(0.2f, 0.7f);
+				p.vx = p.x / d * v + cos(a) * w;
+				p.vz = p.z / d * v + sin(a) * w;
+				p.vy = rnd(2.2f, 4f) + (p.y - 0.9f) * 1.3f;
+				p.gravity = 15f;
+				p.spin = rnd(-9, 9);
+			}
+			for (int k = 0; k < 12; k++) {
+				float a = rnd(0, TAU);
+				P p = add(rnd(-0.2f, 0.2f), rnd(0.3f, 1.6f), rnd(-0.2f, 0.2f), rnd(0.9f, 1.5f), 0.04f, VOXEL);
+				p.hold = 0.16f;
+				p.tone = rnd(0, 1);
+				float v = rnd(0.9f, 2.1f);
+				p.vx = cos(a) * v;
+				p.vz = sin(a) * v;
+				p.vy = rnd(2.5f, 5f);
+				p.gravity = 15f;
+				p.spin = rnd(-12, 12);
+				p.rot = rnd(0, TAU);
+			}
+		}
+
+		/** A Line Clear piece's colour: its own, or a shade of the chosen one. */
+		private int pieceColor(Settings s, int piece) {
+			return s.color() == 0 ? LINE_COLORS[piece] : color(s, piece * 0.5f, piece * 0.31f);
+		}
+
+		/** Line Clear's loose bits: dust each side as a piece lands, a crumb from every block of a clearing row. */
+		private void lineClearCrumbs() {
+			float rx = faceZ;
+			float rz = -faceX;
+			for (int k = 0; k < 3; k++) {
+				if (at(LINE_LAND + k * LINE_GAP)) {
+					for (int side = -1; side <= 1; side += 2) {
+						for (int n = 0; n < 2; n++) {
+							P p = add(rx * side * 0.62f, 0.05f, rz * side * 0.62f, rnd(0.4f, 0.55f), 0.03f, VOXEL);
+							float v = side * rnd(0.8f, 2f);
+							p.vx = rx * v + faceX * rnd(-0.5f, 0.5f);
+							p.vz = rz * v + faceZ * rnd(-0.5f, 0.5f);
+							p.vy = rnd(1f, 2.2f);
+							p.gravity = 12f;
+							p.pick = k;
+							p.spin = rnd(-8, 8);
+						}
+					}
+				}
+				if (at(LINE_CLEAR + k * LINE_STEP)) {
+					for (int col = 0; col < 4; col++) {
+						float x = (col - 1.5f) * LINE_CELL;
+						P p = add(rx * x, LINE_CELL / 2, rz * x, rnd(0.55f, 0.8f), 0.045f, VOXEL);
+						float v = (col - 1.5f) * rnd(0.6f, 1.1f);
+						p.vx = rx * v + faceX * rnd(-0.6f, 0.6f);
+						p.vz = rz * v + faceZ * rnd(-0.6f, 0.6f);
+						p.vy = rnd(2.2f, 3.6f);
+						p.gravity = 13f;
+						p.pick = LINE_PIECE[k * 4 + col];
+						p.spin = rnd(-10, 10);
+					}
+				}
+			}
+		}
+
+		private void drawLineClear(Settings s, Out out) {
+			float rx = faceZ;
+			float rz = -faceX;
+			float yaw = faceYaw();
+			for (int i = 0; i < 12; i++) {
+				int col = i % 4;
+				int row = i / 4;
+				int piece = LINE_PIECE[i];
+				float land = LINE_LAND + piece * LINE_GAP;
+				float clear = LINE_CLEAR + row * LINE_STEP;
+				// A row goes from its middle outwards.
+				float gone = clear + (col == 0 || col == 3 ? 0.06f : 0);
+				if (time < land - 0.26f || time >= gone + 0.08f) {
+					continue;
+				}
+				// Falling a whole cell at a time; a row drops into the place of each one cleared under it.
+				int above = time < land ? (int) ((land - time) / 0.028f) + 1 : 0;
+				int below = 0;
+				for (int c = 0; c < row; c++) {
+					if (time >= LINE_CLEAR + c * LINE_STEP + 0.15f) {
+						below++;
+					}
+				}
+				float squash = time > gone ? 1 - (time - gone) / 0.08f : 1;
+				// All three rows flash once they are full, then each again just before it goes.
+				boolean white = time >= 0.7f && time < 0.88f && (int) ((time - 0.7f) * 22) % 2 == 0 || time >= clear - 0.09f;
+				float h = LINE_CELL * 0.47f;
+				float x = (col - 1.5f) * LINE_CELL;
+				voxel(out, rx * x, (row - below + above + 0.5f) * LINE_CELL, rz * x, h * squash, h * squash, h, yaw, 0, white ? 0xFFFFFF : pieceColor(s, piece));
+			}
+		}
+
+		private void drawCubeRocket(Settings s, Out out) {
+			float rx = faceZ;
+			float rz = -faceX;
+			float yaw = faceYaw();
+			int c0 = color(s, 0f, 0);
+			int c1 = color(s, 1f, 0.5f);
+			float launch = 0.18f;
+			if (time < ROCKET_BURST + 0.05f) {
+				// The cube: ducking, then stretched on its way up, swelling white as it bursts.
+				float y = ROCKET_TOP;
+				float hx = 0.22f;
+				float hy = 0.22f;
+				float spin = 0;
+				if (time < launch) {
+					float k = ease(time / launch);
+					hy = 0.15f * (1 - 0.45f * k);
+					hx = 0.15f * (1 + 0.3f * k);
+					y = 0.45f + hy;
+				} else if (time < ROCKET_BURST) {
+					float u = (time - launch) / (ROCKET_BURST - launch);
+					y = 0.6f + (ROCKET_TOP - 0.6f) * easeOut(u);
+					hy = 0.15f * (1 + 0.7f * (1 - u));
+					hx = 0.15f * (1 - 0.3f * (1 - u));
+					spin = TAU / 2 * easeOut(u);
+				}
+				voxel(out, 0, y, 0, hx, hy, hx, yaw + spin, 0, time >= ROCKET_BURST ? 0xFFFFFF : c0);
+			}
+			// Its trail: a cube left every so often, shrinking away.
+			for (int i = 0; i < 7; i++) {
+				float yi = 0.8f + i * 0.27f;
+				float ui = 1 - (float) Math.pow(1 - (yi - 0.6f) / (ROCKET_TOP - 0.6f), 1 / 3.0);
+				float age = time - (launch + (ROCKET_BURST - launch) * ui) - 0.03f;
+				if (age > 0 && age < 0.4f) {
+					float h = 0.05f * (1 - age / 0.4f);
+					voxel(out, 0, yi, 0, h, h, h, yaw + i * 0.6f, 0, c1);
+				}
+			}
+			// The burst: a square of sixteen cubes facing you, a smaller square of eight inside, sagging before they blink out.
+			for (int i = 0; i < 24; i++) {
+				boolean inner = i >= 16;
+				int n = inner ? 2 : 4;
+				int j = inner ? i - 16 : i;
+				int side = j / n;
+				float along = -1 + (j % n) * 2f / n;
+				float a = side == 0 ? along : side == 1 ? 1 : side == 2 ? -along : -1;
+				float b = side == 0 ? 1 : side == 1 ? -along : side == 2 ? -1 : along;
+				float from = ROCKET_BURST + (inner ? 0.13f : 0.04f);
+				float end = (inner ? 1.45f : 1.7f) + (i * 7 % 16) / 16f * 0.3f;
+				if (time < from || !shows(time, end, 0.25f)) {
+					continue;
+				}
+				float r = (inner ? 0.4f : 0.85f) * easeOut((time - from) / 0.38f);
+				float sag = time > 1.05f ? (time - 1.05f) * (time - 1.05f) * 0.7f : 0;
+				float h = inner ? 0.055f : 0.075f;
+				int c = mix(inner ? c0 : c1, 0xFFFFFF, clamp01(1 - (time - from) * 9));
+				voxel(out, rx * a * r, ROCKET_TOP + b * r - sag, rz * a * r, h, h, h, yaw + time * 2, 0, c);
+			}
+		}
+
+		private void drawGg(Settings s, Out out) {
+			// Popping up with a bounce, spinning in side-on and swinging to a stop.
+			float pop = time < 0.16f ? easeOut(time / 0.16f) * 1.18f : 1 + 0.18f * (float) Math.exp(-(time - 0.16f) * 9) * cos((time - 0.16f) * 24);
+			float middle = 0.35f + 1.25f * easeOut(time / 0.28f);
+			float yaw = faceYaw() + 1.5f * (float) Math.exp(-time * 3.4f) * cos(time * 10.5f);
+			float cy = cos(yaw);
+			float sy = sin(yaw);
+			for (int i = 0; i < 50; i++) {
+				int r = i / 5 % 5;
+				int col = i / 25 * 6 + i % 5;
+				if ((GG_ROWS[r] >> (4 - i % 5) & 1) == 0) {
+					continue;
+				}
+				// Coming apart from the left, each square lifting off and shrinking.
+				float gone = time - 1.3f - col * 0.04f - (col * 3 + r * 5) % 4 * 0.025f;
+				if (gone > 0 && !shows(gone, 0.42f, 0.2f)) {
+					continue;
+				}
+				float lift = gone > 0 ? 0.35f * gone + 1.6f * gone * gone : 0;
+				float h = GG_PIXEL / 2 * pop * (gone > 0 ? 1 - 0.7f * gone / 0.42f : 1);
+				float lx = (col - 5) * GG_PIXEL * pop;
+				int c = mix(color(s, r / 4f, col * 0.1f), 0xFFFFFF, clamp01(1 - time * 4.5f));
+				voxel(out, cy * lx, middle + (2 - r) * GG_PIXEL * pop + lift, -sy * lx, h, h, Math.min(h, GG_PIXEL * 0.45f), yaw, 0, c);
+			}
+		}
+
+		private void drawVortex(Settings s, Out out) {
+			float yaw = faceYaw();
+			int eaten = 0;
+			for (int i = 0; i < 26; i++) {
+				float[] b = bodyCube(i);
+				float u = (time - 0.12f - (i * 7 % 26) / 26f * 0.5f) / 0.7f;
+				if (u >= 0.93f) {
+					// Inside the middle cube by now.
+					eaten++;
+					continue;
+				}
+				u = clamp01(u);
+				// Swung out and round, then in - faster the closer it gets.
+				float k = u * u;
+				float ox = faceZ * b[0] + faceX * b[2];
+				float oz = -faceX * b[0] + faceZ * b[2];
+				float r = (float) Math.sqrt(ox * ox + oz * oz) * (1 - k) + 0.55f * sin((float) Math.PI * u) * (1 - 0.4f * u);
+				float a = (float) Math.atan2(oz, ox) + 6.5f * k;
+				float h = BODY_CUBE / 2 * (1 - 0.6f * k);
+				voxel(out, r * cos(a), 1f + (b[1] - 1f) * (1 - k), r * sin(a), h, h, h, yaw + 5 * k, 3 * k, color(s, b[3] * 0.4f, i * 0.07f));
+			}
+			if (time > 0.3f && time < VORTEX_POP) {
+				// The middle cube: dark, growing with every cube it takes, squeezed small and flashing white before it pops.
+				float h = clamp01((time - 0.3f) / 0.15f) * (0.07f + 0.15f * eaten / 26f);
+				boolean white = time > VORTEX_POP - 0.06f;
+				h *= white ? 0.75f : time > 1.36f ? 1 - 0.45f * ease((time - 1.36f) / 0.16f) : 1;
+				voxel(out, 0, 1f, 0, h, h, h, time * 4, time * 2.6f, white ? 0xFFFFFF : mix(color(s, 1f, 0), 0x000000, 0.35f));
+			}
+			if (time >= VORTEX_POP) {
+				// Eight cubes thrown to the corners.
+				float f = time - VORTEX_POP;
+				float d = (0.18f + 0.6f * easeOut(f / 0.32f)) * 0.58f;
+				float c = cos(yaw + 0.6f);
+				float sn = sin(yaw + 0.6f);
+				for (int i = 0; i < 8; i++) {
+					if (!shows(time, 2f + (i * 3 % 8) / 8f * 0.2f, 0.25f)) {
+						continue;
+					}
+					float x = (i % 2 * 2 - 1) * d;
+					float z = (i / 2 % 2 * 2 - 1) * d;
+					float y = (i / 4 * 2 - 1) * d;
+					int rgb = mix(color(s, i % 2 * 0.7f + 0.15f, i * 0.1f), 0xFFFFFF, clamp01(1 - f * 8));
+					voxel(out, x * c + z * sn, 1f + y - 0.5f * f * f, -x * sn + z * c, 0.08f, 0.08f, 0.08f, yaw + f * 3, f * 2, rgb);
+				}
+			}
 		}
 	}
 }

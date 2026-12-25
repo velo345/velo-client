@@ -5,7 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.veloclient.velo.client.modules.performance.FontPrepareMemo;
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.veloclient.velo.client.modules.performance.FontPrepareMemo;
@@ -25,7 +25,7 @@ public abstract class TurboFontPrepareMixin {
 		return FontPrepareMemo.get((net.minecraft.client.font.TextRenderer) (Object) this, text, x, y, color, shadow, includeEmpty, background, original);
 	}
 }
-//?} else if >=26.2 {
+//?} else if >=26.1 {
 /*@Mixin(net.minecraft.client.gui.Font.class)
 public abstract class TurboFontPrepareMixin {
 

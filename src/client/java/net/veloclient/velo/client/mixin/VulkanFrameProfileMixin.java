@@ -23,6 +23,8 @@ public abstract class VulkanFrameProfileMixin {
 			RenderProfiler.frameEnd();
 			RenderProfiler.frameBegin();
 			RenderProfiler.begin();
+		} else {
+			net.veloclient.velo.client.devtools.MoveBench.onFrame();
 		}
 	}
 
@@ -33,8 +35,18 @@ public abstract class VulkanFrameProfileMixin {
 		}
 	}
 }
-*///?} else {
-@Mixin(targets = "net.minecraft.client.renderer.GameRenderer")
+*///?} else if <26.1 {
+// 1.21.x: frame times for MoveBench (-Dvelo.benchMove / -Dvelo.benchRecord), one call per rendered frame
+@Mixin(net.minecraft.client.MinecraftClient.class)
+public abstract class VulkanFrameProfileMixin {
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "render", at = @org.spongepowered.asm.mixin.injection.At("HEAD"))
+	private void velo$benchFrame(boolean tick, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		net.veloclient.velo.client.devtools.MoveBench.onFrame();
+	}
+}
+//?} else {
+/*@Mixin(targets = "net.minecraft.client.renderer.GameRenderer")
 public abstract class VulkanFrameProfileMixin {
 }
-//?}
+*///?}

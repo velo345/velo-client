@@ -85,7 +85,7 @@ public final class ReportQuestions {
 			if (q.unread() && TOASTED.add(q.id() + ":" + q.thread().size())) {
 				Message ask = lastTeam(q);
 				MinecraftClient.getInstance().execute(() -> net.veloclient.velo.client.social.NotificationOverlay.show(
-						new net.veloclient.velo.client.social.NotificationOverlay.Toast(null, null, "The Velo team has a question",
+						new net.veloclient.velo.client.social.NotificationOverlay.Toast(null, null, "The Velo team replied to your report",
 								"About your report \"" + shorten(q.title(), 40) + "\"" + (ask == null ? "" : ": " + shorten(ask.text(), 70)),
 								15_000, () -> open(q.id()), null, null)));
 			}

@@ -1,0 +1,4 @@
+# A toast: the website sign-in code fails offline and says so. VELO_GATE_SCRIPT=$PWD/scripts/toast.txt ./run.sh "01-home"
+t0-settle wait:2500
+t1-settings class:nav-item#10;wait:1500
+t2-toast text:Get a code;wait:900

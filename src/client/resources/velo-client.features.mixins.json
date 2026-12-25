@@ -15,7 +15,12 @@
 		"ItemPhysicsRendererMixin",
 		"ItemPhysicsStateMixin",
 		"PetRideMixin",
+		"ChristmasHideStandMixin",
+		"ChristmasSnowMixin",
 		"PetRideCameraMixin",
+		"ShieldSkinDrawMixin",
+		"ShieldSkinHolderMixin",
+		"ShieldTryOnMixin",
 		"BridgeGlowMixin",
 		"BridgeGlowColorMixin",
 		"BridgeShakeMixin"

@@ -37,13 +37,17 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 
 	private String preset = "Realistic";
 
+	/** What the shaders cost, separate from how they look: Low/Medium/High/Ultra (see {@link #qualityLevel}). */
+	public static final List<String> QUALITIES = List.of("Low", "Medium", "High", "Ultra");
+	private String quality = "High";
+
 	// Water
 	private boolean water = true;
 	/** Velo's own animated lava (off by default: plain Minecraft lava reads better to most). */
 	private boolean shaderLava = false;
 	private double waveHeight = 1.0;
 	private double reflections = 0.85;
-	private double waterClarity = 0.45;
+	private double waterClarity = 0.35;
 	private int waterTint = 0x2E7FD6;
 	// Light
 	private double lighting = 1.0;
@@ -64,9 +68,9 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	private double godRays = 0.8;
 	private double volumetricFog = 0.5;
 	// Fog
-	private double fogDensity = 0.25;
+	private double fogDensity = 0.12;
 	private boolean groundFog = true;
-	private double fogSkyBlend = 0.5;
+	private double fogSkyBlend = 0.25;
 	// Sky
 	private boolean sky = true;
 	private int zenithTint = 0x3F7BE0;
@@ -94,7 +98,11 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	private double bloom = 0.5;
 	private double exposure = 1.0;
 	private double contrast = 1.05;
-	private double saturation = 1.06;
+	private double saturation = 1.1;
+	/** Saturation that lifts dull colours more than already vivid ones. */
+	private double vibrance = 0.45;
+	/** Filmic S-curve: deeper shadows, brighter highlights, richer mid-tones. */
+	private double filmCurve = 0.6;
 	private double vignette = 0.3;
 	private int tint = 0xFFF4E6;
 	private double tintAmount = 0.06;
@@ -105,10 +113,14 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	private static volatile int moonPhase;
 	private static final long START = System.nanoTime();
 
+	//? if >=26.2 {
+	/*private static final String DESCRIPTION = "Beta: custom Vulkan shaders, still in development. Shaders that run on Vulkan, fully customizable: presets, waving water with reflections, warm light, nicer fog, a custom sky with sun, moon, stars and aurora, bloom and colour grading - at a fraction of the usual shader cost.";
+	*///?} else {
+	private static final String DESCRIPTION = "Beta: custom shaders, still in development. On this Minecraft version the screen effects: bloom, colour grading, ambient occlusion, sunlight, coloured light, clouds, god rays and fog. Shadows, water, sky and waving plants need Minecraft 26.2 or 26.3. Shader packs: the Shader Packs module (Velo's Vulkan renderer).";
+	//?}
+
 	public VeloShadersModule() {
-		super("velo-shaders", "Velo Shaders",
-				"Beta: custom Vulkan shaders, still in development. Shaders that run on Vulkan, fully customizable: presets, waving water with reflections, warm light, nicer fog, a custom sky with sun, moon, stars and aurora, bloom and colour grading - at a fraction of the usual shader cost.",
-				ModuleCategory.RENDERING, SafetyTag.ALWAYS_SAFE, false);
+		super("velo-shaders", "Velo Shaders", DESCRIPTION, ModuleCategory.RENDERING, SafetyTag.ALWAYS_SAFE, false);
 		instance = this;
 		applyPreset(preset);
 	}
@@ -122,6 +134,16 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		return active;
 	}
 
+	/**
+	 * 0 Low .. 3 Ultra. Low: no shadow map (short screen-space shadows), no AO, clouds, god rays or volumetric fog -
+	 * for weak GPUs. Medium: 1024 shadow map, no entity near map, smaller light/cloud buffers and fewer samples.
+	 * High: the full set. Ultra: bigger shadow map drawn every frame, full-resolution light buffer, more samples.
+	 */
+	public static int qualityLevel() {
+		VeloShadersModule m = instance;
+		return m == null ? 2 : Math.max(0, QUALITIES.indexOf(m.quality));
+	}
+
 	/** Whether lava is meshed with Velo's lava look (VeloFluidSodiumMixin). Chunk-builder threads. */
 	public static boolean shaderLava() {
 		VeloShadersModule m = instance;
@@ -132,6 +154,18 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	public static boolean glassReflections() {
 		VeloShadersModule m = instance;
 		return active && m != null && m.glassReflections;
+	}
+
+	/**
+	 * Sodium's chunk meshes carry each quad's face in the vertex code (VeloFoliageSodiumMixin): the 26.2 chunk shaders
+	 * light axis-aligned faces per vertex with it. Changing it needs a chunk rebuild (the module toggle reloads).
+	 */
+	public static boolean faceCodes() {
+		//? if >=26.2 && <26.3 {
+		/*return active;
+		*///?} else {
+		return false;
+		//?}
 	}
 
 	public static boolean skyActive() {
@@ -158,10 +192,21 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 
 	// Dev: -Dvelo.shaderAB=true cycles through feature sets every 8 s (logged) to measure what each costs.
 	private static final boolean AB = Boolean.getBoolean("velo.shaderAB");
-	private static final String[] AB_NAMES = {"all", "no clouds", "no shadow map", "no light pass", "no bloom/grade", "chunk shaders only"};
+	private static final String[] AB_NAMES = {"all", "no clouds", "no shadow map", "no light pass", "no bloom/grade", "chunk shaders only",
+			"no shader sky", "no chunk lighting", "shaders inert"};
 	private static int abLogged = -1;
+	/** Dev (ShaderBench "config#n"): one fixed A/B phase instead of the 8 s cycle; -1 = off. */
+	private static volatile int forcedAb = -1;
+
+	public static void forceAbPhase(int phase) {
+		forcedAb = phase;
+	}
 
 	private static int abPhase() {
+		int forced = forcedAb;
+		if (forced >= 0) {
+			return forced;
+		}
 		if (!AB) {
 			return 0;
 		}
@@ -175,24 +220,38 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 
 	/** Whether Sodium's terrain is drawn into the sun shadow map this frame. */
 	public static boolean shadowMapActive() {
+		if (SCREEN_PASSES_ONLY) {
+			return false;
+		}
 		VeloShadersModule m = instance;
 		int ab = abPhase();
-		return lightActive() && m.shadowMap && m.rtShadows > 0.01 && SODIUM && ab != 2 && dimension() == 0;
+		return lightActive() && m.shadowMap && m.rtShadows > 0.01 && SODIUM && ab != 2 && dimension() == 0 && qualityLevel() >= 1;
 	}
 
 	/** Entities are drawn into the shadow map (real silhouettes; replaces the capsule shadows). */
 	public static boolean entityShadowsActive() {
 		VeloShadersModule m = instance;
-		return shadowMapActive() && m.entityShadows;
+		return shadowMapActive() && m.entityShadows && qualityLevel() >= 2;
 	}
 
 	private static final boolean SODIUM = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("sodium");
+
+	/**
+	 * 26.1 and 1.21.11: Velo Shaders' screen passes only (grade and bloom; the light pass's AO, sunlight, coloured light,
+	 * clouds, rays and fog without the sun shadow map) - the terrain, water, sky and entity shaders and the shadow map are 26.2+.
+	 */
+	//? if >=26.2 {
+	/*public static final boolean SCREEN_PASSES_ONLY = false;
+	*///?} else {
+	public static final boolean SCREEN_PASSES_ONLY = true;
+	//?}
 
 	/** Whether the light pass (shadows, AO, coloured light) has anything to do this frame. */
 	public static boolean lightActive() {
 		VeloShadersModule m = instance;
 		int ab = abPhase();
-		if (ab == 3 || ab == 5) {
+		if (ab == 3 || ab == 5 || qualityLevel() == 0) {
+			// Low: no light pass - the chunk shaders' own sun/sky light and face shading only (no cast shadows)
 			return false;
 		}
 		return active && m != null && (m.rtShadows > 0.01 || m.ambientOcclusion > 0.01 || m.coloredLights || m.handheldLights
@@ -203,11 +262,11 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	public static boolean postActive() {
 		VeloShadersModule m = instance;
 		int ab = abPhase();
-		if (ab == 4 || ab == 5) {
+		if (ab == 4 || ab == 5 || ab == 8) {
 			return false;
 		}
 		return active && m != null && (m.bloom > 0.01 || Math.abs(m.exposure - 1) > 0.01 || Math.abs(m.contrast - 1) > 0.01
-				|| Math.abs(m.saturation - 1) > 0.01 || m.vignette > 0.01 || m.tintAmount > 0.01);
+				|| Math.abs(m.saturation - 1) > 0.01 || m.vignette > 0.01 || m.tintAmount > 0.01 || m.vibrance > 0.01 || m.filmCurve > 0.01);
 	}
 
 	/** The sun's height (cos of vanilla's sun angle: 1 at noon, -1 at midnight), captured on 26.2+ every frame. */
@@ -219,6 +278,11 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	/** Vanilla's moon phase, 0 (full) .. 7. */
 	public static int moonPhase() {
 		return moonPhase;
+	}
+
+	/** Vanilla's sky colour of this frame (ARGB), captured from the sky renderer whether or not the shaders are on. */
+	public static int skyColorArgb() {
+		return skyColor;
 	}
 
 	public static float sunHeight() {
@@ -275,8 +339,9 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		info[1] = (float) m.rtShadows;
 		info[2] = (float) m.ambientOcclusion;
 		info[3] = (float) m.coloredLightStrength;
-		info[6] = (float) m.godRays;
-		info[7] = (float) m.volumetricFog;
+		int q = qualityLevel();
+		info[6] = q == 0 ? 0f : (float) m.godRays;
+		info[7] = q == 0 ? 0f : (float) m.volumetricFog;
 		info[8] = (float) m.sunLight;
 		// VeloShadowInfo: map in use this frame, its half-size in blocks, its size in texels.
 		info[12] = shadowMapActive() && VeloShadowMap.valid ? 1f : 0f;
@@ -288,7 +353,7 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		info[13] = VeloShadowMap.RADIUS;
 		info[14] = VeloShadowMap.SIZE;
 		// VeloLightInfo3.y: shader cloud coverage (the light pass draws the volumetric layer).
-		info[9] = abPhase() == 1 ? 0f : (float) m.skyClouds;
+		info[9] = abPhase() == 1 || q == 0 ? 0f : (float) m.skyClouds;
 		if (dimension() != 0) {
 			// Nether / end: no sun - no sun shadows, rays, sunlit fog or clouds. AO and coloured light stay.
 			info[1] = 0f;
@@ -307,14 +372,19 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 
 	/** Called every client tick (rescans light-emitting blocks now and then). */
 	public static void clientTick() {
-		//? if >=26.2 {
+		//? if >=26.1 {
 		/*if (!packChecked && net.minecraft.client.Minecraft.getInstance().getResourcePackRepository() != null) {
 			// Once after startup: the pack selection (options.txt) follows the module, so shaders that are off
 			// leave nothing loaded - even when options and profile disagree (profile switch, Cloud Sync).
 			packChecked = true;
 			syncPack(active);
 		}
-		*///?}
+		*///?} else if >=1.21.11 {
+		if (!packChecked && net.minecraft.client.MinecraftClient.getInstance().getResourcePackManager() != null) {
+			packChecked = true;
+			syncPack(active);
+		}
+		//?}
 		VeloShaderLights.tick();
 	}
 
@@ -336,7 +406,8 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		floats[0] = sx;
 		floats[1] = sy;
 		// The sun moves in the x/y plane: z carries extra settings as an integer (velo_lib.glsl velo_extra()).
-		floats[2] = active && m != null ? (float) (b(m.glassClarity) | (b(m.redstoneGlow) << 8) | (dimension << 16)) : 0f;
+		floats[2] = active && m != null ? (float) (b(m.glassClarity) | (b(m.redstoneGlow) << 8) | (dimension << 16) | (abPhase() == 7 ? 1 << 20 : 0)
+				| (qualityLevel() == 0 ? 1 << 21 : 0)) : 0f;
 		floats[3] = smoothstep(-0.12f, 0.22f, sy);
 		floats[4] = (float) (cameraX - Math.floor(cameraX / 2048.0) * 2048.0);
 		floats[5] = (float) cameraY;
@@ -346,18 +417,20 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		floats[9] = ((skyColor >> 8) & 0xFF) / 255f;
 		floats[10] = (skyColor & 0xFF) / 255f;
 		floats[11] = rain;
-		if (!active || m == null) {
+		if (!active || m == null || abPhase() == 8) {
+			// (A/B "shaders inert": the module stays on, its shaders take their vanilla paths - what being on costs alone)
 			java.util.Arrays.fill(packs, 0);
 			return;
 		}
 		boolean open = dimension == 0;
-		int flags = (m.water ? 1 : 0) | (m.sky && open ? 2 : 0) | (m.groundFog && open ? 4 : 0) | (lightActive() && m.volumetricFog > 0.01 && open ? 8 : 0)
+		int ab = abPhase();
+		int flags = (m.water ? 1 : 0) | (m.sky && open && ab != 6 ? 2 : 0) | (m.groundFog && open ? 4 : 0) | (lightActive() && m.volumetricFog > 0.01 && open ? 8 : 0)
 				| ((int) Math.round(Math.max(0, Math.min(1, m.emissiveGlow)) * 7) << 5); // bits 5-7: emissive glow 0-7
 		packs[0] = pack(m.lighting / 1.5, m.sunWarmth, m.nightBrightness, m.wavingPlants);
 		packs[1] = rgbA(m.blockLight, m.blockLightStrength);
 		packs[2] = rgbA(m.waterTint, m.waterClarity);
 		packs[3] = b(m.waveHeight / 2) | (b(m.reflections) << 8) | (b(m.fogDensity) << 16) | (flags << 24);
-		packs[4] = pack(m.bloom / 1.5, m.exposure / 2, m.contrast / 2, m.saturation / 2);
+		packs[4] = pack(qualityLevel() == 0 ? 0 : m.bloom / 1.5, m.exposure / 2, m.contrast / 2, m.saturation / 2);
 		packs[5] = open ? pack(m.vignette, m.sunSize, m.sunGlow, m.moonSize) : pack(m.vignette, 0, 0, 0);
 		packs[6] = open ? b(m.starBrightness) | (b(m.starDensity) << 8) | (b(m.aurora) << 16) | ((moonPhase & 7) << 24) : 0;
 		packs[7] = open ? b(m.fogSkyBlend) | (b(m.sunsetIntensity) << 8) | (b(m.tintAmount) << 16) : b(m.tintAmount) << 16;
@@ -366,15 +439,21 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		packs[10] = rgbA(m.sunsetColor, 1);
 		packs[11] = rgbA(m.tint, m.tintAmount);
 		packs[12] = open ? pack(m.milkyWay, m.shootingStars, m.skyClouds, 0) : 0;
-		packs[13] = 0;
-		packs[14] = 0;
-		packs[15] = 0;
+		// Sample counts per quality (velo_post.glsl reads them): AO samples, shadow blocker search taps, shadow filter
+		// taps, screen-space shadow steps | god ray steps, cloud steps, cloud flags (1 = entity shadows on clouds), level.
+		int q = qualityLevel();
+		VeloShadowMap.applyQuality(q);
+		int[][] counts = {{0, 4, 6, 12, 0, 0, 0}, {4, 6, 8, 16, 16, 14, 0}, {6, 8, 12, 24, 28, 18, 1}, {10, 12, 20, 32, 40, 32, 1}};
+		int[] c = counts[q];
+		packs[13] = c[0] | (c[1] << 8) | (c[2] << 16) | (c[3] << 24);
+		packs[14] = c[4] | (c[5] << 8) | (c[6] << 16) | (q << 24);
+		packs[15] = b(m.vibrance) | (b(m.filmCurve) << 8);
 	}
 
 	/** Vanilla's block clouds are hidden while the shader sky draws its own (unless turned back on). */
 	public static boolean hideVanillaClouds() {
 		VeloShadersModule m = instance;
-		return skyActive() && lightActive() && !m.vanillaClouds && m.skyClouds > 0.01;
+		return skyActive() && lightActive() && !m.vanillaClouds && m.skyClouds > 0.01 && qualityLevel() > 0;
 	}
 
 	// GLSL reads byte i as (word >> 8*i) & 255: byte 0 = red for colours, written as 0xAABBGGRR.
@@ -410,7 +489,7 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		water = true;
 		waveHeight = 1.0;
 		reflections = 0.85;
-		waterClarity = 0.45;
+		waterClarity = 0.35;
 		waterTint = 0x2E7FD6;
 		shadowMap = true;
 		entityShadows = true;
@@ -428,9 +507,9 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		nightBrightness = 0.45;
 		blockLight = 0xFFC48A;
 		blockLightStrength = 0.7;
-		fogDensity = 0.25;
+		fogDensity = 0.12;
 		groundFog = true;
-		fogSkyBlend = 0.5;
+		fogSkyBlend = 0.25;
 		sky = true;
 		zenithTint = 0x3F7BE0;
 		zenithTintAmount = 0.35;
@@ -454,7 +533,9 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		bloom = 0.5;
 		exposure = 1.0;
 		contrast = 1.05;
-		saturation = 1.06;
+		saturation = 1.1;
+		vibrance = 0.45;
+		filmCurve = 0.6;
 		vignette = 0.3;
 		tint = 0xFFF4E6;
 		tintAmount = 0.06;
@@ -465,6 +546,8 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 				// Film look: deeper contrast, god rays and haze, a warm grade, a soft vignette.
 				contrast = 1.12;
 				saturation = 1.02;
+				filmCurve = 0.8;
+				vibrance = 0.35;
 				vignette = 0.42;
 				bloom = 0.7;
 				tint = 0xFFE6CC;
@@ -483,6 +566,7 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 				horizonTintAmount = 0.35;
 				tint = 0xFFD9A8;
 				tintAmount = 0.18;
+				filmCurve = 0.6;
 				bloom = 0.65;
 				sunGlow = 0.85;
 				sunSize = 0.55;
@@ -492,6 +576,7 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 				// Vivid colours, turquoise water, aurora and a dense starry night.
 				saturation = 1.2;
 				contrast = 1.0;
+				vibrance = 0.55;
 				bloom = 0.75;
 				zenithTint = 0x6E7BFF;
 				zenithTintAmount = 0.35;
@@ -511,6 +596,8 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 				// Overcast and atmospheric: muted colours, heavy clouds, mist - but nights you can still see in.
 				saturation = 0.8;
 				contrast = 1.1;
+				vibrance = 0.0;
+				filmCurve = 0.7;
 				vignette = 0.4;
 				fogDensity = 0.5;
 				volumetricFog = 0.85;
@@ -534,7 +621,8 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 				volumetricFog = 0.0;
 				contrast = 1.06;
 				saturation = 1.1;
-				waterClarity = 0.7;
+				vibrance = 0.4;
+				waterClarity = 0.6;
 				tintAmount = 0.0;
 				godRays = 0.5;
 				nightBrightness = 0.55;
@@ -544,6 +632,8 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 				bloom = 0.25;
 				contrast = 1.0;
 				saturation = 1.03;
+				vibrance = 0.15;
+				filmCurve = 0.25;
 				vignette = 0.1;
 				tintAmount = 0.0;
 				fogDensity = 0.1;
@@ -577,18 +667,36 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	@Override
 	public void onEnable() {
 		active = true;
+		// Velo Shaders and a shader pack can't both own the frame: the pack steps aside (dev builds only have one)
+		net.veloclient.velo.module.ModuleRegistry.get("shader-packs").ifPresent(m -> {
+			if (m.isEnabled()) {
+				m.setEnabled(false);
+			}
+		});
 		syncPack(true);
+		rebuildForFaceCodes();
 	}
 
 	@Override
 	public void onDisable() {
 		active = false;
 		syncPack(false);
+		rebuildForFaceCodes();
+	}
+
+	/** The chunk meshes carry face codes only while the shaders run (faceCodes): rebuild them when that changes. */
+	private static void rebuildForFaceCodes() {
+		//? if >=26.2 && <26.3 {
+		/*net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+		if (client != null && client.level != null) {
+			client.execute(net.veloclient.velo.client.modules.performance.PerformanceBoostModule::reloadRendering);
+		}
+		*///?}
 	}
 
 	/** Selects/deselects the built-in shader pack, reloading resources only if that changes anything. */
 	private static void syncPack(boolean on) {
-		//? if >=26.2 {
+		//? if >=26.1 {
 		/*try {
 			net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
 			if (client == null || client.getResourcePackRepository() == null) {
@@ -615,12 +723,39 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		} catch (RuntimeException e) {
 			VeloClient.LOGGER.error("Velo Shaders: couldn't switch the shader pack", e);
 		}
-		*///?}
+		*///?} else if >=1.21.11 {
+		try {
+			net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+			if (client == null || client.getResourcePackManager() == null) {
+				return;
+			}
+			client.execute(() -> {
+				var manager = client.getResourcePackManager();
+				String id = manager.getIds().stream().filter(p -> p.contains(PACK_NAME)).findFirst().orElse(null);
+				if (id == null) {
+					VeloClient.LOGGER.warn("Velo Shaders: built-in pack {} not found", PACK_NAME);
+					return;
+				}
+				boolean selected = manager.getEnabledIds().contains(id);
+				if (selected == on) {
+					return;
+				}
+				if (on) {
+					manager.enable(id);
+				} else {
+					manager.disable(id);
+				}
+				client.options.refreshResourcePacks(manager);
+			});
+		} catch (RuntimeException e) {
+			VeloClient.LOGGER.error("Velo Shaders: couldn't switch the shader pack", e);
+		}
+		//?}
 	}
 
 	/** Registers the built-in shader pack ("Velo Shaders" in the pack list; this module selects it) and the light scanner's tick. */
 	public static void registerPack() {
-		//? if >=26.2 {
+		//? if >=26.1 {
 		/*// Some launchers load mods so that Fabric can't name the mod's root folder ("Failed to obtain root directory for mod
 		// 'velo-client'"): the whole client start failed on it (report 2026-11-28). Then there's just no Velo Shaders pack.
 		try {
@@ -633,13 +768,27 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 			VeloClient.LOGGER.warn("Velo Shaders: the built-in shader pack can't be registered on this launcher ({})", e.getMessage());
 		}
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> clientTick());
-		*///?}
+		*///?} else if >=1.21.11 {
+		try {
+			net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("velo-client").ifPresent(container ->
+					net.fabricmc.fabric.api.resource.ResourceManagerHelper.registerBuiltinResourcePack(
+							net.minecraft.util.Identifier.of("velo-client", PACK_NAME), container,
+							net.minecraft.text.Text.literal("Velo Shaders"),
+							net.fabricmc.fabric.api.resource.ResourcePackActivationType.NORMAL));
+		} catch (RuntimeException e) {
+			VeloClient.LOGGER.warn("Velo Shaders: the built-in shader pack can't be registered on this launcher ({})", e.getMessage());
+		}
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> clientTick());
+		//?}
 	}
 
 	//? if >=26.3 {
 	/*public static final String PACK_NAME = "velo_shaders_26_3";
+	*///?} else if >=26.2 {
+	/*public static final String PACK_NAME = "velo_shaders_26_2";
 	*///?} else {
-	public static final String PACK_NAME = "velo_shaders_26_2";
+	// 26.1 and 1.21.11: the screen passes' chains and shaders only (build.gradle.kts makes the pack from the 26.2 one)
+	public static final String PACK_NAME = "velo_shaders_post";
 	//?}
 
 	private static ConfigField percent(String label, double max, java.util.function.DoubleSupplier get, java.util.function.DoubleConsumer set) {
@@ -650,6 +799,7 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 	public List<ConfigField> configFields() {
 		List<ConfigField> fields = new ArrayList<>();
 		fields.add(new ConfigField.ChoiceField("Preset", PRESETS, () -> preset, this::applyPreset));
+		fields.add(new ConfigField.ChoiceField("Quality", QUALITIES, () -> quality, v -> quality = QUALITIES.contains(v) ? v : "High"));
 		fields.add(new ConfigField.HeaderField("Water"));
 		fields.add(new ConfigField.ToggleField("Shader Water", () -> water, v -> water = v));
 		fields.add(percent("Wave Height", 2, () -> waveHeight, v -> waveHeight = v));
@@ -721,6 +871,8 @@ public final class VeloShadersModule extends AbstractModule implements Configura
 		fields.add(percent("Exposure", 2, () -> exposure, v -> exposure = v));
 		fields.add(percent("Contrast", 2, () -> contrast, v -> contrast = v));
 		fields.add(percent("Saturation", 2, () -> saturation, v -> saturation = v));
+		fields.add(percent("Vibrance", 1, () -> vibrance, v -> vibrance = v));
+		fields.add(percent("Film Curve", 1, () -> filmCurve, v -> filmCurve = v));
 		fields.add(percent("Vignette", 1, () -> vignette, v -> vignette = v));
 		fields.add(new ConfigField.ColorField("Color Tint", () -> tint, v -> tint = v & 0xFFFFFF, false));
 		fields.add(percent("Tint Strength", 1, () -> tintAmount, v -> tintAmount = v));

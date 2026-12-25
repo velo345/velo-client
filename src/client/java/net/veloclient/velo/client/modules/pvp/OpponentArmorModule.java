@@ -5,6 +5,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.Identifier;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.hud.HudLook;
 import net.veloclient.velo.client.hud.HudModule;
@@ -539,14 +540,186 @@ public final class OpponentArmorModule extends AbstractModule implements HudModu
 				.map(net.veloclient.velo.module.Module::isEnabled).orElse(false);
 	}
 
-	/** The R-Shift preview: the row over the figure's head, with the module's own settings. */
-	public static void drawPreview(DrawContext context, int cx, int bottomY) {
+	// ------------------------------------------------------------------ the R-Shift preview: a fight, with your settings
+
+	private static final double HIT_SECONDS = 0.75;
+	private static List<ItemStack> fighting;
+
+	/**
+	 * An opponent being hit again and again: their armor wears down and takes the tint exactly as in game (same colours,
+	 * thresholds, look and flashing), with the indicators that are switched on - over the head, and as the HUD element.
+	 */
+	public static void drawPreview(DrawContext context, int x, int y, int width, int height) {
 		OpponentArmorModule m = instance;
 		if (m == null) {
 			return;
 		}
-		List<ItemStack> pieces = sample();
-		m.drawRow(context, cx - m.rowWidth(pieces) / 2, bottomY - m.rowHeight(), pieces, 1f);
+		if (fighting == null) {
+			fighting = makeSample();
+		}
+		double now = System.nanoTime() / 1e9;
+		// eight hits, then a breath, then a fresh set
+		int step = (int) (now / HIT_SECONDS) % 11;
+		double since = now % HIT_SECONDS / HIT_SECONDS;
+		boolean hurt = step >= 1 && step <= 8 && since < 0.32;
+		float[] wear = {0.095f, 0.11f, 0.12f, 0.125f};
+		for (int i = 0; i < 4; i++) {
+			ItemStack stack = fighting.get(i);
+			int damage = Math.round(stack.getMaxDamage() * Math.min(0.95f, wear[i] * Math.min(step, 8)));
+			//? if <26.1 {
+			stack.setDamage(damage);
+			//?} else {
+			/*stack.setDamageValue(damage);
+			*///?}
+		}
+
+		boolean numbers = m.aboveHead || m.hudElement;
+		float size = (float) Math.max(0.7, Math.min(1.4, m.indicatorSize));
+		int rowW = m.rowWidth(fighting);
+		int rowH = m.rowHeight();
+		int lift = (int) Math.round(2 + (m.headHeight - 0.3) * 6);
+		int top = m.aboveHead ? Math.round(rowH * size) + lift + 8 : 14;
+		int bottom = 18;
+		// with the HUD row on the right, the figure keeps to the room left of it
+		int hudX = Math.max(x + 4, x + width - rowW - 6);
+		float unit = Math.max(1f, Math.min((height - top - bottom) / 33f, m.hudElement ? (hudX - x - 8) / 18f : width / 40f));
+		int figureX = m.hudElement ? x + (hudX - x) / 2 : x + width / 2;
+		if (m.aboveHead) {
+			// a wide row can't centre over a figure near the edge: move the figure under the row, short of the HUD
+			int under = Math.max(figureX, x + 3 + (int) Math.ceil(rowW * size / 2f));
+			figureX = Math.min(under, m.hudElement ? Math.max(figureX, hudX - (int) (9 * unit) - 2) : under);
+		}
+		int shake = hurt ? (int) Math.round(Math.sin(since * 40) * 2) : 0;
+		int figureY = y + top + Math.max(0, Math.round((height - top - bottom - 33 * unit) / 2f));
+
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(figureX - 8 * unit + shake, figureY + unit);
+		context.getMatrices().scale(unit, unit);
+		m.drawFighter(context, fighting, hurt);
+		context.getMatrices().popMatrix();
+
+		// the sword that does it, and the sparks of the hit
+		float swing = hurt ? (float) (1 - since / 0.32) : 0f;
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(Math.max(x + 2f, figureX - 15 * unit) + swing * 7 * unit, figureY + 9 * unit);
+		context.getMatrices().scale(unit / 2.4f, unit / 2.4f);
+		context.drawItemWithoutEntity(PvpCompat.itemStack("minecraft:diamond_sword"), 0, 0);
+		context.getMatrices().popMatrix();
+		if (hurt) {
+			float p = (float) (since / 0.32);
+			for (int i = 0; i < 7; i++) {
+				double angle = i * 0.9 + step;
+				int s = Math.max(3, Math.round(3 * unit * (1 - p * 0.6f)));
+				int px = (int) (figureX + Math.cos(angle) * (4 + p * 8) * unit);
+				int py = (int) (figureY + 13 * unit + Math.sin(angle) * (3 + p * 6) * unit);
+				context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED,
+						Identifier.of("minecraft", "textures/particle/critical_hit.png"), px - s / 2, py - s / 2, 0f, 0f, s, s, 8, 8, 8, 8, 0xFFFFFFFF);
+			}
+		}
+
+		if (m.aboveHead) {
+			context.getMatrices().pushMatrix();
+			float half = rowW * size / 2f;
+			float rowX = Math.max(x + 3 + half, Math.min(x + width - 3 - half, figureX + shake));
+			context.getMatrices().translate(rowX, figureY - lift);
+			context.getMatrices().scale(size, size);
+			m.drawRow(context, -rowW / 2, -rowH, fighting, 1f);
+			context.getMatrices().popMatrix();
+		}
+		if (m.hudElement) {
+			int hy = y + height / 2 - rowH / 2 + 8;
+			text(context, "HUD", hudX, hy - 12, 0xFFE8E8EE);
+			m.drawRow(context, hudX, hy, fighting, 1f);
+		}
+
+		// what the colours mean, with the thresholds as set
+		if (m.tint || numbers) {
+			int[] colors = {m.green, m.yellow, m.orange, m.red};
+			String[] labels = {Math.round(m.yellowBelow) + "%+", "<" + Math.round(m.yellowBelow) + "%", "<" + Math.round(m.orangeBelow) + "%",
+					"<" + Math.round(m.redBelow) + "%"};
+			int total = -8;
+			for (String label : labels) {
+				total += 9 + textWidth(label) + 8;
+			}
+			int lx = x + (width - total) / 2;
+			int ly = y + height - 13;
+			VeloDraw.fillRounded(context, lx - 6, ly - 3, total + 12, 14, 7, 0x8C101014);
+			for (int i = 0; i < 4; i++) {
+				VeloDraw.fillRounded(context, lx, ly + 1, 6, 6, 3, 0xFF000000 | colors[i]);
+				text(context, labels[i], lx + 9, ly - 1, 0xFFE8E8EE);
+				lx += 9 + textWidth(labels[i]) + 8;
+			}
+		}
+	}
+
+	/** The opponent from the front, 16 x 32 model pixels: your skin with the armor over it, tinted as the game would. */
+	private void drawFighter(DrawContext context, List<ItemStack> pieces, boolean hurt) {
+		Identifier skin = net.veloclient.velo.client.gui.widget.SkinModelPreview.currentTexture();
+		int flash = hurt ? 0xFFFF7A7A : 0xFFFFFFFF;
+		// skin: head and hat, body, arms, legs
+		part(context, skin, 4, 0, 8, 8, 8, 8, 8, 8, 64, false, flash);
+		part(context, skin, 4, 0, 8, 8, 40, 8, 8, 8, 64, false, flash);
+		part(context, skin, 4, 8, 8, 12, 20, 20, 8, 12, 64, false, flash);
+		part(context, skin, 0, 8, 4, 12, 44, 20, 4, 12, 64, false, flash);
+		part(context, skin, 12, 8, 4, 12, 36, 52, 4, 12, 64, false, flash);
+		part(context, skin, 4, 20, 4, 12, 4, 20, 4, 12, 64, false, flash);
+		part(context, skin, 8, 20, 4, 12, 20, 52, 4, 12, 64, false, flash);
+		String[] materials = {"netherite", "diamond", "diamond", "netherite"};
+		for (int slot : new int[] {2, 3, 1, 0}) {
+			ItemStack stack = pieces.get(slot);
+			int color = tint ? pieceColor(stack) : -1;
+			boolean solid = color != -1 && solidLook();
+			Identifier texture = armorTexture(solid ? "leather" : materials[slot], slot == 2);
+			int ink = HitColorModule.multiply(color == -1 ? 0xFFFFFFFF : color, flash);
+			switch (slot) {
+				case 0 -> armor(context, texture, 3, -1, 10, 10, 8, 8, 8, 8, false, ink);
+				case 1 -> {
+					armor(context, texture, 3.5f, 7.5f, 9, 13, 20, 20, 8, 12, false, ink);
+					armor(context, texture, -0.5f, 7.5f, 5, 13, 44, 20, 4, 12, false, ink);
+					armor(context, texture, 11.5f, 7.5f, 5, 13, 44, 20, 4, 12, true, ink);
+				}
+				case 2 -> {
+					armor(context, texture, 3.75f, 8, 8.5f, 12.5f, 20, 20, 8, 12, false, ink);
+					armor(context, texture, 3.75f, 20, 4.5f, 11, 4, 20, 4, 11, false, ink);
+					armor(context, texture, 7.75f, 20, 4.5f, 11, 4, 20, 4, 11, true, ink);
+				}
+				default -> {
+					armor(context, texture, 3.5f, 20, 5, 12.5f, 4, 20, 4, 12, false, ink);
+					armor(context, texture, 7.5f, 20, 5, 12.5f, 4, 20, 4, 12, true, ink);
+				}
+			}
+		}
+	}
+
+	private static Identifier armorTexture(String material, boolean legs) {
+		//? if >=1.21.2 {
+		return Identifier.of("minecraft", "textures/entity/equipment/" + (legs ? "humanoid_leggings" : "humanoid") + "/" + material + ".png");
+		//?} else {
+		/*return Identifier.of("minecraft", "textures/models/armor/" + material + "_layer_" + (legs ? 2 : 1) + ".png");
+		*///?}
+	}
+
+	/** An armor piece (64x32 texture) a little larger than the body part under it. */
+	private static void armor(DrawContext context, Identifier texture, float x, float y, float w, float h, int u, int v, int uw, int vh,
+			boolean mirrored, int color) {
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(x, y);
+		context.getMatrices().scale(w / uw, h / vh);
+		part(context, texture, 0, 0, uw, vh, u, v, uw, vh, 32, mirrored, color);
+		context.getMatrices().popMatrix();
+	}
+
+	private static void part(DrawContext context, Identifier texture, int x, int y, int w, int h, int u, int v, int uw, int vh,
+			int textureHeight, boolean mirrored, int color) {
+		if (!mirrored) {
+			context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, texture, x, y, (float) u, (float) v, w, h, uw, vh, 64, textureHeight, color);
+			return;
+		}
+		// column by column, right to left
+		for (int i = 0; i < uw; i++) {
+			context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, texture, x + i, y, (float) (u + uw - 1 - i), (float) v, 1, h, 1, vh, 64,
+					textureHeight, color);
+		}
 	}
 
 	@Override

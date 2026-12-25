@@ -10,6 +10,8 @@ import net.veloclient.velo.module.SafetyTag;
 
 import java.util.List;
 
+import net.veloclient.velo.client.network.WornBadges;
+
 /**
  * Connects to whichever Velo Client server is configured in {@code
  * network.json} (see {@code VeloNetworkConfig}, server/README.md) - Velo
@@ -41,26 +43,22 @@ public final class VeloNetworkModule extends AbstractModule implements Configura
 	@Override
 	public List<ConfigField> configFields() {
 		List<ConfigField> fields = new java.util.ArrayList<>(baseFields());
-		if (net.veloclient.velo.client.network.OgBadgeSetting.eligible()) {
-			// One of the first players (server-decided): opt-in OG badge instead of the normal one.
-			fields.add(1, new ConfigField.ChoiceField("Badge", List.of("Normal", "OG"),
-					() -> net.veloclient.velo.client.network.OgBadgeSetting.use() ? "OG" : "Normal",
-					v -> net.veloclient.velo.client.network.OgBadgeSetting.setUse("OG".equals(v))));
+		// Up to two of the badges this account may wear; the number is their order in front of your name.
+		int at = 1;
+		fields.add(at++, new ConfigField.HeaderField("Badges (pick up to " + WornBadges.MAX + ")"));
+		for (String id : WornBadges.ALL) {
+			if (WornBadges.mayWear(id)) {
+				fields.add(at++, new ConfigField.PickField(WornBadges.title(id), id,
+						() -> WornBadges.place(id), () -> WornBadges.toggle(id)));
+			}
 		}
+		fields.add(at, new ConfigField.HeaderField("Name styles"));
 		return fields;
 	}
 
-	/** The badge choice lives in og-badge.json (shared with the launcher) - a profile copy would undo a launcher switch. */
-	@Override
-	public boolean persistField(String label) {
-		return !"Badge".equals(label);
-	}
-
-		private List<ConfigField> baseFields() {
+	private List<ConfigField> baseFields() {
 		return List.of(new ConfigField.ToggleField("Share Custom Cloak",
 				() -> VeloServerClient.shareCustomCapes, v -> VeloServerClient.shareCustomCapes = v),
-				new ConfigField.ToggleField("Show the + of Velo+ on my badge",
-						net.veloclient.velo.client.network.PlusBadgeSetting::show, net.veloclient.velo.client.network.PlusBadgeSetting::set),
 				// What you see of other Velo+ players' name styles (your own is set up in the Locker).
 				new ConfigField.ToggleField("Others' Name Styles", () -> NameStyles.viewer().others(), v -> {
 					var c = NameStyles.viewer();

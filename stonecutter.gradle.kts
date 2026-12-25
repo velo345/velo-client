@@ -34,9 +34,10 @@ stonecutter parameters {
 	dependencies["fapi"] = node.project.property("deps.fabric_api") as String
 
 	replacements {
-		// 1.21.1: the GUI still draws with a 3D MatrixStack (1.21.6 made it a 2D Matrix3x2fStack). Forward-only (1.21.1 is
-		// never active): the regexes' reverse pattern "(?!x)x" never matches.
-		if (current.parsed < "1.21.2") {
+		// 1.21.1 and 1.21.4: the GUI still draws with a 3D MatrixStack (1.21.6 made it a 2D Matrix3x2fStack), no render
+		// pipelines (1.21.5), no input events / command queue (1.21.9). Forward-only (neither is ever active): the regexes'
+		// reverse pattern "(?!x)x" never matches.
+		if (current.parsed < "1.21.5") {
 			string(true) {
 				replace(".pushMatrix()", ".push()")
 				replace(".popMatrix()", ".pop()")
@@ -52,9 +53,7 @@ stonecutter parameters {
 				replace(".getEntityPos()", ".getPos()")
 				replace(".getCameraPos()", ".getPos()")
 				// Renamed in 1.21.2: world height, partial ticks; moved: particle setting, skin textures + model.
-				replace(".getTopYInclusive()", ".getTopY()")
 				replace(".getTickProgress(", ".getTickDelta(")
-				replace("net.minecraft.particle.ParticlesMode", "net.minecraft.client.option.ParticlesMode")
 				replace("net.minecraft.entity.player.SkinTextures", "net.minecraft.client.util.SkinTextures")
 				replace("net.minecraft.entity.player.PlayerSkinType", "net.minecraft.client.util.SkinTextures.Model")
 				replace("PlayerSkinType.", "net.minecraft.client.util.SkinTextures.Model.")
@@ -63,9 +62,6 @@ stonecutter parameters {
 				replace("net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements", "net.veloclient.velo.client.compat.VanillaHudElements")
 				// Render states (1.21.2) and the command queue (1.21.9): Velo's stand-ins that draw immediately.
 				// Feature renderers were typed by the player entity, not a render state (longer pattern wins over the one below).
-				replace("net.minecraft.client.render.entity.state.PlayerEntityRenderState, net.minecraft.client.render.entity.model.PlayerEntityModel>",
-						"net.minecraft.client.network.AbstractClientPlayerEntity, net.minecraft.client.render.entity.model.PlayerEntityModel<net.minecraft.client.network.AbstractClientPlayerEntity>>")
-				replace("net.minecraft.client.render.entity.state.PlayerEntityRenderState", "net.veloclient.velo.client.compat.PlayerEntityRenderState")
 				replace("net.minecraft.client.render.command.OrderedRenderCommandQueue", "net.veloclient.velo.client.compat.OrderedRenderCommandQueue")
 				replace("context.commandQueue()", "net.veloclient.velo.client.compat.OrderedRenderCommandQueue.of(context.consumers())")
 				// Hotbar slot was a public field; particles, NBT text, slot overlay, data/pack version, registries, chunk checks.
@@ -76,12 +72,8 @@ stonecutter parameters {
 				replace("inventory.setSelectedSlot(i);", "inventory.selectedSlot = i;")
 				replace(".addParticleClient(", ".addParticle(")
 				replace("StringNbtReader.readCompound(", "StringNbtReader.parse(")
-				replace(".drawStackOverlay(", ".drawItemInSlot(")
 				replace("getGameVersion().dataVersion().id()", "getGameVersion().getSaveVersion().getId()")
 				replace("getGameVersion().packVersion(net.minecraft.resource.ResourceType.CLIENT_RESOURCES).major()", "getGameVersion().getResourceVersion(net.minecraft.resource.ResourceType.CLIENT_RESOURCES)")
-				replace(".isOpaqueFullCube()", ".isOpaqueFullCube(net.minecraft.world.EmptyBlockView.INSTANCE, net.minecraft.util.math.BlockPos.ORIGIN)")
-				replace(".isPosLoaded(", ".isChunkLoaded(")
-				replace("getRegistryManager().getOrThrow(", "getRegistryManager().get(")
 				// Widgets' children are vanilla Elements (numbers in 1.21.1); key categories were translation strings.
 				replace("child.mouseClicked(click, doubled)", "child.mouseClicked(click.x(), click.y(), click.button())")
 				replace("forward.onClick(click, doubled)", "forward.onClick(click.x(), click.y())")
@@ -98,8 +90,6 @@ stonecutter parameters {
 				replace("client.joinWorld(session.world);", "client.joinWorld(session.world, net.minecraft.client.gui.screen.DownloadingTerrainScreen.WorldEntryReason.OTHER);")
 				replace("client.disconnectWithSavingScreen();", "client.disconnect();")
 				replace("client.getPacketApplyBatcher().apply();", "// (1.21.1 applies packets directly)")
-				replace("public void onFilesDropped(List<Path> paths) {", "public void filesDragged(List<Path> paths) {")
-				replace("images.get(current).getColorArgb(px, py)", "net.veloclient.velo.client.compat.ImageCompat.getColorArgb(images.get(current), px, py)")
 				replace("((net.minecraft.client.gui.screen.Screen) (Object) this).getTextRenderer()", "net.minecraft.client.MinecraftClient.getInstance().textRenderer")
 				replace("withFont(FONT)", "withFont(net.veloclient.velo.client.compat.StyleSpriteSource.id(FONT))")
 				replace("return MinecraftClient.getInstance().getWindow().getScaleFactor();", "return (int) MinecraftClient.getInstance().getWindow().getScaleFactor();")
@@ -108,35 +98,23 @@ stonecutter parameters {
 				replace("binding.getCategory().getLabel().getString()", "net.minecraft.text.Text.translatable(binding.getCategory()).getString()")
 				replace("new net.minecraft.client.gui.screen.ChatScreen(\":fi\", false)", "new net.minecraft.client.gui.screen.ChatScreen(\":fi\")")
 				replace(".playSoundClient(", ".playSound(")
-				replace("Direction.fromHorizontalDegrees(", "Direction.fromRotation(")
-				replace("net.minecraft.entity.vehicle.AbstractBoatEntity", "net.minecraft.entity.vehicle.BoatEntity")
-				replace("PositionAndOnGround(x, y + 0.0625, z, false, collision)", "PositionAndOnGround(x, y + 0.0625, z, false)")
-				replace("PositionAndOnGround(x, y, z, false, collision)", "PositionAndOnGround(x, y, z, false)")
-				replace("player.getItemCooldownManager().isCoolingDown(stack)", "player.getItemCooldownManager().isCoolingDown(stack.getItem())")
 				replace("static void setCloudRange(int v) { o().getCloudRenderDistance().setValue(v); }", "static void setCloudRange(int v) { }")
-				replace("ColorHelper.fromFloats(", "ColorHelper.Argb.fromFloats(")
 				replace("server.getCommandManager().parseAndExecute(", "server.getCommandManager().executeWithPrefix(")
-				replace("import net.minecraft.client.render.DefaultFramebufferSet;", "// (1.21.1: no framebuffer sets)")
 				replace("import net.minecraft.client.render.fog.FogRenderer;", "// (1.21.1: fog came from BackgroundRenderer)")
 				// Skin previews: 1.21.1's skin provider / model loader names and SkinTextures record.
 				replace("supplySkinTextures(client.getGameProfile(), false)", "getSkinTexturesSupplier(client.getGameProfile())")
 				replace("currentSkin().body().texturePath()", "currentSkin().texture()")
-				replace("getLoadedEntityModels()", "getEntityModelLoader()")
 				replace("SkinTextures.create(new AssetInfo.TextureAssetInfo(id, id), null, null, slim.getAsBoolean() ? PlayerSkinType.SLIM : PlayerSkinType.WIDE)",
 						"new SkinTextures(id, null, null, null, slim.getAsBoolean() ? SkinTextures.Model.SLIM : SkinTextures.Model.WIDE, false)")
 				replace("import net.minecraft.util.AssetInfo;", "// (no AssetInfo before 1.21.9)")
 				// Storage Memory: villager data getters; no item model component (1.21.2) to remember.
 				replace("data.profession().getIdAsString(), data.level()", "\"minecraft:\" + data.getProfession().id(), data.getLevel()")
-				replace("var model = stack.get(net.minecraft.component.DataComponentTypes.ITEM_MODEL);", "Object model = null; // no item model component before 1.21.2")
-				replace("stack.set(net.minecraft.component.DataComponentTypes.ITEM_MODEL, key);", "// (1.21.1: no item model component)")
 				// Pack screen: the organizer's change callback took no pack; model layers had getters.
 				replace("ResourcePackOrganizer(pack -> onChanged.run(),", "ResourcePackOrganizer(() -> onChanged.run(),")
-				replace("l.id() + \"#\" + l.name()", "l.getId() + \"#\" + l.getName()")
 				// Entity: prev* positions and elytra flight before 1.21.2 renamed them last* / gliding.
 				replace("player.lastX", "player.prevX")
 				replace("player.lastY", "player.prevY")
 				replace("player.lastZ", "player.prevZ")
-				replace(".isGliding()", ".isFallFlying()")
 				// ModelPart: rotate() / pivot* before 1.21.2 renamed them applyTransform() / origin*.
 				replace(".applyTransform(", ".rotate(")
 				replace(".originX", ".pivotX")
@@ -152,11 +130,6 @@ stonecutter parameters {
 				replace("style.getFont()", "net.veloclient.velo.client.compat.StyleSpriteSource.of(style.getFont())")
 				replace(".withFont(marker(place, font, i, length))", ".withFont(net.veloclient.velo.client.compat.StyleSpriteSource.id(marker(place, font, i, length)))")
 			}
-			// FeatureRenderer.render(matrices, queue, light, state, limbAngle, limbDistance) -> 1.21.1's entity signature;
-			// the queue and the state are made at the top of the body so the rest stays as it is.
-			regex(true) { replace("public void render\\((?:net\\.minecraft\\.client\\.util\\.math\\.)?MatrixStack (\\w+), (?:[\\w.]*)OrderedRenderCommandQueue (\\w+), int (\\w+),\\s*(?:[\\w.]*)PlayerEntityRenderState (\\w+), float (\\w+), float (\\w+)\\) \\{",
-					"public void render(net.minecraft.client.util.math.MatrixStack $1, net.minecraft.client.render.VertexConsumerProvider veloConsumers, int $3, net.minecraft.client.network.AbstractClientPlayerEntity veloPlayer, float $5, float $6, float veloTickDelta, float veloAnimation, float veloHeadYaw, float veloHeadPitch) {\n\t\tvar $2 = net.veloclient.velo.client.compat.OrderedRenderCommandQueue.of(veloConsumers);\n\t\tvar $4 = net.veloclient.velo.client.compat.PlayerEntityRenderState.of(veloPlayer, veloTickDelta);",
-					"(?!x)x", "") }
 			// Widget click handlers: 1.21.1's onClick(x, y) - the event is rebuilt at the top so the body stays the same.
 			regex(true) { replace("public void onClick\\((?:net\\.minecraft\\.client\\.gui\\.)?Click (\\w+), boolean (\\w+)\\) \\{",
 					"public void onClick(double veloX, double veloY) {\n\t\tnet.veloclient.velo.client.compat.Click $1 = new net.veloclient.velo.client.compat.Click(veloX, veloY, 0);\n\t\tboolean $2 = false;", "(?!x)x", "") }
@@ -169,19 +142,67 @@ stonecutter parameters {
 			regex(true) { replace("(int color, boolean shadow,\\s*)CallbackInfo ci\\)", "$1org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Integer> ci)", "(?!x)x", "") }
 			// client.disconnect(Text) -> 1.21.1's disconnect(Screen) with a message screen.
 			regex(true) { replace("client\\.disconnect\\(((?:net\\.minecraft\\.text\\.)?Text\\.literal\\(\"[^\"]*\"\\))\\)", "client.disconnect(new net.minecraft.client.gui.screen.MessageScreen($1))", "(?!x)x", "") }
-			// NativeImageBackedTexture had no debug-name supplier before 1.21.4.
+			// NativeImageBackedTexture had no debug-name supplier before 1.21.5.
 			regex(true) { replace("new NativeImageBackedTexture\\(\\(\\) -> [^,]+?, ", "new NativeImageBackedTexture(", "(?!x)x", "") }
 			regex(true) { replace("super\\(name, (\\w+), (\\w+), false\\)", "super($1, $2, false)", "(?!x)x", "") }
 			// Style.withFont(new StyleSpriteSource.Font(id)) -> Style.withFont((id)) - the id is the font in 1.21.1.
 			regex(true) { replace("\\.withFont\\(new (?:[\\w.]+\\.)?StyleSpriteSource\\.Font\\(", ".withFont((", "(?!x)x", "") }
-			// NativeImage's ARGB accessors (1.21.2+) -> ImageCompat over 1.21.1's ABGR getColor / setColor.
-			regex(true) { replace("([A-Za-z_][\\w$]*(?:\\.[A-Za-z_][\\w$]*)*(?:\\[[^\\]]*\\])?)\\.(getColorArgb|setColorArgb)\\(", "net.veloclient.velo.client.compat.ImageCompat.$2($1, ", "(?!x)x", "") }
 			// Those handlers override nothing in 1.21.1's Screen: drop their @Override.
 			regex(true) { replace("@Override(\\s+public boolean (?:mouseClicked|mouseReleased|mouseDragged|keyPressed|keyReleased|charTyped)\\()(?=(?:final )?(?:[\\w.]+\\.)?(?:Click|KeyInput|CharInput)\\b)", "$1", "(?!x)x", "") }
 			// Texture draws with a pipeline (1.21.5+) go through GuiCompat (no pipeline, colour as shader colour).
 			regex(true) { replace("([A-Za-z_][\\w$]*(?:\\.[A-Za-z_][\\w$]*)*)\\.(drawTexture|drawGuiTexture)\\((?=\\s*(?:[\\w.]+\\.)?RenderPipelines\\.)", "net.veloclient.velo.client.compat.GuiCompat.$2($1, ", "(?!x)x", "") }
 			regex(true) { replace("\\.translate\\(((?:[^,()]|\\([^()]*\\))+),((?:[^,()]|\\([^()]*\\))+)\\)", ".translate($1,$2, 0)", "(?!x)x", "") }
 			regex(true) { replace("\\.scale\\(((?:[^,()]|\\([^()]*\\))+),((?:[^,()]|\\([^()]*\\))+)\\)", ".scale($1,$2, 1)", "(?!x)x", "") }
+		}
+		// 1.21.1 only: render states, NativeImage ARGB and the names 1.21.2 renamed (1.21.4 already has the new ones).
+		if (current.parsed < "1.21.2") {
+			string(true) {
+				replace(".getTopYInclusive()", ".getTopY()")
+				replace("net.minecraft.particle.ParticlesMode", "net.minecraft.client.option.ParticlesMode")
+				replace("net.minecraft.client.render.entity.state.PlayerEntityRenderState, net.minecraft.client.render.entity.model.PlayerEntityModel>",
+						"net.minecraft.client.network.AbstractClientPlayerEntity, net.minecraft.client.render.entity.model.PlayerEntityModel<net.minecraft.client.network.AbstractClientPlayerEntity>>")
+				replace("net.minecraft.client.render.entity.state.PlayerEntityRenderState", "net.veloclient.velo.client.compat.PlayerEntityRenderState")
+				replace(".drawStackOverlay(", ".drawItemInSlot(")
+				replace(".isOpaqueFullCube()", ".isOpaqueFullCube(net.minecraft.world.EmptyBlockView.INSTANCE, net.minecraft.util.math.BlockPos.ORIGIN)")
+				replace(".isPosLoaded(", ".isChunkLoaded(")
+				replace("getRegistryManager().getOrThrow(", "getRegistryManager().get(")
+				replace("public void onFilesDropped(List<Path> paths) {", "public void filesDragged(List<Path> paths) {")
+				replace("images.get(current).getColorArgb(px, py)", "net.veloclient.velo.client.compat.ImageCompat.getColorArgb(images.get(current), px, py)")
+				replace("Direction.fromHorizontalDegrees(", "Direction.fromRotation(")
+				replace("net.minecraft.entity.vehicle.AbstractBoatEntity", "net.minecraft.entity.vehicle.BoatEntity")
+				replace("PositionAndOnGround(x, y + 0.0625, z, false, collision)", "PositionAndOnGround(x, y + 0.0625, z, false)")
+				replace("PositionAndOnGround(x, y, z, false, collision)", "PositionAndOnGround(x, y, z, false)")
+				replace("player.getItemCooldownManager().isCoolingDown(stack)", "player.getItemCooldownManager().isCoolingDown(stack.getItem())")
+				replace("ColorHelper.fromFloats(", "ColorHelper.Argb.fromFloats(")
+				replace("import net.minecraft.client.render.DefaultFramebufferSet;", "// (1.21.1: no framebuffer sets)")
+				replace("getLoadedEntityModels()", "getEntityModelLoader()")
+				replace("var model = stack.get(net.minecraft.component.DataComponentTypes.ITEM_MODEL);", "Object model = null; // no item model component before 1.21.2")
+				replace("stack.set(net.minecraft.component.DataComponentTypes.ITEM_MODEL, key);", "// (1.21.1: no item model component)")
+				replace("l.id() + \"#\" + l.name()", "l.getId() + \"#\" + l.getName()")
+				replace(".isGliding()", ".isFallFlying()")
+			}
+			// FeatureRenderer.render(matrices, queue, light, state, limbAngle, limbDistance) -> 1.21.1's entity signature;
+			// the queue and the state are made at the top of the body so the rest stays as it is.
+			regex(true) { replace("public void render\\((?:net\\.minecraft\\.client\\.util\\.math\\.)?MatrixStack (\\w+), (?:[\\w.]*)OrderedRenderCommandQueue (\\w+), int (\\w+),\\s*(?:[\\w.]*)PlayerEntityRenderState (\\w+), float (\\w+), float (\\w+)\\) \\{",
+					"public void render(net.minecraft.client.util.math.MatrixStack $1, net.minecraft.client.render.VertexConsumerProvider veloConsumers, int $3, net.minecraft.client.network.AbstractClientPlayerEntity veloPlayer, float $5, float $6, float veloTickDelta, float veloAnimation, float veloHeadYaw, float veloHeadPitch) {\n\t\tvar $2 = net.veloclient.velo.client.compat.OrderedRenderCommandQueue.of(veloConsumers);\n\t\tvar $4 = net.veloclient.velo.client.compat.PlayerEntityRenderState.of(veloPlayer, veloTickDelta);",
+					"(?!x)x", "") }
+			// NativeImage's ARGB accessors (1.21.2+) -> ImageCompat over 1.21.1's ABGR getColor / setColor.
+			regex(true) { replace("([A-Za-z_][\\w$]*(?:\\.[A-Za-z_][\\w$]*)*(?:\\[[^\\]]*\\])?)\\.(getColorArgb|setColorArgb)\\(", "net.veloclient.velo.client.compat.ImageCompat.$2($1, ", "(?!x)x", "") }
+		}
+		// 1.21.4 only: render states exist, but feature renderers still draw into the frame's buffers (no command queue until
+		// 1.21.9) - the queue is made at the top of the body from them, the rest stays as it is.
+		if (current.parsed >= "1.21.2" && current.parsed < "1.21.5") {
+			string(true) {
+				// The 1.21.1 code paths, with the names 1.21.2 gave them.
+				replace("getObfuscatedGlyphRenderer", "getObfuscatedBakedGlyph")
+				replace("net.minecraft.client.font.GlyphRenderer", "net.minecraft.client.font.BakedGlyph")
+				replace("RenderPhase.COLOR_PROGRAM", "RenderPhase.POSITION_COLOR_PROGRAM")
+				// SoundSystem.play returned nothing before 1.21.5.
+				replace("play(Lnet/minecraft/client/sound/SoundInstance;)Lnet/minecraft/client/sound/SoundSystem\$PlayResult;", "play(Lnet/minecraft/client/sound/SoundInstance;)V")
+			}
+			regex(true) { replace("public void render\\((?:net\\.minecraft\\.client\\.util\\.math\\.)?MatrixStack (\\w+), (?:[\\w.]*)OrderedRenderCommandQueue (\\w+), int (\\w+),(\\s*(?:[\\w.]*)PlayerEntityRenderState \\w+, float \\w+, float \\w+\\) \\{)",
+					"public void render(net.minecraft.client.util.math.MatrixStack $1, net.minecraft.client.render.VertexConsumerProvider veloConsumers, int $3,$4\n\t\tvar $2 = net.veloclient.velo.client.compat.OrderedRenderCommandQueue.of(veloConsumers);",
+					"(?!x)x", "") }
 		}
 		// 1.21.10 has no Gizmo system: the overlays use Velo's own stand-ins (render/gizmo). Older than the sources'
 		// version and never active, so this only ever runs forward.
@@ -226,7 +247,7 @@ stonecutter parameters {
 			replace("net.minecraft.block.EnderChestBlock", "net.minecraft.world.level.block.EnderChestBlock")
 			replace("net.minecraft.block.SpawnerBlock", "net.minecraft.world.level.block.SpawnerBlock")
 			replace("net.minecraft.util.math.ChunkPos", "net.minecraft.world.level.ChunkPos")
-			replace("net.minecraft.client.gl.RenderPipelines", "net.minecraft.client.renderer.RenderPipelines")
+			replace("net.minecraft.client.gl.RenderPipelines", if (current.parsed >= "26.4") "net.veloclient.velo.client.compat.RenderPipelines" else "net.minecraft.client.renderer.RenderPipelines")
 			replace("net.minecraft.client.gui.screen.narration.NarrationMessageBuilder", "net.minecraft.client.gui.narration.NarrationElementOutput")
 			replace("net.minecraft.client.gui.screen.narration.NarrationPart", "net.minecraft.client.gui.narration.NarratedElementType")
 			replace("net.minecraft.client.gui.screen.DeathScreen", "net.minecraft.client.gui.screens.DeathScreen")
@@ -264,7 +285,7 @@ stonecutter parameters {
 			replace("net.minecraft.client.sound.SoundInstanceListener", "net.minecraft.client.sounds.SoundEventListener")
 			replace("net.minecraft.client.sound.WeightedSoundSet", "net.minecraft.client.sounds.WeighedSoundEvents")
 			replace("net.minecraft.client.sound.SoundInstance", "net.minecraft.client.resources.sounds.SoundInstance")
-			replace("net.minecraft.client.texture.NativeImageBackedTexture", "net.minecraft.client.renderer.texture.DynamicTexture")
+			replace("net.minecraft.client.texture.NativeImageBackedTexture", if (current.parsed >= "26.4") "net.veloclient.velo.client.compat.DynamicTexture" else "net.minecraft.client.renderer.texture.DynamicTexture")
 			replace("net.minecraft.client.texture.NativeImage", "com.mojang.blaze3d.platform.NativeImage")
 			replace("net.minecraft.client.util.InputUtil", "com.mojang.blaze3d.platform.InputConstants")
 			replace("net.minecraft.client.util.math.MatrixStack", "org.joml.Matrix3x2fStack")
@@ -323,10 +344,16 @@ stonecutter parameters {
 			// (Screen overrides use "mouseX, mouseY, delta"; HudModule's own
 			// unrelated render() interface uses "x, y, tickDelta" and must
 			// NOT be touched) rather than a blind "render(" rule.
-			replace("public void render(DrawContext context, int mouseX, int mouseY, float delta)",
-					"public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)")
-			replace("super.render(context, mouseX, mouseY, delta)", "super.extractRenderState(context, mouseX, mouseY, delta)")
-			replace("vanilla.render(context, tickCounter)", "vanilla.extractRenderState(context, tickCounter)")
+			// 26.4: no mouse/delta parameters any more (the extractor carries them): the old names are re-read at the top
+			if (current.parsed >= "26.4") {
+				replace("public void render(DrawContext context, int mouseX, int mouseY, float delta) {",
+						"public void extractRenderState(GuiGraphicsExtractor context) { int mouseX = context.mouseX(); int mouseY = context.mouseY(); float delta = context.partialTicks();")
+			} else {
+				replace("public void render(DrawContext context, int mouseX, int mouseY, float delta)",
+						"public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)")
+			}
+			replace("super.render(context, mouseX, mouseY, delta)", if (current.parsed >= "26.4") "super.extractRenderState(context)" else "super.extractRenderState(context, mouseX, mouseY, delta)")
+			replace("vanilla.render(context, tickCounter)", if (current.parsed >= "26.4") "vanilla.extractRenderState(context)" else "vanilla.extractRenderState(context, tickCounter)")
 			replace("Identifier.of(", "Identifier.fromNamespaceAndPath(")
 			replace("VanillaHudElements.STATUS_EFFECTS", "VanillaHudElements.MOB_EFFECTS")
 			replace("tickCounter.getTickProgress(", "tickCounter.getGameTimeDeltaPartialTick(")
@@ -527,7 +554,7 @@ stonecutter parameters {
 			// AbstractWidget's real render entrypoint for external callers
 			// (VeloScrollRegion manually renders a list of widgets) is the
 			// same extractRenderState hook subclasses override.
-			replace("row.render(context, mouseX, mouseY, delta)", "row.extractRenderState(context, mouseX, mouseY, delta)")
+			replace("row.render(context, mouseX, mouseY, delta)", if (current.parsed >= "26.4") "row.extractRenderState(context)" else "row.extractRenderState(context, mouseX, mouseY, delta)")
 			// VeloBranding references Minecraft inline/fully-qualified
 			// rather than via import.
 			replace("net.minecraft.client.MinecraftClient.getInstance().textRenderer", "net.minecraft.client.Minecraft.getInstance().font")
@@ -735,7 +762,7 @@ stonecutter parameters {
 			// avoiding the same-source-different-target ambiguity that
 			// would occur with a bare fully-qualified rule).
 			replace("import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;",
-					"import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;")
+					if (current.parsed >= "26.4") "import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;" else "import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;")
 			// Minecraft FPS/GPU stats, LivingEntity's active-effects
 			// collection, MobEffectInstance/MobEffect/EntityType display
 			// accessors, Gui's effect-icon sprite lookup, Level chunk/
@@ -822,12 +849,17 @@ stonecutter parameters {
 			// bare-type rename above, which is for a different (looping/
 			// tickable) sound instance class entirely.
 			replace("net.minecraft.client.sound.PositionedSoundInstance", "net.minecraft.client.resources.sounds.SimpleSoundInstance")
-			replace("PositionedSoundInstance.ui(", "SimpleSoundInstance.forUI(")
+			replace("PositionedSoundInstance.ui(", if (current.parsed >= "26.4") "net.veloclient.velo.client.compat.SoundCompat.forUI(" else "SimpleSoundInstance.forUI(")
 			// AbstractWidget's own override hook: renderWidget ->
 			// extractWidgetRenderState (mirrors the Screen-level
 			// render -> extractRenderState rename above).
-			replace("protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta)",
-					"protected void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)")
+			if (current.parsed >= "26.4") {
+				replace("protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {",
+						"protected void extractWidgetRenderState(GuiGraphicsExtractor context) { int mouseX = context.mouseX(); int mouseY = context.mouseY(); float delta = context.partialTicks();")
+			} else {
+				replace("protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta)",
+						"protected void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)")
+			}
 			// Fabric API module restructuring for 26.1/26.2, verified
 			// against the real FabricMC/fabric repo (default branch is
 			// literally named "26.2") rather than guessed.
@@ -847,9 +879,9 @@ stonecutter parameters {
 			// LevelRenderContext (via the separate bare-name rule below),
 			// an import/usage mismatch.
 			replace("private void onFrame(net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext context)",
-					"private void onFrame(net.fabricmc.fabric.api.client.rendering.v1.level.LevelTerrainRenderContext context)")
+					if (current.parsed >= "26.4") "private void onFrame(net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderPassRenderContext context)" else "private void onFrame(net.fabricmc.fabric.api.client.rendering.v1.level.LevelTerrainRenderContext context)")
 			replace("net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents", "net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents")
-			replace("WorldRenderContext", "LevelRenderContext")
+			replace("WorldRenderContext", if (current.parsed >= "26.4") "LevelSubmitContext" else "LevelRenderContext")
 			// BEFORE_DEBUG_RENDER doesn't exist in the new event set - the
 			// three modules that use it are pure debug/visualization
 			// overlays (world border, light levels, waypoints) drawn via
@@ -921,6 +953,8 @@ stonecutter parameters {
 			// Shields for real Mojmap packet class names that contain "Text" - without these the
 			// bare "Text" -> "Component" rule below mangles them (BackgroundQueue's GhostPackets).
 			replace("ClientboundSetActionBarTextPacket", "ClientboundSetActionBarTextPacket")
+			// DirectConnectLabelMixin's 26.x target (GuiGraphicsExtractor#centeredText) - the bare Text rule would mangle it.
+			replace("GuiGraphicsExtractor;centeredText(", "GuiGraphicsExtractor;centeredText(")
 			// Mojmap's EditBox (26.x blocks, Velo Rewind's save screen) - the bare Box rule would make it "EditAABB".
 			replace("components.EditBox", "components.EditBox")
 			// GuiRenderState$Node#addText (GuiLayerListMixin's method list) - the
@@ -929,6 +963,8 @@ stonecutter parameters {
 			replace("\"addText\"", "\"addText\"")
 			// EntityRenderState#scoreText (NameTagLinesMixin's 26.x branches).
 			replace("state.scoreText", "state.scoreText")
+			// HoverEvent.ShowText (FontBench chat lines) - the bare Text rule would make it "ShowComponent".
+			replace("HoverEvent.ShowText", "HoverEvent.ShowText")
 			// EntityRenderState#boundingBoxHeight (NameTagLinesMixin) - the bare Box rule would
 			// turn it into "boundingAABBHeight".
 			replace("boundingBoxHeight", "boundingBoxHeight")
@@ -938,6 +974,14 @@ stonecutter parameters {
 			replace("sodium.client.world.cloned", "sodium.client.world.cloned")
 			// HudFrameCache (Velo Turbo HUD cache) - real Mojmap GuiRenderState names containing "Text".
 			replace("GuiTextRenderState", "GuiTextRenderState")
+			// GpuTextMeshes (Velo Turbo GPU text): Mojmap's TextFeatureRenderer and Velo's own class names.
+			replace("TextFeatureRenderer", "TextFeatureRenderer")
+			replace("GpuTextMeshes", "GpuTextMeshes")
+			replace("TurboTextMeshMixin", "TurboTextMeshMixin")
+			// GlyphRuns (Velo Turbo glyph runs): Mojmap's TextRenderable and GuiRenderState#forEachText.
+			replace("font.TextRenderable", "font.TextRenderable")
+			replace("font.PlainTextRenderable", "font.PlainTextRenderable")
+			replace("state.forEachText(", "state.forEachText(")
 			replace("state.addText((", "state.addText((")
 			replace("real.addText(", "real.addText(")
 			replace("canvas.addText(", "canvas.addText(")
@@ -961,12 +1005,30 @@ stonecutter parameters {
 			replace("Font\$PreparedText;", "Font\$PreparedText;")
 			// FontPrepareMemo / TurboFontPrepareMixin (Velo Turbo prepared-text memo) - real Mojmap type.
 			replace("net.minecraft.client.gui.Font.PreparedText", "net.minecraft.client.gui.Font.PreparedText")
+			// Baked world text (GlyphBake / GlyphBakeMixin): real Mojmap names that contain "Text" or end in "FeatureRenderer".
+			replace("net.minecraft.client.renderer.feature.TextFeatureRenderer", "net.minecraft.client.renderer.feature.TextFeatureRenderer")
+			replace("net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer", "net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer")
+			replace("net.minecraft.client.gui.font.TextRenderable", "net.minecraft.client.gui.font.TextRenderable")
+			replace("Font.GlyphVisitor", "Font.GlyphVisitor")
+			replace("net.minecraft.client.renderer.feature.TextFeatureRenderer.Content.Text", "net.minecraft.client.renderer.feature.TextFeatureRenderer.Content.Text")
+			replace("prepare8xTextOutline(", "prepare8xTextOutline(")
 			replace("\"setTitleText\"", "\"setTitleText\"")
 			replace("\"setSubtitleText\"", "\"setSubtitleText\"")
 			// Real Mojmap method (LivingEntityRenderer) that the bare "RenderLayers" rule would mangle.
 			replace("shouldRenderLayers", "shouldRenderLayers")
 			// World Notes draw their text like signs do: SubmitNodeCollector#submitText + Component#getVisualOrderText (real Mojmap).
 			replace("submitText(", "submitText(")
+			// StaticDisplays / TurboStaticLabelMixin: Mojmap's text display renderer, render state and descriptor names.
+			replace("TextDisplayRenderer", "TextDisplayRenderer")
+			replace("TextDisplay.CachedInfo", "TextDisplay.CachedInfo")
+			replace("TextDisplay.TextRenderState", "TextDisplay.TextRenderState")
+			replace("getBoundingBoxForCulling", "getBoundingBoxForCulling")
+			replace("structure.BoundingBox", "structure.BoundingBox")
+			replace("TextDisplayEntityRenderState", "TextDisplayEntityRenderState")
+			replace("Display\$TextDisplay", "Display\$TextDisplay")
+			replace("submitText(Lcom", "submitText(Lcom")
+			// Distant Detail's sign hook (AbstractSignRenderer#submitSignText, SignText) - real Mojmap names.
+			replace("SignText", "SignText")
 			replace("getVisualOrderText", "getVisualOrderText")
 			// Tab list width cache (TabListCacheMixin): Font#width(FormattedText) - real Mojmap type.
 			replace("FormattedText", "FormattedText")
@@ -1285,20 +1347,121 @@ stonecutter parameters {
 					".swing(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);")
 			replace("com.mojang.blaze3d.buffers.GpuBufferSlice", "com.mojang.renderpearl.api.buffers.GpuBufferSlice")
 			replace("com.mojang.blaze3d.buffers.GpuBuffer;", "com.mojang.renderpearl.api.buffers.GpuBuffer;")
+			// 26.4 moved RenderPipeline back to blaze3d
+			if (current.version == "26.3") replace("com.mojang.blaze3d.pipeline.RenderPipeline", "com.mojang.renderpearl.api.pipeline.RenderPipeline")
 			replace("com.mojang.blaze3d.IndexType", "com.mojang.renderpearl.api.pipeline.IndexType")
-			replace("com.mojang.blaze3d.pipeline.RenderPipeline", "com.mojang.renderpearl.api.pipeline.RenderPipeline")
 			replace("com.mojang.blaze3d.PrimitiveTopology", "com.mojang.renderpearl.api.pipeline.PrimitiveTopology")
 			replace("com.mojang.blaze3d.shaders.ShaderType", "com.mojang.renderpearl.api.pipeline.ShaderType")
 			replace("com.mojang.blaze3d.systems.RenderPass", "com.mojang.renderpearl.api.commands.RenderPass")
 			replace("com.mojang.blaze3d.textures.GpuSampler", "com.mojang.renderpearl.api.textures.GpuSampler")
 			replace("com.mojang.blaze3d.textures.GpuTextureView", "com.mojang.renderpearl.api.textures.GpuTextureView")
 			replace("com.mojang.blaze3d.textures.FilterMode", "com.mojang.renderpearl.api.textures.FilterMode")
-			replace("com.mojang.blaze3d.vulkan.glsl.GlslCompiler", "com.mojang.renderpearl.frontend.shaders.GlslCompiler")
+			replace("com.mojang.blaze3d.vulkan.glsl.GlslCompiler", if (current.parsed >= "26.4") "com.mojang.blaze3d.pipeline.GlslCompiler" else "com.mojang.renderpearl.frontend.shaders.GlslCompiler")
 			replace("com.mojang.blaze3d.vulkan.glsl.ShaderCompileException", "com.mojang.renderpearl.util.ShaderCompileException")
 			replace("com.mojang.blaze3d.vulkan.VulkanDevice", "com.mojang.renderpearl.backend.vulkan.VulkanDevice")
 			replace("com.mojang.blaze3d.vulkan.VulkanGpuBuffer", "com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer")
 			replace("com.mojang.blaze3d.vulkan.VulkanRenderPass", "com.mojang.renderpearl.backend.vulkan.VulkanRenderPass")
 			replace("com.mojang.blaze3d.vulkan.VulkanRenderPipeline", "com.mojang.renderpearl.backend.vulkan.VulkanRenderPipeline")
+			// the lobby (client/lobby/SceneView): resource types, always followed by a space or a dot so no longer name is cut
+			replace("com.mojang.blaze3d.buffers.GpuBuffer ", "com.mojang.renderpearl.api.buffers.GpuBuffer ")
+			replace("com.mojang.blaze3d.buffers.GpuBuffer.", "com.mojang.renderpearl.api.buffers.GpuBuffer.")
+			replace("com.mojang.blaze3d.textures.GpuTexture ", "com.mojang.renderpearl.api.textures.GpuTexture ")
+			replace("com.mojang.blaze3d.textures.GpuTexture.", "com.mojang.renderpearl.api.textures.GpuTexture.")
+			replace("com.mojang.blaze3d.textures.AddressMode.", "com.mojang.renderpearl.api.textures.AddressMode.")
+			replace("com.mojang.blaze3d.systems.GpuDevice ", "com.mojang.renderpearl.api.device.GpuDevice ")
+			replace("com.mojang.blaze3d.GpuFormat.", "com.mojang.renderpearl.api.GpuFormat.")
+		}
+		// --- 26.4: part of renderpearl went back to blaze3d and vanilla's texture classes (DynamicTexture/AbstractTexture)
+		// became TextureHandles + providers (Velo's compat.DynamicTexture/TextureCompat keep the old calls). Keys are the
+		// SOURCE texts: Stonecutter merges every pass into one substitution, it does not chain them.
+		// 26.1 only: the entity picture renderer still takes the buffers and no feature dispatcher; the screenshot's target
+		// is the client's.
+		if (current.parsed >= "26.1" && current.parsed < "26.2") string(true) {
+			replace("new net.minecraft.client.gui.render.pip.GuiEntityRenderer(net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher())",
+					"new net.minecraft.client.gui.render.pip.GuiEntityRenderer(net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(), net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher())")
+			replace("own.prepare(entity, this.renderState, this.featureRenderDispatcher, scale);", "own.prepare(entity, this.renderState, scale);")
+			replace("takeScreenshot(client.gameRenderer.mainRenderTarget(),", "takeScreenshot(client.getMainRenderTarget(),")
+		}
+		if (current.parsed >= "26.4") string(true) {
+			replace("TextureSetup.singleTexture(held.getTextureView(), held.getSampler())", "TextureSetup.singleTexture(held.textureView(), held.sampler())")
+			// Tab list: the name draw moved into the private extractContents in 26.4.
+			regex(true) { replace("method = \"render\", at = @At\\(value = \"INVOKE\",(\\s*)target = \"Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow\\(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/Text;III\\)V\"",
+					"method = {\"extractRenderState\", \"extractContents\"}, at = @At(value = \"INVOKE\",$1target = \"Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)V\"", "(?!x)x", "") }
+			// GuiRenderer.enableScissor became boolean tryEnableScissor.
+			regex(true) { replace("(?s)@Inject\\(method = \"enableScissor\", at = @At\\(\"HEAD\"\\), cancellable = true\\)(\\s*)private void (velo.guardEmptyScissor)\\(net\\.minecraft\\.client\\.gui\\.navigation\\.ScreenRectangle area, RenderPass pass, CallbackInfo ci\\) \\{(.*?)ci\\.cancel\\(\\);",
+					"@Inject(method = \"tryEnableScissor\", at = @At(\"HEAD\"), cancellable = true)$1private void $2(net.minecraft.client.gui.navigation.ScreenRectangle area, RenderPass pass, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> ci) {$3ci.setReturnValue(true);", "(?!x)x", "") }
+			replace("((HandledScreenAccessor) screen).velo\$hoveredSlot()", "net.veloclient.velo.client.compat.SlotCompat.slot(((HandledScreenAccessor) screen).velo\$hoveredWidget())")
+			// Render-hook handlers: the extractor carries the mouse and the partial tick now.
+			regex(true) { replace("(?:net\\.minecraft\\.client\\.gui\\.)?(?:DrawContext|GuiGraphicsExtractor) (\\w+), int (\\w+), int (\\w+), float (\\w+),(\\s*)(?:org\\.spongepowered\\.asm\\.mixin\\.injection\\.callback\\.)?CallbackInfo ci\\) \\{",
+					"net.minecraft.client.gui.GuiGraphicsExtractor $1,$5org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) { int $2 = $1.mouseX(); int $3 = $1.mouseY(); float $4 = $1.partialTicks();", "(?!x)x", "") }
+			// Hud.extractRenderState lost its DeltaTracker.
+			replace("extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V", "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V")
+			regex(true) { replace("net\\.minecraft\\.client\\.gui\\.GuiGraphicsExtractor graphics, net\\.minecraft\\.client\\.DeltaTracker delta,(\\s*)Operation<Void> original", "net.minecraft.client.gui.GuiGraphicsExtractor graphics,$1Operation<Void> original", "(?!x)x", "") }
+			regex(true) { replace("original\\.call\\(graphics, delta\\)", "original.call(graphics)", "(?!x)x", "") }
+			replace("MinecraftClient.getInstance().getTextureManager().registerTexture(", "net.veloclient.velo.client.compat.TextureCompat.register(")
+			replace("com.mojang.renderpearl.api.pipeline.RenderPipeline", "com.mojang.blaze3d.pipeline.RenderPipeline")
+			replace("com.mojang.renderpearl.api.pipeline.ShaderSource", "com.mojang.blaze3d.pipeline.ShaderSource")
+			replace("com.mojang.renderpearl.backend.api.SpvModule", "com.mojang.renderpearl.api.pipeline.SpvModule")
+			replace("com.mojang.renderpearl.api.vertex.VertexFormat", "com.mojang.blaze3d.vertex.VertexFormat")
+			replace("net.minecraft.client.renderer.RenderPipelines", "net.veloclient.velo.client.compat.RenderPipelinesMc")
+			// 26.4: pipelines compile per subpass (GPU optimizations: the solid pass, or the open pass's own subpass)
+			replace("com.mojang.blaze3d.systems.RenderSystem.getCompiledPipelineNullable(", "net.veloclient.velo.client.compat.PipelineCompat.nullable(")
+			regex(true) { replace("(\\w+)\\.setPipeline\\(com\\.mojang\\.blaze3d\\.systems\\.RenderSystem\\.getCompiledPipeline\\(([^;,]*)\\)\\);", "$1.setPipeline(net.veloclient.velo.client.compat.PipelineCompat.get($2, $1.activeSubpass()));", "(?!x)x", "") }
+			replace("type.pipeline()", "net.veloclient.velo.client.compat.PipelineCompat.of(type)")
+			replace("net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(", "net.veloclient.velo.client.compat.SoundCompat.forUIFq(")
+			replace("box.getColor().getTextureDiffuseColor()", "net.veloclient.velo.client.compat.DyeCompat.diffuseFq(box.getColor())")
+			replace("box.getColor().getEntityColor()", "net.veloclient.velo.client.compat.DyeCompat.diffuse(box.getColor())")
+			replace("text.visit((style, part) -> {", "text.visitUnbounded((style, part) -> {")
+			replace("return text.visit((style, part) -> markerOf(style) != null ? Optional.of(Boolean.TRUE) : Optional.empty(), Style.EMPTY).isPresent();", "return text.visitUnbounded((style, part) -> markerOf(style) != null ? Optional.of(Boolean.TRUE) : Optional.empty(), Style.EMPTY).isPresent();")
+			replace("input.visit((style, string) -> {", "input.visitUnbounded((style, string) -> {")
+			regex(true) { replace("\\(context, (?:tickCounter|tick)\\) -> (?!\\{)", "(context) -> ", "(?!x)x", "") }
+			regex(true) { replace("\\((\\w+), (tickCounter|tick|tickDelta)\\) -> \\{", "($1) -> { var $2 = $1.deltaTracker();", "(?!x)x", "") }
+			regex(true) { replace("\\(s, (\\w+), mouseX, mouseY, (\\w+)\\) -> \\{", "(s, $1) -> { int mouseX = $1.mouseX(); int mouseY = $1.mouseY(); float $2 = $1.partialTicks();", "(?!x)x", "") }
+			replace("HUD_LAYER_ID, HudManager::onHudRender);", "HUD_LAYER_ID, ctx -> HudManager.onHudRender(ctx, ctx.deltaTracker()));")
+			replace("connection.getCommands().getRoot()", "net.veloclient.velo.client.compat.CommandRoot.of(connection)")
+			// 26.4: render methods lost (mouseX, mouseY, delta): the GuiGraphicsExtractor carries them. Keep the old bodies working
+			// by reading them back at the top of the method.
+			regex(true) { replace("\\b(extractRenderState|extractWidgetRenderState|extractContents|extractBackground)\\((?:final )?((?:net\\.minecraft\\.client\\.gui\\.)?GuiGraphicsExtractor) (\\w+), (?:final )?int (\\w+), (?:final )?int (\\w+), (?:final )?float (\\w+)\\)(\\s*(?:throws [\\w., ]+)?\\s*)\\{", "$1($2 $3)$7{ int $4 = $3.mouseX(); int $5 = $3.mouseY(); float $6 = $3.partialTicks();", "(?!x)x", "") }
+			// AbstractWidget#visible is protected now (setVisible/isVisible); only the receivers that are widgets
+			// skinBox is renamed by the bare Box rule, and rule output is not rewritten again
+			regex(true) { replace("\\bskinBox\\.visible\\s*=\\s*([^;=][^;]*);", "skinAABB.setVisible($1);", "(?!x)x", "") }
+			regex(true) { replace("\\bskinBox\\.visible\\b(?!\\s*=[^=])", "skinAABB.isVisible()", "(?!x)x", "") }
+			replace("(g, delta) -> drawBar(g)", "(g) -> drawBar(g)")
+			// LevelRenderer.render lost its fog colour and the second flag
+			replace("GpuBufferSlice;Lorg/joml/Vector4f;ZZ)V", "GpuBufferSlice;Z)V")
+			// ChunkSectionsToRender.renderGroup gained the improved-fog textures and a second flag.
+			regex(true) { replace("com\\.mojang\\.renderpearl\\.api\\.textures\\.GpuTextureView view, boolean flag,", "com.mojang.renderpearl.api.textures.GpuTextureView view, net.minecraft.client.renderer.chunk.ChunkSectionsToRender.ImprovedFogTextures fog, boolean flag, boolean flag2,", "(?!x)x", "") }
+			// The depth-keep @ModifyArg: the consistent-depth flag is the last of the 5 arguments now (was index 6 of 7).
+			regex(true) { replace("GpuBufferSlice;Lorg/joml/Vector4f;ZZ\\)V\"\\),(\\s*)index = 6", "GpuBufferSlice;Z)V\"),$1index = 4", "(?!x)x", "") }
+			replace("ResourceManager manager, net.minecraft.resources.Identifier id,", "ResourceProvider manager, net.minecraft.resources.Identifier id,")
+			regex(true) { replace("GuiGraphicsExtractor;(blitSprite|blit)\\(Lcom/mojang/(?:blaze3d|renderpearl/api)/pipeline/RenderPipeline;", "GuiGraphicsExtractor;$1(Lnet/minecraft/client/gui/GuiPipeline;", "(?!x)x", "") }
+			regex(true) { replace("((?:net\\.minecraft\\.client\\.gui\\.)?(?:GuiGraphicsExtractor|DrawContext) \\w+), RenderPipeline (\\w+),", "$1, net.minecraft.client.gui.GuiPipeline $2,", "(?!x)x", "") }
+			regex(true) { replace("\\b(velo\\$\\w+)\\(\\s*(?:net\\.minecraft\\.client\\.gui\\.)?(?:DrawContext|GuiGraphicsExtractor) (\\w+), int (\\w+), int (\\w+), float (\\w+),\\s*Operation<Void> (\\w+)\\)\\s*\\{", "$1(net.minecraft.client.gui.GuiGraphicsExtractor $2, Operation<Void> $6) { int $3 = $2.mouseX(); int $4 = $2.mouseY(); float $5 = $2.partialTicks();", "(?!x)x", "") }
+			regex(true) { replace("\\boriginal\\.call\\((\\w+), mouseX, mouseY, delta\\)", "original.call($1)", "(?!x)x", "") }
+			regex(true) { replace("\\b(velo\\$\\w+)\\(\\s*(?:net\\.minecraft\\.client\\.gui\\.)?(?:DrawContext|GuiGraphicsExtractor) (\\w+), float (\\w+),\\s*CallbackInfo (\\w+)\\)\\s*\\{", "$1(net.minecraft.client.gui.GuiGraphicsExtractor $2, CallbackInfo $4) { float $3 = $2.partialTicks();", "(?!x)x", "") }
+			// mixin handlers/targets of the screen render methods: the extractor carries mouse and delta now
+			regex(true) { replace("(?:DrawContext|GuiGraphicsExtractor);IIF\\)V", "GuiGraphicsExtractor;)V", "(?!x)x", "") }
+			regex(true) { replace("\\b(\\w+)\\(\\s*(?:net\\.minecraft\\.client\\.gui\\.)?(?:DrawContext|GuiGraphicsExtractor) (\\w+), int (\\w+), int (\\w+), float (\\w+),\\s*CallbackInfo (\\w+)\\)\\s*\\{", "$1(net.minecraft.client.gui.GuiGraphicsExtractor $2, CallbackInfo $6) { int $3 = $2.mouseX(); int $4 = $2.mouseY(); float $5 = $2.partialTicks();", "(?!x)x", "") }
+			replace("public void onSoundPlayed(SoundInstance sound, WeightedSoundSet soundSet, float f) {", "public void onPlaySound(SoundInstance sound, WeighedSoundEvents soundSet, float f, boolean veloUnused) {")
+			replace("connection.initiateServerboundPlayConnection(\"velo-rewind\", 0, login);", "connection.initiateServerboundPlayConnection(net.minecraft.network.ServerConnectionDetails.fromIntentPacket(\"velo-rewind\", 0), login);")
+			replace("(s, context, mouseX, mouseY, tickDelta) ->", "(s, context) ->")
+			regex(true) { replace("\\b(widget|playerSearch|w|searchField|row|chatField|profileField|hexField|field|cell|addField)\\.visible\\s*=\\s*([^;=][^;]*);", "$1.setVisible($2);", "(?!x)x", "") }
+			regex(true) { replace("\\b(widget|playerSearch|w|searchField|row|chatField|profileField|hexField|field|cell|addField)\\.visible\\b(?!\\s*=[^=])", "$1.isVisible()", "(?!x)x", "") }
+			regex(true) { replace("\\.(extractRenderState|extractBackground|extractRenderStateWithTooltipAndSubtitles)\\(([\\w.]+), [^(),]+, [^(),]+, [^(),]+\\)", ".$1($2)", "(?!x)x", "") }
+			replace("textures.registerTexture(", "net.veloclient.velo.client.compat.TextureCompat.registerTx(")
+			replace("net.minecraft.client.renderer.texture.DynamicTexture", "net.veloclient.velo.client.compat.DynamicTextureMc")
+			replace("Mth.clamp(c, -1.0F, 1.0F)", "Math.clamp(c, -1.0F, 1.0F)")
+			regex(true) { replace("import net\\.minecraft\\.client\\.renderer\\.RenderPipelines;", "import net.veloclient.velo.client.compat.RenderPipelines;", "(?!x)x", "") }
+			replace("private static com.mojang.blaze3d.pipeline.RenderPipeline opaque() {", "private static net.minecraft.client.gui.GuiPipeline opaque() {")
+			// 26.4: GUI pipelines are GuiPipeline wrappers around the RenderPipeline.
+			replace("public com.mojang.blaze3d.pipeline.RenderPipeline pipeline() {", "public net.minecraft.client.gui.GuiPipeline  pipeline() {")
+			replace("public RenderPipeline pipeline() {", "public net.minecraft.client.gui.GuiPipeline pipeline() {")
+			replace("com.mojang.blaze3d.pipeline.RenderPipeline pipeline, Identifier texture,", "net.minecraft.client.gui.GuiPipeline pipeline, Identifier texture,")
+			replace("HudCanvas.target(state.pipeline(), ", "HudCanvas.target(state.pipeline().pipeline(), ")
+			regex(true) { replace("pipeline == net\\.minecraft\\.client\\.renderer\\.RenderPipelines\\.(GUI\\w*)", "pipeline == net.veloclient.velo.client.compat.RenderPipelinesMc.$1.pipeline()", "(?!x)x", "") }
+			replace("client.getTextureManager().registerTexture(", "net.veloclient.velo.client.compat.TextureCompat.registerClient(")
+			replace("net.minecraft.client.Minecraft.getInstance().getTextureManager().register(", "net.veloclient.velo.client.compat.TextureCompat.registerFq(")
+			replace("Minecraft.getInstance().getTextureManager().register(", "net.veloclient.velo.client.compat.TextureCompat.registerMc(")
 		}
 	}
 }

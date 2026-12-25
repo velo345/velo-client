@@ -1,6 +1,6 @@
 // Velo Staff service worker: makes the panel installable and keeps the app shell for a fast start.
 // The API (/v1/) is never cached - every request goes straight to the network.
-const SHELL = "velo-staff-v1";
+const SHELL = "velo-staff-v2";
 const FILES = ["/", "/app.css", "/staff.css", "/app.js", "/vendor/qrcode.min.js", "/logo.png", "/favicon.png", "/fonts/inter-regular.woff2"];
 
 self.addEventListener("install", (e) => {

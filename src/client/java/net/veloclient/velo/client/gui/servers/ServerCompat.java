@@ -16,6 +16,13 @@ import java.util.concurrent.Executors;
  */
 public final class ServerCompat {
 
+	/** One thread, so saves land in the order they were made. */
+	private static final java.util.concurrent.ExecutorService SAVES = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+		Thread thread = new Thread(r, "velo-server-list-save");
+		thread.setDaemon(false);
+		return thread;
+	});
+
 	/** Ping state, as vanilla's. */
 	public enum State { WAITING, PINGING, ONLINE, INCOMPATIBLE, OFFLINE }
 
@@ -134,34 +141,59 @@ public final class ServerCompat {
 		if (list == null) {
 			return;
 		}
-		for (int i = 0; i < order.size() && i < list.size(); i++) {
-			for (int j = i; j < list.size(); j++) {
-				if (list.get(j) == order.get(i).info) {
-					if (j != i) {
-						list.swapEntries(i, j);
-					}
-					break;
-				}
+		// written slot by slot without saving: vanilla's swap writes servers.dat on every single call (minutes of freeze
+		// when a card is dragged far down a long list)
+		if (order.size() == list.size()) {
+			for (int i = 0; i < order.size(); i++) {
+				list.set(i, order.get(i).info);
 			}
 		}
-		list.saveFile();
+		SAVES.execute(list::saveFile);   // the disk must not stall the frame the card lands in
 		resetVanillaList(s);
 	}
 
 	/** Starts a ping if this server hasn't been pinged yet. */
 	public static void pingIfNeeded(Screen s, Server server, Runnable changed) {
-		net.minecraft.client.network.ServerInfo info = server.info;
-		if (info.getStatus() != net.minecraft.client.network.ServerInfo.Status.INITIAL) {
+		if (server.info.getStatus() != net.minecraft.client.network.ServerInfo.Status.INITIAL) {
 			return;
 		}
+		start(screen(s).getServerListPinger(), server.info, true, changed);
+	}
+
+	/** A pinger of its own, for a server outside the list (the direct-connect preview): tick it while it's used. */
+	public static Object newPinger() {
+		return new net.minecraft.client.network.MultiplayerServerListPinger();
+	}
+
+	public static void tickPinger(Object pinger) {
+		((net.minecraft.client.network.MultiplayerServerListPinger) pinger).tick();
+	}
+
+	/** Closes every connection the pinger still has open (a stale ping, the screen closed). */
+	public static void cancelPinger(Object pinger) {
+		((net.minecraft.client.network.MultiplayerServerListPinger) pinger).cancel();
+	}
+
+	/** Pings {@code server} (again) with {@code pinger} - vanilla's status handshake; nothing is written to servers.dat. */
+	public static void ping(Object pinger, Server server, Runnable changed) {
+		start((net.minecraft.client.network.MultiplayerServerListPinger) pinger, server.info, false, changed);
+	}
+
+	/** True when vanilla would let Join connect to {@code address}. */
+	public static boolean validAddress(String address) {
+		return net.minecraft.client.network.ServerAddress.isValid(address);
+	}
+
+	private static void start(net.minecraft.client.network.MultiplayerServerListPinger pinger, net.minecraft.client.network.ServerInfo info,
+			boolean save, Runnable changed) {
 		info.setStatus(net.minecraft.client.network.ServerInfo.Status.PINGING);
 		info.label = Text.empty();
 		info.playerCountLabel = Text.empty();
 		MinecraftClient client = MinecraftClient.getInstance();
-		net.minecraft.client.network.MultiplayerServerListPinger pinger = screen(s).getServerListPinger();
 		PINGS.submit(() -> {
 			try {
-				Runnable saver = () -> client.execute(() -> net.minecraft.client.option.ServerList.updateServerListEntry(info));
+				Runnable saver = !save ? () -> {
+				} : () -> client.execute(() -> net.minecraft.client.option.ServerList.updateServerListEntry(info));
 				Runnable done = () -> {
 					//? if >=1.21.10 {
 					int protocol = net.minecraft.SharedConstants.getGameVersion().protocolVersion();
@@ -213,6 +245,18 @@ public final class ServerCompat {
 		}
 		var known = VANILLA.get(s);
 		return known == null ? null : (net.minecraft.client.gui.widget.ClickableWidget) known.get();
+	}
+
+	/** Lays vanilla's list out in {@code x, y, w, h} (its entries follow). */
+	static void place(net.minecraft.client.gui.widget.ClickableWidget list, int x, int y, int w, int h) {
+		if (list instanceof net.minecraft.client.gui.screen.multiplayer.MultiplayerServerListWidget servers) {
+			//? if >=1.21.10 {
+			servers.position(w, h, x, y);
+			//?} else {
+			/*servers.position(w, h, y);
+			servers.setX(x);
+			*///?}
+		}
 	}
 
 	/** Worlds on the local network (vanilla's list collects them while the screen is open). */
@@ -378,33 +422,54 @@ public final class ServerCompat {
 		if (list == null) {
 			return;
 		}
-		for (int i = 0; i < order.size() && i < list.size(); i++) {
-			for (int j = i; j < list.size(); j++) {
-				if (list.get(j) == order.get(i).info) {
-					if (j != i) {
-						list.swap(i, j);
-					}
-					break;
-				}
+		// written slot by slot without saving: vanilla's swap writes servers.dat on every single call (minutes of freeze
+		// when a card is dragged far down a long list)
+		if (order.size() == list.size()) {
+			for (int i = 0; i < order.size(); i++) {
+				list.replace(i, order.get(i).info);
 			}
 		}
-		list.save();
+		SAVES.execute(list::save);   // the disk must not stall the frame the card lands in
 		resetVanillaList(s);
 	}
 
 	public static void pingIfNeeded(Screen s, Server server, Runnable changed) {
-		net.minecraft.client.multiplayer.ServerData info = server.info;
-		if (info.state() != net.minecraft.client.multiplayer.ServerData.State.INITIAL) {
+		if (server.info.state() != net.minecraft.client.multiplayer.ServerData.State.INITIAL) {
 			return;
 		}
+		start(screen(s).getPinger(), server.info, true, changed);
+	}
+
+	public static Object newPinger() {
+		return new net.minecraft.client.multiplayer.ServerStatusPinger();
+	}
+
+	public static void tickPinger(Object pinger) {
+		((net.minecraft.client.multiplayer.ServerStatusPinger) pinger).tick();
+	}
+
+	public static void cancelPinger(Object pinger) {
+		((net.minecraft.client.multiplayer.ServerStatusPinger) pinger).removeAll();
+	}
+
+	public static void ping(Object pinger, Server server, Runnable changed) {
+		start((net.minecraft.client.multiplayer.ServerStatusPinger) pinger, server.info, false, changed);
+	}
+
+	public static boolean validAddress(String address) {
+		return net.minecraft.client.multiplayer.resolver.ServerAddress.isValidAddress(address);
+	}
+
+	private static void start(net.minecraft.client.multiplayer.ServerStatusPinger pinger, net.minecraft.client.multiplayer.ServerData info,
+			boolean save, Runnable changed) {
 		info.setState(net.minecraft.client.multiplayer.ServerData.State.PINGING);
 		info.motd = net.minecraft.network.chat.Component.empty();
 		info.status = net.minecraft.network.chat.Component.empty();
 		MinecraftClient client = MinecraftClient.getInstance();
-		net.minecraft.client.multiplayer.ServerStatusPinger pinger = screen(s).getPinger();
 		PINGS.submit(() -> {
 			try {
-				Runnable saver = () -> client.execute(() -> net.minecraft.client.multiplayer.ServerList.saveSingleServer(info));
+				Runnable saver = !save ? () -> {
+				} : () -> client.execute(() -> net.minecraft.client.multiplayer.ServerList.saveSingleServer(info));
 				Runnable done = () -> {
 					info.setState(info.protocol == net.minecraft.SharedConstants.getCurrentVersion().protocolVersion()
 							? net.minecraft.client.multiplayer.ServerData.State.SUCCESSFUL : net.minecraft.client.multiplayer.ServerData.State.INCOMPATIBLE);
@@ -429,6 +494,12 @@ public final class ServerCompat {
 
 	public static void join(Screen s, Server server) {
 		screen(s).join(server.info);
+	}
+
+	static void place(net.minecraft.client.gui.components.AbstractWidget list, int x, int y, int w, int h) {
+		if (list instanceof net.minecraft.client.gui.screens.multiplayer.ServerSelectionList servers) {
+			servers.updateSizeAndPosition(w, h, x, y);
+		}
 	}
 
 	public static net.minecraft.client.gui.components.AbstractWidget vanillaList(Screen s) {

@@ -123,11 +123,14 @@ public final class VeloModuleCard extends ClickableWidget {
 		int edge = VeloAnim.lerpArgb(0x0DFFFFFF, VeloUi.withAlpha(color, 0x70), hover);
 		VeloDraw.strokeRounded(context, x, y, w, h, 6, VeloUi.withAlpha(edge, Math.round(((edge >>> 24) & 0xFF) * in)));
 
+		VeloDraw.spotlight(context, x, y, w, h, 6, mouseX, mouseY, 70f, VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x10 * in)),
+				VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x70 * in)));
+
 		// Icon tile: always the same quiet square; the icon itself takes the accent while the module is on.
 		int tile = style == COMPACT ? 16 : style == GRID ? 30 : 20;
 		int tx = x + (style == GRID ? 9 : 7);
 		int ty = y + (h - tile) / 2;
-		VeloDraw.fillRounded(context, tx, ty, tile, tile, 5, VeloStyle.glass() ? VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x1F * fade / 255f)) : VeloUi.withAlpha(0xFF1E1819, fade));
+		VeloDraw.fillRounded(context, tx, ty, tile, tile, 5, VeloStyle.glass() ? VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x1F * fade / 255f)) : VeloUi.withAlpha(0xFF26272B, fade));
 		int iconSize = style == COMPACT ? 10 : style == GRID ? 17 : 12;
 		int tint = VeloAnim.lerpArgb(0xFF8E8384, VeloAnim.lerpArgb(color, 0xFFFFFFFF, 0.3f), on);
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, icon, tx + (tile - iconSize) / 2, ty + (tile - iconSize) / 2, 0f, 0f, iconSize, iconSize,
@@ -138,19 +141,17 @@ public final class VeloModuleCard extends ClickableWidget {
 		int textW = w - (textX - x) - SWITCH_W - 18;
 		if (style == COMPACT) {
 			// small tile: just the name, centred
-			Text name = MenuKit.fit(renderer, MenuKit.uiBold(module.displayName()), textW);
-			MenuKit.text(context, renderer, name, textX, y + (h - 8) / 2, VeloUi.withAlpha(0xFFEDE6E6, fade));
+			MenuKit.fitted(context, renderer, MenuKit.uiBold(module.displayName()), textX, y + (h - 8) / 2, textW, VeloUi.withAlpha(0xFFEDE6E6, fade));
 		} else {
 		int nameW = style == LIST ? Math.min(textW, 150) : textW;
-		Text name = MenuKit.fit(renderer, MenuKit.uiBold(module.displayName()), nameW);
-		MenuKit.text(context, renderer, name, textX, y + (style == LIST ? 5 : style == GRID ? 12 : 7), VeloUi.withAlpha(0xFFEDE6E6, fade));
+		MenuKit.fitted(context, renderer, MenuKit.uiBold(module.displayName()), textX, y + (style == LIST ? 5 : style == GRID ? 12 : 7), nameW,
+				VeloUi.withAlpha(0xFFEDE6E6, fade));
 		if (style == LIST) {
 			// list row: what it does, next to the name
 			int descX = textX + 160;
 			int descW = x + w - SWITCH_W - 18 - descX;
 			if (descW > 40) {
-				MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(module.description()), descW), descX, y + (h - 8) / 2,
-						VeloUi.withAlpha(0xFFB3A8A9, fade));
+				MenuKit.sentence(context, renderer, module.description(), descX, y + h / 2, descW, VeloUi.withAlpha(0xFFB3A8A9, fade));
 			}
 		}
 		StringBuilder small = new StringBuilder(tag.toUpperCase(java.util.Locale.ROOT));
@@ -160,7 +161,7 @@ public final class VeloModuleCard extends ClickableWidget {
 		if (module.isNew()) {
 			small.append("  \u00B7  NEW");
 		}
-		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.small(small.toString()), nameW), textX, y + (style == LIST ? 17 : style == GRID ? 26 : 19),
+		MenuKit.fitted(context, renderer, MenuKit.small(small.toString()), textX, y + (style == LIST ? 17 : style == GRID ? 26 : 19), nameW,
 				VeloUi.withAlpha(module.isNew() ? VeloAnim.lerpArgb(color, 0xFFFFFFFF, 0.35f) : 0xFF8E8384, fade));
 		}
 
@@ -169,7 +170,7 @@ public final class VeloModuleCard extends ClickableWidget {
 		float sy = y + (h - SWITCH_H) / 2f;
 		boolean overSwitch = isHovered() && overSwitch(mouseX, mouseY);
 		VeloDraw.fillRounded(context, sx, sy, SWITCH_W, SWITCH_H, 3f,
-				VeloStyle.glass() && on < 0.5f ? VeloUi.withAlpha(0xFFFFFFFF, Math.round((overSwitch ? 0x47 : 0x33) * fade / 255f)) : VeloUi.withAlpha(VeloAnim.lerpArgb(overSwitch ? 0xFF3A3233 : 0xFF2A2324, color, on), fade));
+				VeloStyle.glass() && on < 0.5f ? VeloUi.withAlpha(0xFFFFFFFF, Math.round((overSwitch ? 0x47 : 0x33) * fade / 255f)) : VeloUi.withAlpha(VeloAnim.lerpArgb(overSwitch ? 0xFF3A3233 : 0xFF323337, color, on), fade));
 		float knob = SWITCH_H - 4;
 		VeloDraw.fillRounded(context, sx + 2 + (SWITCH_W - 4 - knob) * on, sy + 2, knob, knob, 1.5f,
 				VeloUi.withAlpha(VeloAnim.lerpArgb(0xFF8E8384, 0xFFFFFFFF, on), fade));

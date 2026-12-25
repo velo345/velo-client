@@ -27,6 +27,16 @@ public final class WingsCosmeticsModule extends AbstractModule implements Config
 		instance = this;
 	}
 
+	/** You equipped wings (Locker, launcher): "Show Mine" back on so equipped means visible; true if it was off. */
+	public static boolean showMineAgain() {
+		var m = instance;
+		if (m == null || m.showMine) {
+			return false;
+		}
+		m.showMine = true;
+		return true;
+	}
+
 	/** Whether wings on this player are drawn ({@code mine}: the local player). */
 	public static boolean shows(boolean mine) {
 		WingsCosmeticsModule m = instance;

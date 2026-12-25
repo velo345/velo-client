@@ -4,6 +4,7 @@
 	"package": "net.veloclient.legacy.mixin",
 	"compatibilityLevel": "JAVA_17",
 	"client": [
+    "BufferBuilderAccessor",
 		"ClientPlayerEntityMixin",
 		"PlayerTabOverlayMixin",
 		"EntityRendererMixin",
@@ -17,7 +18,28 @@
 		"ArmorLayerTintMixin",
 		"ItemInHandBlockHitMixin",
 		"FreelookMixins",
-		"GameRendererFreelookMixin"
+		"GameRendererFreelookMixin",
+		"GameGuiPvpMixin",
+		"WorldRendererOutlineMixin",
+		"ParticleManagerMixin",
+		"LowFireMixin",
+		"WorldTimeMixin",
+		"FovModifierMixin",
+		"ChatGuiMixin",
+		"ClipsHudMixin",
+		"ClipsMinecraftMixin",
+    "ControlsScreenMixin",
+		"HitboxMixin",
+		"ZoomScrollMixin",
+		"WaypointWorldMixin",
+		"WaypointOverlayMixin",
+		"PauseMenuMixin",
+		"ButtonStyleMixin",
+		"OptionSliderAccessor",
+		"TitleScreenLobbyMixin",
+		"RenderTargetDirectMixin",
+		"ScreenshotDirectMixin",
+		"ScreenshotFolderMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

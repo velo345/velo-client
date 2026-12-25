@@ -21,7 +21,7 @@ import java.util.Locale;
  * earn free coins on the right (daily reward with streak, today's quests, rewarded ads). The
  * server owns every number shown here; this screen only displays and asks.
  */
-public final class BuyCoinsScreen extends VeloWindow {
+public final class BuyCoinsScreen extends net.veloclient.velo.client.gui.window.VeloPopup {
 
 	private final List<VeloUi.Hit> hits = new ArrayList<>();
 	private Text status = Text.literal("");
@@ -30,12 +30,11 @@ public final class BuyCoinsScreen extends VeloWindow {
 	private long nextOrderPoll;
 
 	public BuyCoinsScreen(Screen parent) {
-		super(Text.literal("Velo Coins"), 620, 420);
-		returnTo(parent);
+		super(parent, Text.literal("Velo Coins"), 620, 420);
 	}
 
 	@Override
-	protected void layoutContent() {
+	protected void layoutPopup() {
 		this.clearChildren();
 		StoreClient.refresh(true, null);
 	}
@@ -71,8 +70,7 @@ public final class BuyCoinsScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderPopupOver(DrawContext context, int mouseX, int mouseY, float delta) {
 		hits.clear();
 		int x = contentX();
 		int y = contentY();
@@ -125,7 +123,7 @@ public final class BuyCoinsScreen extends VeloWindow {
 			StoreClient.CoinPack pack = packs.get(i);
 			boolean hovered = VeloUi.inside(mouseX, mouseY, x, cy, width, rowH);
 			int card = VeloAnim.lerpArgb(VeloStyle.card(), VeloStyle.cardHover(), hovered ? 1 : 0);
-			VeloDraw.fillRoundedGradient(context, x, cy, width, rowH, 8, VeloAnim.lerpArgb(card, 0xFFF4B82E, 0.10f), card);
+			VeloDraw.fillRounded(context, x, cy, width, rowH, 8, card);
 			VeloDraw.strokeRounded(context, x, cy, width, rowH, 8, i == bestIndex ? 0xC0F4B82E : VeloStyle.border());
 			// A pile of coins - bigger packs, bigger pile.
 			drawCoinPile(context, x + 20, cy + rowH / 2f + 2, Math.min(5, 1 + i));

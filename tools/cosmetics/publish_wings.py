@@ -39,11 +39,11 @@ def env(name):
 def seed_path(rel):
     """seed.json paths: client/... point into the mod's resources, anything else is next to seed.json."""
     if rel.startswith("client/wings/textures/"):
-        return CLIENT / "textures/cosmetics/wings" / rel.split("/")[-1]
+        return SEED / "assets/textures/cosmetics/wings" / rel.split("/")[-1]  # remote assets
     if rel.startswith("client/wings/"):
-        return CLIENT / "cosmetics/wings" / rel.split("/")[-1]
+        return SEED / "assets/cosmetics/wings" / rel.split("/")[-1]
     if rel.startswith("client/capes/"):
-        return CLIENT / "textures/store/cape" / rel.split("/")[-1]
+        return SEED / "client-capes" / rel.split("/")[-1]
     return SEED / rel
 
 

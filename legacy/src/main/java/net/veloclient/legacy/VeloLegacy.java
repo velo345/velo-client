@@ -24,11 +24,14 @@ public final class VeloLegacy implements ClientModInitializer {
 		});
 		net.veloclient.legacy.dev.LegacyTour.install();
 		MinecraftClientEvents.TICK_END.register(minecraft -> {
+			net.veloclient.legacy.net.Social.tick(minecraft);
+			net.veloclient.legacy.perf.RendererStatus.tick();
 			net.veloclient.legacy.feature.Modules.tick(minecraft);
+			net.veloclient.legacy.lobby.LobbyCapture.tick(minecraft);
 			// Right Shift opens the Velo menu (edge-triggered; only in game, no other screen open)
 			boolean down = org.lwjgl.input.Keyboard.isKeyDown(org.lwjgl.input.Keyboard.KEY_RSHIFT);
 			if (down && !menuKeyDown && minecraft.screen == null && minecraft.world != null && !net.veloclient.legacy.feature.Modules.all().isEmpty()) {
-				minecraft.openScreen(new net.veloclient.legacy.menu.VeloMenuScreen());
+				minecraft.openScreen(new net.veloclient.legacy.menu.DrawerScreen());
 			}
 			menuKeyDown = down;
 		});

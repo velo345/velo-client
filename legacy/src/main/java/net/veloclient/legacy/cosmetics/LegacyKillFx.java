@@ -52,8 +52,13 @@ public final class LegacyKillFx extends LegacyModule {
 	private static long readAt;
 
 	public LegacyKillFx() {
-		super("kill-effects", "Kill Effects", "Utility", "Plays the kill effect you equipped in the Locker where your victim dies.",
+		super("kill-effects", "Kill Effects", "Visuals", "Plays the kill effect you equipped in the Locker where your victim dies.",
 				false, true, 0, 0);
+	}
+
+	/** The Locker changed the kill effect: read it again. */
+	public static void refresh() {
+		readAt = 0;
 	}
 
 	/** You attacked this entity (from the interaction manager). */
@@ -190,6 +195,11 @@ public final class LegacyKillFx extends LegacyModule {
 				MESH.faceX = (float) (dx / length);
 				MESH.faceZ = (float) (dz / length);
 			}
+			// The viewer from the victim's feet: which sides of a box show, and which box is in front (the voxel effects).
+			MESH.camX = (float) dx;
+			MESH.camY = (float) (cy - a.y);
+			MESH.camZ = (float) dz;
+			a.burst.viewer(dx, cy - a.y, dz);
 			a.burst.draw(a.settings, MESH);
 			GlStateManager.pushMatrix();
 			GlStateManager.translatef((float) (a.x - cx), (float) (a.y - cy), (float) (a.z - cz));

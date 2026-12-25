@@ -1,0 +1,25 @@
+{
+	"id": "chameleon",
+	"name": "Kiwi the Chameleon",
+	"kind": "walk",
+	"gait": "crawl",
+	"scale": 0.6,
+	"leg": 2,
+	"stride": 22,
+	"steps": 2,
+	"wag": 5,
+	"nod": 8,
+	"accent": "#7fdc4e",
+	"follow": [
+		15,
+		0,
+		-16
+	],
+	"perch": [
+		6.6,
+		24,
+		-0.4
+	],
+	"price": 1900,
+	"description": "A slow, careful block chameleon with swivel eyes, a tall crest and a curled-up tail. Creeps along after you and clings to your shoulder."
+}

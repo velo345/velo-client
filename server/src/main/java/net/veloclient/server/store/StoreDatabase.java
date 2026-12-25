@@ -27,6 +27,17 @@ import java.util.Map;
  */
 public final class StoreDatabase implements AutoCloseable {
 
+	/** Where "now" comes from: the system clock, a fixed one in tests. */
+	private volatile java.time.Clock clock = java.time.Clock.systemUTC();
+
+	public void setClock(java.time.Clock clock) {
+		this.clock = clock;
+	}
+
+	public java.time.Clock clock() {
+		return clock;
+	}
+
 	public enum BuyResult { OK, ALREADY_OWNED, INSUFFICIENT_COINS }
 
 	public record Order(String orderId, String uuid, String packId, int coins, double price, String currency,
@@ -81,7 +92,9 @@ public final class StoreDatabase implements AutoCloseable {
 						reference TEXT,
 						created_at INTEGER NOT NULL)""");
 			// what a Velo+ payment actually cost (added 2026-11-08; older rows fall back to the list price in the panel)
-			for (String col : new String[] {"price REAL", "currency TEXT"}) {
+			// granted_ms: how far the payment actually moved the membership's end (a calendar month/year plus the renewal
+			// grace, not just "days"), so a refund takes back exactly that. Older rows (NULL) fall back to their days.
+			for (String col : new String[] {"price REAL", "currency TEXT", "granted_ms INTEGER"}) {
 				try {
 					st.execute("ALTER TABLE plus_payments ADD COLUMN " + col);
 				} catch (SQLException ignored) {
@@ -208,7 +221,7 @@ public final class StoreDatabase implements AutoCloseable {
 						+ "ON CONFLICT(uuid) DO UPDATE SET username = COALESCE(excluded.username, wallets.username)")) {
 			ps.setString(1, uuid);
 			ps.setString(2, username);
-			ps.setLong(3, System.currentTimeMillis());
+			ps.setLong(3, clock.millis());
 			ps.executeUpdate();
 		}
 	}
@@ -249,7 +262,7 @@ public final class StoreDatabase implements AutoCloseable {
 	 */
 	public synchronized long extendPlus(String uuid, int days, String source, String txn, String reference, long atLeast) throws SQLException {
 		return inTransaction(() -> {
-			long now = System.currentTimeMillis();
+			long now = clock.millis();
 			if (txn != null) {
 				try (PreparedStatement ps = connection.prepareStatement("SELECT 1 FROM plus_payments WHERE txn = ?")) {
 					ps.setString(1, txn);
@@ -290,6 +303,13 @@ public final class StoreDatabase implements AutoCloseable {
 				ps.setLong(6, bonus);
 				ps.executeUpdate();
 			}
+			if (txn != null) {
+				try (PreparedStatement ps = connection.prepareStatement("UPDATE plus_payments SET granted_ms = ? WHERE txn = ?")) {
+					ps.setLong(1, Math.max(0, until - Math.max(now, current)));
+					ps.setString(2, txn);
+					ps.executeUpdate();
+				}
+			}
 			return until;
 		});
 	}
@@ -297,7 +317,7 @@ public final class StoreDatabase implements AutoCloseable {
 	/** Ends the membership now (owner revoke). */
 	public synchronized void endPlus(String uuid) throws SQLException {
 		try (PreparedStatement ps = connection.prepareStatement("UPDATE plus SET until = ? WHERE uuid = ?")) {
-			ps.setLong(1, System.currentTimeMillis());
+			ps.setLong(1, clock.millis());
 			ps.setString(2, uuid);
 			ps.executeUpdate();
 		}
@@ -307,22 +327,23 @@ public final class StoreDatabase implements AutoCloseable {
 	public synchronized String reversePlusPayment(String txn) throws SQLException {
 		return inTransaction(() -> {
 			String uuid;
-			int days;
-			try (PreparedStatement ps = connection.prepareStatement("SELECT uuid, days FROM plus_payments WHERE txn = ?")) {
+			long granted;
+			try (PreparedStatement ps = connection.prepareStatement("SELECT uuid, days, granted_ms FROM plus_payments WHERE txn = ?")) {
 				ps.setString(1, txn);
 				try (ResultSet rs = ps.executeQuery()) {
 					if (!rs.next()) {
 						return null;
 					}
 					uuid = rs.getString(1);
-					days = rs.getInt(2);
+					long grantedMs = rs.getLong(3);
+					granted = rs.wasNull() ? rs.getInt(2) * 86_400_000L : grantedMs;
 				}
 			}
 			try (PreparedStatement ps = connection.prepareStatement("DELETE FROM plus_payments WHERE txn = ?")) {
 				ps.setString(1, txn);
 				ps.executeUpdate();
 			}
-			long until = Math.max(System.currentTimeMillis(), plusUntil(uuid) - days * 86_400_000L);
+			long until = Math.max(clock.millis(), plusUntil(uuid) - granted);
 			try (PreparedStatement ps = connection.prepareStatement("UPDATE plus SET until = ? WHERE uuid = ?")) {
 				ps.setLong(1, until);
 				ps.setString(2, uuid);
@@ -410,7 +431,7 @@ public final class StoreDatabase implements AutoCloseable {
 				"INSERT INTO addon_access(uuid, granted_by, granted_at) VALUES(?, ?, ?) ON CONFLICT(uuid) DO NOTHING")) {
 			ps.setString(1, uuid);
 			ps.setString(2, grantedBy);
-			ps.setLong(3, System.currentTimeMillis());
+			ps.setLong(3, clock.millis());
 			ps.executeUpdate();
 		}
 	}
@@ -501,7 +522,7 @@ public final class StoreDatabase implements AutoCloseable {
 		int balance;
 		try (PreparedStatement ps = connection.prepareStatement("UPDATE wallets SET balance = balance + ?, updated_at = ? WHERE uuid = ?")) {
 			ps.setInt(1, delta);
-			ps.setLong(2, System.currentTimeMillis());
+			ps.setLong(2, clock.millis());
 			ps.setString(3, uuid);
 			ps.executeUpdate();
 		}
@@ -520,7 +541,7 @@ public final class StoreDatabase implements AutoCloseable {
 			ps.setString(4, reason);
 			ps.setString(5, ref);
 			ps.setString(6, actor);
-			ps.setLong(7, System.currentTimeMillis());
+			ps.setLong(7, clock.millis());
 			ps.executeUpdate();
 		}
 		return balance;
@@ -530,7 +551,7 @@ public final class StoreDatabase implements AutoCloseable {
 		try (PreparedStatement ps = connection.prepareStatement(
 				"INSERT OR IGNORE INTO wallets(uuid, username, balance, updated_at) VALUES(?, NULL, 0, ?)")) {
 			ps.setString(1, uuid);
-			ps.setLong(2, System.currentTimeMillis());
+			ps.setLong(2, clock.millis());
 			ps.executeUpdate();
 		}
 	}
@@ -594,7 +615,7 @@ public final class StoreDatabase implements AutoCloseable {
 			ps.setInt(2, year);
 			ps.setInt(3, day);
 			ps.setString(4, reward);
-			ps.setLong(5, System.currentTimeMillis());
+			ps.setLong(5, clock.millis());
 			return ps.executeUpdate() == 1;
 		}
 	}
@@ -644,7 +665,7 @@ public final class StoreDatabase implements AutoCloseable {
 			ps.setString(1, uuid);
 			ps.setString(2, itemId);
 			ps.setString(3, source);
-			ps.setLong(4, System.currentTimeMillis());
+			ps.setLong(4, clock.millis());
 			ps.executeUpdate();
 		}
 	}
@@ -671,7 +692,7 @@ public final class StoreDatabase implements AutoCloseable {
 		try (PreparedStatement ps = connection.prepareStatement(
 				"INSERT INTO orders(order_id, uuid, pack_id, coins, price, currency, status, created_at, updated_at) "
 						+ "VALUES(?, ?, ?, ?, ?, ?, 'pending', ?, ?)")) {
-			long now = System.currentTimeMillis();
+			long now = clock.millis();
 			ps.setString(1, orderId);
 			ps.setString(2, uuid);
 			ps.setString(3, pack.id());
@@ -691,7 +712,7 @@ public final class StoreDatabase implements AutoCloseable {
 			try (PreparedStatement ps = connection.prepareStatement(
 					"INSERT INTO orders(order_id, uuid, pack_id, coins, price, currency, status, created_at, updated_at) "
 							+ "VALUES(?, ?, ?, ?, ?, ?, 'pending', ?, ?)")) {
-				long now = System.currentTimeMillis();
+				long now = clock.millis();
 				ps.setString(1, orderId);
 				ps.setString(2, uuid);
 				ps.setString(3, pack.id());
@@ -717,7 +738,7 @@ public final class StoreDatabase implements AutoCloseable {
 		java.util.Map<String, java.util.Map<String, Object>> out = new java.util.HashMap<>();
 		try (Statement st = connection.createStatement(); ResultSet rs = st.executeQuery(
 				"SELECT c.code, COUNT(*), COALESCE(SUM(o.price), 0), COALESCE(SUM(o.coins), 0), COUNT(DISTINCT o.uuid), MAX(o.created_at), "
-						+ "SUM(CASE WHEN o.created_at >= " + (System.currentTimeMillis() - 30L * 86_400_000L) + " THEN 1 ELSE 0 END) "
+						+ "SUM(CASE WHEN o.created_at >= " + (clock.millis() - 30L * 86_400_000L) + " THEN 1 ELSE 0 END) "
 						+ "FROM order_codes c JOIN orders o ON o.order_id = c.order_id WHERE o.status = 'paid' GROUP BY c.code")) {
 			while (rs.next()) {
 				java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
@@ -745,7 +766,7 @@ public final class StoreDatabase implements AutoCloseable {
 	public synchronized void setBasket(String orderId, String basketIdent) throws SQLException {
 		try (PreparedStatement ps = connection.prepareStatement("UPDATE orders SET basket_ident = ?, updated_at = ? WHERE order_id = ?")) {
 			ps.setString(1, basketIdent);
-			ps.setLong(2, System.currentTimeMillis());
+			ps.setLong(2, clock.millis());
 			ps.setString(3, orderId);
 			ps.executeUpdate();
 		}
@@ -845,7 +866,7 @@ public final class StoreDatabase implements AutoCloseable {
 				"UPDATE orders SET status = ?, transaction_id = COALESCE(?, transaction_id), updated_at = ? WHERE order_id = ?")) {
 			ps.setString(1, status);
 			ps.setString(2, transactionId);
-			ps.setLong(3, System.currentTimeMillis());
+			ps.setLong(3, clock.millis());
 			ps.setString(4, orderId);
 			ps.executeUpdate();
 		}
@@ -857,7 +878,7 @@ public final class StoreDatabase implements AutoCloseable {
 				"INSERT OR IGNORE INTO webhook_events(event_id, type, received_at) VALUES(?, ?, ?)")) {
 			ps.setString(1, eventId);
 			ps.setString(2, type);
-			ps.setLong(3, System.currentTimeMillis());
+			ps.setLong(3, clock.millis());
 			return ps.executeUpdate() == 1;
 		}
 	}
@@ -1030,7 +1051,7 @@ public final class StoreDatabase implements AutoCloseable {
 				ps.setString(2, uuid);
 				ps.setString(3, day);
 				ps.setInt(4, coins);
-				ps.setLong(5, System.currentTimeMillis());
+				ps.setLong(5, clock.millis());
 				if (ps.executeUpdate() == 0) {
 					return AdResult.DUPLICATE;
 				}
@@ -1110,7 +1131,7 @@ public final class StoreDatabase implements AutoCloseable {
 			ps.setString(1, uuid);
 			ps.setString(2, itemId);
 			if (on) {
-				ps.setLong(3, System.currentTimeMillis());
+				ps.setLong(3, clock.millis());
 			}
 			ps.executeUpdate();
 		}
@@ -1148,7 +1169,7 @@ public final class StoreDatabase implements AutoCloseable {
 		try (PreparedStatement ps = connection.prepareStatement("INSERT OR IGNORE INTO referral_codes(uuid, code, created_at) VALUES(?, ?, ?)")) {
 			ps.setString(1, uuid);
 			ps.setString(2, code);
-			ps.setLong(3, System.currentTimeMillis());
+			ps.setLong(3, clock.millis());
 			return ps.executeUpdate() == 1;
 		}
 	}
@@ -1210,7 +1231,7 @@ public final class StoreDatabase implements AutoCloseable {
 				"INSERT OR IGNORE INTO referrals(referred_uuid, referrer_uuid, created_at) VALUES(?, ?, ?)")) {
 			ps.setString(1, referred);
 			ps.setString(2, referrer);
-			ps.setLong(3, System.currentTimeMillis());
+			ps.setLong(3, clock.millis());
 			return ps.executeUpdate() == 1;
 		}
 	}
@@ -1236,7 +1257,7 @@ public final class StoreDatabase implements AutoCloseable {
 			int referrerCoins = ladder.applyAsInt(paidBefore);
 			try (PreparedStatement ps = connection.prepareStatement(
 					"UPDATE referrals SET rewarded_at = ?, referrer_coins = ? WHERE referred_uuid = ? AND rewarded_at = 0")) {
-				ps.setLong(1, System.currentTimeMillis());
+				ps.setLong(1, clock.millis());
 				ps.setInt(2, referrerCoins);
 				ps.setString(3, referred);
 				if (ps.executeUpdate() != 1) {

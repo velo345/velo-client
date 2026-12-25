@@ -2,14 +2,12 @@ package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
 //? if >=1.21.11 && <26.1 {
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import net.minecraft.client.render.Frustum;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import org.spongepowered.asm.mixin.injection.At;
 //?} else if >=26.2 {
-/*import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import net.minecraft.client.renderer.culling.Frustum;
+/*import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import org.spongepowered.asm.mixin.injection.At;
 *///?}
 
@@ -23,44 +21,56 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(value = net.minecraft.client.particle.BillboardParticleRenderer.class, priority = 1500)
 public abstract class TurboSodiumParticleCullMixin {
 
+	// -Dvelo.perfAB=sectioncull: the section culling takes part in the in-run A/B
+	@org.spongepowered.asm.mixin.Unique
+	private static final boolean velo$AB = net.veloclient.velo.client.util.PerfAB.listed("sectioncull");
+
 	@org.spongepowered.asm.mixin.injection.Inject(method = "render", at = @At("HEAD"), require = 0)
 	private void velo$newPass(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<?> cir) {
 		net.veloclient.velo.client.modules.performance.SodiumVisibility.newPass();
 	}
 
-	@WrapOperation(method = "render", at = @At(value = "INVOKE",
+	// @ModifyExpressionValue, not @WrapOperation: Operation.call allocated a lambda + boxed arguments for every particle in
+	// every frame (~4% of the render thread's garbage with particles on screen); this hook allocates nothing and still
+	// composes with another mod's wrap of the same frustum call.
+	@ModifyExpressionValue(method = "render", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/render/Frustum;intersectPoint(DDD)Z"), require = 0)
-	private boolean velo$sectionCull(Frustum frustum, double x, double y, double z, Operation<Boolean> original) {
-		// The section lookup first: it's a few array reads, while the wrapped check may be another mod's per-particle
-		// raycast (Particle Core) - culled sections then never pay for it.
-		if (net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turboParticleCull
-				&& net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
-				&& !net.veloclient.velo.client.modules.performance.SodiumVisibility.pointVisible(x, y, z)) {
-			return false;
+	private boolean velo$sectionCull(boolean visible, @Local net.minecraft.client.particle.BillboardParticle particle) {
+		if (!visible || !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turboParticleCull
+				|| !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
+				|| velo$AB && net.veloclient.velo.client.util.PerfAB.offPhase) {
+			return visible;
 		}
-		return original.call(frustum, x, y, z);
+		ParticlePosAccessor p = (ParticlePosAccessor) particle;
+		return net.veloclient.velo.client.modules.performance.SodiumVisibility.pointVisible(p.velo$x(), p.velo$y(), p.velo$z());
 	}
 }
 //?} else if >=26.2 {
 /*@Mixin(value = net.minecraft.client.particle.QuadParticleGroup.class, priority = 1500)
 public abstract class TurboSodiumParticleCullMixin {
 
+	// -Dvelo.perfAB=sectioncull: the section culling takes part in the in-run A/B
+	@org.spongepowered.asm.mixin.Unique
+	private static final boolean velo$AB = net.veloclient.velo.client.util.PerfAB.listed("sectioncull");
+
 	@org.spongepowered.asm.mixin.injection.Inject(method = "extractRenderState", at = @At("HEAD"), require = 0)
 	private void velo$newPass(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<?> cir) {
 		net.veloclient.velo.client.modules.performance.SodiumVisibility.newPass();
 	}
 
-	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
+	// @ModifyExpressionValue, not @WrapOperation: Operation.call allocated a lambda + boxed arguments for every particle in
+	// every frame (~4% of the render thread's garbage with particles on screen); this hook allocates nothing and still
+	// composes with another mod's wrap of the same frustum call.
+	@ModifyExpressionValue(method = "extractRenderState", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/culling/Frustum;pointInFrustum(DDD)Z"), require = 0)
-	private boolean velo$sectionCull(Frustum frustum, double x, double y, double z, Operation<Boolean> original) {
-		// The section lookup first: it's a few array reads, while the wrapped check may be another mod's per-particle
-		// raycast (Particle Core) - culled sections then never pay for it.
-		if (net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turboParticleCull
-				&& net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
-				&& !net.veloclient.velo.client.modules.performance.SodiumVisibility.pointVisible(x, y, z)) {
-			return false;
+	private boolean velo$sectionCull(boolean visible, @Local net.minecraft.client.particle.SingleQuadParticle particle) {
+		if (!visible || !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turboParticleCull
+				|| !net.veloclient.velo.client.modules.performance.PerformanceBoostModule.turbo
+				|| velo$AB && net.veloclient.velo.client.util.PerfAB.offPhase) {
+			return visible;
 		}
-		return original.call(frustum, x, y, z);
+		ParticlePosAccessor p = (ParticlePosAccessor) particle;
+		return net.veloclient.velo.client.modules.performance.SodiumVisibility.pointVisible(p.velo$x(), p.velo$y(), p.velo$z());
 	}
 }
 *///?} else {

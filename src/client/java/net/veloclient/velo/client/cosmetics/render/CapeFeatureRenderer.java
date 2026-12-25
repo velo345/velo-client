@@ -205,7 +205,12 @@ public final class CapeFeatureRenderer extends FeatureRenderer<PlayerEntityRende
 			if (armour) {
 				matrixStack.translate(0.0F, -0.053125F, 0.06875F);
 			}
+			//? if >=1.21.2 && <1.21.5 {
+			/*this.classic.setAngles(state);
+			queue.submitModel(this.classic, state, matrixStack, RenderLayers.entityCutoutNoCull(texture), light, OverlayTexture.DEFAULT_UV, 0, null);
+			*///?} else {
 			queue.submitModel(this.classic, state, matrixStack, RenderLayers.entityCutoutNoCull(texture), light, OverlayTexture.DEFAULT_UV, state.outlineColor, null);
+			//?}
 			matrixStack.pop();
 			return;
 		}
@@ -366,6 +371,10 @@ public final class CapeFeatureRenderer extends FeatureRenderer<PlayerEntityRende
 
 	/** Whether entity {@code id} is in an emote right now (the menu avatar: the emote preview). */
 	private static boolean emoting(int id) {
+		// an emote preview tile: the cloak rests, as it does in game
+		if (net.veloclient.velo.client.gui.widget.EmoteStage.slot(id) != null) {
+			return true;
+		}
 		if (!net.veloclient.velo.client.emotes.Emotes.any()) {
 			return false;
 		}
@@ -389,7 +398,7 @@ public final class CapeFeatureRenderer extends FeatureRenderer<PlayerEntityRende
 	}
 
 	private static ClothCape cloth(int id, float bodyYaw) {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		if (now - lastSweep > FORGET_NANOS) {
 			lastSweep = now;
 			CLOTHS.values().forEach(list -> list.removeIf(c -> now - c.lastUsedNanos > FORGET_NANOS));

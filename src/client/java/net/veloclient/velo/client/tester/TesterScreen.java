@@ -181,7 +181,12 @@ public final class TesterScreen extends VeloWindow {
 		picked.clear();
 		candidates.clear();
 		Path game = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir();
-		candidates.addAll(newest(game.resolve("screenshots"), ".png", 6));
+		List<Path> shots = new java.util.ArrayList<>();
+		for (Path folder : net.veloclient.velo.client.util.ScreenshotFolder.listFolders()) {
+			shots.addAll(newest(folder, ".png", 6));
+		}
+		shots.sort((a, b) -> Long.compare(modified(b), modified(a)));
+		candidates.addAll(shots.subList(0, Math.min(6, shots.size())));
 		candidates.addAll(newest(game.resolve("velo-clips"), ".mp4", 3));
 		titleField = null;
 		textField = null;

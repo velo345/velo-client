@@ -17,6 +17,8 @@ public final class HudPosition {
 	/** New elements (and "Reset Layout") start a touch smaller than 1:1 - the full-size defaults crowded the screen (owner, 2026-11-06). */
 	public static final float DEFAULT_SCALE = 0.9f;
 	private float scale = DEFAULT_SCALE;
+	/** What "Reset Layout" goes back to ({@link #DEFAULT_SCALE}, or 1:1 for vanilla parts like the hotbar). */
+	private final float defaultScale;
 	private final float defaultXFraction;
 	private final float defaultYFraction;
 	private final Corner corner;
@@ -27,16 +29,62 @@ public final class HudPosition {
 	private int autoScreenW;
 	private int autoScreenH;
 
+	/** The card this element shares with others ({@link HudCards}), its place in it and whether the card stacks downward. */
+	private String card;
+	private int cardOrder;
+	private boolean cardColumn;
+
+	public String card() {
+		return card;
+	}
+
+	public int cardOrder() {
+		return cardOrder;
+	}
+
+	public boolean cardColumn() {
+		return cardColumn;
+	}
+
+	public void setCard(String card, int order, boolean column) {
+		this.card = card;
+		this.cardOrder = order;
+		this.cardColumn = column;
+	}
+
+	/** Same spot, size and hand-placed state as {@code other} (the members of one card). */
+	public void copySpot(HudPosition other) {
+		xFraction = other.xFraction;
+		yFraction = other.yFraction;
+		scale = other.scale;
+		placed = other.placed;
+		autoX = other.autoX;
+		autoY = other.autoY;
+		autoScreenW = other.autoScreenW;
+		autoScreenH = other.autoScreenH;
+	}
+
 	/** Where an automatically placed element stacks. */
 	public enum Corner { TOP_LEFT, LEFT_SIDE, TOP_RIGHT, RIGHT_SIDE, BOTTOM_RIGHT, TOP_CENTER,
 		/** Just below-right of the crosshair (fight info you read while aiming); stacks downward. Explicit opt-in only. */
-		CROSSHAIR }
+		CROSSHAIR,
+		/**
+		 * A vanilla part Velo only moves and scales (hotbar, chat): never stacked by {@link HudAutoLayout} - until it's
+		 * dragged, its module sets the spot itself ({@link #setAuto}) from vanilla's own anchor.
+		 */
+		ANCHORED }
 
 	public HudPosition(float xFraction, float yFraction) {
 		this(xFraction, yFraction, cornerFor(xFraction, yFraction));
 	}
 
 	public HudPosition(float xFraction, float yFraction, Corner corner) {
+		this(xFraction, yFraction, corner, DEFAULT_SCALE);
+	}
+
+	public HudPosition(float xFraction, float yFraction, Corner corner, float defaultScale) {
+		this.defaultScale = defaultScale;
+		this.scale = defaultScale;
 		this.xFraction = xFraction;
 		this.yFraction = yFraction;
 		this.defaultXFraction = xFraction;
@@ -89,12 +137,21 @@ public final class HudPosition {
 	/** Back to the element's built-in default spot and size - the HUD editor's "Reset Layout". */
 	public void resetToDefault() {
 		set(defaultXFraction, defaultYFraction);
-		scale = DEFAULT_SCALE;
+		scale = defaultScale;
 		placed = false;
+		card = null;
 	}
 
+	/**
+	 * The scale the element is drawn at. Font atlases are sampled without smoothing, so one GUI pixel has to cover a whole
+	 * number of screen pixels - at 90 % rows of every letter were simply dropped. The chosen size is kept, only drawn snapped.
+	 */
 	public float scale() {
-		return scale;
+		if (corner == Corner.ANCHORED) {
+			return scale; // chat and hotbar: a free size slider, Minecraft's own art
+		}
+		int gui = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
+		return Math.max(1, Math.round(gui * scale)) / (float) gui;
 	}
 
 	public void setScale(float scale) {

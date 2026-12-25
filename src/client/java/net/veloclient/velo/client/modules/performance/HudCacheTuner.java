@@ -99,7 +99,12 @@ public final class HudCacheTuner {
 			}
 			return;
 		}
-		int key = enabledHudModules();
+		// the module list is walked twice a second, not every tick (a HUD change just shows up a moment later)
+		if (++keyTicks >= 10 || waitTicks < 0) {
+			keyTicks = 0;
+			hudKeyNow = enabledHudModules();
+		}
+		int key = hudKeyNow;
 		if (waitTicks < 0 || key != hudKey) {
 			// a world was joined or the HUD changed: measure again in a moment
 			hudKey = key;
@@ -165,12 +170,15 @@ public final class HudCacheTuner {
 	}
 
 	private static boolean uncapped(MinecraftClient client) {
-		//? if <1.21.2 {
-		return false;
-		//?} else {
-		/*return client.options.getMaxFps().getValue() >= 260 && !client.options.getEnableVsync().getValue();
-		*///?}
+		//? if <1.21.5 {
+		/*return false;
+		*///?} else {
+		return client.options.getMaxFps().getValue() >= 260 && !client.options.getEnableVsync().getValue();
+		//?}
 	}
+
+	private static int keyTicks;
+	private static int hudKeyNow;
 
 	private static int enabledHudModules() {
 		int h = 1;

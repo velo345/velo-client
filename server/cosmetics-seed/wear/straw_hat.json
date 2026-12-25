@@ -1,0 +1,10 @@
+{
+ "slot": "head",
+ "name": "Straw Hat",
+ "price": 800,
+ "accent": "#e4c45c",
+ "description": "A wide woven straw hat with a red band - shade wherever you go.",
+ "bone": "head",
+ "mirror": null,
+ "tint": true
+}

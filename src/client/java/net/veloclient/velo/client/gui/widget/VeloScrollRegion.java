@@ -271,6 +271,16 @@ public final class VeloScrollRegion {
 		return true;
 	}
 
+	/** The wheel wherever the owner says it counts (a panel wider than the list itself). */
+	public void wheel(double amount) {
+		scrollOffset = Math.max(0, scrollOffset - amount * 22);
+		lastScrollNanos = System.nanoTime();
+		remember();
+		if (lastNanos == 0) {
+			shownOffset = scrollOffset;
+		}
+	}
+
 	/** When any region last moved its content (wheel or easing). */
 	private static volatile long lastScrollNanos;
 
@@ -312,6 +322,42 @@ public final class VeloScrollRegion {
 		}
 	}
 
+	// ---- lists a screen draws itself (no widget rows): the same offset, wheel, easing and scrollbar ----
+
+	/**
+	 * The region for a self-drawn list at this rectangle: {@code current} while it still fits, else a new one (which
+	 * picks up the offset the screen's earlier region had at the same spot). Call from render.
+	 */
+	public static VeloScrollRegion manual(VeloScrollRegion current, int x, int y, int width, int height) {
+		if (current != null && current.x == x && current.y == y && current.width == width && current.height == height) {
+			return current;
+		}
+		VeloScrollRegion region = new VeloScrollRegion(x, y, width, height);
+		region.remember();
+		return region;
+	}
+
+	/** Columns of {@code cell} wide cells with {@code gap} between that fit beside the scrollbar. */
+	public int columnsFor(int cell, int gap) {
+		return Math.max(1, (viewportWidth() + gap) / (cell + gap));
+	}
+
+	/** This frame's offset for a self-drawn list {@code contentHeight} tall (kept in range, eased after the wheel or a drag). */
+	public int manualOffset(int contentHeight) {
+		int maxScroll = Math.max(0, contentHeight - height);
+		scrollOffset = Math.max(0, Math.min(scrollOffset, maxScroll));
+		shownOffset = Math.max(0, Math.min(shownOffset, maxScroll));
+		animate();
+		return (int) Math.round(shownOffset);
+	}
+
+	/** The scrollbar of a self-drawn list (draggable, the track clickable - see {@link #pressScrollbar}). */
+	public void manualScrollbar(DrawContext context, int contentHeight) {
+		if (contentHeight > height) {
+			drawScrollbar(context, contentHeight);
+		}
+	}
+
 	// ---- dragging the scrollbar (it was wheel-only) ----
 	private int barContent;
 	private long barDrawnAt;
@@ -346,6 +392,23 @@ public final class VeloScrollRegion {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Dev-only (screenshot tour): the scrollbar drawn on {@code screen} right now, {trackX, trackRight, top, height,
+	 * thumbY, thumbHeight, scrollOffset, maxScroll}; null if none is showing.
+	 */
+	public static double[] tourBar(Object screen) {
+		long now = System.nanoTime();
+		synchronized (LIVE) {
+			for (VeloScrollRegion r : LIVE.keySet()) {
+				if (r.screen == screen && r.barContent > r.height && now - r.barDrawnAt < 250_000_000L) {
+					return new double[] {r.x + r.width - SCROLLBAR_WIDTH, r.x + r.width, r.y, r.height, r.thumbY(r.barContent),
+							r.thumbHeight(r.barContent), r.scrollOffset, r.barContent - r.height};
+				}
+			}
+		}
+		return null;
 	}
 
 	public static boolean dragScrollbar(double mouseY) {

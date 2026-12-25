@@ -224,17 +224,23 @@ final class PlusFeatureRoutes {
 	private record PartnerList(List<PartnerServers.Partner> partners) {
 	}
 
-	private record PolicyRequest(String minimum, String message) {
+	private record PolicyRequest(String minimum, String message, String engine, String testerEngine) {
+	}
+
+	/** The update policy as the launchers read it: minimum, message and which engine (java / native) each channel runs. */
+	static Map<String, Object> policyJson(UpdatePolicy.Policy p) {
+		Map<String, Object> out = new LinkedHashMap<>();
+		out.put("minimum", p.minimum());
+		out.put("message", p.message());
+		out.put("engine", p.engineOrDefault(false));
+		out.put("testerEngine", p.engineOrDefault(true));
+		return out;
 	}
 
 	/** {@code GET /v1/update-policy} for everyone (launchers check it on start), {@code POST /v1/admin/update-policy} for the owner. */
 	static void registerUpdatePolicy(HttpServer server, SessionRegistry registry, StoreService store, UpdatePolicy policy) {
 		server.createContext("/v1/update-policy", exchange -> VeloServerApp.handle(exchange, "GET", ex -> {
-			UpdatePolicy.Policy p = policy.get();
-			Map<String, Object> out = new LinkedHashMap<>();
-			out.put("minimum", p.minimum());
-			out.put("message", p.message());
-			JsonHttp.writeJson(ex, 200, out);
+			JsonHttp.writeJson(ex, 200, policyJson(policy.get()));
 		}));
 		server.createContext("/v1/admin/update-policy", exchange -> VeloServerApp.handle(exchange, exchange.getRequestMethod(), ex -> {
 			SessionRegistry.Session session = registry.session(JsonHttp.bearerToken(ex));
@@ -248,12 +254,9 @@ final class PlusFeatureRoutes {
 			UpdatePolicy.Policy p = policy.get();
 			if ("POST".equals(ex.getRequestMethod())) {
 				PolicyRequest r = JsonHttp.readBody(ex, PolicyRequest.class);
-				p = policy.set(r.minimum(), r.message());
+				p = policy.post(r.minimum(), r.message(), r.engine(), r.testerEngine());
 			}
-			Map<String, Object> out = new LinkedHashMap<>();
-			out.put("minimum", p.minimum());
-			out.put("message", p.message());
-			JsonHttp.writeJson(ex, 200, out);
+			JsonHttp.writeJson(ex, 200, policyJson(p));
 		}));
 	}
 
@@ -374,6 +377,48 @@ final class PlusFeatureRoutes {
 			}
 			JsonHttp.writeJson(ex, 200, Map.of("creators", creators.creators(), "live", creators.views()));
 		}));
+	}
+
+	/** GET /v1/videos (home page feed), GET /v1/videos/art/<videoId>, owner: GET/POST /v1/admin/videos {hidden:{ids,channels}}. */
+	static void registerVideos(HttpServer server, SessionRegistry registry, StoreService store, VideoService videos) {
+		server.createContext("/v1/videos", exchange -> VeloServerApp.handle(exchange, "GET", ex -> {
+			String path = ex.getRequestURI().getPath();
+			if (path.startsWith("/v1/videos/art/")) {
+				java.nio.file.Path jpg = videos.art(path.substring("/v1/videos/art/".length()));
+				if (jpg == null) {
+					JsonHttp.writeError(ex, 404, "No picture");
+					return;
+				}
+				ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+				JsonHttp.writeFile(ex, jpg, java.nio.file.Files.size(jpg), "image/jpeg", null, "public, max-age=604800");
+				return;
+			}
+			if (!path.equals("/v1/videos") && !path.equals("/v1/videos/")) {
+				JsonHttp.writeError(ex, 404, "Not found");
+				return;
+			}
+			ex.getResponseHeaders().set("Cache-Control", "public, max-age=300");
+			JsonHttp.writeJson(ex, 200, videos.view());
+		}));
+		server.createContext("/v1/admin/videos", exchange -> VeloServerApp.handle(exchange, exchange.getRequestMethod(), ex -> {
+			SessionRegistry.Session session = registry.session(JsonHttp.bearerToken(ex));
+			if (session == null) {
+				session = StoreRoutes.panelSession(ex);
+			}
+			if (session == null || !store.isOwner(session.uuid(), session.username())) {
+				JsonHttp.writeError(ex, 403, "Only the server owner can do that");
+				return;
+			}
+			if ("POST".equals(ex.getRequestMethod())) {
+				videos.setHidden(JsonHttp.readBody(ex, VideoHiddenBody.class).hidden());
+			}
+			Map<String, Object> out = new LinkedHashMap<>(videos.view());
+			out.put("hidden", videos.hidden());
+			JsonHttp.writeJson(ex, 200, out);
+		}));
+	}
+
+	record VideoHiddenBody(VideoService.Hidden hidden) {
 	}
 
 	private static WorldHostService.World mine(WorldHostService worlds, SessionRegistry.Session s) throws ApiError {

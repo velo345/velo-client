@@ -51,13 +51,19 @@ SetupLogging=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-SetupWindowTitle=Velo Client Setup
+SetupWindowTitle={#AppName} Setup
 ExitSetupTitle=Cancel installation
-ExitSetupMessage=Velo Client isn't installed yet. Cancel anyway?
+ExitSetupMessage={#AppName} isn't installed yet. Cancel anyway?
 
 [Files]
 Source: "{#Art}\setup-*.bmp"; Flags: dontcopy
 Source: "@SOURCE_DIR@\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifdef Native
+; The Java launcher's update script (any launcher up to 1.6.x, already running on the player's PC) restarts Velo after a quiet install
+; through the path it started from: "Velo Client Launcher.exe" in this folder. RemoveJavaLauncher deletes that file, so the native
+; launcher is installed under that name too (same bytes, an installer stores a repeated file once): the restart then opens it.
+Source: "@SOURCE_DIR@\{#ExeName}"; DestDir: "{app}"; DestName: "Velo Client Launcher.exe"; Flags: ignoreversion
+#endif
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#ExeName}"
@@ -145,7 +151,7 @@ var
   Dir: String;
 begin
   Dir := WizardForm.DirEdit.Text;
-  if BrowseForFolder('Where should Velo Client be installed?', Dir, True) then
+  if BrowseForFolder('Where should {#AppName} be installed?', Dir, True) then
   begin
     WizardForm.DirEdit.Text := Dir;
     ShowPath();
@@ -322,7 +328,7 @@ begin
   else if CurPageID = wpInstalling then
   begin
     ShowChoices(False);
-    Heading.Caption := 'Installing Velo Client';
+    Heading.Caption := 'Installing {#AppName}';
     Body.Caption := 'This only takes a moment.';
     Track.Visible := True;
     Fill.Visible := True;
@@ -337,11 +343,38 @@ begin
     Fill.Visible := False;
     Status.Caption := '';
     Heading.Caption := 'You''re all set';
-    Body.Caption := 'Velo Client is installed. Sign in with your Microsoft account and press Play.';
+    Body.Caption := '{#AppName} is installed. Sign in with your Microsoft account and press Play.';
     SetButton('launch');
     BtnHit.Cursor := crHand;
   end;
 end;
+
+#ifdef Native
+// The native (Rust) launcher installs over the Java launcher's folder (same AppId, same shortcut names): jpackage's
+// files would stay behind, ~100 MB, and nothing ever starts them again. They are recognised by jpackage's own app
+// folder (app\launcher.jar), so a folder the player chose by hand (Change...) that holds something else is left alone,
+// and only these exact names go - never a wildcard on {app}. Player data lives in %APPDATA%\VeloClient, not here.
+// Not part of the Java launcher's own installer build (it never defines Native).
+procedure RemoveJavaLauncher();
+var
+  App: String;
+begin
+  App := ExpandConstant('{app}');
+  if not FileExists(App + '\app\launcher.jar') then
+    Exit;
+  Log('Removing the Java launcher files in ' + App);
+  DeleteFile(App + '\Velo Client Launcher.exe');
+  DeleteFile(App + '\Velo Client Launcher.ico');
+  DelTree(App + '\app', True, True, True);
+  DelTree(App + '\runtime', True, True, True);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    RemoveJavaLauncher();
+end;
+#endif
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
 begin

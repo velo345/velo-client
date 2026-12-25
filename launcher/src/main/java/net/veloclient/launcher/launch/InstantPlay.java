@@ -40,7 +40,7 @@ import java.util.stream.Stream;
  */
 public final class InstantPlay {
 
-	private static final Set<String> VERSIONS = Set.of("1.21.1", "1.21.10", "1.21.11", "26.1", "26.2");
+	private static final Set<String> VERSIONS = Set.of("1.21.1", "1.21.4", "1.21.10", "1.21.11", "26.1", "26.2");
 	/** What a parked game holds at its title screen, measured on the 26.x runs (a little over 1.5 GB). */
 	private static final long PARKED_ESTIMATE_MB = 1536;
 	private static final long RETRY_AFTER_DEATH_MS = 10 * 60_000L;

@@ -13,48 +13,50 @@ import java.lang.invoke.MethodType;
 public final class SodiumWriter {
 
 	private static final String CLASS = "net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter";
-	private static MethodHandle tryOf;
-	private static MethodHandle push;
-	private static volatile boolean resolved;
-	private static volatile boolean available;
+	private static volatile boolean failed;
 
 	private SodiumWriter() {
 	}
 
-	private static synchronized void resolve() {
-		if (resolved) {
-			return;
-		}
-		resolved = true;
-		try {
-			Class<?> writer = Class.forName(CLASS);
-			MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-			for (java.lang.reflect.Method m : writer.getMethods()) {
-				String n = m.getName();
-				if ((n.equals("tryOf") || n.equals("sodium$tryOf")) && m.getParameterCount() == 1 && java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
-					tryOf = lookup.unreflect(m).asType(MethodType.methodType(Object.class, Object.class));
-				} else if ((n.equals("push") || n.equals("sodium$push")) && m.getParameterCount() == 4 && !java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
-					push = lookup.unreflect(m).asType(MethodType.methodType(void.class, Object.class, Object.class, long.class, int.class, Object.class));
+	/** Looked up once, in final fields: the JIT then inlines the calls (a plain static field it has to load each time). */
+	private static final class Api {
+		static final MethodHandle TRY_OF;
+		static final MethodHandle PUSH;
+
+		static {
+			MethodHandle tryOf = null;
+			MethodHandle push = null;
+			try {
+				Class<?> writer = Class.forName(CLASS);
+				MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+				for (java.lang.reflect.Method m : writer.getMethods()) {
+					String n = m.getName();
+					if ((n.equals("tryOf") || n.equals("sodium$tryOf")) && m.getParameterCount() == 1
+							&& java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
+						tryOf = lookup.unreflect(m).asType(MethodType.methodType(Object.class, Object.class));
+					} else if ((n.equals("push") || n.equals("sodium$push")) && m.getParameterCount() == 4
+							&& !java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
+						push = lookup.unreflect(m).asType(
+								MethodType.methodType(void.class, Object.class, Object.class, long.class, int.class, Object.class));
+					}
 				}
+			} catch (Throwable ignored) {
+				// no Sodium, or no such API: the direct write stays off
 			}
-			available = tryOf != null && push != null;
-		} catch (Throwable t) {
-			available = false;
+			TRY_OF = tryOf != null && push != null ? tryOf : null;
+			PUSH = push;
 		}
 	}
 
 	/** The writer for {@code consumer}, or null (not a Sodium buffer, or this Sodium has no such API). */
 	public static Object tryOf(Object consumer) {
-		if (!resolved) {
-			resolve();
-		}
-		if (!available) {
+		if (Api.TRY_OF == null || failed) {
 			return null;
 		}
 		try {
-			return (Object) tryOf.invokeExact(consumer);
+			return (Object) Api.TRY_OF.invokeExact(consumer);
 		} catch (Throwable t) {
-			available = false;
+			failed = true;
 			return null;
 		}
 	}
@@ -62,10 +64,10 @@ public final class SodiumWriter {
 	/** Pushes {@code count} vertices from {@code ptr}; false when it failed (the caller then stops using it). */
 	public static boolean push(Object writer, Object stack, long ptr, int count, Object format) {
 		try {
-			push.invokeExact(writer, stack, ptr, count, format);
+			Api.PUSH.invokeExact(writer, stack, ptr, count, format);
 			return true;
 		} catch (Throwable t) {
-			available = false;
+			failed = true;
 			return false;
 		}
 	}

@@ -111,7 +111,7 @@ public final class VeloModuleTile extends ClickableWidget {
 		}
 		int card = VeloAnim.lerpArgb(VeloStyle.card(), VeloStyle.cardHover(), hoverProgress);
 		int top = VeloAnim.lerpArgb(card, VeloStyle.accentSoft(0.22f), on);
-		VeloDraw.fillRoundedGradient(context, x, y, w, h, radius, top, card);
+		VeloDraw.fillRounded(context, x, y, w, h, radius, top);
 		int border = VeloAnim.lerpArgb(VeloAnim.lerpArgb(VeloStyle.border(), VeloStyle.borderStrong(), hoverProgress),
 				VeloUi.withAlpha(theme.accentStart(), 0xA0), on);
 		VeloDraw.strokeRounded(context, x, y, w, h, radius, border);
@@ -129,11 +129,15 @@ public final class VeloModuleTile extends ClickableWidget {
 				0f, 0f, iconSize, iconSize, ICON_SOURCE_SIZE, ICON_SOURCE_SIZE, ICON_SOURCE_SIZE, ICON_SOURCE_SIZE, iconTint);
 
 		var textRenderer = MinecraftClient.getInstance().textRenderer;
-		String trimmedName = trimToWidth(textRenderer, module.displayName(), w - 10);
-		Text name = TitleScreenTheme.tileFont(trimmedName);
+		Text name = TitleScreenTheme.tileFont(module.displayName());
 		int nameWidth = textRenderer.getWidth(name);
 		int nameColor = VeloAnim.lerpArgb(VeloStyle.textMuted(), VeloStyle.text(), Math.max(on, hoverProgress));
-		context.drawTextWithShadow(textRenderer, name, x + (w - nameWidth) / 2, chipY + chip + 8, nameColor);
+		float nameScale = Math.min(1f, (w - 8f) / nameWidth);
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(x + (w - nameWidth * nameScale) / 2f, chipY + chip + 8 + 4f * (1f - nameScale));
+		context.getMatrices().scale(nameScale, nameScale);
+		context.drawTextWithShadow(textRenderer, name, 0, 0, nameColor);
+		context.getMatrices().popMatrix();
 
 		renderToggleStrip(context, theme, enabled);
 		context.getMatrices().popMatrix();
@@ -156,30 +160,13 @@ public final class VeloModuleTile extends ClickableWidget {
 					VeloUi.withAlpha(theme.text(), Math.round(0x10 * stripHover)));
 		}
 
-		var textRenderer = MinecraftClient.getInstance().textRenderer;
-		Text status = TitleScreenTheme.bodyFont(Text.literal(enabled ? "On" : "Off"));
-		int statusColor = VeloAnim.lerpArgb(VeloStyle.textFaint(), theme.accentStart() | 0xFF000000, knobProgress);
-		context.drawTextWithShadow(textRenderer, status, x + 9, stripY + (TOGGLE_STRIP_HEIGHT - 8) / 2, statusColor);
-
-		float trackX = x + w - 9 - TOGGLE_WIDTH;
+		float trackX = x + (w - TOGGLE_WIDTH) / 2f;
 		float trackY = stripY + (TOGGLE_STRIP_HEIGHT - TOGGLE_HEIGHT) / 2f;
 		VeloToggle.drawSwitch(context, trackX, trackY, TOGGLE_WIDTH, TOGGLE_HEIGHT, knobProgress, stripHover);
 	}
 
 	private static int blend(int a, int b, float t) {
 		return VeloAnim.lerpArgb(a, b, 1 - t);
-	}
-
-	/** Measures against the Anta tile-title font itself (not the default font) so the trim boundary matches what's actually drawn - a mismatch here is exactly what left names clipped before. */
-	private static String trimToWidth(net.minecraft.client.font.TextRenderer renderer, String text, int maxWidth) {
-		if (renderer.getWidth(TitleScreenTheme.tileFont(text)) <= maxWidth) {
-			return text;
-		}
-		String trimmed = text;
-		while (trimmed.length() > 1 && renderer.getWidth(TitleScreenTheme.tileFont(trimmed + "..")) > maxWidth) {
-			trimmed = trimmed.substring(0, trimmed.length() - 1);
-		}
-		return trimmed + "..";
 	}
 
 	@Override

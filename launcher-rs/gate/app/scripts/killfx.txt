@@ -1,0 +1,6 @@
+# kill effects: the Store, its Kill FX tab, then an item page ("Play with sound" is never clicked: Java would play it).
+# No sound guard on the Java side (ref.sh keeps XDG_RUNTIME_DIR). In the Java Locker, clicking a paid effect cell plays it too.
+# The Java driver loses its very first press, hence the repeated one.
+kf0-first class:nav-item#3;wait:1500
+kf1-tab class:nav-item#3;wait:1500;text:Kill FX;wait:1500
+kf2-page text:Phoenix;wait:1500

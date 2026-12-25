@@ -1,0 +1,9 @@
+{
+	"name": "Welding Mask",
+	"slot": "mask",
+	"bone": "head",
+	"tint": true,
+	"price": 1000,
+	"accent": "#454956",
+	"description": "A flip-down welding shield with a dark glass window."
+}

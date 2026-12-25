@@ -25,6 +25,11 @@ import java.util.List;
 public final class NameStyleScreen extends VeloWindow implements net.veloclient.velo.client.gui.window.MenuPage {
 
 	@Override
+	protected boolean sceneLayout() {
+		return true; // on the title screen the whole Locker is the windowless title layout, never one tab in a window
+	}
+
+	@Override
 	public String railId() {
 		return "skins";
 	}
@@ -47,7 +52,10 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 	private NameStyle style;
 	private boolean enabled;
 	private final List<Hit> hits = new ArrayList<>();
-	private double scroll;
+	/** The editor's scrolling: wheel, a draggable scrollbar (the thumb used to be drawn only) and eased scrolling. */
+	private net.veloclient.velo.client.gui.widget.VeloScrollRegion list;
+	/** Dev-only: an offset asked for before the editor was first drawn. */
+	private double tourScroll = -1;
 	private int contentHeight;
 	private int editorTop;
 	private int editorBottom;
@@ -82,13 +90,22 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 	}
 
 	@Override
+	protected boolean hasStage() {
+		return true;
+	}
+
+	@Override
 	protected void layoutContent() {
 		// Everything here is drawn and hit-tested by hand.
 	}
 
 	/** Dev-only (screenshot tour): scroll the editor. */
 	public void scrollForTour(double amount) {
-		scroll = amount;
+		if (list != null) {
+			list.setScrollOffset(amount);
+		} else {
+			tourScroll = amount;
+		}
 	}
 
 	/** Dev-only (screenshot tour): picks preset {@code index}, as a click on its tile would. */
@@ -143,8 +160,11 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 	private void renderStage(DrawContext context) {
 		int x = stageX();
 		int y = contentY();
-		int w = CapeEquipScreen.SHOWCASE_WIDTH;
+		int w = CapeEquipScreen.showcaseW();
 		int h = CapeEquipScreen.stageBottom() - y;
+		if (liveStage()) {
+			VeloDraw.fillRounded(context, x, y, w, h, 12, 0xF2151618);   // the samples need a calm ground, not the world
+		}
 		VeloDraw.fillRounded(context, x, y, w, h, 12, 0x12FFFFFF);   // glass preview panel
 		VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);
 		String name = playerName();
@@ -210,10 +230,15 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 		int w = editorWidth();
 		editorTop = CapeEquipScreen.rightTop();
 		editorBottom = contentBottom();
-		int maxScroll = Math.max(0, contentHeight - (editorBottom - editorTop));
-		scroll = Math.max(0, Math.min(maxScroll, scroll));
+		// the region's scrollbar strip is right of the editor, where its thumb always was
+		list = net.veloclient.velo.client.gui.widget.VeloScrollRegion.manual(list, x, editorTop, w + 7, editorBottom - editorTop);
+		if (tourScroll >= 0) {
+			list.setScrollOffset(tourScroll);
+			tourScroll = -1;
+		}
+		int scroll = list.manualOffset(contentHeight);
 		context.enableScissor(x - 2, editorTop, x + w + 2, editorBottom);
-		int y = editorTop - (int) scroll;
+		int y = editorTop - scroll;
 		int start = y;
 
 		// On/off + Velo+.
@@ -244,12 +269,7 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 		y += 30;
 		contentHeight = y - start;
 		context.disableScissor();
-		if (maxScroll > 0) {
-			int trackH = editorBottom - editorTop;
-			int thumbH = Math.max(24, trackH * trackH / Math.max(1, contentHeight));
-			int thumbY = editorTop + (int) ((trackH - thumbH) * (scroll / maxScroll));
-			VeloDraw.fillRounded(context, x + w + 4, thumbY, 3, thumbH, 1, 0x40FFFFFF);
-		}
+		list.manualScrollbar(context, contentHeight);
 	}
 
 	private int header(DrawContext context, int x, int y, int w, int mouseX, int mouseY) {
@@ -259,7 +279,6 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 				: "Part of Velo+";
 		MenuKit.text(context, this.textRenderer, MenuKit.ui(sub), x + 12, y + 22, plus() ? MenuKit.TEXT_2 : MenuKit.RED_TEXT);
 		if (plus()) {
-			MenuKit.text(context, this.textRenderer, MenuKit.ui(enabled ? "On" : "Off"), x + w - 46, y + 15, enabled ? MenuKit.TEXT : MenuKit.TEXT_3);
 			MenuKit.toggle(context, x + w - 28, y + 16, enabled ? 1f : 0f);
 			hit(x + w - 60, y + 8, 56, 24, 0, () -> {
 				enabled = !enabled;
@@ -280,7 +299,7 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 	}
 
 	private int presets(DrawContext context, int x, int y, int w, int mouseX, int mouseY) {
-		int columns = 3;
+		int columns = 2; // wide enough for a whole 16-letter name with its icon
 		int tileW = (w - GAP * (columns - 1)) / columns;
 		int tileH = 30;
 		String name = playerName();
@@ -598,11 +617,14 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 
 	private void button(DrawContext context, int x, int y, int w, int h, String label, boolean primary, int mouseX, int mouseY, Runnable action) {
 		boolean hovered = MenuKit.inside(mouseX, mouseY, x, y, w, h);
-		VeloDraw.fillRounded(context, x, y, w, h, h / 2f, primary ? (hovered ? net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(MenuKit.accent(), 0xFF000000, 0.08f) : MenuKit.accent())
-				: hovered ? 0x2EFFFFFF : 0x16FFFFFF);
+		if (primary) {
+			MenuKit.whiteButton(context, x, y, w, h, hovered ? 1f : 0f);
+		} else {
+			VeloDraw.fillRounded(context, x, y, w, h, h / 2f, hovered ? 0x2EFFFFFF : 0x16FFFFFF);
+		}
 		Text text = MenuKit.uiBold(label);
 		MenuKit.text(context, this.textRenderer, text, x + (w - this.textRenderer.getWidth(text)) / 2, y + (h - 8) / 2,
-				primary ? MenuKit.onAccent() : MenuKit.TEXT);
+				primary ? MenuKit.DARK_TEXT : MenuKit.TEXT);
 		hit(x, y, w, h, 0, action);
 	}
 
@@ -619,6 +641,9 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+			return true;
+		}
 		if (CapeEquipScreen.loadoutClick(click.x(), click.y(), click.button(), contentX(), contentY(), contentBottom())) {
 			return true;
 		}
@@ -628,7 +653,7 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 			return true;
 		}
 		for (Hit hit : List.copyOf(hits)) {
-			if (hit.button() == click.button() && hit.contains(click.x(), click.y())) {
+			if ((hit.button() == 1 ? net.veloclient.velo.client.util.Keys.MOUSE_RIGHT : net.veloclient.velo.client.util.Keys.MOUSE_LEFT) == click.button() && hit.contains(click.x(), click.y())) {
 				hit.action().run();
 				if (dragging >= 3) {
 					applyPicker(click.x(), click.y());
@@ -663,7 +688,9 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
 		if (mouseX >= editorX() - 4) {
-			scroll -= verticalAmount * 24;
+			if (list != null) {
+				list.scroll(Math.min(mouseX, editorX() + editorWidth()), mouseY, verticalAmount);
+			}
 			return true;
 		}
 		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);

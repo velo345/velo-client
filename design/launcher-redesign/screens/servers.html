@@ -1,0 +1,188 @@
+<section class="screen" id="s-servers" data-title="Servers">
+<template class="bar">
+<div class="seg" id="servers-tabs"><button data-v="mine">My servers</button><button data-v="partners">Partners</button><button data-v="worlds">Friends' worlds</button></div>
+<label class="in" id="servers-find" style="flex:1;min-width:0"><span data-i="search" style="display:flex"></span><input id="servers-q" placeholder="Search servers" aria-label="Search servers" spellcheck="false"></label>
+<button class="btn" id="servers-act"></button>
+</template>
+<style>
+#s-servers{overflow:hidden}
+#s-servers .tab{height:100%;display:none}#s-servers .tab.on{display:grid}
+#s-servers b{font-weight:600}
+#s-servers .hd{height:28px;color:var(--mute);font-weight:500;display:flex;align-items:start}
+#s-servers .heads{display:flex;gap:3px;flex:none}#s-servers .heads img{border-radius:4px;width:20px;height:20px}
+/* list */
+#s-servers .mine{grid-template-columns:380px 1fr;gap:20px}
+#s-servers .left{display:flex;flex-direction:column;min-height:0}
+#s-servers .list{position:relative;flex:1;min-height:0;overflow:auto;scrollbar-width:none}
+#s-servers .ring{position:absolute;left:0;right:0;top:0;height:60px;border-radius:10px;background:var(--s3);transition:transform .22s var(--ease)}
+#s-servers .row{position:relative;height:60px;margin-bottom:2px}
+#s-servers .hit{width:100%;height:100%;padding:0 40px 0 12px;display:flex;align-items:center;gap:12px;border-radius:10px;transition:background .12s}#s-servers .row:hover .hit:not([aria-current]){background:var(--s1)}#s-servers .hit:focus-visible{outline-offset:-2px}
+#s-servers .ico{width:38px;height:38px;border-radius:7px;flex:none;object-fit:cover;display:block}
+#s-servers .row .nm{flex:1;min-width:0}#s-servers .row .nm b{font-size:14px;display:block}#s-servers .row .nm span{font-size:12.5px;display:block}
+#s-servers .off .ico{opacity:.45}#s-servers .off .nm b{color:var(--mute)}
+#s-servers .cnt{width:32px;text-align:right;font-weight:600;flex:none}
+#s-servers .png{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;flex:none;white-space:nowrap}#s-servers .hit .png{width:44px}
+#s-servers .sg{width:14px;height:11px;fill:var(--line2);flex:none}#s-servers .sg .f{fill:currentColor}
+#s-servers .st{position:absolute;right:6px;top:15px;width:30px;height:30px;display:grid;place-items:center;border-radius:6px;color:var(--mute);opacity:0;transition:opacity .12s,color .12s}#s-servers .st svg{width:16px;height:16px}#s-servers .st:hover{color:var(--text)}
+#s-servers .row:hover .st,#s-servers .st.on,#s-servers .st:focus-visible{opacity:1}#s-servers .st.on svg{fill:currentColor}
+#s-servers .none{padding:18px 12px}#s-servers .none p{margin-bottom:12px}
+#s-servers .host{height:60px;margin-top:12px;border-radius:10px;background:var(--s1);display:flex;align-items:center;gap:12px;padding:0 12px;transition:background .15s;flex:none}#s-servers .host:hover{background:var(--s2)}#s-servers .host .sq{width:38px;height:38px;border-radius:7px;background:var(--s3);display:grid;place-items:center}
+/* detail */
+#s-servers .det{background:var(--s1);border-radius:var(--r2);overflow:hidden;display:flex;flex-direction:column;min-width:0;min-height:0}
+#s-servers .stage{position:relative;flex:1;min-height:0;width:100%;overflow:hidden;background:var(--s2)}#s-servers .stage>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#s-servers .stage:focus-visible{outline-offset:-3px}
+#s-servers .strip{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:12px 20px 0}#s-servers .strip:empty{display:none}
+#s-servers .strip button{height:50px;padding:0;border-radius:6px;overflow:hidden;opacity:.4;transition:opacity .15s}#s-servers .strip button:hover{opacity:.75}#s-servers .strip button.on{opacity:1}#s-servers .strip img{width:100%;height:100%;object-fit:cover}
+#s-servers .body{padding:18px 20px 20px}
+#s-servers .top{display:flex;align-items:center;gap:4px;margin-bottom:10px}#s-servers .top h2{font-size:28px;line-height:34px}#s-servers .top .ib.on{color:var(--text)}#s-servers .top .ib.on svg{fill:currentColor}#s-servers .top .ib:last-child{margin-right:-8px}
+#s-servers .ln{display:flex;align-items:center;height:42px;border-top:1px solid var(--line)}#s-servers .ln>.k{width:104px;flex:none;color:var(--mute)}#s-servers .ln .v{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-weight:500}#s-servers .ln .btn{margin-right:-11px}
+#s-servers .big{width:100%;height:58px;margin-top:12px;font-size:19px;padding:0 20px}
+#s-servers .sj{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--red);color:var(--on,#fff);font:800 19px var(--fd);border-radius:10px;transition:background .15s}#s-servers .sj:hover{background:#ff3a52}#s-servers .sj:active{background:var(--red2)}#s-servers .sj .fill{display:none}#s-servers .sj svg{width:15px;height:15px;fill:currentColor;flex:none}#s-servers .sj svg.i{fill:none;width:20px;height:20px}#s-servers .sj.q{background:var(--s3)}#s-servers .sj.q:hover{background:var(--line2)}
+/* tiles: partners and worlds */
+#s-servers .partners{grid-template:minmax(0,1.22fr) minmax(0,1fr)/1fr 1fr;gap:16px}#s-servers .partners .tile:first-child{grid-column:1/-1}
+#s-servers .partners.few{grid-template:minmax(0,1fr)/1fr}#s-servers .partners.few .tile{grid-column:1}#s-servers .partners.zero,#s-servers .worlds.zero{display:block}
+#s-servers .tile{background:var(--s1);border-radius:var(--r2);overflow:hidden;display:flex;flex-direction:column;min-height:0;min-width:0}
+#s-servers .art{position:relative;flex:1;min-height:0;width:100%;overflow:hidden;display:block;background:var(--s2)}#s-servers .art:focus-visible{outline-offset:-3px}#s-servers .art>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#s-servers .art canvas{object-position:50% 78%}#s-servers .partners .tile:first-child .art img{object-position:50% 14%}#s-servers .art img{opacity:0;transition:opacity .28s}#s-servers .art img.on{opacity:1}
+#s-servers .ft{height:72px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px}#s-servers .ft .ico{width:44px;height:44px}#s-servers .ft h2{font-size:18px;line-height:23px}#s-servers .ft .btn{min-width:66px}
+#s-servers .partners .tile:first-child .ft{height:80px}#s-servers .partners .tile:first-child h2{font-size:24px;line-height:30px}
+#s-servers .worlds{grid-template-columns:612px 1fr;gap:20px}#s-servers .worlds .col{display:flex;flex-direction:column;min-height:0;min-width:0}#s-servers .tiles{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);gap:16px}#s-servers .worlds .ft{height:64px}
+/* dialogs */
+.servers-d h2{font-size:20px;margin-bottom:16px}.servers-d .lb{display:block;font-weight:500;margin:0 0 6px}.servers-d .in{background:var(--s2);height:42px;margin-bottom:14px}.servers-d .in:focus-within{box-shadow:0 0 0 2px var(--text)}.servers-d .in :focus-visible{outline:0}
+.servers-d .res{height:66px;border-radius:10px;background:var(--s2);display:flex;align-items:center;gap:12px;padding:0 14px;margin-bottom:20px}.servers-d .res .sq,.servers-d .res img{width:40px;height:40px;border-radius:7px;flex:none}.servers-d .res .sq{background:var(--s3);display:grid;place-items:center}.servers-d b{font-weight:600}
+.servers-d .res .spin{animation:servers-sp 1s linear infinite}@keyframes servers-sp{to{transform:rotate(360deg)}}
+.servers-d .wl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:18px}.servers-d .wl button{padding:0;border-radius:10px;overflow:hidden;background:var(--s2)}.servers-d .wl button.on .wt{background:var(--red)}.servers-d .wl button.on .mute{color:#fff}.servers-d .wl canvas{width:100%;height:100px;display:block}.servers-d .wt{display:block;padding:9px 12px 10px;transition:background .15s}.servers-d .wt>*{display:block}
+.servers-d .seg{background:var(--s2)}.servers-d .btn{height:40px}
+</style>
+<div class="tab mine">
+ <div class="left" data-in><div class="list"><div class="ring"></div></div>
+ <button class="host"><span class="sq" data-i="globe"></span><span><b style="display:block;font-size:14px">Host a world</b><span class="mute" style="font-size:12.5px">Let friends into one of your own worlds</span></span></button></div>
+ <div class="det" data-in><button class="stage" aria-label="Next picture"><canvas></canvas></button><div class="strip"></div><div class="body"></div></div>
+</div>
+<div class="tab partners"></div>
+<div class="tab worlds"></div>
+<script>Velo.screen('servers',{
+init(root){
+ const V=Velo,{$,$$,icon,data,anim,toast,A}=V,S=V.state,X=this;X.tab='mine';X.q='';
+ const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const SHOTS={luckysmp:['srv_luckysmp_spawn','srv_luckysmp_spawn-wide','srv_luckysmp_rewards-wheels','srv_luckysmp_luckyblocks','srv_luckysmp_warzone','srv_luckysmp_ffa'],mythicempire:['srv_mythicempire_hero'],smtiers:['srv_smtiers_hero','srv_smtiers_sword','srv_smtiers_axe','srv_smtiers_mace','srv_smtiers_crystal','srv_smtiers_anchor']};
+ const PR={luckysmp:'survival',mythicempire:'survival',smtiers:'pvp'};
+ const partners=data.servers.map(s=>({...s,kind:'partner',state:'on',shots:SHOTS[s.id]||[s.art],prof:PR[s.id]||'survival',pin:s.id!=='mythicempire'}));
+ const [lucky,mythic,tiers]=['luckysmp','mythicempire','smtiers'].map(i=>partners.find(s=>s.id===i));
+ const violetta={id:'tower',name:'Moonlit tower',kind:'world',owner:'Violetta',motd:"Violetta's world",state:'closed',max:8,ping:22,world:'end',prof:'survival',shots:[]};
+ const moss={id:'moss',name:"Mossbeard's world",kind:'world',owner:'Mossbeard',motd:'Two farms and a crooked castle',state:'closed',max:8,ping:26,world:'verdant',prof:'survival',shots:[]};
+ const hollow={id:'hollow',name:'Quiet hollow',kind:'world',owner:'Hollowface',motd:"Hollowface's world",state:'closed',max:8,ping:84,world:'frost',prof:'survival',shots:[]};
+ const fw=[violetta,moss,hollow];
+ let list=[lucky,tiers,mythic,violetta,moss,{id:'living',name:'Living room',ip:'192.168.178.40:25565',kind:'own',motd:'Old laptop under the TV',state:'on',players:0,max:8,ping:84,prof:'creative',shots:[]},{id:'thursday',name:'Thursday crew',ip:'10.8.0.4:25565',kind:'own',motd:'Same map since spring',state:'on',players:3,max:12,ping:146,prof:'survival',shots:[]},{id:'build',name:'Build test',ip:'localhost:25565',kind:'own',motd:'Runs on this computer',state:'off',players:0,max:20,ping:1,prof:'newest',shots:[],tries:0}];
+ const mineW=[{id:'birch',name:'Birch Valley',prof:'survival'},{id:'lab',name:'Redstone lab',prof:'creative'},{id:'isle',name:'First island',prof:'old'}].map(w=>({...w,kind:'mine',state:'on',owner:'you',max:8,players:1,ping:0,shots:[],pin:true}));
+ let hosted=null,cur=lucky,shot=0,shown=null;
+ const prof=s=>data.profiles.find(p=>p.id===s.prof),world=s=>s.world||prof(s).world,here=s=>data.friends.filter(f=>f.on&&(f.srv===s.id||(s.kind==='world'&&s.state==='on'&&f.name===s.owner)));
+ const fr=n=>data.friends.find(f=>f.name===n),heads=l=>l.length?`<span class="heads">${l.map(f=>`<img class="px" src="${A(`head_${f.head}`)}" alt="${f.name}" title="${f.name}">`).join('')}</span>`:'';
+ const names=l=>l.length>1?l.slice(0,-1).map(f=>f.name).join(', ')+' and '+l.at(-1).name:l[0].name;
+ /* ping: colour and lit bars follow the value, no value = grey */
+ const ping=(p,{unit='',bars=true}={})=>{const no=p==null,n=no?0:p<40?4:p<60?3:p<120?2:1,c=no?'var(--mute)':n>2?'#3fcf7f':n>1?'#f0b13c':'#ff5a5f';return`<span class="png num" style="color:${c}" title="Ping in ms">${no?'':p+unit}${bars?sig(n):''}</span>`};
+ const sig=n=>{return`<svg class="sg" viewBox="0 0 14 11" aria-hidden="true">${[0,1,2,3].map(i=>`<rect class="${i<n?'f':''}" x="${i*4}" y="${8-i*2.67}" width="2" height="${3+i*2.67}"/>`).join('')}</svg>`};
+ const ico=s=>s.kind==='world'?`<img class="ico px" src="${A(`head_${fr(s.owner).head}`)}" alt="${s.owner}">`:s.icon?`<img class="ico" src="${A(s.icon)}" alt="">`:`<canvas class="ico" data-w="${world(s)}"></canvas>`;
+ const paintW=r=>$$('canvas[data-w]',r).forEach(c=>{V.scene(c,c.dataset.w);delete c.dataset.w});
+ const word=s=>({off:'Offline',check:'Checking',closed:'Closed',asked:'Asked'})[s.state];
+ const hit=(s,q=X.q)=>!q||[s.name,s.ip,s.motd,s.owner,...here(s).map(f=>f.name)].join(' ').toLowerCase().includes(q.toLowerCase());
+ const flip=(els,fn)=>{const k=$('#win').getBoundingClientRect().width/1280,a=new Map(els().map(e=>[e.dataset.id,e.getBoundingClientRect().top]));fn();els().forEach(e=>{const o=a.get(e.dataset.id);if(o===undefined)return anim(e,[{opacity:0},{opacity:1}]);const d=(o-e.getBoundingClientRect().top)/k;if(Math.abs(d)>1)anim(e,[{transform:`translateY(${d}px)`},{transform:'none'}],{duration:380})})};
+ /* ---- list ---- */
+ const L=$('.list',root),ring=$('.ring',root),stage=$('.stage',root),strip=$('.strip',root),body=$('.body',root),big=V.scene($('canvas',stage),'crimson',{animate:true});
+ const vis=()=>{const l=list.filter(s=>hit(s));return[...l.filter(s=>s.pin),...l.filter(s=>!s.pin)]};
+ const rowH=s=>`<div class="row ${word(s)?'off':''}" data-id="${s.id}"><button class="hit"${s===cur?' aria-current="true"':''}>${ico(s)}<span class="nm"><b class="ell">${esc(s.name)}</b><span class="ell mute">${esc(s.kind==='mine'?'Open to friends':s.motd)}</span></span>${heads(here(s).filter(f=>f.name!==s.owner))}${word(s)?`<span class="mute">${word(s)}</span>`:`<span class="cnt num" title="Players online">${s.players??''}</span>${s.kind==='mine'?'<span class="png"></span>':ping(s.ping)}`}</button><button class="st ${s.pin?'on':''}" title="${s.pin?'Unpin':'Pin to top'}" aria-label="${s.pin?'Unpin':'Pin'} ${esc(s.name)}">${icon('star')}</button></div>`;
+ function drawList(){const l=vis(),pin=l.filter(s=>s.pin),rest=l.filter(s=>!s.pin),ae=L.contains(document.activeElement)&&document.activeElement,fid=ae&&ae.closest('.row')?.dataset.id,fc=ae&&ae.classList.contains('st')?'.st':'.hit';
+  $$(':scope>:not(.ring)',L).forEach(e=>e.remove());
+  L.insertAdjacentHTML('beforeend',l.length?(pin.length?`<div class="hd">Pinned</div>${pin.map(rowH).join('')}`:'')+(rest.length?`<div class="hd"${pin.length?' style="margin-top:14px"':''}>${pin.length?'All others':'All servers'}</div>${rest.map(rowH).join('')}`:''):`<div class="none"><p class="mute">${X.q?`Nothing in your list matches "${esc(X.q)}".`:'Your list is empty.'}</p><button class="btn" data-addq>${X.q?'Add it as a new server':'Add server'}</button></div>`);
+  paintW(L);place();if(fid)$(`.row[data-id="${fid}"] ${fc}`,L)?.focus({preventScroll:true})}
+ function place(){const r=cur&&$(`.row[data-id="${cur.id}"]`,L);ring.style.opacity=r?1:0;if(r)ring.style.transform=`translateY(${r.offsetTop}px)`;$$('.hit',L).forEach(b=>b.parentElement.dataset.id===cur?.id?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'))}
+ const reflow=()=>flip(()=>$$('.row',L),drawList);
+ /* ---- picture ---- */
+ function pic(dir=1,axis='X'){const old=$$('img',stage),n=cur.shots[shot];let e=$('canvas',stage);if(n){e=new Image;e.src=A(n);e.alt=`${cur.name}, picture ${shot+1}`;stage.append(e);anim(e,[{opacity:0,transform:`translate${axis}(${dir*24}px) scale(1.06)`},{opacity:1,transform:'none'}],{duration:420}).finished.then(()=>old.forEach(o=>o.remove()),()=>{})}
+  else{big.set(world(cur));old.forEach(o=>{o.style.opacity=0;anim(o,[{opacity:1},{opacity:0}],{duration:360}).finished.then(()=>o.remove(),()=>{})})}
+  stage.style.cursor=cur.shots.length>1?'pointer':'default';$$('button',strip).forEach((b,i)=>b.classList.toggle('on',i===shot))}
+ const setShot=(i,d)=>{const n=cur.shots.length;if(n<2)return;i=(i+n)%n;if(i===shot)return;const dir=d||(i>shot?1:-1);shot=i;pic(dir)};
+ /* ---- detail ---- */
+ function select(s,{focus}={}){if(!s)return;if(s===cur&&shown===s)return;const l=vis(),dir=l.indexOf(s)>=l.indexOf(cur)?1:-1;cur=s;shot=0;place();const r=$(`.row[data-id="${s.id}"]`,L);r?.scrollIntoView({block:'nearest'});if(focus)$('.hit',r)?.focus({preventScroll:true});detail(dir)}
+ function detail(dir){const s=cur,det=$('.det',root);det.style.visibility=s?'':'hidden';if(!s)return;const changed=shown!==s;shown=s;
+  if(changed){strip.innerHTML=s.shots.length>1?s.shots.map((n,i)=>`<button aria-label="Picture ${i+1}"><img src="${A(n)}" alt=""></button>`).join(''):'';pic(dir||1,'Y')}else if(!s.shots.length)big.set(world(s));
+  const h=here(s),w=word(s),p=prof(s),own=s.owner&&fr(s.owner);
+  const live=s.kind==='mine'?'Your friends can join now':w?({off:s.tries?'Still no answer. Start the server, then try again.':'No answer. Is the server running?',check:'Checking',closed:own?.on?`Closed. ${own.srv?`${s.owner} is on ${own.doing}.`:`${s.owner} is in the launcher.`}`:`Closed. ${s.owner} is offline.`,asked:`Asked. You get a message when ${s.owner} opens it.`})[s.state]:`${s.players===undefined?'Online':`${s.players} of ${s.max.toLocaleString('en')} playing`}${ping(s.ping,{unit:' ms'})}`;
+  body.innerHTML=`<div class="top"><h2 class="ell">${esc(s.name)}</h2><span class="sp"></span><button class="ib ${s.pin?'on':''}" data-pin title="${s.pin?'Unpin':'Pin to top'}">${icon('star')}</button><button class="ib" data-more title="More">${icon('more')}</button></div>
+  <p class="num r" style="justify-content:space-between;margin-bottom:14px"><span class="ell">${esc(s.motd||(s.kind==='mine'?'Your world':''))}</span><span class="mute" style="flex:none;display:flex;align-items:center;gap:14px">${live}</span></p>
+  ${s.ip?`<div class="ln"><span class="k">Address</span><span class="v"><span class="ell" style="user-select:text">${esc(s.ip)}</span></span><button class="btn g s" data-copy>${icon('copy')}Copy</button></div>`:`<div class="ln"><span class="k">Hosted by</span><span class="v">${own?heads([own])+s.owner:'You'}</span>${own?`<button class="btn g s" data-msg>${icon('chat')}Message</button>`:''}</div>`}
+  <div class="ln"><span class="k">Friends</span><span class="v">${h.length?heads(h)+`<span class="ell">${names(h)}</span>`:'<span class="mute">Nobody here right now</span>'}</span>${h.length?'<button class="btn s" style="margin-right:0" data-jf>Join friend</button>':`<button class="btn g s" data-inv>${icon('plus')}Invite</button>`}</div>
+  <div class="ln"><span class="k">Starts with</span><span class="v">${p.name}<span class="mute num">${p.ver}</span></span>${s.kind==='mine'?'':`<button class="btn g s" data-prof>Change${icon('down')}</button>`}</div><button class="big" data-own="1" data-join></button>`;
+  button();if(changed)anim(body,[{opacity:0,transform:`translateY(${(dir||1)*8}px)`},{opacity:1,transform:'none'}],{duration:260})}
+ function button(){const b=$('.big',root),s=cur;if(!b||!s)return;const run=S.run&&S.srv===s.name,quiet=['check','asked'].includes(s.state)||s.kind==='mine';b.className='big '+(run?'play'+(S.run==='game'?' run':''):'sj'+(quiet?' q':''));
+  const t=run?(S.run==='game'?'Stop game':'Joining '+s.name):s.kind==='mine'?'Stop hosting':({off:'Try again',check:'Checking',closed:`Ask ${s.owner} to open it`,asked:'Take the question back'})[s.state]||'Join '+s.name;
+  const g=run?V.PL:s.kind==='mine'?icon('stop'):({off:icon('refresh'),check:'',closed:icon('chat'),asked:''})[s.state]??V.PL;b.innerHTML=`<i class="fill"></i>${g}<span class="t ell">${esc(t)}</span>`;if(S.run==='load'&&run)$('svg',b).style.display='none'}
+ const refresh=()=>{reflow();if(cur)detail();if(X.tab==='worlds')drawWorlds();if(X.tab==='partners')drawPartners()};
+ /* ---- actions ---- */
+ function join(s){if(S.run&&S.srv===s.name)return V.stop();if(S.run)V.stop();V.play(s.prof,s.name);refresh()}
+ function act(s){if(s.kind==='mine')return unhost();if(s.state==='on')return join(s);if(s.state==='off')return retry(s);if(s.state==='closed')return ask(s);if(s.state==='asked'){s.state='closed';refresh()}}
+ function retry(s){s.state='check';refresh();setTimeout(()=>{s.tries=(s.tries||0)+1;s.state=s.tries>1?'on':'off';refresh();if(s.state==='on')toast(`${esc(s.name)} is online`,'Join',()=>join(s))},1100)}
+ function ask(s){s.state='asked';refresh();if(s!==violetta)return;setTimeout(()=>{if(s.state!=='asked')return;s.state='on';s.players=1;refresh();toast('Violetta opened Moonlit tower','Join',()=>join(s))},2600)}
+ function pin(s){s.pin=!s.pin;refresh()}
+ function remove(s){const i=list.indexOf(s),v=vis(),j=v.indexOf(s);list.splice(i,1);if(cur===s){cur=null;const n=v[j+1]||v[j-1];reflow();cur=n||null;place();detail(1)}else reflow();toast(`${esc(s.name)} removed`,'Undo',()=>{list.splice(i,0,s);cur=s;refresh()})}
+ function host(w){if(S.run)V.stop();if(hosted)unhost(true);hosted=w;list.unshift(w);V.play(w.prof);S.srv=null;cur=w;refresh()}
+ function unhost(q){const w=hosted;if(!w)return;hosted=null;list=list.filter(s=>s!==w);if(cur===w)cur=list[0];if(!q){if(S.run)V.stop();refresh();toast(`${w.name} is closed`)}}
+ V.on('run',()=>{if(hosted&&!S.run)return unhost();if(S.screen==='servers')refresh();else button()});
+ function copy(b){try{navigator.clipboard?.writeText(cur.ip).catch(()=>{})}catch{}b.innerHTML=icon('check')+'Copied';setTimeout(()=>{if(b.isConnected)b.innerHTML=icon('copy')+'Copy'},1500)}
+ const face=f=>`<img class="px" src="${A(`head_${f.head}`)}" width="20" height="20" style="border-radius:4px" alt="">`;
+ function invite(b,s){V.menu(b,data.friends.filter(f=>f.on&&f.name!==s.owner).map(f=>({label:f.name,html:face(f),on:()=>toast(`Invited ${f.name} to ${esc(s.name)}`)})))}
+ function more(b,s){V.menu(b,[...(s.ip?[{label:'Copy address',icon:'copy',on:()=>copy($('[data-copy]',body))}]:[]),{label:'Invite a friend',icon:'users',on:()=>invite($('[data-more]',body),s)},...(s.kind==='own'?[{label:'Rename',icon:'edit',on:()=>rename(s)}]:[]),'-',s.kind==='mine'?{label:'Stop hosting',icon:'stop',on:()=>unhost()}:{label:'Remove from list',icon:'trash',bad:true,on:()=>remove(s)}])}
+ function rename(s){const m=V.modal(`<form class="servers-d"><h2>Rename server</h2><label class="in"><input value="${esc(s.name)}" aria-label="Name" maxlength="24"></label><div class="r" style="justify-content:flex-end"><button type="button" class="btn g" data-close>Cancel</button><button class="btn p">Rename</button></div></form>`,{width:400}),i=$('input',m.el);i.select();$('form',m.el).onsubmit=e=>{e.preventDefault();if(i.value.trim())s.name=i.value.trim();m.close();refresh()}}
+ /* ---- add a server ---- */
+ X.add=(pre='')=>{const m=V.modal(`<form class="servers-d"><h2>Add server</h2><label class="lb" for="servers-ip">Address</label><div class="in"><input id="servers-ip" placeholder="play.example.net" spellcheck="false" autocomplete="off"></div><label class="lb" for="servers-nm">Name</label><div class="in"><input id="servers-nm" placeholder="Taken from the address" maxlength="24" autocomplete="off"></div><div class="res" aria-live="polite"></div><div class="r" style="justify-content:flex-end"><button type="button" class="btn g" data-close>Cancel</button><button class="btn p" data-ok>Add server</button></div></form>`,{width:440});
+  const ip=$('#servers-ip',m.el),nm=$('#servers-nm',m.el),res=$('.res',m.el),ok=$('[data-ok]',m.el);let t,got=null,dupe=null;
+  const say=(ic,a,b,sp)=>{res.innerHTML=`${ic.startsWith('srv_')?`<img src="${A(ic)}" alt="">`:`<span class="sq"><span class="${sp?'spin':''}" style="display:flex">${icon(ic)}</span></span>`}<span class="min0"><b class="ell" style="display:block">${esc(a)}</b><span class="mute ell" style="display:block">${esc(b)}</span></span>`};
+  const can=v=>{ok.disabled=!v;ok.style.opacity=v?1:.4};
+  const nice=a=>{const h=a.split(':')[0];if(/^[\d.]+$/.test(h)||!h.includes('.'))return h;const n=h.split('.').at(-2);return n[0].toUpperCase()+n.slice(1)};
+  const check=()=>{clearTimeout(t);got=dupe=null;ok.textContent='Add server';can(false);const a=ip.value.trim().toLowerCase();if(!a)return say('server','No address yet','Type one and Velo looks for the server');
+   if(!/^(localhost|[a-z0-9-]+(\.[a-z0-9-]+)+)(:\d{1,5})?$/.test(a))return say('info','Not a full address yet','It looks like play.example.net or 192.168.0.20');
+   dupe=list.find(s=>s.ip&&s.ip.replace(':25565','')===a.replace(':25565',''));if(dupe){say(dupe.icon||'server',`${dupe.name} is already in your list`,dupe.ip);ok.textContent='Show it';return can(true)}
+   say('refresh','Looking for the server',a,true);t=setTimeout(()=>{const p=partners.find(s=>s.ip===a);if(p){got=p;say(p.icon,`Found it: ${p.name}`,p.motd)}else if(/^localhost/.test(a)){got={state:'off'};say('info','No answer','You can add it now and start the server later')}else{const ping=18+[...a].reduce((n,c)=>n+c.charCodeAt(0),0)%60;got={state:'on',ping};say('check','Found it',`Answered in ${ping} ms`)}if(got.state)can(true)},750)};
+  ip.oninput=check;ip.value=pre;check();ip.focus();
+  $('form',m.el).onsubmit=e=>{e.preventDefault();if(ok.disabled)return;const a=ip.value.trim().toLowerCase();m.close();X.setTab('mine');X.clear();let s=dupe;if(!s){s=got.kind?got:{id:'u'+Date.now(),ip:a,kind:'own',motd:'Added just now',ping:1,...got,name:nm.value.trim()||nice(a),prof:S.profile.id,shots:[]};if(nm.value.trim())s.name=nm.value.trim();list.push(s)}reflow();select(s)}};
+ /* ---- host a world ---- */
+ X.hostD=pre=>{let w=pre||mineW[0];const m=V.modal(`<form class="servers-d"><h2>Host a world</h2><div class="wl">${mineW.map(x=>`<button type="button" data-id="${x.id}"><canvas data-w="${world(x)}"></canvas><span class="wt"><b>${x.name}</b><span class="mute num">${prof(x).name} ${prof(x).ver}</span></span></button>`).join('')}</div><div class="r" style="margin-bottom:16px"><span style="flex:1;font-weight:500">Who can join</span><div class="seg"><button type="button" class="on" data-v="all">All friends</button><button type="button" data-v="inv">Only people I invite</button></div></div><p class="mute" style="margin-bottom:20px">Velo opens the world for you. It closes for everyone when you quit the game.</p><div class="r" style="justify-content:flex-end"><button type="button" class="btn g" data-close>Cancel</button><button class="btn p" data-host></button></div></form>`,{width:600});
+  paintW(m.el);let who='all';$('.seg',m.el).addEventListener('change',e=>who=e.detail);const up=()=>{$$('.wl button',m.el).forEach(b=>b.classList.toggle('on',b.dataset.id===w.id));$('[data-host]',m.el).textContent=`Host ${w.name}`};up();$('.wl',m.el).onclick=e=>{const b=e.target.closest('button');if(b){w=mineW.find(x=>x.id===b.dataset.id);up()}};$('[data-host]',m.el).focus();
+  $('form',m.el).onsubmit=e=>{e.preventDefault();m.close();if(hosted===w)return;X.clear();X.setTab('mine');w.motd=who==='all'?'Open to all friends':'Open to people you invite';host(w)}};
+ /* ---- partners ---- */
+ const P=$('.partners',root),FW=$('.worlds',root);
+ function drawPartners(){const l=[lucky,mythic,tiers].filter(s=>hit(s));P.classList.toggle('few',l.length===1);P.classList.toggle('zero',!l.length);
+  P.innerHTML=l.map((s,i)=>{const h=here(s),run=S.run&&S.srv===s.name;return`<article class="tile" data-id="${s.id}"><button class="art" aria-label="Show ${s.name}">${s.shots.map((n,j)=>`<img class="${j?'':'on'}" src="${A(n)}" alt="">`).join('')}</button><div class="ft">${ico(s)}<div class="min0"><h2 class="ell">${s.name}</h2><p class="mute ell">${s.motd}</p></div><span class="sp"></span>${heads(h)}<span class="num" style="white-space:nowrap;margin:0 4px"><b>${s.players}</b> <span class="mute">playing</span></span>${ping(s.ping)}<span></span>${list.includes(s)?'':`<button class="btn" data-keep title="Add to my servers" aria-label="Add ${s.name} to my servers" style="min-width:36px;padding:0">${icon('plus')}</button>`}<button class="btn ${i||run?'':'p'}" data-pj>${run?'Stop':'Join'}</button></div></article>`}).join('')||`<p class="mute">No partner matches "${esc(X.q)}".</p>`}
+ P.addEventListener('pointermove',e=>{const a=e.target.closest('.art');if(!a)return;const b=a.getBoundingClientRect(),im=$$('img',a),n=Math.min(im.length-1,Math.max(0,(e.clientX-b.left)/b.width*im.length|0));im.forEach((x,i)=>x.classList.toggle('on',i===n))});
+ P.addEventListener('pointerout',e=>{const a=e.target.closest('.art');if(a&&!a.contains(e.relatedTarget))$$('img',a).forEach((x,i)=>x.classList.toggle('on',!i))});
+ P.addEventListener('click',e=>{const t=e.target.closest('.tile');if(!t)return;const s=partners.find(x=>x.id===t.dataset.id);if(e.target.closest('[data-pj]'))return join(s);if(e.target.closest('[data-keep]')){list.push(s);drawPartners();return toast(`${s.name} is in your list`,'Undo',()=>{list=list.filter(x=>x!==s);if(cur===s)cur=vis()[0]||null;refresh()})}if(e.target.closest('.art'))grow(t,s)});
+ /* the clicked picture grows into the big one */
+ function grow(t,s){const k=$('#win').getBoundingClientRect().width/1280,im=$('.art img.on',t),i=$$('.art img',t).indexOf(im),a=im.getBoundingClientRect(),src=im.src;if(!list.includes(s))list.push(s);X.clear();X.setTab('mine',true);cur=s;shot=i;drawList();shown=null;detail(1);const o=root.getBoundingClientRect(),b=stage.getBoundingClientRect(),c=new Image;c.src=src;c.alt='';c.style.cssText=`position:absolute;z-index:4;object-fit:cover;border-radius:12px 12px 0 0;transform-origin:0 0;left:${(b.left-o.left)/k}px;top:${(b.top-o.top)/k}px;width:${b.width/k}px;height:${b.height/k}px`;root.append(c);anim(c,[{transform:`translate(${(a.left-b.left)/k}px,${(a.top-b.top)/k}px) scale(${a.width/b.width},${a.height/b.height})`},{transform:'none'}],{duration:440}).finished.then(()=>c.remove())}
+ /* ---- friends' worlds ---- */
+ function drawWorlds(){flip(()=>$$('.tile',FW),()=>{const rank=s=>s.state==='on'?0:fr(s.owner).on?(s.state==='asked'||!fr(s.owner).srv?1:2):3,l=fw.filter(s=>hit(s)).sort((a,b)=>rank(a)-rank(b)),mw=mineW.filter(w=>hit(w));
+  const btn=s=>s.state==='on'?`<button class="btn p" data-fw>${S.run&&S.srv===s.name?'Stop':'Join'}</button>`:s.state==='asked'?'<button class="btn g" data-fw>Take back</button>':fr(s.owner).on?'<button class="btn" data-fw>Ask to open</button>':`<button class="btn g" data-msgto="${s.owner}">Message</button>`;
+  const sub=s=>{const f=fr(s.owner);return s.state==='on'?`${s.owner} is playing, ${ping(s.ping,{unit:' ms',bars:false})}`:s.state==='asked'?`Waiting for ${s.owner}`:!f.on?`${s.owner} was last seen ${f.doing.replace('Last seen ','')}`:f.srv?`Closed while ${s.owner} is on ${f.doing}`:`${s.owner} is in the launcher`};
+  FW.classList.toggle('zero',!l.length&&!mw.length);FW.innerHTML=!l.length&&!mw.length?`<p class="mute">No world matches "${esc(X.q)}".</p>`:`<div class="col"><div class="hd">Friends' worlds</div><div class="tiles">${l.map(s=>`<article class="tile" data-id="${s.id}"><div class="art"><canvas data-w="${world(s)}"></canvas></div><div class="ft"><img class="ico px" style="width:36px;height:36px" src="${A(`head_${fr(s.owner).head}`)}" alt="${s.owner}"><div class="min0"><h2 class="ell">${s.name}</h2><p class="mute ell num">${sub(s)}</p></div><span class="sp"></span>${btn(s)}</div></article>`).join('')||'<p class="mute">No friend\'s world matches.</p>'}</div></div>
+  <div class="col"><div class="hd">Your worlds</div><div class="tiles">${mw.map(w=>`<article class="tile" data-id="${w.id}"><div class="art"><canvas data-w="${world(w)}"></canvas></div><div class="ft"><div class="min0"><h2 class="ell">${w.name}</h2><p class="mute ell num">${hosted===w?'Open to friends':`${prof(w).name} ${prof(w).ver}`}</p></div><span class="sp"></span><button class="btn" data-hw>${hosted===w?'Stop hosting':'Host'}</button></div></article>`).join('')||'<p class="mute">None of your worlds match.</p>'}</div></div>`;paintW(FW)})}
+ FW.addEventListener('click',e=>{const id=e.target.closest('.tile')?.dataset.id;if(e.target.closest('[data-fw]'))return act(fw.find(s=>s.id===id));const m=e.target.closest('[data-msgto]');if(m)return V.go('friends',m.dataset.msgto);if(e.target.closest('[data-hw]')){const w=mineW.find(x=>x.id===id);hosted===w?unhost():X.hostD(w)}});
+ /* ---- events ---- */
+ const sOf=e=>{const r=e.target.closest('.row');return r&&list.find(s=>s.id===r.dataset.id)};
+ L.addEventListener('click',e=>{if(e.target.closest('[data-addq]'))return X.add(X.q);const s=sOf(e);if(!s)return;if(e.target.closest('.st'))return pin(s);select(s)});
+ L.addEventListener('dblclick',e=>{const s=sOf(e);if(s&&!e.target.closest('.st')&&!S.run)act(s)});
+ L.addEventListener('contextmenu',e=>{const s=sOf(e);if(!s)return;e.preventDefault();select(s);more($(`.row[data-id="${s.id}"] .st`,L),s)});
+ $('.host',root).onclick=()=>X.hostD();stage.onclick=()=>setShot(shot+1,1);strip.onclick=e=>{const b=e.target.closest('button');if(b)setShot($$('button',strip).indexOf(b))};
+ body.addEventListener('click',e=>{const b=e.target.closest('button'),s=cur;if(!b)return;const d=b.dataset;if('join'in d)act(s);else if('pin'in d)pin(s);else if('more'in d)more(b,s);else if('copy'in d)copy(b);else if('msg'in d)V.go('friends',s.owner);else if('inv'in d)invite(b,s);
+  else if('jf'in d){const h=here(s);h.length>1?V.menu(b,h.map(f=>({label:`Join ${f.name}`,html:face(f),on:()=>join(s)}))):join(s)}
+  else if('prof'in d)V.menu(b,data.profiles.map(p=>({label:`${p.name} <span class="dim">${p.ver}</span>`,icon:p.icon,sel:p.id===s.prof,on:()=>{s.prof=p.id;refresh()}})))});
+ document.addEventListener('keydown',e=>{if(S.screen!=='servers'||X.tab!=='mine'||$('.veil')||$('#openmenu')||e.ctrlKey||e.metaKey||e.altKey)return;const t=e.target,inQ=t.id==='servers-q',free=t===document.body||inQ||L.contains(t);
+  if((e.key==='ArrowDown'||e.key==='ArrowUp')&&(free||root.contains(t))){e.preventDefault();const l=vis();if(l.length)select(l[Math.max(0,Math.min(l.length-1,l.indexOf(cur)+(e.key==='ArrowDown'?1:-1)))],{focus:L.contains(t)})}
+  else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!inQ&&(t===document.body||root.contains(t)))setShot(shot+(e.key==='ArrowRight'?1:-1),e.key==='ArrowRight'?1:-1);
+  else if(e.key==='Enter'&&free&&!t.closest('.st,[data-addq]')&&cur&&vis().includes(cur)&&(t.closest('.row')?.dataset.id??cur.id)===cur.id){e.preventDefault();act(cur)}
+  else if(e.key==='Delete'&&free&&!inQ&&cur&&cur.kind!=='mine')remove(cur)});
+ X.setTab=(t,still)=>{X.tab=t;$$('.tab',root).forEach(e=>e.classList.toggle('on',e.classList.contains(t)));const s=$('#servers-tabs');if(s){$$('button',s).forEach(b=>b.classList.toggle('on',b.dataset.v===t));s._mv?.();const a=$('#servers-act');a.innerHTML=t==='worlds'?icon('globe')+'Host a world':icon('plus')+'Add server';a.classList.toggle('p',t==='worlds');a.onclick=()=>X.tab==='worlds'?X.hostD():X.add()}
+  if(t==='mine'){drawList();if(cur)detail()}else if(t==='partners')drawPartners();else drawWorlds();if(!still)V.stagger(t==='mine'?[$('.left',root),$('.det',root)]:$$('.tab.on .tile',root),{d:45})};
+ X.search=q=>{X.q=q.trim();if(X.tab==='mine'){reflow();const l=vis();if(!l.includes(cur)&&l[0])select(l[0])}else if(X.tab==='partners')drawPartners();else drawWorlds()};
+ X.clear=()=>{X.q='';const i=$('#servers-q');if(i)i.value=''};
+ X.pick=a=>{const s=list.find(x=>x.id===a||x.name===a);if(s){cur=s;shot=0;return true}};
+ drawList()},
+enter(root,arg,slot){const X=this,{$}=Velo;X.q='';const t=['mine','partners','worlds'].includes(arg)?arg:X.pick(arg)?'mine':X.tab;X.setTab(t,true);$('#servers-tabs',slot).addEventListener('change',e=>X.setTab(e.detail));$('#servers-q',slot).oninput=e=>X.search(e.target.value)}
+})</script>
+</section>

@@ -54,7 +54,7 @@ public final class VeloSlider extends ClickableWidget {
 	}
 
 	@Override
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*protected void onDrag(double mouseX, double mouseY, double offsetX, double offsetY) {
 		applyFromMouseX(mouseX);
 	}
@@ -96,16 +96,15 @@ public final class VeloSlider extends ClickableWidget {
 		VeloDraw.fillRounded(context, getX(), trackY, getWidth(), trackHeight, 2f, VeloStyle.sunken());
 		float fillEnd = trackX + trackWidth * shown;
 		if (fillEnd - getX() > 1f) {
-			VeloDraw.fillRounded(context, getX(), trackY, fillEnd - getX(), trackHeight, 2f, theme.accentStart() | 0xFF000000);
+			VeloDraw.fillRounded(context, getX(), trackY, fillEnd - getX(), trackHeight, 2f, 0xFFF1EFF2);
 		}
 		float knobX = fillEnd - knob / 2f;
 		float knobY = trackY + trackHeight / 2f - knob / 2f;
 		if (hover > 0.01f) {
-			VeloDraw.fillCircle(context, fillEnd, knobY + knob / 2f, knob / 2f + 3f * hover, VeloUi.withAlpha(theme.accentStart(), Math.round(0x40 * hover)));
+			VeloDraw.fillCircle(context, fillEnd, knobY + knob / 2f, knob / 2f + 3f * hover, VeloUi.withAlpha(0xFFFFFFFF, Math.round(0x30 * hover)));
 		}
 		VeloDraw.fillCircle(context, fillEnd, knobY + knob / 2f + 0.6f, knob / 2f, 0x50000000);
 		VeloDraw.fillCircle(context, fillEnd, knobY + knob / 2f, knob / 2f, 0xFFFFFFFF);
-		VeloDraw.fillCircle(context, fillEnd, knobY + knob / 2f, knob / 2f - 2.5f, theme.accentStart() | 0xFF000000);
 
 		String valueText = labelFormatter != null ? labelFormatter.apply(value) : String.format("%.2f", value);
 		// Label left (muted), value right - if space is short the label is shortened, never the value.

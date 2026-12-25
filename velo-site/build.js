@@ -184,6 +184,37 @@ function main() {
 				+ "</ul></div>";
 		}).join("\n");
 	}
+	// VirusTotal results + SHA-256 per release file (assets/safety.json): the home Safety rows and the /download checksums.
+	{
+		const safetyFile = path.join(ROOT, "assets", "safety.json");
+		const files = fs.existsSync(safetyFile) ? (JSON.parse(fs.readFileSync(safetyFile, "utf8")).files || []) : [];
+		const scanned = (f) => f.url && Number.isFinite(f.total) && f.total > 0 && Number.isFinite(f.malicious);
+		const badge = (f) => scanned(f)
+			? `<span class="vt-badge${f.malicious ? " warn" : ""}">${f.malicious} / ${f.total} engines</span>`
+			: `<span class="vt-badge pending">Scan pending</span>`;
+		tokens["safety.rows"] = files.map((f) => {
+			const inner = `<span class="vt-name"><b>${esc(f.label || f.name)}</b><code>${esc(f.name)}</code>${f.note ? `<small class="vt-note">${esc(f.note)}</small>` : ""}</span>${badge(f)}`;
+			return scanned(f)
+				? `<li><a class="vt-row" href="${esc(f.url)}" rel="noopener" target="_blank">${inner}<span class="vt-go" aria-hidden="true">↗</span></a></li>`
+				: `<li><span class="vt-row">${inner}</span></li>`;
+		}).join("\n");
+		tokens["safety.checksums"] = files.map((f) => `<tr><th scope="row">${esc(f.name)}</th><td><code class="sha">${f.sha256 ? esc(f.sha256) : "published with the release"}</code></td>`
+			+ `<td>${scanned(f) ? `<a href="${esc(f.url)}" rel="noopener" target="_blank">VirusTotal: ${f.malicious} / ${f.total}</a>${f.note ? `<br><small class="vt-note">${esc(f.note)}</small>` : ""}` : "Scan pending"}</td></tr>`).join("\n");
+	}
+	// Fresh in-game captures (assets/shots/g3-*: a still + WebM/MP4 loop each). Until a file is there, the older still stands in.
+	{
+		const shot = (f) => fs.existsSync(path.join(ROOT, "assets", "shots", f)) ? `/assets/shots/${f}` : null;
+		for (const [key, name, fallback] of [["rshift_open", "g3-rshift-open", "g-rshift"], ["rshift_search", "g3-rshift-search", "g-rshift"],
+			["hud_editor", "g3-hud-editor", "g-rshift"], ["title", "g3-title", "title-velo-dark"],
+			["host", "g3-host", "g-host"], ["discover", "g3-discover", "g-discover"], ["cloudsync", "g3-cloudsync", "g-cloud"],
+			["namestyle", "g3-namestyle", "g-namestyle"], ["clips", "g3-clips", "l-clips"], ["plus", "g3-plus", "l-plus"]]) {
+			const still = shot(`${name}.webp`) || shot(`${name}.jpg`) || `/assets/shots/${fallback}.webp`;
+			tokens[`g3.${key}.still`] = still;
+			tokens[`g3.${key}.still800`] = shot(`${name}-800.webp`) || (still.includes("/g3-") ? still : `/assets/shots/${fallback}-800.webp`);
+			tokens[`g3.${key}.poster`] = shot(`${name}-poster.webp`) || tokens[`g3.${key}.still800`];
+			tokens[`g3.${key}.sources`] = [["webm", "video/webm"], ["mp4", "video/mp4"]].map(([ext, type]) => shot(`${name}.${ext}`) ? `<source data-src="/assets/shots/${name}.${ext}" type="${type}">` : "").join("");
+		}
+	}
 	tokens["build.year"] = String(new Date().getFullYear());
 	// The sale bar/cards are in the HTML while the sale isn't over at build time (the pages hide it themselves after "until").
 	tokens["sale.on"] = config.sale && truthy(String(config.sale.enabled)) && Date.now() < Number(config.sale.until) ? "true" : "";
@@ -198,6 +229,8 @@ function main() {
 	// by deploy.sh) - GitHub's release downloads time out for signed-out users now and then. Empty = straight from GitHub.
 	const dl = (file) => config.links.downloadMirror ? `${config.links.downloadMirror}/v${rel.version}/${file}` : `${config.links.releases}/download/v${rel.version}/${file}`;
 	tokens["download.exe"] = dl(rel.launcherExe);
+	// The Windows installer (Velo-Client-Setup) is what most people should get; the bare launcher exe stays for /download.
+	tokens["download.setup"] = rel.installerExe ? dl(rel.installerExe) : tokens["download.exe"];
 	tokens["download.deb"] = dl(rel.launcherDeb);
 	tokens["download.tar"] = dl(rel.launcherTar);
 	tokens["download.dmgArm"] = dl(rel.launcherDmgArm);
@@ -222,6 +255,9 @@ function main() {
 			bodyClass: meta.bodyClass || "",
 			published: meta.published || "",
 			// Page-only stylesheet/script ("css": "home.css", "js": "home.js" in assets/), cache-busted like site.css.
+			// "referrer": "no-referrer" - pages whose address carries something private (the Microsoft sign-in callback);
+			// first in <head>, before anything is fetched.
+			referrerMeta: meta.referrer ? `<meta name="referrer" content="${esc(meta.referrer)}">` : "",
 			extraHead: [
 				meta.css ? `<link rel="stylesheet" href="/assets/${meta.css}?v=${hashOf(path.join(ROOT, "assets", meta.css))}">` : "",
 				meta.js ? `<script src="/assets/${meta.js}?v=${hashOf(path.join(ROOT, "assets", meta.js))}" defer></script>` : "",
@@ -236,7 +272,7 @@ function main() {
 		};
 		const pageTokens = { ...tokens };
 		for (const [k, v] of Object.entries(page)) pageTokens[`page.${k}`] = v;
-		for (const id of ["home", "features", "plus", "store", "news", "download", "partners", "creators", "library"]) pageTokens[`nav.${id}`] = page.active === id ? "aria-current=\"page\"" : "";
+		for (const id of ["home", "features", "plus", "store", "advent", "news", "download", "partners", "creators", "library"]) pageTokens[`nav.${id}`] = page.active === id ? "aria-current=\"page\"" : "";
 		const html = render(layout.replace("{{page.body}}", body), pageTokens, file);
 		const out = path.join(DIST, relPath);
 		fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -252,14 +288,18 @@ function main() {
 		if (meta.lastmod === "latest-post" && posts[0]) meta.lastmod = posts[0].date;
 		writePage(file, meta, body, file);
 	}
-	// Sub-pages in folders (src/library/player.html -> /library/player).
-	for (const dir of fs.readdirSync(SRC, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "partials")) {
-		for (const file of fs.readdirSync(path.join(SRC, dir.name)).filter((f) => f.endsWith(".html") && !f.startsWith("_"))) {
-			const rel = `${dir.name}/${file}`;
-			const [meta, body] = frontMatter(fs.readFileSync(path.join(SRC, rel), "utf8"), rel);
-			writePage(rel, meta, body, rel);
+	// Sub-pages in folders, any depth (src/library/player.html -> /library/player, src/auth/microsoft/callback.html).
+	const subPages = (dir) => {
+		for (const e of fs.readdirSync(path.join(SRC, dir), { withFileTypes: true })) {
+			const rel = `${dir}/${e.name}`;
+			if (e.isDirectory()) subPages(rel);
+			else if (e.name.endsWith(".html") && !e.name.startsWith("_")) {
+				const [meta, body] = frontMatter(fs.readFileSync(path.join(SRC, rel), "utf8"), rel);
+				writePage(rel, meta, body, rel);
+			}
 		}
-	}
+	};
+	for (const dir of fs.readdirSync(SRC, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "partials")) subPages(dir.name);
 
 	// One page per news post, with its images next to it.
 	const template = fs.readFileSync(path.join(SRC, "_news-post.html"), "utf8");
@@ -310,7 +350,7 @@ function main() {
 		+ sitemap.map((u) => `  <url><loc>${xmlEsc(u.loc)}</loc><lastmod>${u.lastmod}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority>`
 			+ u.images.map((i) => `<image:image><image:loc>${xmlEsc(i)}</image:loc></image:image>`).join("") + "</url>").join("\n")
 		+ "\n</urlset>\n");
-	fs.writeFileSync(path.join(DIST, "robots.txt"), `User-agent: *\nAllow: /\nDisallow: /v1/\nDisallow: /store/done\nDisallow: /rewards/\n\nSitemap: ${siteUrl}/sitemap.xml\n`);
+	fs.writeFileSync(path.join(DIST, "robots.txt"), `User-agent: *\nAllow: /\nDisallow: /v1/\nDisallow: /auth/\nDisallow: /store/done\nDisallow: /rewards/\n\nSitemap: ${siteUrl}/sitemap.xml\n`);
 	fs.writeFileSync(path.join(DIST, "site.webmanifest"), JSON.stringify({
 		name: "Velo Client", short_name: "Velo", description: config.site.description, start_url: "/", scope: "/", display: "standalone",
 		background_color: "#0b0b0e", theme_color: config.site.themeColor, categories: ["games", "utilities"],

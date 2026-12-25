@@ -145,6 +145,12 @@ public final class SocialClient {
 		CONVERSATIONS.putAll(conversations);
 	}
 
+	/** Dev-only (screenshot tour): shows {@code fake} as your party without any server. */
+	public static void loadDemoParty(JsonObject fake) {
+		demo = true;
+		party = fake;
+	}
+
 	/** Dev-only: pretend an event arrived (drives the popups in the screenshot tour). */
 	public static void publishDemo(Event event) {
 		publish(event);

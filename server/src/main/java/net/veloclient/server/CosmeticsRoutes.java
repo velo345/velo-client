@@ -14,7 +14,8 @@ import java.util.Set;
  * <ul>
  * <li>{@code GET /v1/cosmetics/catalog} - what's in the store, plus what you own (signed in); owners get everything</li>
  * <li>{@code GET /v1/cosmetics/item?id=} - what's needed to draw any item on another player</li>
- * <li>{@code GET /v1/cosmetics/file/<sha256>} - art (meshes, textures, GIFs), cacheable forever</li>
+ * <li>{@code GET /v1/cosmetics/file/<sha256>} - catalog art (meshes, textures, GIFs), cacheable forever - public for older clients;
+ * new ones use {@link AssetRoutes}</li>
  * <li>{@code GET /v1/admin/cosmetics}, {@code POST /v1/admin/cosmetics/{item,file,collection,featured,bundle,bundle/delete}} - owner only (an
  * owner session, or the {@code X-Velo-Admin-Token} header for scripts like tools/cosmetics/publish_wings.py)</li>
  * </ul>
@@ -60,7 +61,8 @@ final class CosmeticsRoutes {
 		}));
 		server.createContext("/v1/cosmetics/file/", ex -> VeloServerApp.handle(ex, "GET", e -> {
 			String sha = e.getRequestURI().getPath().substring("/v1/cosmetics/file/".length());
-			CosmeticsService.FileRef file = cosmetics.fileRef(sha);
+			// no session here (website previews): only art of items on sale (see CosmeticsService.openFile)
+			CosmeticsService.FileRef file = sha.matches("[0-9a-f]{64}") && cosmetics.openFile(sha) ? cosmetics.fileRef(sha) : null;
 			if (file == null) {
 				JsonHttp.writeError(e, 404, "No such file");
 				return;

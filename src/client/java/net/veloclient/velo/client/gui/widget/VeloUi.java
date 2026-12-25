@@ -49,16 +49,41 @@ public final class VeloUi {
 
 	/**
 	 * A rounded pill button; returns its {@link Hit} so the caller can register it. {@code tone}:
-	 * 0 = neutral, 1 = accent, 2 = positive (green), 3 = danger (red).
+	 * 0 = neutral, 1 = primary (theme colour), 2 = positive (green), 3 = danger (red), 4 = chosen (white).
 	 */
+	/** A step arrow: just a thin chevron, no box; a soft round light while the mouse is on it. */
+	public static Hit arrow(DrawContext context, int x, int y, int width, int height, boolean right, int mouseX, int mouseY, Runnable action) {
+		boolean hovered = inside(mouseX, mouseY, x, y, width, height);
+		chevron(context, x + width / 2f, y + height / 2f, right, hovered);
+		return new Hit(x, y, width, height, action);
+	}
+
+	/** The chevron alone, centred on (cx, cy). */
+	public static void chevron(DrawContext context, float cx, float cy, boolean right, boolean hovered) {
+		if (hovered) {
+			VeloDraw.fillRounded(context, cx - 8f, cy - 8f, 16f, 16f, 8f, 0x1FFFFFFF);
+		}
+		int color = hovered ? 0xFFFFFFFF : 0x99FFFFFF;
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(cx, cy);
+		context.getMatrices().scale(0.25f, 0.25f);
+		int dir = right ? 1 : -1;
+		for (int i = -10; i <= 10; i++) {
+			int px = dir * (5 - Math.abs(i)) - 2;
+			context.fill(px, i, px + 5, i + 1, color);
+		}
+		context.getMatrices().popMatrix();
+	}
+
 	public static Hit pill(DrawContext context, int x, int y, int width, int height, String label, int tone,
 			int mouseX, int mouseY, Runnable action) {
 		Theme theme = ThemeManager.active();
 		boolean hovered = inside(mouseX, mouseY, x, y, width, height);
 		int radius = Math.min(height / 2, 6);
 		int base = switch (tone) {
-			// The active choice of a group (tab, filter) or the main action: the theme accent.
-			case 1 -> VeloStyle.accent();
+			case 1 -> MenuKit.accent();
+			// the active choice of a group: white, like the Modules page's chips
+			case 4 -> 0xFFF1EFF2;
 			case 2 -> 0xFF2E9E5B;
 			case 3 -> 0xFFC24242;
 			default -> withAlpha(0xFFFFFFFF, 0x0D);
@@ -73,12 +98,71 @@ public final class VeloUi {
 		Text shown = MenuKit.fit(textRenderer,
 				tone == 0 ? MenuKit.ui(label) : MenuKit.uiBold(label), width - 8);
 		MenuKit.text(context, textRenderer, shown, x + (width - textRenderer.getWidth(shown)) / 2,
-				y + (height - 8) / 2, tone == 0 ? theme.text() : tone == 1 ? VeloStyle.onAccent() : 0xFFFFFFFF);
+				y + (height - 8) / 2, tone == 0 ? theme.text() : tone == 1 ? MenuKit.onAccent() : tone == 4 ? 0xFF17141A : 0xFFFFFFFF);
 		return new Hit(x, y, width, height, action);
+	}
+
+	/** One segment of a tab bar: a pill in the theme colour fades in behind the chosen one, a faint one on hover. */
+	public static void chip(DrawContext context, int x, int y, int width, int height, String label, boolean on, boolean hovered) {
+		var textRenderer = MinecraftClient.getInstance().textRenderer;
+		Text shown = MenuKit.fit(textRenderer, MenuKit.uiBold(label), width - 6);
+		int tw = MenuKit.width(textRenderer, shown);
+		long now = System.nanoTime();
+		String key = label + '@' + x + ',' + y;
+		float[] state = CHIPS.computeIfAbsent(key, k -> new float[] {on ? 1f : 0f, hovered ? 1f : 0f});
+		float dt = VeloStyle.frameDelta(CHIP_TIMES.getOrDefault(key, now), now);
+		CHIP_TIMES.put(key, now);
+		state[0] = VeloAnim.step(state[0], on ? 1f : 0f, dt);
+		state[1] = VeloAnim.step(state[1], hovered && !on ? 1f : 0f, dt);
+		float radius = height / 2f;
+		if (state[1] > 0.01f) {
+			VeloDraw.fillRounded(context, x, y, width, height, radius, withAlpha(0xFFFFFFFF, Math.round(0x1A * state[1])));
+		}
+		if (state[0] > 0.01f) {
+			VeloDraw.fillRounded(context, x, y, width, height, radius, withAlpha(MenuKit.accent(), Math.round(255f * state[0])));
+		}
+		int rest = VeloAnim.lerpArgb(muted(), 0xFFFFFFFF, state[1]);
+		MenuKit.text(context, textRenderer, shown, x + (width - tw) / 2, y + (height - 8) / 2,
+				VeloAnim.lerpArgb(rest, MenuKit.onAccent(), state[0]));
+	}
+
+	private static final java.util.Map<String, float[]> CHIPS = new java.util.HashMap<>();
+	private static final java.util.Map<String, Long> CHIP_TIMES = new java.util.HashMap<>();
+
+	/** The width a {@link #chip} needs, and the gap between two of them. */
+	public static int chipWidth(String label) {
+		return MenuKit.width(MinecraftClient.getInstance().textRenderer, MenuKit.uiBold(label)) + 18;
+	}
+
+	public static final int CHIP_GAP = 3;
+
+	/** A labelled switch (white when on), the Modules page's toggle; the whole of it is clickable. */
+	public static Hit toggle(DrawContext context, int x, int y, String label, boolean on, int mouseX, int mouseY, Runnable action) {
+		int width = toggleWidth(label);
+		boolean hovered = inside(mouseX, mouseY, x, y, width, 20);
+		var textRenderer = MinecraftClient.getInstance().textRenderer;
+		MenuKit.text(context, textRenderer, MenuKit.ui(label), x, y + 6, hovered ? 0xFFFFFFFF : ThemeManager.active().text());
+		VeloToggle.drawSwitch(context, x + width - 20, y + 4, 20, 11, on ? 1f : 0f, hovered ? 1f : 0f);
+		return new Hit(x, y, width, 20, action);
+	}
+
+	public static int toggleWidth(String label) {
+		return MenuKit.width(MinecraftClient.getInstance().textRenderer, MenuKit.ui(label)) + 28;
+	}
+
+	/** The width a {@link #pill} needs to show {@code label} whole (never cut: pills are sized to their words). */
+	public static int pillWidth(String label, int tone) {
+		var textRenderer = MinecraftClient.getInstance().textRenderer;
+		return MenuKit.width(textRenderer, tone == 0 ? MenuKit.ui(label) : MenuKit.uiBold(label)) + 14;
 	}
 
 	/** Opens a web page in the player's browser (checkout, ads) - plain OS command, works on every version. */
 	public static void openUrl(String url) {
+		// Links can come from the server: only web pages, never file:, UNC or app protocol handlers.
+		if (url == null || !(url.regionMatches(true, 0, "https://", 0, 8) || url.regionMatches(true, 0, "http://", 0, 7))) {
+			net.veloclient.velo.VeloClient.LOGGER.warn("Not opening a non-web link");
+			return;
+		}
 		try {
 			String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
 			String[] command = os.contains("win") ? new String[] {"rundll32", "url.dll,FileProtocolHandler", url}

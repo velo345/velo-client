@@ -137,8 +137,7 @@ public final class ThemeEditorScreen extends VeloWindow {
 	// ---- Drawing ----
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderOverlayLayer(DrawContext context, int mouseX, int mouseY, float delta) {
 		hits.clear();
 		Theme active = ThemeManager.active();
 		drawList(context, active, mouseX, mouseY);

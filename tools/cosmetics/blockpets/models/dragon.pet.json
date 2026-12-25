@@ -1,0 +1,24 @@
+{
+	"id": "dragon",
+	"name": "Sprout the Dragonling",
+	"kind": "fly",
+	"gait": "fly",
+	"flap": 30,
+	"fold": -62,
+	"scale": 0.56,
+	"leg": 3,
+	"lean": 14,
+	"accent": "#4fd6a0",
+	"follow": [
+		16,
+		24,
+		-18
+	],
+	"perch": [
+		6.6,
+		24,
+		-0.4
+	],
+	"price": 2400,
+	"description": "A baby block dragon, all head and horns, on wings a size too small. Flaps along behind you and curls its tail on your shoulder."
+}

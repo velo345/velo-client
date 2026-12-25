@@ -51,6 +51,13 @@ public sealed interface ConfigField {
 	record HeaderField(String label) implements ConfigField {
 	}
 
+	/**
+	 * One entry of a pick-up-to-N list (the badges): {@code place} is 1, 2, ... when picked at that position, 0 when not.
+	 * {@code id} names what is picked.
+	 */
+	record PickField(String label, String id, IntSupplier place, Runnable toggle) implements ConfigField {
+	}
+
 	/** A plain action button that runs {@code action} on click - e.g. opening another screen from within a module's settings. */
 	record ActionButtonField(String label, Runnable action) implements ConfigField {
 	}

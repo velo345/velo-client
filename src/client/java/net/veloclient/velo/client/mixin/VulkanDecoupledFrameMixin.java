@@ -12,7 +12,8 @@ import com.mojang.blaze3d.systems.SurfaceException;
 /*import net.minecraft.client.Minecraft;
 import net.veloclient.velo.client.modules.performance.DecoupledPresent;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 *///?}
 
 /**
@@ -25,8 +26,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 /*@Mixin(Minecraft.class)
 public abstract class VulkanDecoupledFrameMixin {
 
-	@Redirect(method = "renderFrame", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuSurface;isAcquired()Z", ordinal = 1))
-	private boolean velo$lateAcquire(GpuSurface surface) {
+	@WrapOperation(method = "renderFrame", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuSurface;isAcquired()Z", ordinal = 1))
+	private boolean velo$lateAcquire(GpuSurface surface, Operation<Boolean> original) {
 		if (!surface.isAcquired() && DecoupledPresent.active() && surface.currentConfiguration().isPresent()) {
 			try {
 				surface.acquireNextTexture();
@@ -34,15 +35,15 @@ public abstract class VulkanDecoupledFrameMixin {
 				// Out of date / resizing: vanilla reconfigures at the start of the next frame.
 			}
 		}
-		return surface.isAcquired();
+		return original.call(surface);
 	}
 }
 *///?} else if >=26.2 {
 /*@Mixin(Minecraft.class)
 public abstract class VulkanDecoupledFrameMixin {
 
-	@Redirect(method = "renderFrame", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/GpuSurface;isAcquired()Z", ordinal = 1))
-	private boolean velo$lateAcquire(GpuSurface surface) {
+	@WrapOperation(method = "renderFrame", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/GpuSurface;isAcquired()Z", ordinal = 1))
+	private boolean velo$lateAcquire(GpuSurface surface, Operation<Boolean> original) {
 		if (!surface.isAcquired() && DecoupledPresent.active() && surface.currentConfiguration().isPresent()) {
 			try {
 				surface.acquireNextTexture();
@@ -50,7 +51,7 @@ public abstract class VulkanDecoupledFrameMixin {
 				// Out of date / resizing: vanilla reconfigures at the start of the next frame.
 			}
 		}
-		return surface.isAcquired();
+		return original.call(surface);
 	}
 }
 *///?} else {

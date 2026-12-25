@@ -275,8 +275,31 @@ public final class StatusBarIcons {
 
 	// ---- Vanilla sprites in your colour ----
 
-	/** sprite -> cache key of the colour currently registered for it (only the latest per sprite is kept, so a colour picker doesn't leak textures). */
-	private static final Map<String, String> RECOLORED = new HashMap<>();
+	/**
+	 * sprite -> the colours currently registered for it, newest first. Two are kept: the damage flash draws a sprite in the
+	 * heart colour and its light version in the same frame, and keeping only one re-read, recoloured and re-uploaded the
+	 * PNG for every heart. No more than two, so a colour picker doesn't leak textures.
+	 */
+	private static final Map<String, Recolored[]> RECOLORED = new HashMap<>();
+
+	private record Recolored(int color, String key) {
+	}
+
+	/** The cache key of a sprite in a colour (built once, not per icon per frame). */
+	private static String recoloredKey(String sprite, int color) {
+		Recolored[] kept = RECOLORED.computeIfAbsent(sprite, s -> new Recolored[2]);
+		for (Recolored r : kept) {
+			if (r != null && r.color() == color) {
+				return r.key();
+			}
+		}
+		if (kept[1] != null) {
+			destroy(kept[1].key());
+		}
+		kept[1] = kept[0];
+		kept[0] = new Recolored(color, "vrc/" + sprite.replace('/', '_') + "/" + String.format("%08x", color));
+		return kept[0].key();
+	}
 
 	/**
 	 * A vanilla GUI sprite (e.g. {@code hud/heart/full}, resource packs included) with its hue moved to
@@ -284,10 +307,10 @@ public final class StatusBarIcons {
 	 * another colour. A grey/white/black target gives a grey version. Null if the sprite doesn't exist.
 	 */
 	public static Identifier recoloredSprite(String sprite, int color) {
-		String key = "vrc/" + sprite.replace('/', '_') + "/" + String.format("%08x", color);
-		String previous = RECOLORED.put(sprite, key);
-		if (previous != null && !previous.equals(key)) {
-			destroy(previous);
+		String key = recoloredKey(sprite, color);
+		// (checked here too: no new loader lambda per icon per frame)
+		if (CACHE.containsKey(key)) {
+			return CACHE.get(key);
 		}
 		return cached(key, () -> {
 			Identifier path = Identifier.of("minecraft", "textures/gui/sprites/" + sprite + ".png");
@@ -309,7 +332,7 @@ public final class StatusBarIcons {
 
 	/** Pixel size of a recoloured sprite (the sprite's own resolution). */
 	public static int recoloredSize(String sprite, int color) {
-		return SIZES.getOrDefault("vrc/" + sprite.replace('/', '_') + "/" + String.format("%08x", color), 9);
+		return SIZES.getOrDefault(recoloredKey(sprite, color), 9);
 	}
 
 	/** In place: shifts every pixel's hue by (target - the sprite's own average colour), scaling saturation/lightness the same way. */

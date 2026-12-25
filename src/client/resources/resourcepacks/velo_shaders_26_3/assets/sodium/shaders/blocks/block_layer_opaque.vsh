@@ -60,8 +60,8 @@ void main() {
     // Sway code in the colour's alpha (255 = rigid): decode, then back to opaque.
     int veloCode = int(255.0 - floor(_vert_color.a * 255.0 + 0.5));
     v_VeloLava = veloCode == 6 ? 1.0 : 0.0;
-    // material: 1 light source, 2 powered redstone, 3 glass
-    v_VeloEmissive = veloCode >= 7 && veloCode <= 9 ? float(veloCode - 6) : 0.0;
+    // material: 1 light source, 2 powered redstone, 3 glass, 4 leaves, 5 plants (light shines through those two)
+    v_VeloEmissive = veloCode >= 7 && veloCode <= 9 ? float(veloCode - 6) : veloCode == 2 ? 4.0 : veloCode == 3 || veloCode == 4 ? 5.0 : 0.0;
     // 16..31: flowing water, direction (veloCode - 16) / 16 of a turn
     bool veloFlowing = veloCode >= 16 && veloCode <= 31;
     float flowAngle = float(veloCode - 16) / 16.0 * 6.2831853;

@@ -44,7 +44,7 @@ public final class NeckSwing {
 	 * (always >= 0) and to the player's left (+) or right (-).
 	 */
 	public static synchronized float[] update(int id, double x, double y, double z, float bodyYawDegrees) {
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		State s = STATES.get(id);
 		if (s == null) {
 			if (STATES.size() > 64) {

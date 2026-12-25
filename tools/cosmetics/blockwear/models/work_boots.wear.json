@@ -1,0 +1,10 @@
+{
+	"name": "Work Boots",
+	"slot": "feet",
+	"bone": "rightLeg",
+	"tint": true,
+	"price": 900,
+	"accent": "#d1994c",
+	"mirror": "leftLeg",
+	"description": "Sturdy tan work boots: a lugged black sole, a heel block, a stitched toe cap, laces up the front and a dark padded collar."
+}

@@ -26,7 +26,7 @@ import java.util.Map;
  * 4:3 cube-map cross; both are turned into a 4096x2048 panorama and kept in .velo-client/skyboxes). It's a screen pass
  * right after the world, before the hand (the depth buffer is cleared for the hand): every pixel nothing was drawn on is
  * the sky, so terrain, clouds, water and entities stay in front at any render distance. The camera axes and settings
- * reach the shader through a 12x1 texture rewritten each frame (post effects can't change uniforms after loading).
+ * reach the shader through a 14x1 texture rewritten each frame (post effects can't change uniforms after loading).
  *
  * <p>26.2+ for now (SkyboxFrameMixin hooks the level render there). Fails safe: a render error turns it off for the
  * session.
@@ -68,7 +68,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 	}
 
 	//? if <26.1 {
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*private static final Object POOL = null;
 	*///?} else {
 	private static final net.minecraft.client.util.memory.ObjectPool POOL = new net.minecraft.client.util.memory.ObjectPool(3);
@@ -86,6 +86,12 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 	private static volatile int[] pending;
 	private static String loadedSky;
 	private static volatile String importStatus = "";
+	private static final String NONE = "None";
+	private static final String SHOW_ALWAYS = "Always";
+	private static final String SHOW_NIGHT = "Night Only";
+	private static final String SHOW_DAY = "Day Only";
+	/** The loaded panorama's average colour along the horizon (RGB), -1 = not known yet. */
+	private static volatile int horizonRgb = -1;
 
 	private String sky = "Starry Night";
 	private double opacity = 1.0;
@@ -96,6 +102,21 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 	private boolean overworldOnly = true;
 	private double brightness = 1.0;
 	private double stars = 1.0;
+	/** Multiplied into the panorama (RGB). */
+	private int tint = 0xFFFFFF;
+	/** 0 = grey, 1 = as painted, 2 = twice as colourful. */
+	private double saturation = 1.0;
+	/** How bright the panorama stays at midnight with "Darker At Night". */
+	private double nightBrightness = 0.28;
+	/** {@link #SHOW_ALWAYS}, or only at night / by day (vanilla's sky the rest of the time, fading over at dusk and dawn). */
+	private String show = SHOW_ALWAYS;
+	/** Another skybox for the night ({@link #NONE} = the same one all day). */
+	private String nightSky = NONE;
+	/** With "Overworld Only" off: the other dimensions, each on its own. */
+	private boolean inNether = true;
+	private boolean inEnd = true;
+	/** The world's fog takes the colour of the panorama's horizon, so far terrain fades into the skybox. */
+	private boolean fogFromSky;
 
 	public SkyboxModule() {
 		super("custom-skybox", "Custom Skybox", "Replace the sky with a panorama: built-in presets or any picture you import. Terrain, clouds and water stay in front.",
@@ -110,10 +131,10 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 			earlyRan = true;
 			SkyboxModule m = instance;
 			if (m != null && m.isEnabled() && !broken) {
-				if (m.opacity >= 0.999 && farCapable()) {
+				if (m.shownOpacity() >= 0.999 && farCapable()) {
 					m.applyMode(MODE_FAR);   // drawn after the solid world, only where it shows (drawFar)
 				} else {
-					m.apply(m.opacity >= 0.999);
+					m.apply(m.shownOpacity() >= 0.999);
 				}
 			}
 		});
@@ -123,10 +144,10 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 			earlyRan = true;
 			SkyboxModule m = instance;
 			if (m != null && m.isEnabled() && !broken) {
-				if (m.opacity >= 0.999 && farCapable()) {
+				if (m.shownOpacity() >= 0.999 && farCapable()) {
 					m.applyMode(MODE_FAR);   // drawn after the solid world, only where it shows (drawFar)
 				} else {
-					m.apply(m.opacity >= 0.999);
+					m.apply(m.shownOpacity() >= 0.999);
 				}
 			}
 		});
@@ -144,7 +165,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 	 */
 	public static boolean replacesSky() {
 		SkyboxModule m = instance;
-		return m != null && m.isEnabled() && !broken && m.opacity >= 0.999 && (!m.overworldOnly || VeloShadersModule.dimension() == 0);
+		return m != null && m.isEnabled() && !broken && m.shownOpacity() >= 0.999 && m.activeHere();
 	}
 
 	/** The early pass (start of the main pass) ran this frame - the after-the-world fallback then skips. */
@@ -207,8 +228,8 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 			return false;
 		}
 		*///?} else if >=1.21.11 && <26.1 {
-		// 1.21.11 (OpenGL, normal depth): the far-plane triangle at depth 1. Iris draws its own sky - the old pass there.
-		return !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris")
+		// 1.21.11 (OpenGL, normal depth): the far-plane triangle at depth 1. A shader pack draws its own sky - the old pass there.
+		return !net.veloclient.velo.client.util.IrisPack.inUse()
 				&& !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("vulkanmod");
 		//?} else {
 		/*return false;
@@ -378,23 +399,27 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 		if (client.player == null || client.world == null) {
 			return;
 		}
-		if (overworldOnly && VeloShadersModule.dimension() != 0) {
+		if (!activeHere() || shownOpacity() < 0.004) {
 			return;
 		}
 		try {
 			// the stars are baked into the picture (2026-11-28, owner: the per-pixel stars cost too much and barely show):
 			// a new star amount means a new picture
-			double starsNow = starAmount() * stars;
-			String key = sky + "|" + starsNow;
+			String name = skyNow();
+			double starsNow = starAmount(name) * stars;
+			String key = name + "|" + starsNow;
 			if (!key.equals(loadedSky)) {
 				loadedSky = key;
-				String name = sky;
 				Thread.ofVirtual().start(() -> {
 					int[] argb = decode(name);
+					if (argb == null && PRESETS.containsKey(name) && key.equals(loadedSky)) {
+						loadedSky = null; // not downloaded yet (offline): try again on the next apply
+					}
 					if (argb != null && starsNow > 0) {
 						bakeStars(argb, starsNow);
 					}
 					if (argb != null) {
+						horizonRgb = horizonColor(argb);
 						// the image's own byte order (ABGR) here, off the render thread: the upload is then one block copy
 						for (int i = 0; i < argb.length; i++) {
 							int c = argb[i];
@@ -415,7 +440,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 				NativeImageBackedTexture texture = skyTexture;
 				// the 32 MB RAM copy only exists while a new picture goes up (2026-11-29, RAM pass): a fresh full-size image
 				// into the same texture (the post chain holds on to it), uploaded, then freed again
-				//? if >=1.21.2 {
+				//? if >=1.21.5 {
 				//? if <26.1 {
 				texture.setImage(new NativeImage(W, H, false));
 				//?} else {
@@ -425,7 +450,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 				NativeImage image = texture.getImage();
 				// one block copy (8.4 million pixels one by one on the render thread was a hitch on every preset change)
 				//? if <26.1 {
-				//? if <1.21.2 {
+				//? if <1.21.5 {
 				/*long pointer = net.veloclient.velo.client.compat.ImageCompat.pointer(image);
 				*///?} else {
 				long pointer = image.imageId();
@@ -453,7 +478,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 				return;
 			}
 			//? if <26.1 {
-			//? if >=1.21.2 {
+			//? if >=1.21.5 {
 			processor.render(client.getFramebuffer(), POOL);
 			POOL.decrementLifespan();
 			//?}
@@ -471,14 +496,14 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 	}
 
 	private static PostEffectProcessor load(MinecraftClient client, Identifier id) {
-		//? if >=1.21.2 {
+		//? if >=1.21.5 {
 		return client.getShaderLoader().loadPostEffect(id, DefaultFramebufferSet.MAIN_ONLY);
 		//?} else {
 		/*return null;
 		*///?}
 	}
 
-	/** Camera axes, fov and settings into the 12x1 params texture (decoded in velo_skybox.fsh); false = no camera yet. */
+	/** Camera axes, fov and settings into the 14x1 params texture (decoded in velo_skybox.fsh); false = no camera yet. */
 	private boolean uploadParams(MinecraftClient client) {
 		double[] cam = net.veloclient.velo.client.pvp.PvpCompat.cameraPos();
 		if (cam == null) {
@@ -490,27 +515,29 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 		float[] ez = net.veloclient.velo.client.util.ClientCompat.cameraView(cam[0], cam[1], cam[2] + 1);
 		double aspect = client.getWindow().getWidth() / (double) Math.max(1, client.getWindow().getHeight());
 		double turn = (rotation / 360.0 + (System.nanoTime() / 1e9) * spin / 360.0 / 60.0) % 1.0;
-		double night = darkerAtNight ? smooth(-0.15, 0.25, Math.cos(sunAngle())) : 1.0;
-		double bright = Math.max(0, Math.min(1, brightness * (0.28 + 0.72 * night)));
+		double bright = shownBrightness();
 		double[] v = {
 				ex[0], ey[0], ez[0],          // right
 				ex[1], ey[1], ez[1],          // up
 				-ex[2], -ey[2], -ez[2],       // forward (view space looks down -z)
 				ex[3] / 2 - 1, aspect / 2 - 1, // tan(fov/2), aspect: stored as x/2 - 1 so 0..4 fits
-				turn * 2 - 1, opacity * 2 - 1, (keepSunMoon ? 1 : 0) * 2 - 1, bright * 2 - 1,
+				turn * 2 - 1, shownOpacity() * 2 - 1, (keepSunMoon ? 1 : 0) * 2 - 1, bright * 2 - 1,
 				-1,                           // flipY off
 				(System.nanoTime() / 1e9 % 60.0) / 30.0 - 1,   // star twinkle clock
 				-1, stars * 2 - 1,            // star amount 0: they're baked into the panorama now (see bakeStars)
 				-Math.sin(sunAngle()), Math.cos(sunAngle()), // sun direction (x, y)
 				moonPhase() / 8.0 * 2 - 1,
-				client.getWindow().getHeight() / 2048.0 - 1, -1}; // frame height (the direct pass can't ask its input)
+				client.getWindow().getHeight() / 2048.0 - 1, // frame height (the direct pass can't ask its input)
+				saturation - 1,               // 0..2 as -1..1
+				((tint >> 16) & 0xFF) / 255.0 * 2 - 1, ((tint >> 8) & 0xFF) / 255.0 * 2 - 1, (tint & 0xFF) / 255.0 * 2 - 1,
+				-1};
 		if (paramsTexture == null) {
-			paramsTexture = new NativeImageBackedTexture(() -> "velo-skybox-params", new NativeImage(12, 1, false));
+			paramsTexture = new NativeImageBackedTexture(() -> "velo-skybox-params", new NativeImage(14, 1, false));
 			client.getTextureManager().registerTexture(PARAMS_ID, paramsTexture);
 		}
 		NativeImageBackedTexture texture = paramsTexture;
 		NativeImage image = texture.getImage();
-		for (int px = 0; px < 12; px++) {
+		for (int px = 0; px < 14; px++) {
 			int a = s16(v[px * 2]);
 			int b = s16(v[px * 2 + 1]);
 			// texel = (a hi, a lo, b hi, b lo) as r, g, b, a
@@ -582,10 +609,165 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 		}
 	}
 
-	/** The current preset's stars (imported pictures: none). */
-	private double starAmount() {
-		String file = PRESETS.get(sky);
+	/** A preset's stars (imported pictures: none). */
+	private static double starAmount(String name) {
+		String file = PRESETS.get(name);
 		return file == null ? 0 : STARS.getOrDefault(file, 0.0);
+	}
+
+	// ---- when, where and how bright ----
+
+	/** The skybox to show right now: the night one while the sun is down, when one is chosen. */
+	private String skyNow() {
+		if (NONE.equals(nightSky) || nightSky.equals(sky)) {
+			return sky;
+		}
+		return Math.cos(sunAngle()) < 0 ? nightSky : sky;
+	}
+
+	/** How visible the skybox is right now: the opacity, times the dusk / dawn fade of "Show". */
+	private double shownOpacity() {
+		if (SHOW_ALWAYS.equals(show)) {
+			return opacity;
+		}
+		double day = smooth(-0.12, 0.12, Math.cos(sunAngle()));
+		return opacity * (SHOW_NIGHT.equals(show) ? 1 - day : day);
+	}
+
+	/** Brightness with the night dimming - and, with a night skybox, a dip to black at sunrise / sunset where the two swap. */
+	private double shownBrightness() {
+		double cos = Math.cos(sunAngle());
+		double night = darkerAtNight ? smooth(-0.15, 0.25, cos) : 1.0;
+		double swap = NONE.equals(nightSky) || nightSky.equals(sky) ? 1.0 : smooth(0.0, 0.14, Math.abs(cos));
+		return Math.max(0, Math.min(1, brightness * (nightBrightness + (1 - nightBrightness) * night) * swap));
+	}
+
+	/** Shown in the dimension the player is in? */
+	private boolean activeHere() {
+		int dimension = VeloShadersModule.dimension();
+		return dimension == 0 || (!overworldOnly && (dimension == 1 ? inNether : inEnd));
+	}
+
+	/** Average colour (RGB) of the band around the horizon of a W x H ARGB panorama. */
+	private static int horizonColor(int[] argb) {
+		long r = 0;
+		long g = 0;
+		long b = 0;
+		long n = 0;
+		for (int y = H * 46 / 100; y < H * 51 / 100; y += 4) {
+			for (int x = 0; x < W; x += 8) {
+				int c = argb[y * W + x];
+				r += (c >> 16) & 0xFF;
+				g += (c >> 8) & 0xFF;
+				b += c & 0xFF;
+				n++;
+			}
+		}
+		return (int) (r / n) << 16 | (int) (g / n) << 8 | (int) (b / n);
+	}
+
+	/** "Fog Matches Sky" applies right now (read by the fog colour hook through Time / Weather / Fog). */
+	public static boolean fogFromSkyActive() {
+		SkyboxModule m = instance;
+		return m != null && m.fogFromSky && m.isEnabled() && !broken && horizonRgb >= 0 && m.activeHere() && m.shownOpacity() >= 0.5;
+	}
+
+	/** The horizon's colour as the sky shows it now (brightness, saturation and tint applied), ARGB. */
+	public static int fogColor() {
+		SkyboxModule m = instance;
+		int c = horizonRgb;
+		if (m == null || c < 0) {
+			return 0xFFFFFFFF;
+		}
+		double bright = m.shownBrightness();
+		double r = (c >> 16) & 0xFF;
+		double g = (c >> 8) & 0xFF;
+		double b = c & 0xFF;
+		double lum = 0.299 * r + 0.587 * g + 0.114 * b;
+		r = Math.max(0, lum + (r - lum) * m.saturation) * ((m.tint >> 16) & 0xFF) / 255.0 * bright;
+		g = Math.max(0, lum + (g - lum) * m.saturation) * ((m.tint >> 8) & 0xFF) / 255.0 * bright;
+		b = Math.max(0, lum + (b - lum) * m.saturation) * (m.tint & 0xFF) / 255.0 * bright;
+		return 0xFF000000 | (int) Math.min(255, r) << 16 | (int) Math.min(255, g) << 8 | (int) Math.min(255, b);
+	}
+
+	// ---- for the Skybox Maker (gui/sky) ----
+
+	/** The module, or null on versions without Custom Skybox. */
+	public static SkyboxModule get() {
+		return instance;
+	}
+
+	/** Every skybox there is: the presets, then the pictures in .velo-client/skyboxes. */
+	public static List<String> skyNames() {
+		List<String> names = new ArrayList<>(PRESETS.keySet());
+		names.addAll(imported());
+		return names;
+	}
+
+	public static boolean isPreset(String name) {
+		return PRESETS.containsKey(name);
+	}
+
+	/** A skybox's picture as it is stored (blocking: reads a file or waits for a preset's download), or null. */
+	public static BufferedImage readSky(String name) {
+		try {
+			return source(name);
+		} catch (Exception e) {
+			VeloClient.LOGGER.warn("Custom Skybox couldn't read {}: {}", name, e.toString());
+			return null;
+		}
+	}
+
+	/** The name a picture gets in the skyboxes folder: plain characters only, never a preset's name. */
+	public static String cleanName(String wanted) {
+		String base = wanted == null ? "" : wanted.replaceAll("[^A-Za-z0-9 _-]", "").trim();
+		if (base.length() > 40) {
+			base = base.substring(0, 40).trim();
+		}
+		return base.isEmpty() || PRESETS.containsKey(base) || NONE.equals(base) ? "My Skybox" : base;
+	}
+
+	/** Writes a 2:1 panorama into the skyboxes folder under {@link #cleanName}; returns that name. Any thread. */
+	public static String saveSky(String wanted, BufferedImage panorama) throws java.io.IOException {
+		String name = cleanName(wanted);
+		Files.createDirectories(folder());
+		Path target = folder().resolve(name + ".png");
+		Path temp = folder().resolve(name + ".png.tmp");
+		javax.imageio.ImageIO.write(panorama, "png", temp.toFile());
+		Files.move(temp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+		net.veloclient.velo.client.gui.SkyboxPickerScreen.forget(name);
+		return name;
+	}
+
+	/** Switches to a skybox and loads its picture again even if it was the current one (it was just saved over). */
+	public void useSky(String name) {
+		sky = name;
+		loadedSky = null;
+	}
+
+	/** Rotation (fraction of a turn), brightness, saturation, tint r, g, b (0..1) - what the maker's preview applies. */
+	public double[] look() {
+		return new double[] {rotation / 360.0, brightness, saturation, ((tint >> 16) & 0xFF) / 255.0, ((tint >> 8) & 0xFF) / 255.0, (tint & 0xFF) / 255.0};
+	}
+
+	/** The skybox in use. */
+	public String currentSky() {
+		return sky;
+	}
+
+	/** Opens the Skybox Maker over the screen that is open now. */
+	public static void openMaker() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		//? if <26.1 {
+		var parent = client.currentScreen;
+		//?} else if <26.2 {
+		/*var parent = client.screen;
+		*///?} else {
+		/*var parent = client.gui.screen();
+		*///?}
+		var maker = new net.veloclient.velo.client.gui.sky.SkyboxMakerScreen();
+		maker.returnTo(parent);
+		client.setScreen(maker);
 	}
 
 	private static double smooth(double e0, double e1, double x) {
@@ -617,16 +799,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 	/** A preset or an imported panorama as W x H ARGB, or null. */
 	private static int[] decode(String name) {
 		try {
-			BufferedImage src;
-			String preset = PRESETS.get(name);
-			if (preset != null) {
-				try (var in = SkyboxModule.class.getResourceAsStream("/assets/velo-client/textures/skybox/" + preset + ".jpg")) {
-					src = in == null ? null : javax.imageio.ImageIO.read(in);
-				}
-			} else {
-				Path file = folder().resolve(name + ".png");
-				src = Files.exists(file) ? javax.imageio.ImageIO.read(file.toFile()) : null;
-			}
+			BufferedImage src = source(name);
 			if (src == null) {
 				return null;
 			}
@@ -635,6 +808,25 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 			VeloClient.LOGGER.warn("Custom Skybox couldn't read {}: {}", name, e.toString());
 			return null;
 		}
+	}
+
+	/** The stored picture of a preset or an imported panorama, or null (not there / not downloaded). Blocking. */
+	private static BufferedImage source(String name) throws Exception {
+		String preset = PRESETS.get(name);
+		if (preset != null) {
+			// the presets come from the Velo server (RemoteAssets): off the render thread here, so wait for the download (1 min)
+			String path = "textures/skybox/" + preset + ".jpg";
+			var in = net.veloclient.velo.client.cosmetics.RemoteAssets.open(path);
+			for (int i = 0; in == null && i < 120 && net.veloclient.velo.client.cosmetics.RemoteAssets.remote(path); i++) {
+				Thread.sleep(500);
+				in = net.veloclient.velo.client.cosmetics.RemoteAssets.open(path);
+			}
+			try (var stream = in) {
+				return stream == null ? null : javax.imageio.ImageIO.read(stream);
+			}
+		}
+		Path file = folder().resolve(name + ".png");
+		return Files.exists(file) ? javax.imageio.ImageIO.read(file.toFile()) : null;
 	}
 
 	private static BufferedImage scale(BufferedImage src, int w, int h) {
@@ -659,7 +851,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 	}
 
 	/** A picked file into a 2:1 panorama: 4:3 cube-map crosses are unfolded, anything else is used as a panorama. */
-	static BufferedImage toPanorama(BufferedImage src) {
+	public static BufferedImage toPanorama(BufferedImage src) {
 		double aspect = src.getWidth() / (double) src.getHeight();
 		if (Math.abs(aspect - 4.0 / 3.0) > 0.05) {
 			return scale(src, W, H);
@@ -752,7 +944,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 
 	@Override
 	public void onDisable() {
-		//? if >=1.21.2 {
+		//? if >=1.21.5 {
 		POOL.clear();
 		//?}
 	}
@@ -768,7 +960,7 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 		/*var parent = client.gui.screen();
 		*///?}
 		var picker = new net.veloclient.velo.client.gui.SkyboxPickerScreen(options,
-				name -> PRESETS.containsKey(name) ? Identifier.of("velo-client", "textures/skybox/preview/" + PRESETS.get(name) + ".png") : null,
+				name -> PRESETS.containsKey(name) ? net.veloclient.velo.client.cosmetics.RemoteAssets.texture("textures/skybox/preview/" + PRESETS.get(name) + ".png", true) : null,
 				SkyboxModule::thumbnailPng, () -> sky, name -> sky = name);
 		picker.returnTo(parent);
 		client.setScreen(picker);
@@ -803,18 +995,38 @@ public final class SkyboxModule extends AbstractModule implements Configurable {
 			options.add(sky);
 		}
 		java.util.function.DoubleFunction<String> pct = v -> Math.round(v * 100) + "%";
+		List<String> nightOptions = new ArrayList<>();
+		nightOptions.add(NONE);
+		nightOptions.addAll(options);
+		if (!nightOptions.contains(nightSky)) {
+			nightOptions.add(nightSky);
+		}
 		List<ConfigField> fields = new ArrayList<>(List.of(
 				new ConfigField.ActionButtonField("Choose Skybox... (" + sky + ")", () -> openPicker(options)),
 				new ConfigField.ChoiceField("Skybox", options, () -> sky, v -> sky = v),
+				new ConfigField.ActionButtonField("Skybox Maker...", SkyboxModule::openMaker),
 				new ConfigField.ActionButtonField(importStatus.isEmpty() ? "Import Picture..." : importStatus, this::importPicture),
+				new ConfigField.HeaderField("Look"),
 				new ConfigField.SliderField("Opacity", 0.1, 1.0, () -> opacity, v -> opacity = Math.round(v * 100) / 100.0, pct),
 				new ConfigField.SliderField("Brightness", 0.2, 1.0, () -> brightness, v -> brightness = Math.round(v * 100) / 100.0, pct),
+				new ConfigField.SliderField("Saturation", 0, 2, () -> saturation, v -> saturation = Math.round(v * 100) / 100.0, pct),
+				new ConfigField.ColorField("Tint", () -> 0xFF000000 | tint, v -> tint = v & 0xFFFFFF, false),
 				new ConfigField.SliderField("Rotation", 0, 359, () -> rotation, v -> rotation = Math.round(v), v -> Math.round(v) + "°"),
 				new ConfigField.SliderField("Spin (degrees per minute)", 0, 30, () -> spin, v -> spin = Math.round(v * 2) / 2.0, v -> v == 0 ? "Off" : v + "°"),
+				new ConfigField.HeaderField("On Top"),
 				new ConfigField.SliderField("Stars", 0, 1, () -> stars, v -> stars = Math.round(v * 100) / 100.0, pct),
 				new ConfigField.ToggleField("Sun & Moon", () -> keepSunMoon, v -> keepSunMoon = v),
+				new ConfigField.ToggleField("Fog Matches Sky", () -> fogFromSky, v -> fogFromSky = v),
+				new ConfigField.HeaderField("Day & Night"),
+				new ConfigField.ChoiceField("Show", List.of(SHOW_ALWAYS, SHOW_NIGHT, SHOW_DAY), () -> show,
+						v -> show = SHOW_NIGHT.equals(v) || SHOW_DAY.equals(v) ? v : SHOW_ALWAYS),
 				new ConfigField.ToggleField("Darker At Night", () -> darkerAtNight, v -> darkerAtNight = v),
-				new ConfigField.ToggleField("Overworld Only", () -> overworldOnly, v -> overworldOnly = v)));
+				new ConfigField.SliderField("Night Brightness", 0.05, 1.0, () -> nightBrightness, v -> nightBrightness = Math.round(v * 100) / 100.0, pct),
+				new ConfigField.ChoiceField("Night Skybox", nightOptions, () -> nightSky, v -> nightSky = v == null || v.isEmpty() ? NONE : v),
+				new ConfigField.HeaderField("Dimensions"),
+				new ConfigField.ToggleField("Overworld Only", () -> overworldOnly, v -> overworldOnly = v),
+				new ConfigField.ToggleField("In The Nether", () -> inNether, v -> inNether = v),
+				new ConfigField.ToggleField("In The End", () -> inEnd, v -> inEnd = v)));
 		return fields;
 	}
 }

@@ -1,12 +1,12 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=26.2 {
+//? if >=26.1 {
 /*import org.spongepowered.asm.mixin.gen.Accessor;
 *///?}
 
-/** Field access for {@link TurboBlockModelCacheMixin} (26.2+). */
-//? if >=26.2 {
+/** Field access for {@link TurboBlockModelCacheMixin} (26.1+) and GpuBlockDisplays (26.1+). */
+//? if >=26.1 {
 /*@Mixin(net.minecraft.client.renderer.block.BlockModelRenderState.class)
 public interface TurboBlockModelStateAccessor {
 

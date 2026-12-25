@@ -48,6 +48,11 @@ final class PanelRoutes {
 		}));
 	}
 
+	/** Countries page (owner panel only - admin token): per-country counts, no addresses. */
+	static void registerCountries(HttpServer server, StatsService stats, String adminToken) {
+		admin(server, adminToken, "/v1/admin/panel/countries", ex -> JsonHttp.writeJson(ex, 200, stats.countries()));
+	}
+
 	static void register(HttpServer server, SessionRegistry registry, StatsService stats, net.veloclient.server.store.StoreService store, String adminToken) {
 		admin(server, adminToken, "/v1/admin/panel/stats", ex -> {
 			Map<String, String> q = StoreRoutes.query(ex);

@@ -45,6 +45,8 @@ final class PlayerReportsYouTrack {
 		int tagsVersion;
 		/** YouTrack comments starting with "@player" that already went to the reporter(s) */
 		Set<String> forwarded = new LinkedHashSet<>();
+		/** issues deleted in YouTrack (404): not asked again every 5 minutes; their reports stay as they are */
+		Set<String> gone = new LinkedHashSet<>();
 	}
 
 	private final ReportService reports;
@@ -192,6 +194,9 @@ final class PlayerReportsYouTrack {
 			}
 		}
 		for (var entry : issueReports.entrySet()) {
+			if (map.gone != null && map.gone.contains(entry.getKey())) {
+				continue;
+			}
 			try {
 				YouTrack.Status st = YouTrack.status(entry.getKey());
 				forwardQuestions(entry.getKey(), st.comments(), entry.getValue(), byId);
@@ -203,11 +208,23 @@ final class PlayerReportsYouTrack {
 				};
 				for (String id : entry.getValue()) {
 					ReportService.Summary s = byId.get(id);
-					if (s != null && !status.equals(s.status())) {
+					// BUG has one "Open" for both new and seen: a report the team already saw stays seen
+					if (s != null && !status.equals(s.status()) && !("new".equals(status) && "seen".equals(s.status()))) {
 						reports.setStatusQuiet(id, status, null);
 					}
 				}
 			} catch (IOException | RuntimeException e) {
+				String message = String.valueOf(e.getMessage());
+				if (message.contains("-> 404") && message.contains("not found")) {
+					// deleted in YouTrack: stop asking (it was logged every 5 minutes for good)
+					if (map.gone == null) {
+						map.gone = new LinkedHashSet<>();
+					}
+					map.gone.add(entry.getKey());
+					save();
+					System.out.println("[youtrack] " + entry.getKey() + " was deleted in YouTrack - no longer pulled");
+					continue;
+				}
 				System.out.println("[youtrack] pull " + entry.getKey() + ": " + e.getMessage());
 			}
 		}
@@ -224,14 +241,31 @@ final class PlayerReportsYouTrack {
 	 * The player's setup as tags: graphics API from the log, Sodium / Iris / Essential / other mods from the mod list,
 	 * crash telemetry. Lets YouTrack filter e.g. "tag: vulkan Type: Crash".
 	 */
+	/**
+	 * "vulkan" / "opengl" from what the game itself says it renders with - never from any mention of the word: "Failed
+	 * to load Vulkan loader" or a VulkanMod mixin target in the log of an OpenGL game tagged Intel HD crashes "vulkan"
+	 * (VELO-113). Null when the report doesn't say.
+	 */
+	static String backend(String log, String sys) {
+		if (log.contains("backend Vulkan") || java.util.regex.Pattern.compile("Initializing ImmediatelyFast .* with Vulkan ").matcher(log).find()
+				|| sys.contains("(Vulkan") || log.contains("VulkanMod ==")) {
+			return "vulkan";
+		}
+		if (log.contains("OpenGL Renderer:") || java.util.regex.Pattern.compile("Initializing ImmediatelyFast .* with OpenGL ").matcher(log).find()
+				|| java.util.regex.Pattern.compile("Backend API: .* GL version ").matcher(log).find() || sys.contains("(OpenGL")
+				|| log.contains("Problematic frame:") && java.util.regex.Pattern.compile("\\[(ig\\w*icd|nvoglv|atio6|atig6|opengl32)").matcher(log).find()) {
+			return "opengl";
+		}
+		return null;
+	}
+
 	private static List<String> setupTags(ReportService.Report r) {
 		List<String> tags = new ArrayList<>();
 		String log = (r.log == null ? "" : r.log) + "\n" + (r.crash == null ? "" : r.crash);
 		String sys = r.system == null ? "" : r.system.toString();
-		if (log.contains("Vulkan") || sys.contains("Vulkan") || log.contains("vulkan")) {
-			tags.add("vulkan");
-		} else if (log.contains("OpenGL") || sys.contains("OpenGL") || log.contains("GL version")) {
-			tags.add("opengl");
+		String backend = backend(log, sys);
+		if (backend != null) {
+			tags.add(backend);
 		}
 		List<String> mods = r.mods == null ? List.of() : r.mods;
 		String all = String.join("\n", mods).toLowerCase(java.util.Locale.ROOT) + "\n" + log.toLowerCase(java.util.Locale.ROOT);
@@ -381,6 +415,16 @@ final class PlayerReportsYouTrack {
 			if (newest.minecraft() != null) {
 				fields.add(YouTrack.enumField("Minecraft", newest.minecraft()));
 			}
+			// BUG requires Platform: without it every new crash cause failed with "Platform is required" (2026-12-10)
+			String platform = null;
+			try {
+				platform = platform(reports.get(newest.id()));
+			} catch (IOException | RuntimeException e) {
+				// no platform then
+			}
+			if (platform != null) {
+				fields.add(YouTrack.enumField("Platform", platform));
+			}
 			fields.add(YouTrack.numberField("Occurrences", list.size()));
 			fields.add(YouTrack.textField("Player", String.join(", ", players).length() > 200 ? players.iterator().next() + " +" + (players.size() - 1)
 					: String.join(", ", players)));
@@ -416,7 +460,6 @@ final class PlayerReportsYouTrack {
 				int count = map.counts.getOrDefault(s.group(), 1) + 1;
 				YouTrack.setFields(issue, List.of(YouTrack.numberField("Occurrences", count),
 						YouTrack.enumField("Priority", count >= 10 ? "Critical" : count >= 3 ? "Major" : "Normal")));
-				YouTrack.tag(issue, YouTrack.versionTag(version(s)));
 				YouTrack.comment(issue, "Again: **" + nz(s.username()) + "**" + (s.auto() ? " (auto)" : "") + " on Velo " + nz(version(s))
 						+ (s.minecraft() != null ? ", Minecraft " + s.minecraft() : "") + " - report `" + s.id() + "` (" + count + " so far)");
 				if (live) {
@@ -453,10 +496,9 @@ final class PlayerReportsYouTrack {
 			if (s.minecraft() != null) {
 				fields.add(YouTrack.enumField("Minecraft", s.minecraft()));
 			}
-			String os = r.system == null ? null : r.system.getOrDefault("OS", r.system.get("System"));
-			if (os != null) {
-				String o = os.toLowerCase(java.util.Locale.ROOT);
-				fields.add(YouTrack.enumField("Platform", o.contains("win") ? "Windows" : o.contains("mac") ? "macOS" : "Linux"));
+			String platform = platform(r);
+			if (platform != null) {
+				fields.add(YouTrack.enumField("Platform", platform));
 			}
 			fields.add(YouTrack.textField("Player", nz(r.username)));
 			fields.add(YouTrack.textField("Velo Build", nz(version(s))));
@@ -506,6 +548,16 @@ final class PlayerReportsYouTrack {
 		} catch (IOException | RuntimeException e) {
 			return false;
 		}
+	}
+
+	/** Windows / macOS / Linux from the report's OS line, or null when the report has none. */
+	static String platform(ReportService.Report r) {
+		String os = r == null || r.system == null ? null : r.system.getOrDefault("OS", r.system.get("System"));
+		if (os == null || os.isBlank()) {
+			return null;
+		}
+		String o = os.toLowerCase(java.util.Locale.ROOT);
+		return o.contains("win") ? "Windows" : o.contains("mac") ? "macOS" : "Linux";
 	}
 
 	private void attachCrash(String issue, String reportId) {

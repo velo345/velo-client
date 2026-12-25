@@ -8,4 +8,8 @@ public interface VeloShadowPassHook {
 
 	/** Draws the solid and cutout terrain from the sun into the shadow map (camera position in world space). */
 	void velo$shadowPass(double cameraX, double cameraY, double cameraZ);
+
+	/** A running shader pack's shadow program: the same meshes into the pack's own shadow map (ShaderPackTerrain.hook). */
+	default void velo$packShadowPass(double cameraX, double cameraY, double cameraZ) {
+	}
 }

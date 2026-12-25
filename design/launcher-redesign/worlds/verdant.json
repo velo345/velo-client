@@ -1,0 +1,1 @@
+{"layers": ["sky", "cloud", "far", "mid", "near", "ground"], "fall": [262, 99, 14, 76], "fallCol": "#f4faea", "shimmer": [146, 177, 160, 11], "shimmerCol": "#dbe3c4", "stars": null, "mote": "leaf", "moteCol": "#8fb765", "aurora": false, "star": false}

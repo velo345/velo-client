@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Renders the Store previews of the pets from their real models (src/client/resources/assets/velo-client/pets/<id>.json.gz):
-the node tree is posed from the idle clip exactly like the game's PetRenderer, lit in a small studio and rendered on the GPU
-(headless EGL), supersampled, with the emissive parts blooming.
+"""Renders every picture of a pet the Store and the Locker show, from its real model (server/cosmetics-seed/assets/pets/
+<id>.json.gz): the node tree is posed from the idle clip exactly like the game's PetRenderer, lit in a small studio and
+rendered on the GPU (headless EGL), supersampled, with the emissive parts blooming. Pixel-art pets (the block pets of
+tools/cosmetics/blockpets, "pixel": true) are sampled texel-exact - no filtering, so every texel keeps hard edges.
 
     PYTHONPATH=$HOME/.cache/velo-cape3d-deps python3 tools/cosmetics/render_pet_previews.py [pet ids...] [--out DIR]
 
-Per pet it writes into DIR (default server/cosmetics-seed/pets):
-    <id>_preview.jpg   704 x 704, a three-quarter view, shown big (Store item page, website)
-    <id>_sheet.jpg     8 x 6 frames of 176 x 176: the idle loop while the pet turns once - the format the launcher and the
-                       game already play (their frame size is fixed at 176 px), framed tight so the pet fills the frame
+Every picture frames the pet the same way: tight, standing on the same floor line, the same three-quarter view. Per pet:
+    DIR/<id>_preview.jpg     1024 x 1024 still (Store tiles and item page, website)             DIR = server/cosmetics-seed/pets
+    DIR/<id>_sheet.jpg       8 x 6 frames of 176 px: the idle loop while the pet turns once (Store tiles on hover, old clients)
+    DIR/<id>_sheet_hd.jpg    the same turntable at 352 px a frame, for the big views (item page, Locker stage)
+    assets/textures/pets/thumb/<id>.png   512 x 512, the Locker tile in game
+    launcher/.../pets/<id>.jpg            800 x 800, the Locker picture bundled with the launcher
 """
 import argparse
 import gzip
@@ -23,9 +26,11 @@ from PIL import Image
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[2]
-ASSETS = ROOT / "src/client/resources/assets/velo-client"
+ASSETS = ROOT / "server/cosmetics-seed/assets"  # pets are remote assets (tools/assets/remote_assets.py)
+LAUNCHER = ROOT / "launcher/src/main/resources/net/veloclient/launcher/pets"  # the launcher's bundled Locker pictures
 SS = 3
 FRAMES = 48
+PREVIEW, FRAME, FRAME_HD, THUMB, LOCKER = 1024, 176, 352, 512, 800
 
 VERT = """
 #version 330
@@ -47,6 +52,7 @@ uniform float glowStrength;
 uniform vec3 glowTint;
 uniform float opacity;
 uniform vec3 baseColor;
+uniform float pixelArt;
 in vec3 v_pos; in vec2 v_uv; in vec3 v_n;
 layout(location = 0) out vec4 beauty;
 layout(location = 1) out vec4 emissive;
@@ -56,7 +62,7 @@ void main() {
 	vec3 v = normalize(eye - v_pos);
 	if (dot(n, v) < 0.0) n = -n;
 	vec4 d = hasDiffuse > 0.5 ? texture(diffuse, v_uv) : vec4(baseColor, 1.0);
-	if (d.a < 0.04) discard;
+	if (d.a < (pixelArt > 0.5 ? 0.5 : 0.04)) discard;
 	vec3 albedo = lin(d.rgb);
 	vec3 key = normalize(vec3(-0.55, 0.8, 0.55));
 	vec3 fill = normalize(vec3(0.8, 0.25, 0.35));
@@ -67,10 +73,17 @@ void main() {
 		+ vec3(1.15, 1.02, 0.9) * max(dot(n, key), 0.0)
 		+ vec3(0.28, 0.34, 0.5) * max(dot(n, fill), 0.0)
 		+ vec3(0.9, 0.9, 1.0) * 0.55 * pow(max(dot(n, rim), 0.0), 1.5);
+	// more light from all round than the old moody studio: the pet's own colours read at every size
+	light += mix(vec3(0.10, 0.10, 0.12), vec3(0.16, 0.17, 0.20), hemi);
+	if (pixelArt > 0.5) {
+		// block pets carry their shading in the texture: light them like the game does (flat per face, soft contrast)
+		light = vec3(0.50) + vec3(0.62, 0.60, 0.56) * max(dot(n, key), 0.0) + vec3(0.16, 0.18, 0.24) * max(dot(n, fill), 0.0)
+			+ vec3(0.20) * max(n.y, 0.0) + vec3(0.5, 0.5, 0.6) * 0.3 * pow(max(dot(n, rim), 0.0), 1.5);
+	}
 	vec3 col = albedo * light;
 	vec3 h = normalize(key + v);
-	col += vec3(0.5) * pow(max(dot(n, h), 0.0), 40.0) * 0.18;
-	col += accent * pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.22;
+	col += vec3(0.5) * pow(max(dot(n, h), 0.0), 40.0) * 0.18 * (1.0 - pixelArt);
+	col += accent * pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.22 * (1.0 - pixelArt);
 	vec3 e = vec3(0.0);
 	if (hasGlow > 0.5) {
 		vec4 g = texture(glow, v_uv);
@@ -120,15 +133,19 @@ def hex_rgb(h):
 
 
 class Pet:
-    def __init__(self, pet_id):
+    def __init__(self, pet_id, clip="idle"):
         self.id = pet_id
         self.d = json.load(gzip.open(ASSETS / "pets" / f"{pet_id}.json.gz"))
         self.nodes = self.d["nodes"]
         self.materials = self.d["materials"]
         self.textures = self.d["textures"]
         self.accent = hex_rgb(self.d.get("accent", "#ffffff"))
-        self.clip = self.d["clips"]["idle"]
+        self.pixel = bool(self.d.get("pixel"))
+        self.clip = self.d["clips"][clip]
+        self.loop = clip in ("idle", "move")
         self.frames = self.clip["frames"]
+        if self.pixel and self.loop:
+            self.frames -= self.d["fps"] // 2   # block pets loop after the clip minus the game's half-second seam
         for n in self.nodes:
             if n["type"] == "skin":
                 n["_inv"] = np.array(n["boneInverses"], dtype="f8").reshape(-1, 4, 4).transpose(0, 2, 1)  # column-major -> row-major
@@ -234,14 +251,18 @@ class Renderer:
         self.floor = self.ctx.program(vertex_shader=FLOOR_VERT, fragment_shader=FLOOR_FRAG)
         self.tex_cache = {}
 
-    def texture(self, rel):
+    def texture(self, rel, pixel=False):
         if rel in self.tex_cache:
             return self.tex_cache[rel]
         im = Image.open(ASSETS / rel).convert("RGBA")
         t = self.ctx.texture(im.size, 4, im.tobytes())
-        t.build_mipmaps()
-        t.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
-        t.anisotropy = 8.0
+        if pixel:
+            # pixel art: every texel a hard-edged square (the supersampling smooths the square's outline, not its colour)
+            t.filter = (moderngl.NEAREST, moderngl.NEAREST)
+        else:
+            t.build_mipmaps()
+            t.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
+            t.anisotropy = 16.0
         self.tex_cache[rel] = t
         return t
 
@@ -325,12 +346,13 @@ class Renderer:
             prog["hasDiffuse"].value = 1.0 if ci is not None and ci >= 0 else 0.0
             prog["hasGlow"].value = 1.0 if ei is not None and ei >= 0 else 0.0
             if ci is not None and ci >= 0:
-                self.texture(pet.textures[ci]).use(0); prog["diffuse"].value = 0
+                self.texture(pet.textures[ci], pet.pixel).use(0); prog["diffuse"].value = 0
             if ei is not None and ei >= 0:
-                self.texture(pet.textures[ei]).use(1); prog["glow"].value = 1
+                self.texture(pet.textures[ei], pet.pixel).use(1); prog["glow"].value = 1
             prog["glowStrength"].value = float(md.get("emissiveIntensity", 1.0)) * max(e_mul, 0.0)
             prog["glowTint"].value = tuple(float(x) for x in e_col)
             prog["baseColor"].value = (0.8, 0.8, 0.8)
+            prog["pixelArt"].value = 1.0 if pet.pixel else 0.0
             transparent = md.get("transparent", False) or o_mul * md.get("opacity", 1.0) < 0.99
             prog["opacity"].value = float(o_mul * md.get("opacity", 1.0))
             if transparent:
@@ -365,13 +387,13 @@ def backdrop(size, accent):
     return img
 
 
-def finish(beauty, glow, size_out):
+def finish(beauty, glow, size_out, ss=SS):
     """HDR supersampled frame -> display picture at size_out."""
-    h = beauty.shape[0] // SS * SS
+    h = beauty.shape[0] // ss * ss
     beauty = beauty[:h, :h]; glow = glow[:h, :h]
-    n = h // SS
-    b = beauty.reshape(n, SS, n, SS, 3).mean(axis=(1, 3))
-    g = glow.reshape(n, SS, n, SS, 3).mean(axis=(1, 3))
+    n = h // ss
+    b = beauty.reshape(n, ss, n, ss, 3).mean(axis=(1, 3))
+    g = glow.reshape(n, ss, n, ss, 3).mean(axis=(1, 3))
     bloom = np.zeros_like(g)
     for radius, wt in ((1.5, 0.35), (5, 0.4), (14, 0.3), (34, 0.2)):
         bloom += wt * ndimage.gaussian_filter(np.clip(g - 0.5, 0, None), (radius * n / 704, radius * n / 704, 0))
@@ -427,50 +449,77 @@ def fit(pet_pts, azimuths, cx, cz, cy, fov, elev, margin):
                 ndc.append(np.c_[h[:, 0] * f / -h[:, 2], h[:, 1] * f / -h[:, 2]])
         ndc = np.concatenate(ndc)
         lo, hi = ndc.min(axis=0), ndc.max(axis=0)
-        half = max(hi[0] - lo[0], hi[1] - lo[1]) / 2
+        # sideways the camera stays on the pet's middle, so the wider side decides (a spread wing was cut off at the edge)
+        half = max(max(abs(lo[0]), abs(hi[0])), (hi[1] - lo[1]) / 2)
         dy += (lo[1] + hi[1]) / 2 * dist * math.tan(fov / 2) * 0.9
         dist *= max(half / margin, 0.2) ** 0.9
     return dist, dy
 
 
-def render_pet(r, pet_id, out_dir):
-    pet = Pet(pet_id)
-    if any(m.get("skin") for m in pet.materials):
+class Studio:
+    """One pet in the studio: measured once, then shot from any side at any size with the same framing."""
+
+    def __init__(self, r, pet_id, clip="idle"):
+        self.r = r
+        self.pet = pet = Pet(pet_id, clip)
+        self.skin = any(m.get("skin") for m in pet.materials)
+        self.pts = []
+        for k in range(8):
+            tris, _ = pet.pose(k / 8 * pet.frames)
+            self.pts.append(np.concatenate([P.reshape(-1, 3) for lst in tris.values() for P, _, _ in lst]))
+        allp = np.concatenate(self.pts)
+        self.lo, self.hi = allp.min(axis=0), allp.max(axis=0)
+        self.cx, self.cz = (self.lo[0] + self.hi[0]) / 2, (self.lo[2] + self.hi[2]) / 2
+        self.r_xz = np.sqrt(((allp[:, 0] - self.cx) ** 2 + (allp[:, 2] - self.cz) ** 2).max())
+        self.cy = (self.lo[1] + self.hi[1]) / 2
+        self.fov = math.radians(26)
+        self.elev = math.radians(13)
+        self.still_az = math.radians(-32)
+        self.still = fit(self.pts[:1], [self.still_az], self.cx, self.cz, self.cy, self.fov, self.elev, 0.86)
+        self.turn = fit(self.pts, [self.still_az + k * math.pi / 4 for k in range(8)], self.cx, self.cz, self.cy, self.fov, self.elev, 0.9)
+        self.backdrops = {}
+
+    def shot(self, f, az, size, framing=None, ss=None):
+        """Clip frame f seen from az (radians round the pet), size x size."""
+        pet = self.pet
+        ss = ss or (4 if pet.pixel and size <= 512 else SS)
+        dist, dy = framing or self.still
+        key = size * ss
+        if key not in self.backdrops:
+            self.backdrops[key] = backdrop(key, pet.accent)
+        tris, mat = pet.pose(f)
+        tris = rotate_tris(tris, az, self.cx, self.cz)
+        eye = np.array([self.cx, self.cy + dy + dist * math.sin(self.elev), self.cz + dist * math.cos(self.elev)])
+        target = np.array([self.cx, self.cy + dy, self.cz])
+        b, g = self.r.render(pet, tris, mat, eye, target, self.fov, key, self.backdrops[key], self.lo[1], (self.cx, self.cz), max(self.r_xz, 0.2))
+        return finish(b, g, size, ss)
+
+
+def render_pet(r, pet_id, out_dir, only=None):
+    st = Studio(r, pet_id)
+    if st.skin:
         print(f"{pet_id}: wears the player's skin - kept as it is")
         return False
-    pet_pts = []
-    for k in range(8):
-        tris, _ = pet.pose(k / 8 * pet.frames)
-        pet_pts.append(np.concatenate([P.reshape(-1, 3) for lst in tris.values() for P, _, _ in lst]))
-    allp = np.concatenate(pet_pts)
-    lo, hi = allp.min(axis=0), allp.max(axis=0)
-    cx, cz = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
-    r_xz = np.sqrt(((allp[:, 0] - cx) ** 2 + (allp[:, 2] - cz) ** 2).max())
-    cy = (lo[1] + hi[1]) / 2
-    fov = math.radians(26)
-    elev = math.radians(13)
-    still_az = math.radians(-32)
-    d_still, dy_still = fit(pet_pts[:1], [still_az], cx, cz, cy, fov, elev, 0.86)
-    d_turn, dy_turn = fit(pet_pts, [still_az + k * math.pi / 4 for k in range(8)], cx, cz, cy, fov, elev, 0.9)
-    bg = backdrop(704 * SS, pet.accent)
-    bg_small = backdrop(176 * SS, pet.accent)
-
-    def frame(f, az, size, dist, dy, bgi):
-        tris, mat = pet.pose(f)
-        tris = rotate_tris(tris, az, cx, cz)
-        eye = np.array([cx, cy + dy + dist * math.sin(elev), cz + dist * math.cos(elev)])
-        target = np.array([cx, cy + dy, cz])
-        return r.render(pet, tris, mat, eye, target, fov, size * SS, bgi, lo[1], (cx, cz), max(r_xz, 0.2))
-
-    b, g = frame(0.0, still_az, 704, d_still, dy_still, bg)
-    finish(b, g, 704).save(out_dir / f"{pet_id}_preview.jpg", quality=93, subsampling=0)
-    sheet = Image.new("RGB", (176 * 8, 176 * 6))
-    for k in range(FRAMES):
-        az = still_az + 2 * math.pi * k / FRAMES
-        b, g = frame(k / FRAMES * pet.frames, az, 176, d_turn, dy_turn, bg_small)
-        sheet.paste(finish(b, g, 176), ((k % 8) * 176, (k // 8) * 176))
-    sheet.save(out_dir / f"{pet_id}_sheet.jpg", quality=90, subsampling=0)
-    print(f"{pet_id}: preview + {FRAMES}-frame turntable")
+    want = lambda what: only is None or what in only
+    if want("preview"):
+        st.shot(0.0, st.still_az, PREVIEW).save(out_dir / f"{pet_id}_preview.jpg", quality=94, subsampling=0)
+    if want("thumb"):
+        thumbs = ASSETS / "textures/pets/thumb"
+        thumbs.mkdir(parents=True, exist_ok=True)
+        st.shot(0.0, st.still_az, THUMB).save(thumbs / f"{pet_id}.png", optimize=True)
+    if want("locker") and LAUNCHER.is_dir():
+        st.shot(0.0, st.still_az, LOCKER).save(LAUNCHER / f"{pet_id}.jpg", quality=93, subsampling=0)
+    if want("sheet"):
+        hd = Image.new("RGB", (FRAME_HD * 8, FRAME_HD * 6))
+        small = Image.new("RGB", (FRAME * 8, FRAME * 6))
+        for k in range(FRAMES):
+            az = st.still_az + 2 * math.pi * k / FRAMES
+            frame = st.shot(k / FRAMES * st.pet.frames, az, FRAME_HD, st.turn)
+            hd.paste(frame, ((k % 8) * FRAME_HD, (k // 8) * FRAME_HD))
+            small.paste(frame.resize((FRAME, FRAME), Image.LANCZOS), ((k % 8) * FRAME, (k // 8) * FRAME))
+        hd.save(out_dir / f"{pet_id}_sheet_hd.jpg", quality=90, subsampling=0)
+        small.save(out_dir / f"{pet_id}_sheet.jpg", quality=92, subsampling=0)
+    print(f"{pet_id}: still, thumb, Locker picture + {FRAMES}-frame turntable (176 and 352 px)")
     return True
 
 
@@ -478,13 +527,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pets", nargs="*")
     ap.add_argument("--out", default=str(ROOT / "server/cosmetics-seed/pets"))
+    ap.add_argument("--only", help="comma list of preview,thumb,locker,sheet")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     ids = args.pets or sorted(p.name.replace(".json.gz", "") for p in (ASSETS / "pets").glob("*.json.gz"))
     r = Renderer()
     for pid in ids:
-        render_pet(r, pid, out)
+        render_pet(r, pid, out, set(args.only.split(",")) if args.only else None)
 
 
 if __name__ == "__main__":

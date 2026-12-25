@@ -40,9 +40,9 @@ public final class AdventCalendar {
 		StoreConfig.Advent advent = config();
 		LocalDate today;
 		try {
-			today = LocalDate.now(ZoneId.of(advent.zone));
+			today = LocalDate.now(store.clock().withZone(ZoneId.of(advent.zone)));
 		} catch (Exception e) {
-			today = LocalDate.now(java.time.ZoneOffset.UTC);
+			today = LocalDate.now(store.clock());
 		}
 		if (today.getYear() != advent.year || today.getMonthValue() != 12 || today.getDayOfMonth() > LAST_DAY) {
 			return 0;
@@ -59,7 +59,7 @@ public final class AdventCalendar {
 			return new Mode(real, config().year, false);
 		}
 		if (store.isOwner(uuid, username)) {
-			int day = testDay != null ? testDay : LocalDate.now(ZoneId.of("Europe/Berlin")).getDayOfMonth();
+			int day = testDay != null ? testDay : LocalDate.now(store.clock().withZone(ZoneId.of("Europe/Berlin"))).getDayOfMonth();
 			return new Mode(Math.max(1, Math.min(LAST_DAY, day)), TEST_YEAR, true);
 		}
 		return new Mode(0, config().year, false);
@@ -74,8 +74,29 @@ public final class AdventCalendar {
 		return new StoreConfig.AdventDay(day, "coins", null, 100, 0);
 	}
 
+	/**
+	 * Every client (launcher, website) keys claims on the same lowercase, dashless uuid - a dashed form would be a second
+	 * set of doors for the same account.
+	 */
+	static String key(String uuid) {
+		return uuid == null ? null : uuid.replace("-", "").toLowerCase(java.util.Locale.ROOT);
+	}
+
+	/** For visitors who aren't signed in (the website): is it running, which door is today - nothing about rewards. */
+	public Map<String, Object> publicView() {
+		int today = realToday();
+		Map<String, Object> out = new LinkedHashMap<>();
+		out.put("running", today > 0);
+		out.put("year", config().year);
+		out.put("today", today);
+		out.put("doors", LAST_DAY);
+		out.put("zone", config().zone);
+		return out;
+	}
+
 	/** The calendar as the launcher shows it: every door's state, rewards only behind opened doors. */
 	public Map<String, Object> view(String uuid, String username, Integer testDay) throws Exception {
+		uuid = key(uuid);
 		Mode mode = mode(uuid, username, testDay);
 		Map<String, Object> out = new LinkedHashMap<>();
 		out.put("running", mode.today() > 0);
@@ -110,11 +131,14 @@ public final class AdventCalendar {
 		}
 		out.put("perfect", perfect);
 		out.put("days", days);
+		out.put("pickMinDoors", config().pickMinDoors);
+		out.put("freePick", !mode.preview() && store.adventPickAvailable(uuid));
 		return out;
 	}
 
 	/** Opens today's door: grants what's behind it and returns {@code reward} plus the updated calendar. */
 	public Map<String, Object> open(String uuid, String username, Integer testDay) throws Exception {
+		uuid = key(uuid);
 		Mode mode = mode(uuid, username, testDay);
 		if (mode.today() == 0) {
 			throw new StoreService.StoreException(409, "The Advent calendar is closed right now");
@@ -129,20 +153,36 @@ public final class AdventCalendar {
 		if (perfect) {
 			reward.add("bonus", perfectBonus(uuid, mode.preview()));
 		}
+		int opened = before.size() + 1;
+		if (mode.today() == LAST_DAY && config().pickMinDoors > 0 && opened >= config().pickMinDoors) {
+			// Nothing to grant here: the wallet offers the free pick from now on (StoreService#adventPickAvailable).
+			reward.addProperty("pick", true);
+			reward.addProperty("pickDoors", opened);
+		}
+		// The primary key (uuid, year, day) is the one gate: launcher, website, a double click or a second tab - whoever
+		// inserts the row first opens the door, everyone else gets "already opened" and nothing is granted twice.
 		if (!db.claimAdvent(uuid, mode.year(), mode.today(), reward.toString())) {
 			throw new StoreService.StoreException(409, "You've already opened today's door - come back tomorrow");
 		}
 		if (!mode.preview()) {
+			boolean granted = false;
 			try {
 				db.touchWallet(uuid, username);
 				grant(uuid, username, mode, reward);
+				granted = true;
 				if (reward.has("bonus")) {
 					grant(uuid, username, mode, reward.getAsJsonObject("bonus"));
 				}
 				System.out.println("[advent] Door " + mode.today() + " for " + username + ": " + reward);
 			} catch (Exception e) {
-				db.unclaimAdvent(uuid, mode.year(), mode.today());
-				throw e;
+				if (!granted) {
+					// Nothing arrived: the door closes again so it can be opened once more.
+					db.unclaimAdvent(uuid, mode.year(), mode.today());
+					throw e;
+				}
+				// The door's own reward arrived, only the perfect-calendar bonus failed: the door stays open (opening it
+				// again would pay the reward twice) and the bonus is in the log for the owner to grant by hand.
+				System.out.println("[advent] Door " + mode.today() + " for " + username + ": bonus failed (" + e + "), grant by hand: " + reward.get("bonus"));
 			}
 		}
 		Map<String, Object> out = view(uuid, username, testDay);
@@ -153,6 +193,7 @@ public final class AdventCalendar {
 
 	/** Owners only: closes every door of the test calendar again. */
 	public Map<String, Object> resetTest(String uuid, String username, Integer testDay) throws Exception {
+		uuid = key(uuid);
 		if (!store.isOwner(uuid, username)) {
 			throw new StoreService.StoreException(403, "Owners only");
 		}

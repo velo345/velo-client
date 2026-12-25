@@ -15,13 +15,13 @@ import java.nio.file.Path;
  */
 public final class GlassPrefs {
 
-	public static final int DEFAULT_ACCENT = 0xFFFFFFFF;
+	public static final int DEFAULT_ACCENT = 0xFFEE243E;   // the logo's red
 	public static final int DEFAULT_GLASS = 55;
 	public static final int DEFAULT_BLUR = 70;
 	public static final int DEFAULT_CORNERS = 60;
 
 	/** The accent presets offered as swatches. */
-	public static final int[] SWATCHES = {0xFFFFFFFF, 0xFFE5373E, 0xFFFF8A3D, 0xFFFFC93D, 0xFF4CD07D, 0xFF3DD6D0, 0xFF4C9AFF, 0xFF7C6BFF,
+	public static final int[] SWATCHES = {0xFFEE243E, 0xFFFFFFFF, 0xFFFF8A3D, 0xFFFFC93D, 0xFF4CD07D, 0xFF3DD6D0, 0xFF4C9AFF, 0xFF7C6BFF,
 			0xFFC266FF, 0xFFFF5FA8};
 	public static final String[] SWATCH_NAMES = {"White", "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Indigo", "Purple", "Pink"};
 
@@ -63,6 +63,9 @@ public final class GlassPrefs {
 				JsonObject o = new Gson().fromJson(Files.readString(file(), StandardCharsets.UTF_8), JsonObject.class);
 				if (o != null) {
 					accent = o.has("accent") ? o.get("accent").getAsInt() | 0xFF000000 : DEFAULT_ACCENT;
+					if (!o.has("redDefault") && accent == 0xFFFFFFFF) {
+						accent = DEFAULT_ACCENT;   // the old default (white) was written to every file; picked again it stays
+					}
 					glass = clamp(o.has("glass") ? o.get("glass").getAsInt() : DEFAULT_GLASS);
 					blur = clamp(o.has("blur") ? o.get("blur").getAsInt() : DEFAULT_BLUR);
 					corners = clamp(o.has("corners") ? o.get("corners").getAsInt() : DEFAULT_CORNERS);
@@ -81,6 +84,7 @@ public final class GlassPrefs {
 		try {
 			JsonObject o = new JsonObject();
 			o.addProperty("accent", accent);
+			o.addProperty("redDefault", true);
 			o.addProperty("glass", glass);
 			o.addProperty("blur", blur);
 			o.addProperty("corners", corners);

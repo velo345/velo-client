@@ -26,7 +26,7 @@
                 {
                     "sampler_name": "Params",
                     "location": "velo-client:skybox_params",
-                    "width": 12,
+                    "width": 14,
                     "height": 1,
                     "bilinear": false
                 }

@@ -23,6 +23,15 @@ final class WebRoutes {
 	private record CodeRequest(String name, ProofOfWork.Solution pow) {
 	}
 
+	private record MicrosoftStart(String returnTo) {
+	}
+
+	private record MicrosoftFinish(String code, String state) {
+	}
+
+	private static final RateLimiter.Window[] MS_START_LIMIT = {new RateLimiter.Window(20, 600_000), new RateLimiter.Window(60, 3_600_000)};
+	private static final RateLimiter.Window[] MS_FINISH_LIMIT = {new RateLimiter.Window(10, 600_000), new RateLimiter.Window(40, 3_600_000)};
+
 	private static final RateLimiter.Window[] REQUEST_LIMIT = {new RateLimiter.Window(4, 600_000), new RateLimiter.Window(12, 3_600_000)};
 	private static final RateLimiter.Window[] REQUEST_TARGET_LIMIT = {new RateLimiter.Window(1, 30_000), new RateLimiter.Window(6, 3_600_000)};
 	private static final RateLimiter.Window[] SKIN_LIMIT = {new RateLimiter.Window(120, 60_000)};
@@ -34,7 +43,53 @@ final class WebRoutes {
 	}
 
 	static void register(HttpServer server, SessionRegistry registry, SocialService social, SkinService skins) {
+		register(server, registry, social, skins, WebMicrosoftLogin.fromEnv());
+	}
+
+	static void register(HttpServer server, SessionRegistry registry, SocialService social, SkinService skins, WebMicrosoftLogin microsoft) {
 		RateLimiter limiter = new RateLimiter();
+		// "Sign in with Microsoft": the page asks where to send the browser (start), Microsoft sends it back to
+		// velo-client.com/auth/microsoft/callback, and that page hands code + state over (finish) for a web session.
+		server.createContext("/v1/web/microsoft/config", exchange -> VeloServerApp.handle(exchange, "GET", ex ->
+				JsonHttp.writeJson(ex, 200, Map.of("enabled", microsoft.enabled()))));
+		server.createContext("/v1/web/microsoft/start", exchange -> VeloServerApp.handle(exchange, "POST", ex -> {
+			if (!microsoft.enabled()) {
+				JsonHttp.writeError(ex, 503, "Microsoft sign-in is off right now - sign in with the launcher instead");
+				return;
+			}
+			if (limiter.tryAcquire(clientIp(ex), "web-ms-start", MS_START_LIMIT) > 0) {
+				JsonHttp.writeError(ex, 429, "Too many sign-ins - wait a few minutes");
+				return;
+			}
+			MicrosoftStart request = JsonHttp.readBody(ex, MicrosoftStart.class);
+			JsonHttp.writeJson(ex, 200, microsoft.start(request == null ? null : request.returnTo()));
+		}));
+		server.createContext("/v1/web/microsoft/finish", exchange -> VeloServerApp.handle(exchange, "POST", ex -> {
+			if (limiter.tryAcquire(clientIp(ex), "web-ms-finish", MS_FINISH_LIMIT) > 0) {
+				JsonHttp.writeError(ex, 429, "Too many sign-ins - wait a few minutes");
+				return;
+			}
+			MicrosoftFinish request = JsonHttp.readBody(ex, MicrosoftFinish.class);
+			Map.Entry<WebMicrosoftLogin.Profile, String> done;
+			try {
+				done = microsoft.finish(request == null ? null : request.code(), request == null ? null : request.state());
+			} catch (WebMicrosoftLogin.LoginException e) {
+				JsonHttp.writeJson(ex, e.status, Map.of("error", e.getMessage(), "code", e.code));
+				return;
+			}
+			WebMicrosoftLogin.Profile profile = done.getKey();
+			StaffService.Ban ban = VeloServerApp.staff == null ? null : VeloServerApp.staff.banFor(profile.uuid(), "network");
+			if (ban != null) {
+				JsonHttp.writeJson(ex, 403, Map.of("code", "banned", "error", "This account is banned from the Velo Network"
+						+ (ban.reason == null || ban.reason.isBlank() ? "" : ": " + ban.reason)));
+				return;
+			}
+			String token = registry.createSession(profile.uuid(), profile.username(), SessionRegistry.KIND_WEB);
+			System.out.println("[web-ms] " + profile.username() + " signed in on the website");
+			VeloServerApp.webActive(profile.uuid(), clientIp(ex));
+			JsonHttp.writeJson(ex, 200, Map.of("token", token, "uuid", profile.uuid(), "username", profile.username(),
+					"returnTo", done.getValue(), "expiresInSeconds", SessionRegistry.WEB_SESSION_TTL_MILLIS / 1000));
+		}));
 		// "Send code to my launcher": the website names the account, the launcher (already open, or once it opens)
 		// shows the code. Only someone at that launcher sees it - asking for someone else's just pops a dialog for them,
 		// so both the asker and the target are rate limited.
@@ -155,6 +210,7 @@ final class WebRoutes {
 				JsonHttp.writeError(ex, 401, "That code is wrong or expired - get a new one in the launcher");
 				return;
 			}
+			VeloServerApp.webActive(result[1], clientIp(ex));
 			JsonHttp.writeJson(ex, 200, Map.of("token", result[0], "uuid", result[1], "username", result[2],
 					"expiresInSeconds", SessionRegistry.WEB_SESSION_TTL_MILLIS / 1000));
 		}));
@@ -164,6 +220,7 @@ final class WebRoutes {
 				JsonHttp.writeError(ex, 401, "Signed out");
 				return;
 			}
+			VeloServerApp.webActive(session.uuid(), clientIp(ex));
 			JsonHttp.writeJson(ex, 200, Map.of("uuid", session.uuid(), "username", session.username()));
 		}));
 		server.createContext("/v1/web/logout", exchange -> VeloServerApp.handle(exchange, "POST", ex -> {

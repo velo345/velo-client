@@ -20,7 +20,7 @@ public final class KillFxManager {
 
 	/** The kill effects, in the order the Store shows them. */
 	public static final List<String> IDS = List.of("shatter", "orbital", "blackhole", "phoenix", "reaper", "glitch", "supernova", "frostbite",
-			"meteor", "tornado", "grave", "thunder", "shadow", "katana", "jackpot");
+			"meteor", "tornado", "grave", "thunder", "shadow", "katana", "jackpot", "voxelbreak", "lineclear", "cuberocket", "gg", "vortex");
 
 	public record KillFxType(String id, String name, String description, int price, boolean inStore, int accent) {
 		public String itemId() {
@@ -64,7 +64,12 @@ public final class KillFxManager {
 			Map.entry("thunder", new String[] {"Thunder God", "Three forked lightning bolts strike and arcs crawl over the ground."}),
 			Map.entry("shadow", new String[] {"Shadow", "Shadow tendrils burst out of the ground and drag them down into dark smoke, red eyes watching."}),
 			Map.entry("katana", new String[] {"Katana", "Three katana slashes cross in a flash and the body bursts into cherry blossoms."}),
-			Map.entry("jackpot", new String[] {"Jackpot", "7-7-7 pops up and a fountain of coins rains down."}));
+			Map.entry("jackpot", new String[] {"Jackpot", "7-7-7 pops up and a fountain of coins rains down."}),
+			Map.entry("voxelbreak", new String[] {"Voxel Break", "Your victim breaks into chunky cubes that burst apart, bounce over the ground and blink out."}),
+			Map.entry("lineclear", new String[] {"Line Clear", "Three block pieces drop into place where they fell, the rows flash and clear one by one."}),
+			Map.entry("cuberocket", new String[] {"Block Rocket", "A cube ducks, shoots up on a dotted trail and bursts into a square of cubes."}),
+			Map.entry("gg", new String[] {"GG", "A blocky GG spins up out of the ground, swings to a stop and comes apart square by square."}),
+			Map.entry("vortex", new String[] {"Cube Vortex", "Their cubes are pulled in a spiral into one spinning cube, which squeezes tight and pops into eight."}));
 
 	private static boolean loaded;
 	private static String equippedId;
@@ -156,6 +161,8 @@ public final class KillFxManager {
 	 * the Kill Effects module on; false if you don't own it.
 	 */
 	public static synchronized boolean equip(String id) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-killfx.json");
 		load();
 		if (id != null && !FREE.containsKey(id) && (!IDS.contains(id) || !owns(id))) {
 			return false;
@@ -163,7 +170,7 @@ public final class KillFxManager {
 		equippedId = id;
 		save();
 		if (id != null) {
-			net.veloclient.velo.module.ModuleRegistry.get("kill-effects").ifPresent(m -> m.setEnabled(true));
+			net.veloclient.velo.client.cosmetics.LockerVisibility.show("killfx");   // on, and kept in the profile
 		}
 		return true;
 	}
@@ -175,6 +182,8 @@ public final class KillFxManager {
 	}
 
 	public static synchronized void setVolume(float value) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-killfx.json");
 		load();
 		volume = Math.max(0, Math.min(1.5f, value));
 		save();
@@ -187,6 +196,8 @@ public final class KillFxManager {
 	}
 
 	public static synchronized void setFreeColor(int argb) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-killfx.json");
 		load();
 		freeColor = argb;
 		save();
@@ -215,6 +226,8 @@ public final class KillFxManager {
 	}
 
 	public static synchronized void setColor(String id, int color) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-killfx.json");
 		load();
 		if (color == 0) {
 			COLORS.remove(id);

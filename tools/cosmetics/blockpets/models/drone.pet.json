@@ -1,0 +1,24 @@
+{
+	"id": "drone",
+	"name": "Bolt the Helper Drone",
+	"kind": "fly",
+	"gait": "hover",
+	"scale": 0.56,
+	"leg": 0,
+	"rps": 4,
+	"rps_move": 6,
+	"glow": 1.6,
+	"accent": "#4de8ff",
+	"follow": [
+		16,
+		25,
+		-17
+	],
+	"perch": [
+		6.8,
+		24,
+		-0.4
+	],
+	"price": 2400,
+	"description": "A pocket-sized helper drone with a pixel face on its visor. Hums along on one rotor, blinks at you and parks on your shoulder."
+}

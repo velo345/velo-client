@@ -41,6 +41,7 @@ const ICONS = {
 	tickets: "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z M10 5v12",
 	chat: "M4 5h16v11H9l-5 4z M8 9h8 M8 12h5",
 	cloaks: "M7 3h10l2 18-7-4-7 4z",
+	uploads: "M7 3h10l2 18-7-4-7 4z M12 7v6 M9.5 9.5L12 7l2.5 2.5",
 	punishments: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z M9 12l2 2 4-4",
 	team: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5 M16 3.5a4 4 0 0 1 0 7.5 M18.5 14.5c2 .7 3.5 2.6 3.5 6.5",
 	phone: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M11 18h2",
@@ -794,6 +795,79 @@ RENDER.cloaks = async (root) => {
 	await draw();
 };
 
+/**
+ * Cloak uploads (the Locker's My Uploads / Community): every upload waits here until staff approve it - only then can
+ * it show up in Community (and only while its uploader shares it). Reject keeps it out of Community (the player sees
+ * the reason); Take down removes it for everyone and bans that exact image.
+ */
+function cloakUploadsPage(root, capeBase) {
+	let filter = "pending";
+	const body = h("div");
+	root.append(body);
+	const REASONS = ["Inappropriate or offensive", "Copyrighted logo or artwork", "Real person's photo", "Low effort or blank", "Advertising"];
+	const rejectDialog = (c) => new Promise((resolve) => {
+		const pick = h("select", { "aria-label": "Reason" }, REASONS.map((r) => h("option", { value: r }, r)), h("option", { value: "" }, "Other (write it below)"));
+		const text = h("input", { type: "text", maxlength: "200", placeholder: "Reason the player sees", value: REASONS[0] });
+		pick.onchange = () => { text.value = pick.value; text.focus(); };
+		const ok = h("button", { class: "btn danger", type: "button" }, "Reject");
+		const cancel = h("button", { class: "btn ghost", type: "button" }, "Cancel");
+		const dlg = dialog("Reject \"" + c.name + "\"?", h("div", { class: "stack" },
+			h("p", { style: "margin:0;color:var(--text-2)" }, "It stays out of Community. " + c.username + " keeps wearing it and sees this reason in the Locker."), pick, text), [cancel, ok]);
+		let answer = null;
+		ok.onclick = () => { if (!text.value.trim()) { text.focus(); return; } answer = text.value.trim(); dlg.close(); };
+		cancel.onclick = () => dlg.close();
+		dlg.addEventListener("close", () => resolve(answer));
+	});
+	const statusPill = (c) => c.status === "approved" ? h("span", { class: "pill good" }, "Approved")
+		: c.status === "rejected" ? h("span", { class: "pill bad", title: c.reason || "" }, "Rejected")
+		: h("span", { class: "pill warn" }, "In review");
+	const draw = async () => {
+		const data = await velo("staff/cloaks?filter=" + filter);
+		if (!root.isConnected) return;
+		subtitle(`${fmt(data.pending)} to review · ${fmt(data.reported)} reported · ${fmt(data.approved)} approved · ${fmt(data.total)} uploads`);
+		const pick = seg([["pending", "To review"], ["reported", "Reported"], ["approved", "Approved"], ["rejected", "Rejected"], ["animated", "Animated"], ["all", "All"]], filter, (f) => { filter = f; draw(); });
+		body.replaceChildren(card("Cloak uploads", "Nothing is in Community before it's approved here. Reject = not in Community (the player still wears it); Take down = gone for everyone and that image is banned.", pick,
+			h("div", { class: "upload-grid" }, data.cloaks.length ? data.cloaks.map((c) => {
+				const art = capeBase + c.hash;
+				const approve = h("button", { class: "btn small primary", type: "button" }, "Approve");
+				const reject = h("button", { class: "btn small", type: "button" }, "Reject");
+				const dismiss = h("button", { class: "btn small", type: "button" }, "Dismiss reports");
+				const down = h("button", { class: "btn small danger", type: "button" }, "Take down");
+				const review = (button, action, reason, done) => busy(button, async () => {
+					await velo("staff/cloaks/review", { body: { uuid: c.uuid, hash: c.hash, action, reason } });
+					toast(done);
+					draw();
+				});
+				approve.onclick = () => review(approve, "approve", null, "Approved - it's in Community while " + c.username + " shares it");
+				reject.onclick = async () => { const why = await rejectDialog(c); if (why) review(reject, "reject", why, "Rejected"); };
+				dismiss.onclick = () => review(dismiss, "dismiss", null, "Reports dismissed");
+				down.onclick = async () => {
+					if (!(await confirmBox("Take down \"" + c.name + "\"?", "It's removed from " + c.username + "'s uploads and from everyone wearing it, and that exact image can't be uploaded again.", "Take down"))) return;
+					review(down, "takedown", "Taken down", "Taken down");
+				};
+				const buttons = [c.status !== "approved" ? approve : null, c.status !== "rejected" ? reject : null, c.reports ? dismiss : null, down];
+				const zoom = () => capeZoom(art, c.name + " · " + c.username, h("div", { class: "stack" },
+					c.animated ? h("img", { class: "upload-anim", src: art, alt: "Animated preview" }) : null,
+					h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, statusPill(c), ...buttons.filter(Boolean).map(proxy))));
+				return h("div", { class: "clip-card upload-card" },
+					h("div", { class: "upload-art" },
+						// the front as players see it (big, crisp), the whole texture (animated when it's a GIF) beside it
+						h("img", { class: "upload-front", src: capeBase + "thumb/" + c.hash, alt: "Front of " + c.name, loading: "lazy", title: "Click to enlarge", onclick: zoom }),
+						h("img", { class: "upload-sheet", src: art, alt: "Texture of " + c.name, loading: "lazy", title: "Click to enlarge", onclick: zoom })),
+					h("div", { class: "clip-meta" },
+						h("div", { class: "row", style: "gap:6px;align-items:center" }, h("b", {}, c.name), c.animated ? h("span", { class: "pill aqua", title: "Animated (Velo+)" }, "✦ Animated") : null, statusPill(c)),
+						h("span", { class: "muted small" }, "by " + c.username + " · " + ago(c.at) + " · " + bytes(c.size) + (c.shared ? " · shared" : " · not shared") + (c.worn ? " · worn by " + fmt(c.worn) : "")),
+						c.status === "rejected" && c.reason ? h("span", { class: "muted small" }, "Reason: " + c.reason) : null,
+						c.reports ? h("div", { class: "notice" }, c.reports + (c.reports === 1 ? " report" : " reports") + (c.reportReasons.filter(Boolean).length ? ": " + c.reportReasons.filter(Boolean).slice(-3).join(" · ") : "")) : null,
+						c.reviewedBy ? h("span", { class: "muted small" }, "Reviewed by " + c.reviewedBy) : null,
+						h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, buttons)));
+			}) : h("p", { class: "muted" }, filter === "pending" ? "Nothing to review - all caught up" : "Nothing here"))));
+	};
+	return draw();
+}
+
+RENDER.uploads = (root) => cloakUploadsPage(root, "/v1/cape/");
+
 
 // ---- Velo Staff: sign-in, setup, pages ----
 
@@ -1186,7 +1260,7 @@ function installHint() {
 
 const PAGES = [
 	["", [["overview", "Overview", 0], ["tickets", "Tickets", 0]]],
-	["Reports", [["chat", "Chat reports", 2], ["clips", "Clips", 0], ["worlds", "Public worlds", 0], ["notes", "World notes", 0], ["cloaks", "Custom cloaks", 0], ["bugs", "Bug reports", 1]]],
+	["Reports", [["chat", "Chat reports", 2], ["clips", "Clips", 0], ["worlds", "Public worlds", 0], ["notes", "World notes", 0], ["uploads", "Cloak uploads", 0], ["cloaks", "Custom cloaks", 0], ["bugs", "Bug reports", 1]]],
 	["Players", [["players", "Look up a player", 1], ["punishments", "Punishments", 3], ["stafflog", "Staff log", 2]]],
 	["Team", [["team", "Team", 3], ["account", "My account", 0]]],
 ];
@@ -1239,6 +1313,7 @@ async function refreshBadges() {
 		set("worlds", o.reports.worlds);
 		set("notes", o.reports.notes || 0);
 		set("cloaks", o.capes.unreviewed);
+		set("uploads", (o.capes.pending || 0) + (o.capes.reported || 0));
 		if (rank() >= 1) set("bugs", o.reports.bugs || 0);
 		const t = await velo("staff/tickets").catch(() => null);
 		if (t) set("tickets", t.tickets.filter((x) => !x.claimedBy).length);
@@ -1414,7 +1489,7 @@ RENDER.chat = async (root) => {
 		if (!root.isConnected) return;
 		subtitle(reports.length + (status === "open" ? " open chat reports" : " chat reports"));
 		const filter = seg([["open", "Open"], ["all", "All"]], status, (x) => { status = x; draw(); });
-		body.replaceChildren(card("Chat reports", "Friends messages and party chat that players reported", filter,
+		body.replaceChildren(card("Chat reports", "Friends messages, party chat and party voice that players reported", filter,
 			table(["When", "Reported", "By", "Category", "Reason", "Status"], reports.map((r) => [
 				when(r.at), h("b", {}, r.targetName || r.target), r.reporterName || "–", reasonPill(r.category),
 				h("span", { class: "small" }, (r.reason || "").slice(0, 120)),
@@ -1423,15 +1498,33 @@ RENDER.chat = async (root) => {
 	await draw();
 };
 
+/** The minute of party voice attached to a voice report: everyone mixed, or one speaker at a time. */
+function voiceClipView(r) {
+	if (!r.voiceClip) return h("p", { class: "muted" }, r.status === "open" ? "The reporter didn't attach the voice." : "No voice kept (handled reports lose their clip).");
+	const base = "/v1/staff/voice/clip?id=" + encodeURIComponent(r.voiceClip);
+	const audio = h("audio", { controls: true, preload: "none", src: base });
+	const speakers = Object.entries(r.voiceSpeakers || {});
+	const pick = (src, btn) => { audio.src = src; audio.play().catch(() => {}); for (const b of picks) b.classList.toggle("on", b === btn); };
+	const all = h("button", { class: "btn small on", type: "button" }, "Everyone");
+	const picks = [all, ...speakers.map(([uuid, name]) => h("button", { class: "btn small", type: "button" }, name + (uuid === r.target ? " (reported)" : "")))];
+	all.onclick = () => pick(base, all);
+	speakers.forEach(([uuid], i) => { picks[i + 1].onclick = () => pick(base + "&speaker=" + uuid, picks[i + 1]); });
+	return h("div", { class: "notice" },
+		h("div", {}, h("b", {}, "Party voice"), h("span", { class: "muted small" }, " · last " + (r.voiceSeconds || 60) + " s before the report, kept until handled (max 30 days)")),
+		h("div", { class: "row shrink" }, picks), audio);
+}
+
 function openChatReport(r, reload) {
 	const days = h("select", { "aria-label": "Ban length" }, [[1, "1 day"], [7, "7 days"], [30, "30 days"], [0, "Permanent"]].map(([d, l]) => h("option", { value: d, selected: d === 7 }, l)));
 	const note = h("input", { placeholder: "Note (only staff see it)", "aria-label": "Note" });
 	const dismiss = h("button", { class: "btn", type: "button" }, "Dismiss");
-	const action = h("button", { class: "btn danger", type: "button" }, "Ban from friends & parties");
+	const voice = r.context === "voice";
+	const action = h("button", { class: "btn danger", type: "button" }, voice ? "Ban from voice chat" : "Ban from friends & parties");
 	const player = h("button", { class: "btn ghost", type: "button", hidden: rank() < 1 }, "Open player");
 	const resolve = (btn, ban) => busy(btn, async () => {
 		await velo("staff/reports/resolve", { body: { id: r.id, status: ban ? "actioned" : "dismissed", note: note.value,
-			ban: ban ? { services: ["friends", "parties"], days: Number(days.value), reason: "Reported chat" + (r.category ? " (" + r.category + ")" : "") } : null } });
+			ban: ban ? { services: voice ? ["voice"] : ["friends", "parties"], days: Number(days.value),
+				reason: (voice ? "Reported in party voice" : "Reported chat") + (r.category ? " (" + r.category + ")" : "") } : null } });
 		toast(ban ? "Report actioned, player banned" : "Report dismissed");
 		dlg.close();
 		reload();
@@ -1441,10 +1534,10 @@ function openChatReport(r, reload) {
 	player.onclick = () => { dlg.close(); location.hash = "#/players?q=" + encodeURIComponent(r.targetName || r.target); };
 	const dlg = dialog("Report against " + (r.targetName || r.target), [
 		h("div", { class: "row" }, h("div", {}, h("span", { class: "muted small" }, "Reported by"), h("div", {}, h("b", {}, r.reporterName || "–"))),
-			h("div", {}, h("span", { class: "muted small" }, "Where"), h("div", {}, r.context === "party" ? "Party chat" : "Direct messages")),
+			h("div", {}, h("span", { class: "muted small" }, "Where"), h("div", {}, r.context === "party" ? "Party chat" : voice ? "Party voice" : "Direct messages")),
 			h("div", {}, h("span", { class: "muted small" }, "When"), h("div", {}, when(r.at)))),
 		r.reason ? h("div", { class: "notice" }, h("b", {}, (r.category || "Reason") + ": "), r.reason) : null,
-		(r.messages || []).length ? h("div", { class: "msgs flat" }, r.messages.map((m) => h("div", { class: "msg" + (m.fromName === r.targetName ? " flagged" : "") },
+		voice ? voiceClipView(r) : (r.messages || []).length ? h("div", { class: "msgs flat" }, r.messages.map((m) => h("div", { class: "msg" + (m.fromName === r.targetName ? " flagged" : "") },
 			h("div", { class: "msg-body" }, h("div", { class: "msg-head" }, h("b", {}, m.fromName || "?"), h("span", { class: "muted small" }, when(m.time))), h("div", { class: "msg-text" }, m.text || "")))))
 			: h("p", { class: "muted" }, "The reporter didn't attach the chat."),
 		r.status === "open" ? h("div", { class: "row" }, note, days) : h("div", { class: "notice" }, "Handled by " + (r.handledBy || "?") + " · " + when(r.handledAt) + " · " + r.status),
@@ -1588,7 +1681,7 @@ function playerCard(p, refresh) {
 }
 
 function banDialog(p, refresh) {
-	const services = [["friends", "Friends & messages"], ["parties", "Parties"], ["capes", "Custom cloaks"], ["network", "Whole Velo Network (sign-in refused)"]];
+	const services = [["friends", "Friends & messages"], ["parties", "Parties"], ["voice", "Party voice chat"], ["capes", "Custom cloaks"], ["network", "Whole Velo Network (sign-in refused)"]];
 	const checks = services.map(([v, l]) => h("label", { class: "check" }, h("input", { type: "checkbox", value: v, checked: v !== "network" && v !== "capes" }), l));
 	const days = h("select", {}, [[1, "1 day"], [3, "3 days"], [7, "7 days"], [30, "30 days"], [0, "Permanent"]].map(([d, l]) => h("option", { value: d, selected: d === 7 }, l)));
 	const reason = h("input", { placeholder: "Reason (the player sees it)", maxlength: 200 });

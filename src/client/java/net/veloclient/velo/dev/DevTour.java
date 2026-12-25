@@ -34,6 +34,9 @@ public final class DevTour {
 			case "notesview" -> notesView(shot);
 			case "pets" -> pets(shot);
 			case "perch" -> perch(shot);
+			case "shoulder" -> shoulder(shot, true);
+			case "shoulderpenguin" -> shoulder(shot, false);
+			case "lockerscroll" -> lockerScroll(shot);
 			default -> List.of();
 		};
 	}
@@ -126,6 +129,248 @@ public final class DevTour {
 			hud(false);
 		}));
 		return steps;
+	}
+
+	/**
+	 * Pets on your shoulder: the penguin at every size, standing / sneaking, old vs new; every other pet; walking with the
+	 * penguin (last: you may walk off a ledge); the Locker's size slider. Needs toggleCrouch:false in options.txt.
+	 */
+	private static List<Object[]> shoulder(Consumer<String> shot, boolean everyPet) {
+		List<Object[]> steps = new ArrayList<>();
+		steps.add(step(0, () -> {
+			tidyWorld();
+			hud(true);
+			net.veloclient.velo.module.ModuleRegistry.get("free-look").ifPresent(m -> m.setEnabled(true));
+			net.veloclient.velo.client.cosmetics.wings.WingsManager.setPreview(null);
+			net.veloclient.velo.client.cosmetics.aura.AuraManager.setPreview(null);
+			if (client().player != null) {
+				//? if <26.1 {
+				client().player.networkHandler.sendChatCommand("clear @s");
+				//?} else {
+				/*client().player.connection.sendCommand("clear @s");
+				*///?}
+			}
+			//? if >=26.2 {
+			/*client().options.fov().set(55);
+			*///?}
+		}));
+		steps.add(step(5, () -> {
+			turn(look()[0], 8f);
+			if (client().player != null) {
+				// creative: walking off a ledge at the end must not kill you (the death is saved into the world)
+				//? if <26.1 {
+				client().player.networkHandler.sendChatCommand("gamemode creative");
+				//?} else {
+				/*client().player.connection.sendCommand("gamemode creative");
+				*///?}
+			}
+		}));
+		String[][] cams = {{"front", "180"}, {"side", "90"}, {"back", "0"}, {"side2", "270"}};
+		for (boolean old : new boolean[] {true, false}) {
+			for (double size : new double[] {0.5, 1.0, 1.5}) {
+				for (boolean sneak : new boolean[] {false, true}) {
+					String tag = "penguin-" + (old ? "old" : "new") + "-" + Math.round(size * 100) + (sneak ? "-sneak" : "");
+					steps.add(step(5, () -> {
+						net.veloclient.velo.dev.pets.PetsModule.tourShoulder("penguin", size, old);
+						sneak(sneak);
+					}));
+					for (int c = 0; c < (size == 1.0 && !sneak ? 4 : 3); c++) {
+						String[] cam = cams[c];
+						steps.add(step(c == 0 ? 14 : 2, () -> net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, Float.parseFloat(cam[1]), 2.4)));
+						steps.add(step(10, () -> {
+							sneak(sneak);
+							shot.accept("shoulder-" + tag + "-" + cam[0]);
+						}));
+					}
+				}
+			}
+		}
+		// every other pet that sits on the shoulder: old at the extremes, new at all three sizes
+		for (String pet : !everyPet ? List.<String>of() : List.of("panda", "kitsune", "hedgehog", "tiger", "monkey", "mini", "reindeer", "owl", "toucan", "ember", "ghost", "jelly", "moon", "shark")) {
+			for (boolean old : new boolean[] {true, false}) {
+				for (double size : old ? new double[] {0.5, 1.5} : new double[] {0.5, 1.0, 1.5}) {
+					String tag = pet + "-" + (old ? "old" : "new") + "-" + Math.round(size * 100);
+					steps.add(step(4, () -> net.veloclient.velo.dev.pets.PetsModule.tourShoulder(pet, size, old)));
+					steps.add(step(2, () -> net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, 180f, 2.6)));
+					steps.add(step(12, () -> shot.accept("shoulder-" + tag + "-front")));
+					if (!old && size == 1.0) {
+						steps.add(step(2, () -> net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, 90f, 2.6)));
+						steps.add(step(10, () -> shot.accept("shoulder-" + tag + "-side")));
+						steps.add(step(2, () -> sneak(true)));
+						steps.add(step(10, () -> {
+							sneak(true);
+							shot.accept("shoulder-" + tag + "-sneak-side");
+						}));
+						steps.add(step(2, () -> sneak(false)));
+					}
+				}
+			}
+		}
+		// walking: it hops off and follows, back on the shoulder once you stop
+		steps.add(step(2, () -> {
+			sneak(false);
+			net.veloclient.velo.dev.pets.PetsModule.tourShoulder("penguin", 1.0, false);
+			net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(true, 90f, 3.4);
+		}));
+		steps.add(step(10, () -> walk(true)));
+		steps.add(step(12, () -> {
+			walk(true);
+			shot.accept("shoulder-penguin-new-100-walk-a");
+		}));
+		steps.add(step(12, () -> {
+			walk(true);
+			shot.accept("shoulder-penguin-new-100-walk-b");
+		}));
+		steps.add(step(2, () -> walk(false)));
+		steps.add(step(30, () -> shot.accept("shoulder-penguin-new-100-walk-stopped")));
+		steps.add(step(2, net.veloclient.velo.dev.pets.PetsModule::tourPerchAgain));
+		steps.add(step(12, () -> shot.accept("shoulder-penguin-new-100-walk-perched-again")));
+		steps.add(step(2, () -> {
+			sneak(false);
+			net.veloclient.velo.client.modules.qol.FreeLookModule.forceForTour(false, 0f);
+			net.veloclient.velo.dev.pets.PetsModule.tourShoulder(null, 1.0, false);
+			hud(false);
+		}));
+		// the Locker's Pets tab with its size slider at 50 / 100 / 150 %
+		for (double size : new double[] {0.5, 1.0, 1.5}) {
+			steps.add(step(4, () -> {
+				net.veloclient.velo.dev.pets.PetsModule.tourLocker("penguin", size);
+				if (size == 0.5) {
+					client().setScreen(new net.veloclient.velo.dev.pets.PetsLockerScreen(null));
+				}
+			}));
+			steps.add(step(30, () -> shot.accept("locker-pets-size-" + Math.round(size * 100))));
+		}
+		steps.add(step(2, () -> {
+			net.veloclient.velo.dev.pets.PetsModule.tourLocker("", 1.0);
+			client().setScreen(null);
+		}));
+		return steps;
+	}
+
+	/**
+	 * Every Locker tab's list scrolled with the real mouse (GLFW callbacks): drag the scrollbar's thumb, click its track,
+	 * the wheel - a picture and a log line ("[lockerscroll]") after each.
+	 */
+	private static List<Object[]> lockerScroll(Consumer<String> shot) {
+		List<Object[]> steps = new ArrayList<>();
+		steps.add(step(0, () -> hud(true)));
+		String pets = String.valueOf(net.veloclient.velo.client.gui.CapeEquipScreen.BUILT_IN_TABS);
+		lockerScrollTabs(steps, shot, "", new String[][] {{"1", "cloaks"}, {"2", "wings"}, {"3", "auras"}, {"7", "headwear"}, {"8", "bodywear"}, {"5", "emotes"},
+				{"6", "killfx"}, {"0", "skins"}, {"4", "name"}, {pets, "pets"}});
+		// another GUI scale (the screens are laid out again at a new size): the same on a few tabs
+		steps.add(step(2, () -> {
+			client().setScreen(null);
+			guiScale(2);
+		}));
+		lockerScrollTabs(steps, shot, "scale2-", new String[][] {{"2", "wings"}, {"5", "emotes"}, {"4", "name"}, {pets, "pets"}});
+		steps.add(step(2, () -> {
+			client().setScreen(null);
+			guiScale(0);
+			hud(false);
+		}));
+		return steps;
+	}
+
+	private static void guiScale(int scale) {
+		//? if <26.1 {
+		client().options.getGuiScale().setValue(scale);
+		client().onResolutionChanged();
+		//?} else {
+		/*client().options.guiScale().set(scale);
+		client().resizeGui();
+		*///?}
+	}
+
+	private static void lockerScrollTabs(List<Object[]> steps, Consumer<String> shot, String prefix, String[][] tabs) {
+		for (String[] tab : tabs) {
+			String name = prefix + tab[1];
+			steps.add(step(4, () -> client().setScreen(net.veloclient.velo.client.gui.CapeEquipScreen.open(null, Integer.parseInt(tab[0])))));
+			steps.add(step(30, () -> {
+				logBar(name, "open");
+				shot.accept("lockerscroll-" + name + "-0-open");
+			}));
+			// the thumb: grab its middle, pull it down half the track in a few moves, let go
+			double[][] grab = new double[1][];
+			steps.add(step(2, () -> {
+				double[] bar = bar();
+				grab[0] = bar;
+				double x = bar != null ? (bar[0] + bar[1]) / 2 : barlessX();
+				double y = bar != null ? bar[4] + bar[5] / 2 : barlessY();
+				MouseSim.move(x, y);
+			}));
+			steps.add(step(2, () -> MouseSim.button(true)));
+			for (int i = 1; i <= 4; i++) {
+				int k = i;
+				steps.add(step(2, () -> {
+					double[] bar = grab[0];
+					double x = bar != null ? (bar[0] + bar[1]) / 2 : barlessX();
+					double y = (bar != null ? bar[4] + bar[5] / 2 : barlessY()) + k * (bar != null ? bar[3] / 8 : 30);
+					MouseSim.move(x, y);
+				}));
+			}
+			steps.add(step(2, () -> MouseSim.button(false)));
+			steps.add(step(12, () -> {
+				logBar(name, "after thumb drag");
+				shot.accept("lockerscroll-" + name + "-1-drag");
+			}));
+			// the track: a click near its top jumps there
+			steps.add(step(2, () -> {
+				double[] bar = bar();
+				MouseSim.move(bar != null ? (bar[0] + bar[1]) / 2 : barlessX(), bar != null ? bar[2] + 4 : barlessY() - 60);
+				MouseSim.button(true);
+			}));
+			steps.add(step(2, () -> MouseSim.button(false)));
+			steps.add(step(12, () -> {
+				logBar(name, "after track click near the top");
+				shot.accept("lockerscroll-" + name + "-2-track");
+			}));
+			// the wheel over the list: three notches down
+			steps.add(step(2, () -> {
+				MouseSim.move(net.veloclient.velo.client.gui.CapeEquipScreen.rightX() + 60, net.veloclient.velo.client.gui.CapeEquipScreen.rightTop() + 140);
+				MouseSim.wheel(-3);
+			}));
+			steps.add(step(14, () -> {
+				logBar(name, "after 3 wheel notches down");
+				shot.accept("lockerscroll-" + name + "-3-wheel");
+			}));
+		}
+	}
+
+	private static double[] bar() {
+		return net.veloclient.velo.client.gui.widget.VeloScrollRegion.tourBar(net.veloclient.velo.client.util.ClientCompat.currentScreen());
+	}
+
+	/** Where a list's scrollbar would be when the tab draws none: the catalog panel's right edge, halfway down. */
+	private static double barlessX() {
+		return net.veloclient.velo.client.gui.CapeEquipScreen.rightX() + net.veloclient.velo.client.gui.CapeEquipScreen.rightW() - 2;
+	}
+
+	private static double barlessY() {
+		return net.veloclient.velo.client.gui.CapeEquipScreen.rightTop() + 120;
+	}
+
+	private static void logBar(String tab, String when) {
+		var screen = net.veloclient.velo.client.util.ClientCompat.currentScreen();
+		double[] bar = bar();
+		net.veloclient.velo.VeloClient.LOGGER.info("[lockerscroll] {} {}: screen={} bar={}", tab, when,
+				screen == null ? "none" : screen.getClass().getSimpleName(), bar == null ? "none" : java.util.Arrays.toString(bar));
+	}
+
+	private static void sneak(boolean on) {
+		//? if <26.1 {
+		client().options.sneakKey.setPressed(on);
+		//?} else {
+		/*client().options.keyShift.setDown(on);
+		*///?}
+	}
+
+	private static void walk(boolean on) {
+		//? if <26.1 {
+		client().options.forwardKey.setPressed(on);
+		//?} else {
+		/*client().options.keyUp.setDown(on);
+		*///?}
 	}
 
 	// ---- Storage Memory ----

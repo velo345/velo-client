@@ -1,6 +1,5 @@
 package net.veloclient.velo.client.store;
 
-import net.minecraft.util.Identifier;
 import net.veloclient.velo.client.cosmetics.CosmeticsCatalog;
 
 import java.util.ArrayList;
@@ -27,9 +26,9 @@ public final class StoreCatalog {
 	}
 
 	private static StoreItem cape(String id, String name, String description, int priceCoins) {
-		Identifier gif = Identifier.of("velo-client", "textures/store/cape/" + id + ".gif");
-		// Not for sale any more (the Velo Originals replaced them) - still shown on whoever owns one.
-		return new StoreItem(id, StoreCategory.CAPES, name, description, priceCoins, gif, null, false);
+		// Not for sale any more (the Velo Originals replaced them) - still shown on whoever owns one. The art isn't in the
+		// mod any more: it's the server catalog's "gif" file (downloaded with the session, like every cosmetic).
+		return new StoreItem(id, StoreCategory.CAPES, name, description, priceCoins, null, null, false);
 	}
 
 	private static synchronized List<StoreItem> items() {
@@ -51,7 +50,7 @@ public final class StoreCatalog {
 				StoreItem bundled = BUNDLED.stream().filter(i -> i.id().equals(c.id())).findFirst().orElse(null);
 				merged.put(c.id(), new StoreItem(c.id(), StoreCategory.CAPES, c.name(), c.description(),
 						c.price() > 0 ? c.price() : bundled != null ? bundled.priceCoins() : 0,
-						bundled != null ? bundled.gifResource() : null, bundled != null ? null : c.files().get("gif"), c.inStore()));
+						null, c.files().get("gif"), c.inStore()));
 			}
 			items = List.copyOf(merged.values());
 		}

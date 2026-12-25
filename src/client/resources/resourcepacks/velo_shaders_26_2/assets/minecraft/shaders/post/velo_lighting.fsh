@@ -141,7 +141,9 @@ void main() {
             fragColor = vec4(vec3(ao), 1.0);
             return;
         }
-        color *= mix(1.0, ao, VeloLightInfo.z * 0.85 * near);
+        // softer than the raw buffer: the chunk meshes already carry vanilla's corner AO, and both together blackened
+        // the ground under trees
+        color *= mix(1.0, ao, VeloLightInfo.z * 0.5 * near);
 
         // Sun (or moon) and shade: ray-traced visibility, warm light vs. the sky's blue.
         // Shadows take away exactly the sunlight the chunk shader put in (its share is in alpha);
@@ -153,7 +155,8 @@ void main() {
         }
         float sunShare = base.a < 0.97 ? clamp((base.a - 0.02) / 0.9, 0.0, 1.0) : 0.45;
         // a little past the sun's share: the tonemapped curve squeezes it, shadows read too light otherwise
-        color *= 1.0 - min(sunShare * 1.25, 0.7) * (1.0 - lit) * VeloLightInfo.y;
+        // shade keeps the sky's light (the chunk shader's ambient is blue): never below ~40 % of the lit colour
+        color *= 1.0 - min(sunShare * 1.1, 0.52) * (1.0 - lit) * VeloLightInfo.y;
 
         if (debugView == 10) {
             fragColor = vec4(color, 1.0);
@@ -252,13 +255,15 @@ void main() {
         vec3 dir = world / max(length(world), 0.001);
         float midY = VeloCam.y + dir.y * d * 0.5;
         float dawn = 1.0 - smoothstep(0.05, 0.45, VeloSun.y);
-        float density = fogAmount * (0.0011 + velo_fog_density() * 0.0028 + rain * 0.006)
+        // subtle: distant hills keep their colour (the old density turned the far forest white)
+        float density = fogAmount * (0.0004 + velo_fog_density() * 0.0016 + rain * 0.006)
                 * exp(-max(midY - 63.0, 0.0) * 0.03) * (1.0 + dawn * 0.8);
         float transmittance = exp(-density * d);
         vec3 sunW = velo_light_dir();
-        float phase = henyey_greenstein(dot(dir, sunW), 0.7) * 3.0;
-        vec3 horizon = mix(VeloSky.rgb, vec3(velo_luma(VeloSky.rgb)), 0.35) * 1.05 + vec3(0.02);
-        vec3 inscatter = horizon * mix(0.25, 1.0, day) + sun_light_color() * phase * mix(0.03, 0.2, day) * (1.0 - rain * 0.7);
+        float phase = henyey_greenstein(dot(dir, sunW), 0.7) * 2.0;
+        // aerial perspective: distant land fades into the sky's blue (not into grey), glowing towards the sun
+        vec3 horizon = VeloSky.rgb * vec3(0.82, 0.93, 1.08);
+        vec3 inscatter = horizon * mix(0.25, 1.0, day) + sun_light_color() * phase * mix(0.03, 0.12, day) * (1.0 - rain * 0.7);
         if (sky) {
             transmittance = mix(1.0, transmittance, 0.3);
         }

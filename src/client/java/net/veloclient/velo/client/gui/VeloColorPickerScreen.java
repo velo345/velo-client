@@ -8,7 +8,7 @@ import net.minecraft.text.Text;
 import net.veloclient.velo.client.gui.widget.VeloButton;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.gui.widget.VeloSlider;
-import net.veloclient.velo.client.gui.window.VeloWindow;
+import net.veloclient.velo.client.gui.window.VeloPopup;
 import net.veloclient.velo.client.theme.Theme;
 import net.veloclient.velo.client.theme.ThemeManager;
 
@@ -22,7 +22,7 @@ import java.util.function.IntConsumer;
  * recolorable value. Every change calls {@code onChange} immediately (live
  * preview), so there's no separate "Apply" step; "Done" just closes it.
  */
-public final class VeloColorPickerScreen extends VeloWindow {
+public final class VeloColorPickerScreen extends VeloPopup {
 
 	private static final int SQUARE_SIZE = 140;
 	private static final int HUE_STRIP_WIDTH = 16;
@@ -39,8 +39,7 @@ public final class VeloColorPickerScreen extends VeloWindow {
 	private boolean draggingHue;
 
 	public VeloColorPickerScreen(Screen parent, String label, int initialArgb, boolean includeAlpha, IntConsumer onChange) {
-		super(Text.literal(label), 220, includeAlpha ? 292 : 268);
-		returnTo(parent);
+		super(parent, Text.literal(label), 220, includeAlpha ? 292 : 268);
 		this.onChange = onChange;
 		this.includeAlpha = includeAlpha;
 		this.alpha = (initialArgb >>> 24) & 0xFF;
@@ -75,8 +74,7 @@ public final class VeloColorPickerScreen extends VeloWindow {
 	}
 
 	@Override
-	protected void layoutContent() {
-		this.clearChildren();
+	protected void layoutPopup() {
 		int previewY = squareY() + SQUARE_SIZE + 12;
 
 		hexBox = new TextFieldWidget(this.textRenderer, contentX() + 40, previewY, contentWidth() - 40, 18, Text.literal("Hex"));
@@ -117,8 +115,7 @@ public final class VeloColorPickerScreen extends VeloWindow {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	protected void renderPopup(DrawContext context, int mouseX, int mouseY, float delta) {
 		Theme theme = ThemeManager.active();
 
 		// SV square: a horizontal saturation gradient (white -> pure hue),

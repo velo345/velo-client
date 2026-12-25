@@ -32,26 +32,30 @@ public final class PackBridge {
 	public static final class Model {
 		final Object handle;
 		final Map<String, Identifier> icons;
+		/** Bumped when the icons are released: a read that finishes afterwards is thrown away. */
+		final int[] generation;
 
-		private Model(Object handle, Map<String, Identifier> icons) {
+		private Model(Object handle, Map<String, Identifier> icons, int[] generation) {
 			this.handle = handle;
 			this.icons = icons;
+			this.generation = generation;
 		}
 	}
 
 	public static Model newModel(Runnable onChanged) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		Map<String, Identifier> icons = new HashMap<>();
+		int[] generation = {0};
 		//? if <26.1 {
 		var organizer = new net.minecraft.client.gui.screen.pack.ResourcePackOrganizer(pack -> onChanged.run(),
-				profile -> icons.computeIfAbsent(profile.getId(), id -> loadIcon(profile)), client.getResourcePackManager(),
+				profile -> icon(icons, generation, profile.getId(), () -> readIcon(profile)), client.getResourcePackManager(),
 				manager -> client.options.refreshResourcePacks(manager));
 		//?} else {
 		/*var organizer = new net.minecraft.client.gui.screens.packs.PackSelectionModel(pack -> onChanged.run(),
-				pack -> icons.computeIfAbsent(pack.getId(), id -> loadIcon(pack)), client.getResourcePackRepository(),
+				pack -> icon(icons, generation, pack.getId(), () -> readIcon(pack)), client.getResourcePackRepository(),
 				repository -> client.options.updateResourcePacks(repository));
 		*///?}
-		return new Model(organizer, icons);
+		return new Model(organizer, icons, generation);
 	}
 
 	/** Re-reads the packs folder (new / removed packs), like vanilla's directory watcher. */
@@ -101,6 +105,7 @@ public final class PackBridge {
 			}
 		}
 		model.icons.clear();
+		model.generation[0]++;
 	}
 
 	//? if <26.1 {
@@ -269,48 +274,71 @@ public final class PackBridge {
 	private static int iconCounter;
 
 	//? if <26.1 {
-	private static Identifier loadIcon(net.minecraft.resource.ResourcePackProfile profile) {
+	private static NativeImage readIcon(net.minecraft.resource.ResourcePackProfile profile) {
 		try (net.minecraft.resource.ResourcePack pack = profile.createResourcePack()) {
 			var supplier = pack.openRoot("pack.png");
 			if (supplier == null) {
-				return UNKNOWN_ICON;
+				return null;
 			}
 			try (InputStream in = supplier.get()) {
-				return registerIcon(NativeImage.read(in));
+				return NativeImage.read(in);
 			}
 		} catch (Exception e) {
-			return UNKNOWN_ICON;
+			return null;
 		}
 	}
 	//?} else if <26.3 {
-	/*private static Identifier loadIcon(net.minecraft.server.packs.repository.Pack profile) {
+	/*private static NativeImage readIcon(net.minecraft.server.packs.repository.Pack profile) {
 		try (net.minecraft.server.packs.PackResources pack = profile.open()) {
 			var supplier = pack.getRootResource("pack.png");
 			if (supplier == null) {
-				return UNKNOWN_ICON;
+				return null;
 			}
 			try (InputStream in = supplier.get()) {
-				return registerIcon(NativeImage.read(in));
+				return NativeImage.read(in);
 			}
 		} catch (Exception e) {
-			return UNKNOWN_ICON;
+			return null;
 		}
 	}
 	*///?} else {
-	/*private static Identifier loadIcon(net.minecraft.server.packs.repository.Pack profile) {
+	/*private static NativeImage readIcon(net.minecraft.server.packs.repository.Pack profile) {
 		try (net.minecraft.server.packs.PackMetadataResources pack = profile.openMetadata()) {
 			var supplier = pack.getRootResource("pack.png");
 			if (supplier == null) {
-				return UNKNOWN_ICON;
+				return null;
 			}
 			try (InputStream in = supplier.get()) {
-				return registerIcon(NativeImage.read(in));
+				return NativeImage.read(in);
 			}
 		} catch (Exception e) {
-			return UNKNOWN_ICON;
+			return null;
 		}
 	}
 	*///?}
+
+	/** The pack's icon, or the placeholder while it is still being read in the background. */
+	private static Identifier icon(Map<String, Identifier> icons, int[] generation, String pack, java.util.function.Supplier<NativeImage> read) {
+		Identifier known = icons.get(pack);
+		if (known != null) {
+			return known;
+		}
+		icons.put(pack, UNKNOWN_ICON);
+		int wanted = generation[0];
+		net.veloclient.velo.client.gui.AsyncIcons.load(() -> {
+			NativeImage image = read.get();
+			if (image != null) {
+				MinecraftClient.getInstance().execute(() -> {
+					if (generation[0] == wanted) {
+						icons.put(pack, registerIcon(image));
+					} else {
+						image.close();
+					}
+				});
+			}
+		});
+		return UNKNOWN_ICON;
+	}
 
 	private static Identifier registerIcon(NativeImage image) {
 		Identifier id = Identifier.of("velo-client", "pack_icon/" + (iconCounter++));
@@ -503,7 +531,7 @@ public final class PackBridge {
 	public static float[] entityQuads(String layer) {
 		List<Float> out = new ArrayList<>();
 		try {
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*if (true) {
 				return null; // 1.21.1 keeps a model's faces private: 2D editing only
 			}

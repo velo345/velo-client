@@ -41,6 +41,8 @@ public final class BugReportScreen extends VeloWindow {
 	private String sentId;
 	private String status = "";
 	private boolean attachSpikes = true;
+	/** Clicks before this time are ignored: the window can open while the player is still clicking in the game. */
+	private long clicksFrom;
 	// what was typed before "Record lag spikes" closed the window, so it's back afterwards
 	private static String draftTitle = "";
 	private static String draftMessage = "";
@@ -56,6 +58,14 @@ public final class BugReportScreen extends VeloWindow {
 		this.crashCause = crashFile == null ? null : CrashCheck.cause(crashFile);
 		this.system = BugReporter.system();
 		returnTo(parent);
+	}
+
+	/** Opened by itself when a lag recording is done. */
+	public static BugReportScreen afterRecording(Screen parent) {
+		BugReportScreen screen = new BugReportScreen(parent);
+		screen.status = "Your lag recording is ready - press Send.";
+		screen.clicksFrom = System.currentTimeMillis() + 900;
+		return screen;
 	}
 
 	private int introHeight() {
@@ -81,7 +91,7 @@ public final class BugReportScreen extends VeloWindow {
 		int boxY = y + 24;
 		int boxH = Math.max(40, contentBottom() - 78 - boxY);   // room for the box's own character counter above the buttons
 		//? if <26.1 {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*net.minecraft.client.gui.widget.EditBoxWidget box = new net.minecraft.client.gui.widget.EditBoxWidget(this.textRenderer, x + 2, boxY + 2, w - 4, boxH - 4, Text.literal("What happened"), Text.empty());
 		*///?} else {
 		net.minecraft.client.gui.widget.EditBoxWidget box = net.minecraft.client.gui.widget.EditBoxWidget.builder().x(x + 2).y(boxY + 2)
@@ -130,7 +140,7 @@ public final class BugReportScreen extends VeloWindow {
 
 		int rowY = contentBottom() - 58;
 		hits.add(VeloUi.pill(context, x, rowY, 150, 16, includeLogs ? "Log & crash report: on" : "Log & crash report: off",
-				includeLogs ? 1 : 0, mouseX, mouseY, () -> includeLogs = !includeLogs));
+				includeLogs ? 4 : 0, mouseX, mouseY, () -> includeLogs = !includeLogs));
 		hits.add(VeloUi.pill(context, x + 156, rowY, 110, 16, showDetails ? "Hide details" : "What gets sent", 0, mouseX, mouseY,
 				() -> showDetails = !showDetails));
 		if (crashFile == null) {
@@ -138,7 +148,7 @@ public final class BugReportScreen extends VeloWindow {
 			String spikeLabel = SpikeRecorder.busy() ? (SpikeRecorder.secondsLeft() >= 0 ? "Recording... " + SpikeRecorder.secondsLeft() + " s" : "Analysing...")
 					: spikes != null ? (attachSpikes ? "Lag spikes: attached (" + spikes.spikes() + ")" : "Lag spikes: not attached")
 					: "Record lag spikes (60 s)";
-			hits.add(VeloUi.pill(context, x + 272, rowY, Math.min(w - 272, 160), 16, spikeLabel, spikes != null && attachSpikes ? 1 : 0, mouseX, mouseY, () -> {
+			hits.add(VeloUi.pill(context, x + 272, rowY, Math.min(w - 272, 160), 16, spikeLabel, spikes != null && attachSpikes ? 4 : 0, mouseX, mouseY, () -> {
 				if (SpikeRecorder.busy()) {
 					return;
 				}
@@ -254,6 +264,9 @@ public final class BugReportScreen extends VeloWindow {
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		if (System.currentTimeMillis() < clicksFrom) {
+			return true;
+		}
 		for (VeloUi.Hit hit : List.copyOf(hits)) {
 			if (hit.contains(click.x(), click.y())) {
 				hit.action().run();

@@ -38,6 +38,7 @@ final class VideoOptions {
 	static void setCloudRange(int v) { o().getCloudRenderDistance().setValue(v); }
 	static void setVignette(boolean v) { }
 	static void setTextureFilteringOff() { }
+	static void save() { net.minecraft.client.MinecraftClient.getInstance().options.write(); }
 	static int currentFps() { return net.minecraft.client.MinecraftClient.getInstance().getCurrentFps(); }
 	*///?} else if <26.1 {
 	private static net.minecraft.client.option.GameOptions o() {
@@ -57,6 +58,7 @@ final class VideoOptions {
 	static void setCloudRange(int v) { o().getCloudRenderDistance().setValue(v); }
 	static void setVignette(boolean v) { o().getVignette().setValue(v); }
 	static void setTextureFilteringOff() { o().getTextureFiltering().setValue(net.minecraft.client.option.TextureFilteringMode.NONE); }
+	static void save() { o().write(); }
 	static int currentFps() { return net.minecraft.client.MinecraftClient.getInstance().getCurrentFps(); }
 	//?} else {
 	/*private static net.minecraft.client.Options o() {
@@ -76,14 +78,28 @@ final class VideoOptions {
 	static void setCloudRange(int v) { o().cloudRange().set(v); }
 	static void setVignette(boolean v) { o().vignette().set(v); }
 	static void setTextureFilteringOff() { o().textureFiltering().set(net.minecraft.client.TextureFilteringMethod.NONE); }
+	static void save() { o().save(); }
 	static int currentFps() { return net.minecraft.client.Minecraft.getInstance().getFps(); }
 	*///?}
 
-	/** Only 26.2 has a selectable graphics API (OpenGL / Vulkan); elsewhere this reports "Default" and ignores changes. */
-	static String graphicsBackend() {
-		//? if <26.2 {
-		return "Default";
+	/**
+	 * 26.2+ has the game's own selectable graphics API; 1.21.11 has Velo's Vulkan renderer (automatic, or OpenGL for
+	 * good); elsewhere this reports "Default" and ignores changes.
+	 */
+	static java.util.List<String> graphicsBackends() {
+		//? if >=1.21.11 && <26.1 {
+		return java.util.List.of("Vulkan (auto)", "OpenGL");
 		//?} else {
+		/*return java.util.List.of("Default", "OpenGL", "Vulkan");
+		*///?}
+	}
+
+	static String graphicsBackend() {
+		//? if >=1.21.11 && <26.1 {
+		return net.veloclient.velo.client.util.RendererChoice.openGlChosen() ? "OpenGL" : "Vulkan (auto)";
+		//?} else if <26.2 {
+		/*return "Default";
+		*///?} else {
 		/*return switch (o().preferredGraphicsBackend().get()) {
 			case OPENGL -> "OpenGL";
 			case VULKAN -> "Vulkan";
@@ -93,7 +109,11 @@ final class VideoOptions {
 	}
 
 	static void setGraphicsBackend(String label) {
-		//? if >=26.2 {
+		//? if >=1.21.11 && <26.1 {
+		if (!label.equals(graphicsBackend())) {
+			net.veloclient.velo.client.util.RendererChoice.choose(label.equals("OpenGL"));
+		}
+		//?} else if >=26.2 {
 		/*o().preferredGraphicsBackend().set(switch (label) {
 			case "OpenGL" -> net.minecraft.client.PreferredGraphicsApi.OPENGL;
 			case "Vulkan" -> net.minecraft.client.PreferredGraphicsApi.VULKAN;
@@ -104,9 +124,11 @@ final class VideoOptions {
 	}
 
 	static boolean hasGraphicsBackendChoice() {
-		//? if <26.2 {
-		return false;
-		//?} else {
+		//? if >=1.21.11 && <26.1 {
+		return net.veloclient.velo.client.util.RendererChoice.available();
+		//?} else if <26.2 {
+		/*return false;
+		*///?} else {
 		/*return true;
 		*///?}
 	}

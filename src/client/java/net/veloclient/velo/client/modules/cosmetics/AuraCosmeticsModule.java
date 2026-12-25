@@ -27,6 +27,16 @@ public final class AuraCosmeticsModule extends AbstractModule implements Configu
 		instance = this;
 	}
 
+	/** You equipped aura (Locker, launcher): "Show Mine" back on so equipped means visible; true if it was off. */
+	public static boolean showMineAgain() {
+		var m = instance;
+		if (m == null || m.showMine) {
+			return false;
+		}
+		m.showMine = true;
+		return true;
+	}
+
 	/** Whether the aura on this player is drawn ({@code mine}: the local player). */
 	public static boolean shows(boolean mine) {
 		AuraCosmeticsModule m = instance;

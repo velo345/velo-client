@@ -1,0 +1,24 @@
+{
+	"id": "salamander",
+	"name": "Nixie the Salamander",
+	"kind": "walk",
+	"gait": "crawl",
+	"scale": 0.6,
+	"leg": 2,
+	"stride": 30,
+	"wag": 10,
+	"nod": 10,
+	"accent": "#ff7f92",
+	"follow": [
+		15,
+		0,
+		-16
+	],
+	"perch": [
+		6.8,
+		24,
+		-0.4
+	],
+	"price": 2400,
+	"description": "A smiling pond salamander with coral frills and a paddle tail. Wiggles along after you and drapes itself over your shoulder."
+}

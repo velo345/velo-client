@@ -27,7 +27,7 @@ public abstract class SeamlessReloadMixin {
 	@Unique
 	private float velo$progress;
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*@Shadow @Final private java.util.function.Consumer<java.util.Optional<Throwable>> exceptionHandler;
 
 	// Minecraft 1.21.1 finishes the reload inside render() (1.21.2 and later do it in tick()) - and this mixin cancels render(),
@@ -54,7 +54,7 @@ public abstract class SeamlessReloadMixin {
 		if (!reloading) {
 			if (net.veloclient.velo.client.modules.qol.VeloLoadingScreenModule.active()) {
 				ci.cancel();
-				//? if <1.21.2 {
+				//? if <1.21.5 {
 				/*velo$completeReload();
 				*///?}
 				float doneFor = reloadCompleteTime > -1L ? (net.minecraft.util.Util.getMeasuringTimeMs() - reloadCompleteTime) / 1000f : -1f;
@@ -81,7 +81,7 @@ public abstract class SeamlessReloadMixin {
 		if (reloadStartTime == -1L) {
 			reloadStartTime = net.minecraft.util.Util.getMeasuringTimeMs() - 1000L; // no grace period
 		}
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*velo$completeReload();
 		*///?}
 		if (reloadCompleteTime > -1L) {

@@ -1150,6 +1150,22 @@
 	-fx-font-weight: bold;
 }
 
+.button.signin-switch, .button.signin-switch:hover, .button.signin-switch:pressed, .button.signin-switch:focused {
+	-fx-background-color: transparent;
+	-fx-border-color: transparent;
+	-fx-border-width: 0;
+	-fx-effect: null;
+	-fx-text-fill: derive(-velo-text, -35%);
+	-fx-font-size: 12px;
+	-fx-padding: 2 6 2 6;
+	-fx-cursor: hand;
+}
+
+.button.signin-switch:hover {
+	-fx-text-fill: -velo-text;
+	-fx-underline: true;
+}
+
 /* ---- Profile workspace: pack tabs ---- */
 
 .pack-toolbar {
@@ -5352,3 +5368,84 @@
 	-fx-faint-focus-color: transparent;
 }
 .home-mods:hover { -fx-background-color: rgba(255, 255, 255, 0.12); }
+
+/* ---- Profile settings window (Rust launcher) ---- */
+.ps-sidebar { -fx-background-color: #100e12; -fx-border-color: transparent rgba(255,255,255,0.07) transparent transparent; -fx-background-radius: 18 0 0 18; }
+.ps-name { -fx-font-family: "Geist SemiBold"; -fx-font-size: 14.5px; -fx-text-fill: #ffffff; }
+.ps-nav {
+	-fx-background-color: transparent; -fx-border-color: transparent; -fx-alignment: center-left;
+	-fx-background-radius: 10; -fx-border-radius: 10; -fx-padding: 10 12 10 12;
+	-fx-font-family: "Geist Medium"; -fx-font-size: 13.5px; -fx-text-fill: #b9b5bd; -fx-effect: null;
+}
+.ps-nav:hover { -fx-background-color: rgba(255,255,255,0.05); -fx-border-color: transparent; -fx-text-fill: #ffffff; }
+.ps-nav-on, .ps-nav-on:hover { -fx-background-color: rgba(255,255,255,0.10); -fx-text-fill: #ffffff; -fx-font-family: "Geist SemiBold"; }
+.ps-nav-on .svg-path { -fx-stroke: #ffffff; }
+.ps-nav-danger, .ps-nav-danger:hover { -fx-text-fill: #ff6b70; }
+.ps-nav-danger:hover { -fx-background-color: rgba(255,90,95,0.12); }
+.ps-row { -fx-padding: 11 12 11 12; -fx-background-radius: 12; }
+.ps-row-open { -fx-cursor: hand; }
+.ps-row-open:hover { -fx-background-color: rgba(255,255,255,0.05); }
+.ps-icon { -fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 10; -fx-min-width: 38; -fx-min-height: 38; -fx-max-width: 38; -fx-max-height: 38; }
+.ps-label { -fx-font-family: "Geist SemiBold"; -fx-font-size: 13.5px; -fx-text-fill: #ffffff; }
+.ps-hint { -fx-font-size: 12.5px; -fx-text-fill: rgba(236,236,242,0.55); }
+.ps-tile {
+	-fx-background-color: rgba(255,255,255,0.045); -fx-border-color: rgba(255,255,255,0.07); -fx-background-radius: 14; -fx-border-radius: 14;
+	-fx-padding: 16 6 14 6; -fx-font-size: 12.5px; -fx-text-fill: #e4e4e8; -fx-effect: null; -fx-cursor: hand;
+}
+.ps-tile:hover { -fx-background-color: rgba(255,255,255,0.10); -fx-border-color: rgba(255,255,255,0.18); -fx-text-fill: #ffffff; }
+
+/* ---- Installed mods / packs as cards, and the list / grid switch (Rust launcher) ---- */
+.mod-card { -fx-background-color: rgba(255,255,255,0.045); -fx-border-color: rgba(255,255,255,0.07); -fx-background-radius: 14; -fx-border-radius: 14; -fx-padding: 11 12 8 12; }
+.mod-card:hover { -fx-background-color: rgba(255,255,255,0.075); -fx-border-color: rgba(255,255,255,0.16); }
+.mod-card.mod-row-selected, .mod-card.mod-row-selected:hover { -fx-background-color: rgba(90,169,255,0.12); -fx-border-color: rgba(90,169,255,0.45); }
+.view-switch { -fx-background-color: rgba(255,255,255,0.05); -fx-background-radius: 11; -fx-border-color: rgba(255,255,255,0.08); -fx-border-radius: 11; -fx-padding: 3; }
+.view-button { -fx-background-color: transparent; -fx-border-color: transparent; -fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 0; -fx-min-width: 32; -fx-pref-width: 32; -fx-min-height: 30; -fx-pref-height: 30; -fx-effect: null; -fx-cursor: hand; }
+.view-button:hover { -fx-background-color: rgba(255,255,255,0.08); -fx-border-color: transparent; }
+.view-on, .view-on:hover { -fx-background-color: rgba(255,255,255,0.16); }
+.mod-card-title { -fx-font-family: "Geist SemiBold"; -fx-font-size: 14px; -fx-text-fill: #ffffff; }
+.mod-card-text { -fx-font-size: 12px; -fx-text-fill: rgba(236,236,242,0.68); }
+.mod-stat { -fx-font-size: 11.5px; -fx-text-fill: rgba(236,236,242,0.55); }
+.mod-tag { -fx-font-size: 11px; -fx-text-fill: rgba(236,236,242,0.75); -fx-background-color: rgba(255,255,255,0.07); -fx-background-radius: 6; -fx-padding: 2 7 2 7; }
+.mod-card .select-check { -fx-padding: 0 0 0 2; }
+.mod-card .check-box.select-check .box { -fx-background-color: #151317; }
+.mod-card .check-box.select-check:selected .box { -fx-background-color: #5aa9ff; }
+
+/* ---- Schematics (Rust launcher) ---- */
+.schem-picture { -fx-background-color: rgba(0,0,0,0.28); -fx-background-radius: 10; }
+.segment { -fx-background-color: transparent; -fx-border-color: transparent; -fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 6 14 6 14; -fx-font-size: 12.5px; -fx-text-fill: rgba(236,236,242,0.7); -fx-effect: null; -fx-cursor: hand; }
+.segment:hover { -fx-background-color: rgba(255,255,255,0.08); -fx-border-color: transparent; -fx-text-fill: #ffffff; }
+.segment-on, .segment-on:hover { -fx-background-color: rgba(255,255,255,0.16); -fx-text-fill: #ffffff; }
+.update-bar-button:hover, .button.update-bar-button:hover { -fx-background-color: #ffc66b; -fx-border-color: transparent; -fx-text-fill: #241304; }
+.update-bar-button:pressed { -fx-background-color: #f2a83a; }
+.profile-bar { -fx-background-color: rgba(255,255,255,0.055); -fx-border-color: rgba(255,255,255,0.10); -fx-background-radius: 16; -fx-border-radius: 16; -fx-padding: 7 8 7 8; }
+.tab-pill .snav { -fx-background-color: transparent; -fx-border-color: transparent; -fx-background-radius: 9; -fx-padding: 0 13 0 13; -fx-min-height: 32; -fx-pref-height: 32; -fx-font-family: "Geist Medium"; -fx-font-size: 13px; -fx-text-fill: rgba(236,236,242,0.72); }
+.tab-pill .snav:hover { -fx-background-color: rgba(255,255,255,0.07); -fx-text-fill: #ffffff; }
+.tab-pill .snav-active, .tab-pill .snav-active:hover { -fx-background-color: #f4efee; -fx-text-fill: #0c0a0a; }
+.tab-pill .snav-active .snav-count { -fx-text-fill: rgba(12,10,10,0.6); }
+/* ---- the installed list: separate quiet rows, check box only when wanted ---- */
+.mod-list .mod-row { -fx-background-color: rgba(255,255,255,0.035); -fx-border-color: transparent; -fx-border-width: 1; -fx-background-radius: 11; -fx-border-radius: 11; -fx-padding: 8 12 8 10; }
+.mod-list .mod-row:hover { -fx-background-color: rgba(255,255,255,0.07); -fx-border-color: rgba(255,255,255,0.10); }
+.mod-list .mod-row.mod-row-selected, .mod-list .mod-row.mod-row-selected:hover { -fx-background-color: rgba(90,169,255,0.12); -fx-border-color: rgba(90,169,255,0.45); }
+/* ---- a project's page ---- */
+.md-title { -fx-font-family: "Geist"; -fx-font-weight: bold; -fx-font-size: 22px; -fx-text-fill: #ffffff; }
+.md-h1 { -fx-font-family: "Geist"; -fx-font-weight: bold; -fx-font-size: 17px; -fx-text-fill: #ffffff; -fx-padding: 8 0 0 0; }
+.md-h2 { -fx-font-family: "Geist SemiBold"; -fx-font-size: 14px; -fx-text-fill: #ffffff; -fx-padding: 4 0 0 0; }
+.md-text { -fx-font-size: 13px; -fx-text-fill: rgba(236,236,242,0.78); }
+.md-bullet { -fx-padding: 0 0 0 8; }
+.md-quote { -fx-font-size: 13px; -fx-text-fill: rgba(236,236,242,0.72); -fx-border-color: transparent transparent transparent rgba(255,255,255,0.22); -fx-border-width: 0 0 0 3; -fx-padding: 2 0 2 10; }
+.md-code { -fx-font-family: "Geist Mono Medium"; -fx-font-size: 12px; -fx-text-fill: #d9d6dc; -fx-background-color: rgba(0,0,0,0.32); -fx-background-radius: 8; -fx-padding: 8 10 8 10; }
+.md-rule { -fx-background-color: rgba(255,255,255,0.10); -fx-min-height: 1; -fx-pref-height: 1; -fx-max-height: 1; }
+.version-dot { -fx-min-width: 28; -fx-min-height: 28; -fx-max-width: 28; -fx-max-height: 28; -fx-background-radius: 99; -fx-font-family: "Geist SemiBold"; -fx-font-size: 12px; }
+.version-dot-release { -fx-background-color: rgba(61,220,151,0.16); -fx-text-fill: #7dd3a0; }
+.version-dot-beta { -fx-background-color: rgba(255,179,71,0.16); -fx-text-fill: #ffb347; }
+.version-dot-alpha { -fx-background-color: rgba(255,90,95,0.16); -fx-text-fill: #ff8a8a; }
+.mod-list .mod-row .row-remove, .mod-card .row-remove { -fx-opacity: 1; }
+.update-icon, .button.update-icon { -fx-padding: 0; -fx-min-width: 30; -fx-pref-width: 30; -fx-min-height: 30; -fx-pref-height: 30; -fx-background-radius: 9; -fx-border-radius: 9; }
+.mod-card .icon-button.row-remove { -fx-min-width: 30; -fx-pref-width: 30; -fx-min-height: 30; -fx-pref-height: 30; }
+/* ---- Dropdowns, everywhere: the closed box shows only its text, rows fill the list, no red ring ---- */
+.combo-box .list-cell, .combo-box .list-cell:filled:hover, .combo-box .list-cell:filled:selected, .combo-box:hover .list-cell { -fx-background-color: transparent; -fx-text-fill: #ffffff; -fx-padding: 6 8 6 10; }
+.combo-box:showing, .combo-box:focused, .combo-box-base:showing, .combo-box-base:focused, .dialog-pane.velo-dialog .combo-box:focused { -fx-border-color: rgba(255,255,255,0.28); }
+.combo-box:showing .arrow { -fx-background-color: #ffffff; }
+.combo-box-popup .list-view .list-cell { -fx-padding: 8 12 8 12; -fx-background-radius: 8; -fx-background-insets: 0; }
+.combo-box-popup .list-view .list-cell:filled:hover { -fx-background-color: rgba(255,255,255,0.09); }
+.combo-box-popup .list-view .list-cell:filled:selected, .combo-box-popup .list-view .list-cell:filled:selected:hover { -fx-background-color: rgba(255,255,255,0.16); -fx-text-fill: #ffffff; }

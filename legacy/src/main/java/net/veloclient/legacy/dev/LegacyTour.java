@@ -39,10 +39,27 @@ public final class LegacyTour {
 	}
 
 	private static void tick(Minecraft mc) {
+		if (Boolean.getBoolean("velo.legacyTourClips")) {
+			ClipTour.tick(mc);
+			return;
+		}
+		if (Boolean.getBoolean("velo.legacyTourMap")) {
+			MapTour.tick(mc);
+			return;
+		}
+		if (Boolean.getBoolean("velo.legacyTourSocial")) {
+			SocialTour.tick(mc);
+			return;
+		}
+		if (Boolean.getBoolean("velo.legacyTourMenu")) {
+			MenuTour.tick(mc);
+			return;
+		}
 		if (!started) {
 			if (mc.screen instanceof TitleScreen) {
 				started = true;
-				mc.startGame("velotour", "velotour", new WorldSettings(4242L, WorldSettings.GameMode.CREATIVE, false, false, WorldGeneratorType.FLAT));
+				mc.startGame("velotour", "velotour", new WorldSettings(4242L, WorldSettings.GameMode.CREATIVE, false, false,
+						LegacyBench.enabled() ? WorldGeneratorType.DEFAULT : WorldGeneratorType.FLAT));
 			}
 			return;
 		}
@@ -50,6 +67,14 @@ public final class LegacyTour {
 			return;
 		}
 		ticks++;
+		if (LegacyBench.enabled()) {
+			LegacyBench.tick(mc, ticks);
+			return;
+		}
+		if (Boolean.getBoolean("velo.legacyTourHud")) {
+			hud(mc);
+			return;
+		}
 		if (ticks == 60) {
 			mc.options.perspective = 1;
 			mc.player.yaw = 0;
@@ -106,7 +131,37 @@ public final class LegacyTour {
 		}
 	}
 
-	private static void shot(Minecraft mc, String name) {
+	/** -Dvelo.legacyTourHud=true: the HUD on its own, with cards, and in the editor. */
+	private static void hud(Minecraft mc) {
+		var found = (java.util.function.Function<String, net.veloclient.legacy.feature.LegacyModule>) net.veloclient.legacy.feature.Modules::find;
+		if (ticks == 20) {
+			for (String id : new String[] {"hud-style", "fps-counter", "ping-display", "coordinates", "clock", "keystrokes", "armor-durability",
+					"memory-monitor", "arrow-counter", "direction-hud", "combo-counter"}) {
+				found.apply(id).setEnabled(true);
+			}
+			mc.player.inventory.armor[3] = new net.minecraft.item.ItemStack(net.minecraft.item.Items.DIAMOND_HELMET);
+			mc.player.inventory.armor[2] = new net.minecraft.item.ItemStack(net.minecraft.item.Items.IRON_CHESTPLATE);
+		}
+		if (ticks == 80) {
+			shot(mc, "hud-single");
+			net.veloclient.legacy.feature.HudCards.join(found.apply("fps-counter"), found.apply("ping-display"), false, false);
+			net.veloclient.legacy.feature.HudCards.join(found.apply("fps-counter"), found.apply("coordinates"), false, false);
+			net.veloclient.legacy.feature.HudCards.join(found.apply("clock"), found.apply("combo-counter"), true, false);
+		}
+		if (ticks == 140) {
+			shot(mc, "hud-cards");
+			mc.openScreen(new net.veloclient.legacy.menu.DrawerScreen());
+		}
+		if (ticks == 200) {
+			shot(mc, "hud-editor");
+		}
+		if (ticks == 210) {
+			VeloLegacy.LOGGER.info("Velo tour done");
+			mc.stop();
+		}
+	}
+
+	static void shot(Minecraft mc, String name) {
 		Screenshot.take(mc.gameDir, "velo-tour-" + name + ".png", mc.width, mc.height, mc.getRenderTarget());
 		VeloLegacy.LOGGER.info("Velo tour screenshot {}", name);
 	}

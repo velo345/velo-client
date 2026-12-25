@@ -5,10 +5,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 //?} else if >=26.2 {
-/*import org.spongepowered.asm.mixin.Final;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+/*import org.spongepowered.asm.mixin.injection.At;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 *///?}
 
 /**
@@ -31,14 +29,10 @@ public abstract class TurboSodiumFlatMovingMixin {
 /*@Mixin(value = net.caffeinemc.mods.sodium.client.render.frapi.render.NonTerrainBlockRenderContext.class, remap = false)
 public abstract class TurboSodiumFlatMovingMixin {
 
-	@Shadow
-	@Final
-	private boolean allowAO;
-
-	@Redirect(method = "processQuad", at = @At(value = "FIELD",
+	@ModifyExpressionValue(method = "processQuad", at = @At(value = "FIELD",
 			target = "Lnet/caffeinemc/mods/sodium/client/render/frapi/render/NonTerrainBlockRenderContext;allowAO:Z"), require = 0)
-	private boolean velo$flatWhileMoving(net.caffeinemc.mods.sodium.client.render.frapi.render.NonTerrainBlockRenderContext self) {
-		return allowAO && !net.veloclient.velo.client.modules.performance.AntiFarmLagModule.flatMovingBlocks;
+	private boolean velo$flatWhileMoving(boolean original) {
+		return original && !net.veloclient.velo.client.modules.performance.AntiFarmLagModule.flatMovingBlocks;
 	}
 }
 *///?} else {

@@ -7,7 +7,7 @@ For each emote: its animation (Meshy clips retargeted by import_emotes.py, or ha
 sources are cross-faded into one), put on the beat of its music (music_sync.py) - the music's loop is cut from the
 track and written as a sound - then its effect track, and out go
 
-    src/client/resources/assets/velo-client/emotes/<id>.vemote.json      (+ emotes.json, the bundled list)
+    server/cosmetics-seed/assets/emotes/<id>.vemote.json (remote asset; + emotes.json in the jar, the bundled list)
     src/client/resources/assets/velo-client/sounds/emote/music/<id>.ogg  (+ sounds.json entries; an .mp3 for the website)
     server/cosmetics-seed/emotes/<id>.vemote.json + the Store items in seed.json (rev bumped when the file changed)
 
@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import author_dances  # noqa: E402
 import author_emotes  # noqa: E402
+import author_moves  # noqa: E402
 import dance_kit  # noqa: E402
 import emote_specs  # noqa: E402
 
@@ -39,14 +40,20 @@ RELEASED |= {"gangnam_style", "macarena", "hiphop_groove", "chicken_dance", "twe
 # 2026-11-30
 RELEASED |= {"freestyle", "swing_dance", "loser", "pushups"}
 RELEASED |= {"snow_angel", "shiver"}
+# 2026-12-06: hand-keyed moves with elbows and knees (author_moves.py)
+RELEASED |= set(author_moves.MOVES)
+# and the owner's Blockbench dances (import_bbmodel.py)
+RELEASED |= {e["id"] for e in emote_specs.EMOTES if e["src"][0][0] == "bb"}
 emote_specs.EMOTES = [e for e in emote_specs.EMOTES if e["id"] in RELEASED]
+import import_bbmodel  # noqa: E402
 import import_emotes as ie  # noqa: E402
 import make_sounds  # noqa: E402
 import music_sync as ms  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-OUT = ROOT / "src/client/resources/assets/velo-client/emotes"
+OUT = ROOT / "src/client/resources/assets/velo-client/emotes"  # emotes.json only (the bundled list)
+REMOTE = ROOT / "server/cosmetics-seed/assets/emotes"  # remote asset (tools/assets/remote_assets.py): published to the server, not the jar
 MUSIC_OUT = ROOT / "src/client/resources/assets/velo-client/sounds/emote/music"
 WEB_MUSIC = ROOT / "velo-site/assets/emotes/music"  # the website's Store plays it next to the 3D try-on
 SEED = ROOT / "server/cosmetics-seed"
@@ -83,6 +90,10 @@ def source_frames(src, clip_db, beat):
         return frames[a:b]
     if kind == "seq":
         return sequence([source_frames(("mixamo", name), clip_db, beat) for name in src[1]])
+    if kind == "bb":
+        return import_bbmodel.frames(src[1], ie.euler_continuous)[0]
+    if kind == "move":
+        return author_moves.MOVES[src[1]](beat or 0.5).render(FPS, ie.euler_continuous)
     if kind == "dance":
         return dance_kit.render(author_dances.DANCES[src[1]](), FPS, ie.euler_continuous)
     fn, duration = author_emotes.AUTHORED[src[1]](beat or 0.45)
@@ -313,13 +324,13 @@ def build(spec, clip_db):
     raw_frames = frames
     beats = None
     remap = None
-    authored = all(s[0] in ("authored", "dance") for s in spec["src"])
+    authored = all(s[0] in ("authored", "dance", "move", "bb") for s in spec["src"])
     if loop and beat and not authored:
         frames, beats, remap = ms.sync_loop(frames, FPS, beat)
     elif loop:
         frames = ms.loop_seam(frames, FPS) if not authored else frames
         if beat:
-            beats = int(round((len(frames) - 1) / FPS / beat))
+            beats = spec.get("beats") or int(round((len(frames) - 1) / FPS / beat))
     if spec.get("pad"):
         frames = frames + [frames[-1]] * int(spec["pad"] * FPS)
     n = len(frames)
@@ -363,7 +374,8 @@ def main():
             continue
         data = build(spec, clip_db)
         text = json.dumps(data, separators=(",", ":"))
-        (OUT / f"{spec['id']}.vemote.json").write_text(text)
+        REMOTE.mkdir(parents=True, exist_ok=True)
+        (REMOTE / f"{spec['id']}.vemote.json").write_text(text)
         (SEED / "emotes" / f"{spec['id']}.vemote.json").write_text(text)
         built[spec["id"]] = hashlib.sha256(text.encode()).hexdigest()
         print(f"{spec['id']:15s} {len(data['frames']):4d} frames {data['fps']:7.3f} fps  {'loop' if data['loop'] else '    '} "

@@ -89,18 +89,6 @@ public final class VeloStoreItemTile extends ClickableWidget {
 		StoreCard.info(context, textRenderer, x, y, w, h, lift, "Cloak", accent, item.name(), owned ? "Owned" : null, item.priceCoins());
 	}
 
-	private static String trimToWidth(String text, int maxWidth) {
-		var renderer = MinecraftClient.getInstance().textRenderer;
-		if (renderer.getWidth(text) <= maxWidth) {
-			return text;
-		}
-		String trimmed = text;
-		while (trimmed.length() > 1 && renderer.getWidth(trimmed + "..") > maxWidth) {
-			trimmed = trimmed.substring(0, trimmed.length() - 1);
-		}
-		return trimmed + "..";
-	}
-
 	@Override
 	protected void appendClickableNarrations(NarrationMessageBuilder builder) {
 		builder.put(NarrationPart.TITLE, getMessage());

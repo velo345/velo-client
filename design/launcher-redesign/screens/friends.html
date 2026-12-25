@@ -1,0 +1,150 @@
+<section class="screen" id="s-friends" data-title="Friends">
+<template class="bar"><label class="in" id="friends-find" style="width:300px"><span data-i="search" style="display:flex"></span><input maxlength="24" placeholder="Search or add a friend" aria-label="Search or add a friend" spellcheck="false"></label><span class="sp"></span><button class="btn g" id="friends-status" title="Change your status"></button></template>
+<style>
+#s-friends{overflow:hidden}
+#s-friends .stage{position:relative;height:292px;border-radius:12px;overflow:hidden;user-select:none}
+#s-friends .stage>canvas{position:absolute;left:0;top:-215px;width:1012px;height:632px}
+#s-friends .floor{position:absolute;left:0;right:0;bottom:0;height:64px;padding:0 14px 0 16px;border-top:4px solid;transition:background .5s,border-color .5s}
+#s-friends .floor .btn:not(.play),#s-friends .floor .ib{background:#0000004d;color:var(--text)}#s-friends .floor .btn:hover,#s-friends .floor .ib:hover{background:#00000080}
+#s-friends .floor .btn img{width:22px;height:22px;border-radius:4px}#s-friends .floor .ib{width:36px;height:36px}
+#s-friends .floor .play{width:196px;height:40px;font-size:15px;border-radius:8px}
+#s-friends #fr-mic.off{background:var(--text);color:#141114}
+#s-friends .lay{position:absolute;inset:0;pointer-events:none}
+#s-friends .wk,#s-friends .gap{padding:0;position:absolute;top:0;width:150px;height:240px;margin-left:-75px}
+#s-friends .wk{pointer-events:auto}#s-friends .wk.mv{z-index:-1;pointer-events:none}#s-friends .lay{z-index:1}
+#s-friends .wk .p3{position:absolute;left:25px;top:36px;width:100px;height:194px}
+#s-friends .wk .sh{position:absolute;left:29px;top:226px;width:92px;height:7px;background:#0007}
+#s-friends .tag{position:absolute;left:50%;top:6px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:6px;background:#0c0b0d;font-weight:600;white-space:nowrap}
+#s-friends .tag img{height:13px}#s-friends .tag svg.i{width:14px;height:14px}#s-friends .tag .mo{color:var(--red-ink);display:flex}
+#s-friends .tag .rm{display:grid;place-items:center;width:18px;height:18px;margin-right:-4px;border-radius:4px;color:var(--mute)}#s-friends .tag .rm:hover{background:var(--s3);color:#fff}
+#s-friends .gap{pointer-events:auto}#s-friends .gap .fig{position:absolute;left:30px;top:36px;width:90px;height:192px;color:var(--s2);transition:color .15s}#s-friends .gap .body{position:absolute;inset:0;width:100%;height:100%;fill:currentColor}
+#s-friends .gap:hover .fig{color:var(--line2)}#s-friends .gap .fig img{position:absolute;left:21px;top:0;width:48px;height:48px}
+#s-friends .gap .fig svg.i{position:absolute;left:33px;top:72px;width:24px;height:24px;color:#fff}
+#s-friends .low{display:grid;grid-template-columns:352px 1fr;gap:16px;height:400px;margin-top:16px}
+#s-friends .list{padding:8px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--s3) transparent}
+#s-friends .gh{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;font-weight:600;color:var(--mute);width:100%}#s-friends .gh img{width:18px;height:18px;border-radius:4px}#s-friends .gh .num{font-weight:400;color:var(--dim)}#s-friends .gh svg.i{width:16px;height:16px;margin:0 1px}
+#s-friends button.gh{border-radius:8px}#s-friends button.gh:hover{color:var(--text)}
+#s-friends .rw{position:relative;display:flex;align-items:center;gap:6px;height:46px;padding-right:8px;border-radius:8px}
+#s-friends .rw:hover{background:#201d21}#s-friends .rw.on{background:var(--s3)}
+#s-friends .rw .hit{display:flex;align-items:center;gap:10px;flex:1;min-width:0;height:46px;padding-left:8px;border-radius:8px}
+#s-friends .rw img,#s-friends .rw .q{width:32px;height:32px;border-radius:6px;flex:none}#s-friends .rw .q{display:grid;place-items:center;background:var(--s2);color:var(--mute)}
+#s-friends .rw .hit:focus-visible{outline-offset:-2px}#s-friends .rw b{font-weight:600}#s-friends .rw .sub{font-size:12px;color:var(--mute)}#s-friends .rw.offl img{opacity:.45}#s-friends .rw.offl b{color:var(--mute)}
+#s-friends .rw .act{display:none;gap:6px}#s-friends .rw:hover .act,#s-friends .rw:focus-within .act,#s-friends .rw .act.keep{display:flex}#s-friends .rw:hover .un,#s-friends .rw:focus-within .un{display:none}
+#s-friends .rw .act .btn{background:var(--line2)}#s-friends .rw .act .btn:hover{background:#4a444d}#s-friends .rw .act .btn.w{background:var(--text)}#s-friends .rw .act .ib{width:30px;height:30px}
+#s-friends .un{min-width:20px;height:20px;padding:0 6px;border-radius:5px;background:var(--red);color:#fff;font-weight:600;font-size:12px;line-height:20px;text-align:center}
+#s-friends .none{padding:10px 8px}#s-friends .none p{margin:2px 0 12px}
+#s-friends .chat{display:flex;flex-direction:column;min-width:0;min-height:0}
+#s-friends .top{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px 0 16px;border-bottom:1px solid var(--line);flex:none}#s-friends .top>img{width:32px;height:32px;border-radius:6px;margin-right:2px}
+#s-friends .msgs{flex:1;overflow:auto;padding:12px 16px 4px;scrollbar-width:thin;scrollbar-color:var(--s3) transparent;user-select:text}
+#s-friends .m{position:relative;padding-left:42px;min-height:20px;margin-bottom:3px;overflow-wrap:anywhere}#s-friends .m.h{margin-top:10px}#s-friends .m.h:first-child{margin-top:0}
+#s-friends .m>img{position:absolute;left:0;top:2px;width:32px;height:32px;border-radius:6px}#s-friends .m b{font-weight:600}#s-friends .m .at{font-size:12px;color:var(--dim);margin-left:8px}
+#s-friends .sys{color:var(--mute);padding-left:42px;margin:8px 0}
+#s-friends .em{display:flex;width:348px;margin:6px 0 4px;border-radius:10px;overflow:hidden;background:var(--s2)}
+#s-friends .em.srv{display:block}#s-friends .em.srv .pic{height:78px;background-size:cover;background-position:center 45%}#s-friends .em .ft{display:flex;align-items:center;gap:10px;height:52px;padding:0 10px}#s-friends .em .ft img{width:32px;height:32px;border-radius:6px}
+#s-friends .em.clo>img{width:85px;height:136px;object-fit:cover}#s-friends .em.clo .tx{display:flex;flex-direction:column;padding:14px}#s-friends .em.clo .tx b{font-size:15px}
+#s-friends .em.shot{display:block;padding:0;width:236px;height:124px}#s-friends .em.shot img{width:100%;height:100%;object-fit:cover;transition:transform .4s var(--ease)}#s-friends .em.shot:hover img{transform:scale(1.03)}
+#s-friends .em .btn{background:var(--line2)}#s-friends .em .btn:hover{background:#4a444d}
+#s-friends .ty{display:inline-flex;gap:4px;height:20px;align-items:center}#s-friends .ty i{width:5px;height:5px;background:var(--mute);animation:frty .9s steps(2,jump-none) infinite}#s-friends .ty i:nth-child(2){animation-delay:.15s}#s-friends .ty i:nth-child(3){animation-delay:.3s}
+@keyframes frty{0%,100%{transform:none}50%{transform:translateY(-4px)}}
+#s-friends form{display:flex;gap:8px;padding:8px 12px 12px;flex:none}#s-friends form .in{flex:1;background:var(--s2)}#s-friends form .ib{width:36px;height:36px;background:var(--s2)}#s-friends form .ib:hover{background:var(--s3)}#s-friends form .btn:disabled{color:var(--dim);cursor:default;background:var(--s2)}
+</style>
+<div class="stage" data-in><canvas></canvas><div class="lay" id="fr-gaps"></div><div class="lay" id="fr-walk"></div>
+ <div class="floor r"><span class="c"><b style="font-weight:600;font-size:14px" id="fr-n"></b><span style="font-size:12px;color:#d6cccf" id="fr-room"></span></span><span class="sp"></span>
+ <button class="ib" id="fr-more" title="Party options" aria-label="Party options" data-i="more"></button><button class="btn" id="fr-mic" aria-pressed="false"></button><button class="btn" id="fr-srv" title="Choose where to play"></button><span id="fr-play"></span></div></div>
+<div class="low"><div class="card list" id="fr-list" data-in></div>
+ <div class="card chat" data-in><div class="top" id="fr-top"></div><div class="msgs" id="fr-msgs" aria-live="polite"></div>
+ <form id="fr-form"><button type="button" class="ib" id="fr-add" title="Share something" aria-label="Share something" data-i="plus"></button><label class="in"><input id="fr-in" maxlength="256" autocomplete="off"></label><button class="btn" id="fr-send" disabled>Send</button></form></div></div>
+<script>Velo.screen('friends',{init(root){
+const V=Velo,{$,$$,icon,data,anim,toast,menu}=V,S=V.state,F=data.friends,me=this,wait=ms=>new Promise(r=>setTimeout(r,ms));
+const fr=n=>F.find(f=>f.name===n),sv=id=>data.servers.find(s=>s.id===id),esc=s=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`),head=h=>`<img class="px" data-a="head_${h}" alt="">`;
+const now=()=>new Date().toTimeString().slice(0,5),MICOFF=icon('mic').replace('</svg>','<path d="M4 4l16 16"/></svg>');
+/* ---- stage ---- */
+const FL={crimson:['#1c0a12','#4d1822'],night:['#090f22','#1f3d70'],verdant:['#061a16','#16604b'],end:['#130920','#4a2877'],ember:['#1f0a05','#7a3010'],frost:['#1d2c3d','#567388']};
+const bg=V.scene($('.stage>canvas',root),S.profile.world,{animate:true}),floor=$('.floor',root);
+const paintWorld=p=>{bg.set(p.world);floor.style.background=FL[p.world][0];floor.style.borderColor=FL[p.world][1]};V.on('profile',paintWorld);paintWorld(S.profile);
+const X=[146,326,506,686,866],REST=[26,16,-14,-16,-26],FILL=[1,3,0,4],party={},pend={};let muted=false,dest='luckysmp',pick='Mossbeard',open=false,q='',status='Online';
+const gaps=$('#fr-gaps'),lane=$('#fr-walk'),inParty=n=>Object.values(party).some(p=>p.name===n),isPend=n=>Object.values(pend).some(p=>p.name===n);
+const figure=(i,name,skin,look)=>{const w=document.createElement('div');w.className='wk';w.style.left=X[i]+'px';w.innerHTML=`<i class="sh"></i><div class="p3"></div><div class="tag"></div>`;lane.append(w);const el=$('.p3',w),pl=V.player(el,{skin,u:6,yaw:REST[i],...look});let x0=0;
+ if(name){el.title='Open chat';el.addEventListener('pointerdown',e=>x0=e.clientX);el.addEventListener('click',e=>{if(Math.abs(e.clientX-x0)<4)select(name)});$('.tag',w).innerHTML=`${name}<button class="rm" title="Remove from party" aria-label="Remove ${name} from party">${icon('x')}</button>`;$('.rm',w).onclick=()=>kick(name)}
+ return{name,w,el,pl,i}};
+const mine=figure(2,null,S.look.skin,S.look);const myTag=()=>{$('.tag',mine.w).innerHTML=`<img data-a="badge_velo" alt="">Velo2k${muted?`<span class="mo" title="Your mic is off">${MICOFF}</span>`:''}`};myTag();
+V.on('look',l=>mine.pl.set(l));
+const travel=(p,out)=>{const left=p.i<2,from=left?-X[p.i]-90:1102-X[p.i],ms=Math.abs(from)*3.6;p.w.classList.add('mv');p.el.classList.add('walk');p.pl.turn((left!==out)?72:-72,out?260:1);const a='translateX('+from+'px)';
+ const an=anim(p.w,out?[{transform:getComputedStyle(p.w).transform},{transform:a}]:[{transform:a},{transform:'none'}],{duration:ms,easing:'linear',fill:'both'});return an.finished.then(()=>{if(!out&&p.gone)return;p.el.classList.remove('walk');if(out)p.w.remove();else{an.cancel();p.w.classList.remove('mv');p.pl.turn(REST[p.i],420)}})};
+const free=()=>FILL.find(i=>!party[i]&&!pend[i]);
+const add=(name,i=free())=>{if(i===undefined||inParty(name))return;const f=fr(name);if(!f)return;party[i]=figure(i,name,f.head);travel(party[i],false);sync()};
+const drop=name=>{const i=Object.keys(party).find(k=>party[k].name===name);if(i===undefined)return;const p=party[i];delete party[i];p.gone=1;travel(p,true);sync()};
+const kick=name=>{drop(name);toast(`${name} left the party`,'Undo',()=>add(name))};
+const cancel=i=>{clearTimeout(pend[i].t);delete pend[i];sync()};
+const invite=(name,i=free())=>{if(inParty(name)||isPend(name))return;if(i===undefined)return toast('The party is full');pend[i]={name,t:setTimeout(()=>{delete pend[i];add(name,i);say(name,{sys:`${name} joined your party`})},1000)};sync()};
+const sync=()=>{gaps.innerHTML=FILL.filter(i=>!party[i]).map(i=>{const p=pend[i];return`<button class="gap" data-g="${i}" style="left:${X[i]}px" title="${p?'Cancel invite':'Invite a friend'}"><span class="fig"><svg class="body" viewBox="0 0 90 192"><path d="M21 0h48v46H21zM21 48h48v71H21zM0 48h19v71H0zM71 48h19v71H71zM21 121h23v71H21zM46 121h23v71H46z"/></svg>${p?head(fr(p.name).head):''}${p?'':icon('plus')}</span><span class="tag">${p?'Asking '+p.name:'Invite'}</span></button>`}).join('');
+ const n=Object.keys(party).length+1;$('#fr-n').textContent=n>1?`Party of ${n}`:'Just you';$('#fr-room').textContent=n===5?'The party is full':`Room for ${5-n} more`;list();top()};
+gaps.onclick=e=>{const b=e.target.closest('.gap');if(!b)return;const i=b.dataset.g;if(pend[i])return cancel(i);const l=F.filter(f=>f.on&&!inParty(f.name)&&!isPend(f.name));menu($('.tag',b),[...l.map(f=>({label:f.name,html:`<img class="px" data-a="head_${f.head}" alt="" width="20" style="border-radius:3px">`,on:()=>invite(f.name,i)})),...(l.length?['-']:[]),{label:'Copy party link',icon:'copy',on:copy}])};
+const copy=()=>{navigator.clipboard?.writeText('https://veloclient.com/party/velo2k').catch(()=>{});toast('Party link copied')};
+$('#fr-more').onclick=e=>{const names=Object.values(party).map(p=>p.name);menu(e.currentTarget,[{label:'Copy party link',icon:'copy',on:copy},...(names.length?['-',{label:'Leave party',icon:'x',bad:true,on:()=>{names.forEach(drop);toast('You left the party','Undo',()=>names.forEach(n=>add(n)))}}]:[])])};
+const mic=$('#fr-mic'),paintMic=()=>{mic.innerHTML=(muted?MICOFF:icon('mic'))+(muted?'Unmute':'Mute');mic.classList.toggle('off',muted);mic.setAttribute('aria-pressed',muted);mic.style.width='100px';myTag()};mic.onclick=()=>{muted=!muted;paintMic()};paintMic();
+const sb=$('#fr-srv'),paintSrv=()=>{const s=sv(dest);sb.innerHTML=`<img data-a="${s.icon}" alt="">${s.name}${icon('down')}`};paintSrv();
+sb.onclick=()=>menu(sb,data.servers.map(s=>({label:s.name,html:`<img data-a="${s.icon}" alt="" width="20" style="border-radius:3px">`,sel:s.id===dest,on:()=>{dest=s.id;paintSrv()}})));
+$('#fr-play').outerHTML=V.PLAYBTN('data-own="1" id="fr-go"');const go=$('#fr-go'),lab=()=>{if(S.run!=='load')$('.t',go).textContent=S.run==='game'?'Stop game':'Play together'};lab();
+const join=id=>{if(S.run)V.stop();V.play(null,sv(id).name)};
+go.onclick=()=>S.run?V.stop():join(dest);
+V.on('run',()=>{lab();const s=S.run==='game'&&data.servers.find(s=>s.name===S.srv);if(s)Object.values(party).forEach(p=>{const f=fr(p.name);if(f.srv!==s.id)Object.assign(f,{srv:s.id,doing:s.name,since:'now'})});list();top();chat()});
+/* ---- list ---- */
+const reqs=[{name:'Enderlily',head:'ender'}],sent=[],unread={pinkpixel:2,Quackmire:1},box=$('#fr-list');
+const here=id=>S.run==='game'&&S.srv===sv(id).name;
+const sub=f=>{const a=!f.on?f.doing:f.srv?(f.since==='now'?'Just joined':`Playing for ${f.since}`):'Not in a game';return inParty(f.name)?a+', in your party':a};
+const row=f=>`<div class="rw${f.name===pick?' on':''}${f.on?'':' offl'}" data-k="${f.name}"><button class="hit" data-o="${f.name}">${head(f.head)}<span class="c min0"><b class="ell">${f.name}</b><span class="sub ell num">${sub(f)}</span></span></button>${unread[f.name]?`<span class="un num" title="Unread messages">${unread[f.name]}</span>`:''}${f.on?`<span class="act">${f.srv&&!here(f.srv)?`<button class="btn s" data-j="${f.srv}">Join</button>`:''}${inParty(f.name)?`<button class="btn s" data-x="${f.name}">Remove</button>`:`<button class="btn s" data-v="${f.name}">${isPend(f.name)?'Cancel':'Invite'}</button>`}</span>`:''}</div>`;
+function list(){const old={};$$('[data-k]',box).forEach(e=>old[e.dataset.k]=e.offsetTop);const hit=f=>f.name.toLowerCase().includes(q.toLowerCase()),L=F.filter(hit);let h='';
+ h+=reqs.filter(hit).map(r=>`<div class="rw" data-k="req-${r.name}"><span class="hit">${head(r.head)}<span class="c min0"><b class="ell">${r.name}</b><span class="sub ell">Wants to be friends</span></span></span><span class="act keep"><button class="btn s w" data-y="${r.name}">Accept</button><button class="ib" data-no="${r.name}" title="Decline" aria-label="Decline ${r.name}">${icon('x')}</button></span></div>`).join('');
+ h+=sent.filter(n=>hit({name:n})).map(n=>`<div class="rw" data-k="sent-${n}"><span class="hit"><span class="q">${icon('user')}</span><span class="c min0"><b class="ell">${n}</b><span class="sub ell">Request sent</span></span></span><span class="act keep"><button class="btn s" data-c="${n}">Cancel</button></span></div>`).join('');
+ const grp=(k,l,t)=>l.length?`<div class="gh" data-k="g-${k}">${t}<span class="num">${l.length}</span></div>`+l.map(row).join(''):'';
+ data.servers.forEach(s=>h+=grp(s.id,L.filter(f=>f.on&&f.srv===s.id),`<img data-a="${s.icon}" alt="">${s.name}${here(s.id)?', with you':''}`));
+ h+=grp('launcher',L.filter(f=>f.on&&!f.srv),`${icon('home')}In the launcher`);
+ const off=L.filter(f=>!f.on),o=open||q;if(off.length)h+=`<button class="gh" data-k="g-off" data-off aria-expanded="${!!o}">${icon(o?'down':'right')}Offline<span class="num">${off.length}</span></button>`+(o?off.map(row).join(''):'');
+ const ok=/^\w{3,16}$/.test(q),me2=q.toLowerCase()==='velo2k';
+ if(h&&ok&&!me2&&![...F,...reqs,...sent.map(name=>({name}))].some(f=>f.name.toLowerCase()===q.toLowerCase()))h+=`<div class="rw" data-k="new"><span class="hit"><span class="q">${icon('plus')}</span><span class="c min0"><b class="ell">${q}</b><span class="sub ell">Not on your list</span></span></span><span class="act keep"><button class="btn s" data-r="${q}">Send request</button></span></div>`;
+ if(!h&&me2)h='<div class="none"><b style="font-weight:600">That is you</b><p class="mute">Type the name of someone else.</p></div>';
+ if(!h){h=ok?`<div class="none"><b style="font-weight:600">${q} is not on your list</b><p class="mute">Send a request to add them.</p><button class="btn p" data-r="${q}">Send request</button></div>`:`<div class="none"><b style="font-weight:600">Nobody found</b><p class="mute">Minecraft names have 3 to 16 letters, numbers or underscores.</p></div>`}
+ const nb=$('#nav [data-go=friends] b');if(nb)nb.textContent=F.filter(f=>f.on).length;const y=box.scrollTop;box.innerHTML=h;box.scrollTop=y;if(!root.offsetParent&&!root.classList.contains('on'))return;
+ $$('[data-k]',box).forEach(e=>{const a=old[e.dataset.k],d=a-e.offsetTop;if(a===undefined)anim(e,[{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:240});else if(d)anim(e,[{transform:`translateY(${d}px)`},{transform:'none'}])})}
+const request=n=>{if(!sent.includes(n))sent.unshift(n);const i=$('#friends-find input');if(i)i.value='';q='';list();toast(`Request sent to ${n}`,'Undo',()=>unsend(n))},unsend=n=>{const i=sent.indexOf(n);if(i>-1)sent.splice(i,1);list()};
+box.onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.o)select(d.o);else if(d.j)join(d.j);else if(d.x)kick(d.x);else if(d.v){const i=Object.keys(pend).find(k=>pend[k].name===d.v);i?cancel(i):invite(d.v)}
+ else if('off'in d){open=!open;list()}else if(d.r)request(d.r);else if(d.c)unsend(d.c);
+ else if(d.y){const r=reqs.splice(reqs.findIndex(r=>r.name===d.y),1)[0];F.push({...r,on:true,doing:'In the launcher',since:''});log[r.name]=[{sys:`You and ${r.name} are friends now`}];select(r.name)}
+ else if(d.no){const r=reqs.splice(reqs.findIndex(r=>r.name===d.no),1)[0];list();toast(`Declined ${r.name}`,'Undo',()=>{reqs.push(r);list()})}};
+/* ---- chat ---- */
+const T=(t,at,o)=>({t,at,...o}),log={
+Mossbeard:[T('Did you get the elytra yet?','14:02'),T('Yes, finally. Lost two totems for it','14:05',{me:1}),T('Worth it. We are fighting at the warzone, one spot left','14:21'),T('','14:21',{srv:'luckysmp'})],
+pinkpixel:[T('Base is done, I only need to light up the roof','13:40'),T('Show me','13:44',{me:1}),T('','13:58',{shot:'shot_2'}),T('Tell me the truth about the tower','13:58')],
+Quackmire:[T('Good games yesterday','12:10',{me:1}),T('Rematch later? I want my sword tier back','13:31')],
+Violetta:[T('Which cloak for tonight?','14:11',{me:1}),T('This one, it matches your profile','14:12'),T('','14:12',{cloak:'wildfire'})],
+Hollowface:[T('Have to go, see you tomorrow','11:20')],cyanide77:[T('Can you send me your PvP config?','Yesterday'),T('Sure, I will export it later','Yesterday',{me:1})],Lanternjack:[T('Pumpkin head stays on all year','Friday')]};
+const RE={Mossbeard:['Nice, meet us at spawn','Bring golden apples if you have some','Haha, fair'],pinkpixel:['I will change the roof then','Come and look at it yourself','Thank you!'],Quackmire:['First to five?','Give me ten minutes, I am in a queue','Deal'],Violetta:['I am ready when you are','Send me the server and I will come along','Looks good on you']},nth={},typing={},draft={};
+const names={velo_neon:'Velo Neon',wildfire:'Wildfire'},cname=c=>data.names?.[c]||names[c]||c.split('_').map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');
+const embed=m=>{if(m.srv){const s=sv(m.srv),art={luckysmp:'srv_luckysmp_warzone',mythicempire:'srv_mythicempire_hero',smtiers:'srv_smtiers_anchor'}[m.srv];return`<div class="em srv"><div class="pic" data-bg="${art}"></div><div class="ft"><img data-a="${s.icon}" alt=""><span class="c"><b>${s.name}</b><span class="mute num" style="font-size:12px">${s.players} playing</span></span><span class="sp"></span>${here(m.srv)?'<span class="mute">You are here</span>':`<button class="btn s" data-j="${m.srv}">Join</button>`}</div></div>`}
+ if(m.cloak){const w=S.look.cloak===m.cloak;return`<div class="em clo"><img data-a="cloak_${m.cloak}" alt="${cname(m.cloak)} cloak"><div class="tx"><b>${cname(m.cloak)}</b><span class="mute">Cloak</span><span class="sp"></span><span class="r" style="gap:8px"><button class="btn s" data-w="${m.cloak}">${w?'Show':'Try on'}</button>${m.cloak.startsWith('own')?'':`<button class="btn s" data-st="${m.cloak}">Open in store</button>`}</span></div></div>`}
+ if(m.shot)return`<button class="em shot" data-z="${m.shot}" title="View full size"><img data-a="${m.shot}" alt="Screenshot from ${pick}"></button>`;return esc(m.t)};
+const msgs=$('#fr-msgs'),inp=$('#fr-in');
+function top(){const f=fr(pick),t=$('#fr-top');if(!f)return;t.innerHTML=`${head(f.head)}<span class="c min0"><b class="ell" style="font-weight:600;font-size:14px">${f.name}</b><span class="mute ell" style="font-size:12px">${f.on&&f.srv?'Playing on '+f.doing:f.doing}</span></span><span class="sp"></span>${f.on&&f.srv&&!here(f.srv)?`<button class="btn s" data-j="${f.srv}">Join ${f.doing}</button>`:''}${f.on&&!inParty(f.name)?`<button class="btn s" data-v ${isPend(f.name)?'disabled':''}>${isPend(f.name)?'Invited':'Invite to party'}</button>`:''}<button class="ib" data-m title="More" aria-label="More">${icon('more')}</button>`}
+function chat(fresh){const f=fr(pick);let last=null;msgs.innerHTML=(log[pick]||[]).map(m=>{if(m.sys){last=null;return`<p class="sys">${m.sys}</p>`}const w=m.me?'Velo2k':pick,h=w!==last;last=w;return`<div class="m${h?' h':''}">${h?`${head(m.me?'velo':f.head)}<div><b>${w}</b><span class="at num">${m.at}</span></div>`:''}<div>${embed(m)}</div></div>`}).join('')+(typing[pick]?`<div class="m h">${head(f.head)}<div><b>${pick}</b></div><span class="ty" role="status" aria-label="${pick} is typing"><i></i><i></i><i></i></span></div>`:'');
+ msgs.scrollTop=1e6;if(fresh&&msgs.lastElementChild)anim(msgs.lastElementChild,[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:200})}
+const say=(n,m)=>{(log[n]=log[n]||[]).push(m);if(n===pick)chat(true);if(!m.me&&!m.sys&&(n!==pick||S.screen!=='friends')){unread[n]=(unread[n]||0)+1;list()}};
+function select(n,focus=true){if(!fr(n))return;if(pick!==n){draft[pick]=inp.value;pick=n;inp.value=draft[n]||''}delete unread[n];inp.placeholder='Message '+n;$('#fr-send').disabled=!inp.value.trim();list();top();chat();V.stagger($$('#fr-msgs>*'),{y:8,d:18,ms:240});if(focus)inp.focus({preventScroll:true})}
+const send=async m=>{const n=pick,f=fr(n);say(n,{me:1,at:now(),t:'',...m});if(!f.on){if(!log[n].told){log[n].told=1;say(n,{sys:`${n} gets this when they are back online`})}return}
+ await wait(700);if(!fr(n))return;typing[n]=1;if(n===pick)chat(true);await wait(1500);delete typing[n];if(!fr(n))return;const a=RE[n]||['Hey!','Sounds good','Let us play later'];nth[n]=nth[n]??0;say(n,{at:now(),t:a[nth[n]++%a.length]})};
+inp.oninput=()=>$('#fr-send').disabled=!inp.value.trim();
+$('#fr-form').onsubmit=e=>{e.preventDefault();const t=inp.value.trim();if(!t)return;inp.value='';$('#fr-send').disabled=true;send({t})};
+$('#fr-add').onclick=e=>menu(e.currentTarget,[...data.servers.map(s=>({label:'Invite to '+s.name,html:`<img data-a="${s.icon}" alt="" width="20" style="border-radius:3px">`,on:()=>send({srv:s.id})})),...(S.look.cloak?['-',{label:'Share my cloak',icon:'hanger',on:()=>send({cloak:S.look.cloak})}]:[])]);
+const wear=c=>{const old=S.look.cloak;if(old!==c){V.setLook({cloak:c});toast(`Wearing ${cname(c)}`,'Undo',()=>{V.setLook({cloak:old});chat()});const y=msgs.scrollTop;chat();msgs.scrollTop=y}mine.pl.turn(156,700);clearTimeout(me.tt);me.tt=setTimeout(()=>mine.pl.turn(REST[2],800),2600)};
+$('.chat',root).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.j)join(d.j);else if('v'in d)invite(pick);else if(d.w)wear(d.w);else if(d.st)V.go('store',d.st);
+ else if(d.z)V.modal(`<img data-a="${d.z}" alt="Screenshot from ${pick}" style="width:100%;border-radius:8px"><div class="r" style="margin-top:14px"><b style="font-weight:600">Screenshot from ${pick}</b><span class="sp"></span><button class="btn" data-close>Close</button></div>`,{width:860});
+ else if('m'in d){const n=pick,f=fr(n);menu(b,[{label:'Copy name',icon:'copy',on:()=>{navigator.clipboard?.writeText(n).catch(()=>{});toast('Name copied')}},{label:'Clear chat',icon:'trash',on:()=>{const o=log[n];log[n]=[];chat();toast('Chat cleared','Undo',()=>{log[n]=o.concat(log[n]);chat()})}},'-',{label:'Remove friend',icon:'x',bad:true,on:()=>{const i=F.indexOf(f),was=inParty(n);Object.keys(pend).forEach(k=>pend[k].name===n&&cancel(k));if(was)drop(n);F.splice(i,1);select((F.find(x=>x.on)||F[0]||{}).name,false);toast(`Removed ${n}`,'Undo',()=>{F.splice(i,0,f);if(was)add(n);select(n)})}}])}});
+/* ---- visit ---- */
+const ST={Online:['var(--green)','Friends see where you play'],Busy:['var(--amber)','Invites wait in the bell'],Invisible:['var(--dim)','Friends see you as offline']},dot=k=>`<i style="width:9px;height:9px;border-radius:5px;background:${ST[k][0]};flex:none"></i>`;
+me.show=(arg,slot)=>{const f=$('#friends-find input',slot);q='';f.oninput=()=>{q=f.value.trim();if(/[<>&"]/.test(q))q=q.replace(/[<>&"]/g,'');list()};f.onkeydown=e=>{if(e.key==='Escape'){f.value=q='';list()}if(e.key==='Enter'){const r=$('[data-o]',box)||$('[data-r]',box);if(r){const o=r.dataset.o;f.value=q='';r.dataset.r?request(r.dataset.r):select(o)}}};
+ const b=$('#friends-status',slot),ps=()=>b.innerHTML=dot(status)+status+icon('down');ps();b.onclick=()=>menu(b,Object.keys(ST).map(k=>({label:k,html:dot(k),sel:k===status,on:()=>{status=k;ps();toast(ST[k][1])}})));
+ if(!me.seen){me.seen=1;sync();setTimeout(()=>{add('Violetta',1);add('pinkpixel',3)},150)}lab();select(fr(arg)?arg:pick,!!fr(arg))};
+},enter(root,arg,slot){this.show(arg,slot)}})</script>
+</section>

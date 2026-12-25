@@ -153,7 +153,7 @@ final class DiscordAnnouncer {
 		JsonObject embed = new JsonObject();
 		embed.addProperty("title", "🚩  Player report - " + report.category);
 		embed.addProperty("description", "**" + report.reporterName + "** reported **" + report.targetName + "** ("
-				+ ("party".equals(report.context) ? "party chat" : "direct messages") + ")"
+				+ ("party".equals(report.context) ? "party chat" : "voice".equals(report.context) ? "party voice" : "direct messages") + ")"
 				+ (report.reason == null || report.reason.isBlank() ? "" : "\n> " + clip(report.reason, 500)));
 		embed.addProperty("color", 0xE23B3B);
 		embed.addProperty("timestamp", Instant.ofEpochMilli(report.at).toString());
@@ -168,6 +168,8 @@ final class DiscordAnnouncer {
 				chat.append(entry);
 			}
 			fields.add(field("Chat (attached with the reporter's consent)", "```" + chat + "```", false));
+		} else if ("voice".equals(report.context)) {
+			fields.add(field("Voice", report.voiceClip == null ? "Not attached" : report.voiceSeconds + " s attached - listen in the staff panel", true));
 		} else {
 			fields.add(field("Chat", "Not attached", true));
 		}

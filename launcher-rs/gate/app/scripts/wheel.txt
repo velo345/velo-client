@@ -1,0 +1,2 @@
+# B is ignored while warmUp3d's holder is up (the first 25 s)
+wh1-wheel wait:20000;key:B;wait:900

@@ -1,6 +1,6 @@
 package net.veloclient.velo.client.hud;
 
-//? if >=1.21.2 {
+//? if >=1.21.5 {
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 //?}
@@ -57,7 +57,7 @@ public final class HudManager {
 	}
 
 	public static void register() {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(HudManager::onHudRender);
 		*///?} else {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, HUD_LAYER_ID, HudManager::onHudRender);
@@ -111,6 +111,27 @@ public final class HudManager {
 				vanilla.render(context, tickCounter);
 			}
 		});
+		// Hotbar Layout: every vanilla part that sits on or above the hotbar draws under the hotbar's transform, so they
+		// move and scale together (1.21.1/1.21.4: HotbarLayoutMixin).
+		for (Identifier part : new Identifier[] {VanillaHudElements.HOTBAR, VanillaHudElements.SPECTATOR_MENU, VanillaHudElements.ARMOR_BAR,
+				VanillaHudElements.HEALTH_BAR, VanillaHudElements.FOOD_BAR, VanillaHudElements.AIR_BAR, VanillaHudElements.MOUNT_HEALTH,
+				VanillaHudElements.INFO_BAR, VanillaHudElements.EXPERIENCE_LEVEL, VanillaHudElements.HELD_ITEM_TOOLTIP,
+				VanillaHudElements.SPECTATOR_TOOLTIP, VanillaHudElements.OVERLAY_MESSAGE}) {
+			// (the texts vanilla puts above the bars go under a hotbar that sits high on the screen)
+			boolean above = part.equals(VanillaHudElements.HELD_ITEM_TOOLTIP) || part.equals(VanillaHudElements.SPECTATOR_TOOLTIP)
+					|| part.equals(VanillaHudElements.OVERLAY_MESSAGE);
+			HudElementRegistry.replaceElement(part, vanilla -> (context, tickCounter) -> {
+				boolean moved = above ? net.veloclient.velo.client.modules.hud.HotbarLayoutModule.pushAbove(context)
+						: net.veloclient.velo.client.modules.hud.HotbarLayoutModule.push(context);
+				try {
+					vanilla.render(context, tickCounter);
+				} finally {
+					if (moved) {
+						net.veloclient.velo.client.modules.hud.HotbarLayoutModule.pop(context);
+					}
+				}
+			});
+		}
 		//?}
 	}
 
@@ -189,6 +210,7 @@ public final class HudManager {
 		if (!whole && HudFrameCache.replay(context, screenWidth, screenHeight)) {
 			net.veloclient.velo.client.browser.BrowserModule.renderHud(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.report.SpikeRecorder.renderHud(context, screenWidth);
+		net.veloclient.velo.client.gui.title.PauseMenu.renderLeaving(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.social.NotificationOverlay.renderHud(context, screenWidth, screenHeight);
 			net.veloclient.velo.client.tiers.TierRing.renderHud(context, screenWidth, screenHeight);
 			return;
@@ -198,6 +220,7 @@ public final class HudManager {
 		}
 		boolean completed = false;
 		HudLook.beginRects();
+		HudCards.beginPass();
 		try {
 			for (Module module : ModuleRegistry.all()) {
 				if (!(module instanceof HudModule hud) || !hud.isEnabled()) {
@@ -213,6 +236,7 @@ public final class HudManager {
 			}
 			completed = true;
 		} finally {
+			HudCards.endPass();
 			HudLook.endRects();
 			if (!whole) {
 				HudFrameCache.endRecord(context, completed);
@@ -220,15 +244,19 @@ public final class HudManager {
 		}
 		net.veloclient.velo.client.browser.BrowserModule.renderHud(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.report.SpikeRecorder.renderHud(context, screenWidth);
+		net.veloclient.velo.client.gui.title.PauseMenu.renderLeaving(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.social.NotificationOverlay.renderHud(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.tiers.TierRing.renderHud(context, screenWidth, screenHeight);
 	}
 
 	/** Renders one HUD element at its configured position, scaled outward from its own top-left corner. */
 	public static void renderScaled(DrawContext context, HudModule hud, int screenWidth, int screenHeight, float tickDelta) {
+		if (HudCards.isFollower(hud)) {
+			return; // drawn by its card's leader
+		}
 		float scale = hud.position().scale();
-		int scaledWidth = Math.round(hud.width() * scale);
-		int scaledHeight = Math.round(hud.height() * scale);
+		int scaledWidth = Math.round(HudCards.width(hud) * scale);
+		int scaledHeight = Math.round(HudCards.height(hud) * scale);
 		int x = hud.position().resolveX(screenWidth, scaledWidth);
 		int y = hud.position().resolveY(screenHeight, scaledHeight);
 
@@ -248,7 +276,7 @@ public final class HudManager {
 		boolean pushed = false;
 		try {
 			if (scale == 1.0f) {
-				hud.render(context, x, y, tickDelta);
+				HudCards.render(context, hud, x, y, tickDelta);
 				return;
 			}
 			context.getMatrices().pushMatrix();
@@ -256,7 +284,7 @@ public final class HudManager {
 			context.getMatrices().translate((float) x, (float) y);
 			context.getMatrices().scale(scale, scale);
 			context.getMatrices().translate((float) -x, (float) -y);
-			hud.render(context, x, y, tickDelta);
+			HudCards.render(context, hud, x, y, tickDelta);
 		} catch (RuntimeException e) {
 			// A broken HUD element used to crash the whole game (an exception on the render thread).
 			// Turn just that module off and say so instead.

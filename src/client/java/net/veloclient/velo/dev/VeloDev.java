@@ -14,7 +14,12 @@ public final class VeloDev implements VeloAddon {
 	public void onVeloInitialize() {
 		ModuleRegistry.register(new net.veloclient.velo.dev.pets.PetsModule());
 		net.veloclient.velo.dev.pets.PetRenderer.register();
+		ModuleRegistry.register(new net.veloclient.velo.dev.christmas.ChristmasModule());
+		ModuleRegistry.register(new net.veloclient.velo.dev.christmas.ChristmasModule(true));
+		net.veloclient.velo.dev.christmas.ChristmasRenderer.register();
+		net.veloclient.velo.dev.christmas.ChristmasPack.register();
 		net.veloclient.velo.dev.pets.PetsLockerScreen.register();
+		net.veloclient.velo.dev.shields.ShieldCosmetics.register();
 		ModuleRegistry.register(new net.veloclient.velo.dev.tweaks.GlintColorizerModule());
 		ModuleRegistry.register(new net.veloclient.velo.dev.tweaks.ItemPhysicsModule());
 		ModuleRegistry.register(new net.veloclient.velo.dev.tweaks.BetterTabListModule());

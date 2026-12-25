@@ -26,6 +26,8 @@ public final class LyricsStyle {
 	public static final List<String> EXITS = List.of("Fade", "Rise", "Fall", "Slide", "Zoom", "Shrink", "Scatter", "Explode", "Fly Away", "Dissolve",
 			"Glitch");
 	public static final List<String> IDLES = List.of("None", "Float", "Wave", "Pulse", "Sway", "Breathe", "Shake", "Jelly");
+	/** Songs in other scripts (Hindi, Korean, Russian, ...): written in Latin letters (how they sound, not translated) or as they are. */
+	public static final List<String> SCRIPTS = List.of("Latin", "Original");
 	public static final List<String> SCREEN_SPOTS = List.of("Bottom", "Center", "Top");
 
 	public String preset = "Concert Sky";
@@ -44,6 +46,7 @@ public final class LyricsStyle {
 	// look
 	public String font = "Archivo";
 	public String textCase = "As Written";
+	public String script = "Latin";
 	public double spacing = 0.4;
 	public String colorMode = "Gradient";
 	public int color = 0xFFFFFFFF;
@@ -91,6 +94,10 @@ public final class LyricsStyle {
 	/** Older saves (Subtle / Strong / Insane) - read once into the fields above. */
 	public String beatPulse;
 
+	public boolean latinLetters() {
+		return !"Original".equals(script);
+	}
+
 	public boolean world3d() {
 		return !"2D Screen".equals(display);
 	}
@@ -128,6 +135,7 @@ public final class LyricsStyle {
 		if (!FONTS.contains(font)) font = d.font;
 		if (!COLOR_MODES.contains(colorMode)) colorMode = d.colorMode;
 		if (!CASES.contains(textCase)) textCase = d.textCase;
+		if (!SCRIPTS.contains(script)) script = d.script;
 		if (!ENTERS.contains(enter)) enter = d.enter;
 		if (!EXITS.contains(exit)) exit = d.exit;
 		if (!IDLES.contains(idle)) idle = d.idle;
@@ -386,6 +394,7 @@ public final class LyricsStyle {
 		}
 		LyricsStyle s = p.copy();
 		s.offsetMs = offsetMs;
+		s.script = script; // a reading choice, not part of the look
 		return s;
 	}
 }

@@ -52,17 +52,39 @@ public final class VeloBadge {
 	// "chars" entry in assets/velo-client/font/badge.json's bitmap
 	// provider.
 	private static final String GLYPH = "";
-	/** The Velo+ badge (U+E051): the logo with a red plus behind it - 192 x 128, so 1.5 times as wide as it is tall. */
+	/** The Velo+ badge (U+E051): the logo with the red plus, 192 x 128. */
 	private static final String PLUS_GLYPH = "\uE051";
 	private static final Identifier PLUS_TEXTURE = Identifier.of("velo-client", "textures/font/badge_plus_glyph.png");
-	/** The OG badge (U+E052): the logo in gold and "OG" - 256 x 128, twice as wide as it is tall. See OgBadgeSetting. */
+	/** The OG badge (U+E052): the logo in gold, square. See OgBadgeSetting. */
 	private static final String OG_GLYPH = "\uE052";
 	private static final Identifier OG_TEXTURE = Identifier.of("velo-client", "textures/font/badge_og_glyph.png");
 
-	/** Which badge: the logo, the Velo+ one, or the OG one (OG wins - it's the one the player chose). */
+	/** The creator badge (U+E053): a pink video camera. See CreatorBadgeSetting. */
+	private static final String CREATOR_GLYPH = "\uE053";
+	private static final Identifier CREATOR_TEXTURE = Identifier.of("velo-client", "textures/font/badge_creator_glyph.png");
+
+	/** The team and partner badges (U+E054 to U+E05A), in the order of {@link #STAFF_LEVELS} - one sign each, square. */
+	private static final String[] STAFF_LEVELS = {"owner", "admin", "mod", "helper", "luckysmp", "mythicempire", "tester"};
+	private static final String[] STAFF_GLYPHS = {"\uE054", "\uE055", "\uE056", "\uE057", "\uE058", "\uE059", "\uE05A"};
+	private static final Identifier[] STAFF_TEXTURES = java.util.Arrays.stream(STAFF_LEVELS)
+			.map(l -> Identifier.of("velo-client", "textures/font/badge_" + l + "_glyph.png")).toArray(Identifier[]::new);
+
+	/** Which badge: the logo, the Velo+ one, one the player chose (OG, creator), or {@code OWNER + i} for the team. */
 	public static final int NORMAL = 0;
 	public static final int PLUS = 1;
 	public static final int OG = 2;
+	public static final int CREATOR = 3;
+	public static final int OWNER = 4;
+
+	/** The kind of team level {@code level}, or -1. */
+	private static int staffKind(String level) {
+		for (int i = 0; level != null && i < STAFF_LEVELS.length; i++) {
+			if (STAFF_LEVELS[i].equals(level)) {
+				return OWNER + i;
+			}
+		}
+		return -1;
+	}
 
 	private VeloBadge() {
 	}
@@ -149,30 +171,55 @@ public final class VeloBadge {
 		return false;
 	}
 
-	/** Your own badge: OG when you chose it (and may), else Velo+ when you're a member. */
-	public static int ownKind() {
-		if (net.veloclient.velo.client.network.OgBadgeSetting.showing()) {
-			return OG;
-		}
-		return net.veloclient.velo.client.network.StoreClient.plus() ? PLUS : NORMAL;
+	/** The kind of badge {@code id} ("velo", "plus", "og", "creator", a team or partner one), or -1. */
+	public static int kindOfId(String id) {
+		return switch (id) {
+			case "velo" -> NORMAL;
+			case "plus" -> PLUS;
+			case "og" -> OG;
+			case "creator" -> CREATOR;
+			default -> staffKind(id);
+		};
 	}
 
-	/** Another player's badge (UUID first, then name). */
-	public static int kindOf(java.util.UUID uuid, String name) {
+	/** The kinds of the badge ids, at most two; empty when none is known. */
+	private static int[] kindsOfIds(java.util.List<String> ids) {
+		// the Velo+ badge already carries the logo: never show it twice
+		return ids.stream().mapToInt(VeloBadge::kindOfId).filter(k -> k >= 0 && !(k == NORMAL && ids.contains("plus")))
+				.limit(net.veloclient.velo.client.network.WornBadges.MAX).toArray();
+	}
+
+	/** Your own badges. */
+	public static int[] ownKinds() {
+		return kindsOfIds(net.veloclient.velo.client.network.WornBadges.worn());
+	}
+
+	/** Another player's badges (UUID first, then name). */
+	public static int[] kindsOf(java.util.UUID uuid, String name) {
+		int[] sent = kindsOfIds(net.veloclient.velo.client.network.VeloUserRegistry.badgesFor(uuid, name));
+		if (sent.length > 0) {
+			return sent;
+		}
+		if (net.veloclient.velo.client.network.VeloUserRegistry.isCreator(uuid, name)) {
+			return new int[] {CREATOR};
+		}
 		if (net.veloclient.velo.client.network.VeloUserRegistry.isOg(uuid, name)) {
-			return OG;
+			return new int[] {OG};
 		}
-		return net.veloclient.velo.client.network.VeloUserRegistry.isPlus(uuid, name) ? PLUS : NORMAL;
+		int staff = staffKind(net.veloclient.velo.client.network.VeloUserRegistry.staffFor(uuid, name));
+		if (staff >= 0) {
+			return new int[] {staff};
+		}
+		return new int[] {net.veloclient.velo.client.network.VeloUserRegistry.isPlus(uuid, name) ? PLUS : NORMAL};
 	}
 
-	/** The badge for the name in {@code text} (yours or an online player's) - only asked once {@link #isKnownVeloName} said it has one. */
-	public static int kind(String text, String ownName) {
+	/** The badges for the name in {@code text} (yours or an online player's) - only asked once {@link #isKnownVeloName} said it has one. */
+	public static int[] kinds(String text, String ownName) {
 		if (isOwnName(text, ownName)) {
-			return ownKind();
+			return ownKinds();
 		}
 		int length = text.length();
 		int start = -1;
-		boolean plus = false;
 		for (int i = 0; i <= length; i++) {
 			boolean nameChar = i < length && isNameChar(text.charAt(i));
 			if (nameChar && start < 0) {
@@ -181,49 +228,63 @@ public final class VeloBadge {
 				int runLength = i - start;
 				if (runLength >= 3 && runLength <= 16) {
 					String run = text.substring(start, i);
-					if (net.veloclient.velo.client.network.VeloUserRegistry.isOgName(run)) {
-						return OG;
+					if (net.veloclient.velo.client.network.VeloUserRegistry.isOnlineName(run)) {
+						return kindsOf(null, run);
 					}
-					plus |= net.veloclient.velo.client.network.VeloUserRegistry.isPlusName(run);
 				}
 				start = -1;
 			}
 		}
-		return plus ? PLUS : NORMAL;
+		return new int[] {NORMAL};
 	}
 
 	private static boolean isNameChar(char c) {
 		return Character.isLetterOrDigit(c) || c == '_';
 	}
 
-	/** Draws the badge at {@code (x, y)} on-screen, {@link #SIZE} pixels square. */
-	public static void draw(DrawContext context, int x, int y) {
-		draw(context, x, y, false);
-	}
-
-	/** The badge's width: {@link #SIZE}, or 1.5 times that for the Velo+ one (logo and plus). */
-	public static int width(boolean plus) {
-		return plus ? SIZE * 3 / 2 : SIZE;
-	}
-
 	/** The width of badge {@code kind} ({@link #NORMAL}, {@link #PLUS}, {@link #OG}). */
 	public static int width(int kind) {
-		return kind == OG ? SIZE * 2 : width(kind == PLUS);
+		return kind == PLUS ? SIZE * 3 / 2 : SIZE;
+	}
+
+	/** The width of badges side by side, one pixel apart (as the font sets their glyphs). */
+	public static int width(int[] kinds) {
+		int width = 0;
+		for (int kind : kinds) {
+			width += width(kind) + 1;
+		}
+		return Math.max(0, width - 1);
+	}
+
+	/** Draws the badges side by side from {@code (x, y)}. */
+	public static void draw(DrawContext context, int x, int y, int[] kinds) {
+		for (int kind : kinds) {
+			draw(context, x, y, kind);
+			x += width(kind) + 1;
+		}
 	}
 
 	/** Draws badge {@code kind}. */
 	public static void draw(DrawContext context, int x, int y, int kind) {
 		if (kind == OG) {
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, OG_TEXTURE, x, y, 0f, 0f, width(OG), SIZE, 256, 128, 256, 128);
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, OG_TEXTURE, x, y, 0f, 0f, width(OG), SIZE, 128, 128, 128, 128);
+			return;
+		}
+		if (kind >= OWNER) {
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, STAFF_TEXTURES[kind - OWNER], x, y, 0f, 0f, width(kind), SIZE, 128, 128, 128, 128);
+			return;
+		}
+		if (kind == CREATOR) {
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, CREATOR_TEXTURE, x, y, 0f, 0f, width(CREATOR), SIZE, 128, 128, 128, 128);
 			return;
 		}
 		draw(context, x, y, kind == PLUS);
 	}
 
-	/** Draws the badge, or the Velo+ one (the logo with a red plus behind it). */
+	/** Draws the badge, or the Velo+ one. */
 	public static void draw(DrawContext context, int x, int y, boolean plus) {
 		if (plus) {
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, PLUS_TEXTURE, x, y, 0f, 0f, width(true), SIZE, 192, 128, 192, 128);
+			context.drawTexture(RenderPipelines.GUI_TEXTURED, PLUS_TEXTURE, x, y, 0f, 0f, width(PLUS), SIZE, 192, 128, 192, 128);
 			return;
 		}
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, LOGO_TEXTURE, x, y, 0f, 0f,
@@ -247,27 +308,25 @@ public final class VeloBadge {
 	 * the glyph itself resolves the custom font - {@code original} falls
 	 * through to the normal default one, untouched.
 	 */
-	public static Text prefixWithBadge(Text original) {
-		return prefixWithBadge(original, false);
-	}
-
-	/** Same, with the Velo+ badge (logo and a red plus) when {@code plus}. */
-	public static Text prefixWithBadge(Text original, boolean plus) {
-		return prefixWithBadge(original, plus ? PLUS : NORMAL);
-	}
-
-	/** Same, with badge {@code kind}. */
-	public static Text prefixWithBadge(Text original, int kind) {
-		boolean plus = kind == PLUS;
+	public static Text prefixWithBadge(Text original, int[] kinds) {
 		Identifier fontId = Identifier.of("velo-client", "badge");
 		//? if <26.1 {
 		Style badgeStyle = Style.EMPTY.withFont(new net.minecraft.text.StyleSpriteSource.Font(fontId));
 		//?} else {
 		/*Style badgeStyle = Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(fontId));
 		*///?}
+		StringBuilder glyphs = new StringBuilder();
+		for (int kind : kinds) {
+			glyphs.append(glyph(kind));
+		}
 		MutableText result = Text.empty();
-		result.append(Text.literal(kind == OG ? OG_GLYPH : plus ? PLUS_GLYPH : GLYPH).setStyle(badgeStyle));
+		result.append(Text.literal(glyphs.toString()).setStyle(badgeStyle));
 		result.append(original);
 		return result;
+	}
+
+	private static String glyph(int kind) {
+		return kind >= OWNER ? STAFF_GLYPHS[kind - OWNER] : kind == CREATOR ? CREATOR_GLYPH : kind == OG ? OG_GLYPH
+				: kind == PLUS ? PLUS_GLYPH : GLYPH;
 	}
 }

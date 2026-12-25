@@ -8,31 +8,34 @@
 <meta property="og:title" content="Velo Bridge for server owners">
 <meta property="og:description" content="One jar. Teammates, waypoints, native UI, Discord presence, mod hints and transfers for Velo Client players.">
 <meta property="og:image" content="https://dev.velo-client.com/shots/toast-v2.webp">
-<meta name="theme-color" content="#0b0b0c">
+<meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="/favicon.png">
 <link rel="preload" href="/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/inter-regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=d850a4cb">
-<script src="/app.js?v=d850a4cb" defer></script>
+<link rel="stylesheet" href="/style.css?v=m3">
+<script src="/app.js?v=m3" defer></script>
 </head>
 <body>
+<div class="dots" aria-hidden="true"></div>
+<div class="scroll-progress" aria-hidden="true"></div>
 <a class="skip" href="#main">Skip to content</a>
 <header class="nav" id="nav">
-	<div class="wrap nav-in">
-		<a class="brand" href="/"><img src="/logo.png" alt="" width="28" height="28"><span>VELO</span><em>BRIDGE</em></a>
-		<nav class="nav-links" id="nav-links" aria-label="Sections">
-			<a href="#features">Features</a>
-			<a href="#setup">Setup</a>
-			<a href="#panel">Panel</a>
-			<a href="#api">API</a>
-			<a href="#protocol">Protocol</a>
-			<a href="#modules">Modules</a>
-			<a href="#faq">FAQ</a>
-			<a href="https://velo-client.com" class="nav-out">velo-client.com ↗</a>
+	<div class="nav-in">
+		<a class="brand" href="https://velo-client.com" aria-label="Velo Client home"><img src="/logo-72.webp" alt="" width="28" height="28"><span>VELO</span><em>BRIDGE</em></a>
+		<nav class="nav-links" id="nav-links" aria-label="Main">
+			<a href="https://velo-client.com/features">Features</a>
+			<a href="https://velo-client.com/features#plus">Velo+</a>
+			<a href="https://velo-client.com/store">Store</a>
+			<a href="https://velo-client.com/library">Library</a>
+			<a href="https://velo-client.com/news">News</a>
+			<a href="https://velo-client.com/partners">Partners</a>
+			<a href="https://velo-client.com/creators">Creators</a>
+			<a href="https://velo-client.com/download">Download</a>
+			<a href="/" aria-current="page">For servers</a>
 		</nav>
 		<div class="nav-act">
-			<a class="btn btn-red btn-sm" href="/downloads/VeloBridge-1.2.0.jar" download>Download</a>
+			<a class="btn btn-red btn-sm" href="/downloads/VeloBridge-1.2.0.jar" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Get Bridge</span></a>
 			<button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav-links"><span></span><span></span></button>
 		</div>
 	</div>
@@ -42,21 +45,21 @@
 <!-- Hero: a real console command next to the real result -->
 <section class="hero wrap">
 	<div class="hero-copy">
-		<span class="kicker in" style="--d:0">FREE · PAPER · PURPUR · FOLIA · 1.20.5+</span>
-		<h1><span class="line"><span style="--d:1">Talk to Velo</span></span><span class="line"><span style="--d:2">players from</span></span><span class="line"><span style="--d:3">your server.</span></span></h1>
-		<p class="lead in" style="--d:4">One jar - now with an owner panel, server menus, HUD elements, cutscenes, music zones and NPC cosmetics. Teammate outlines through walls, waypoints, native toasts and countdowns, camera effects, Discord presence, mod hints and proxy-free transfers. Players without Velo never notice it's there.</p>
-		<div class="cta in" style="--d:5">
-			<a class="btn btn-red" href="/downloads/VeloBridge-1.2.0.jar" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>VeloBridge 1.2.0</a>
-			<a class="btn" href="#setup">Set it up in a minute</a>
+		<span class="eyebrow in">For server owners · Velo Bridge 1.2.0</span>
+		<h1><span class="line"><span class="d1">Talk to Velo</span></span><span class="line"><span class="d2">players from</span></span><span class="line"><span class="d3">your server.</span></span></h1>
+		<p class="lead in d4">One free plugin for Paper, Purpur and Folia (1.20.5+). An owner panel, server menus, HUD elements, cutscenes, music zones and NPC cosmetics - plus teammate outlines through walls, waypoints, native toasts and countdowns, camera effects, Discord presence, mod hints and proxy-free transfers. Players without Velo never notice it's there.</p>
+		<div class="cta in d5">
+			<a class="btn btn-red btn-lg" href="/downloads/VeloBridge-1.2.0.jar" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>VeloBridge 1.2.0</a>
+			<a class="btn btn-lg" href="#setup">Set it up in a minute</a>
 		</div>
-		<ul class="points in" style="--d:6">
+		<ul class="points in d6">
 			<li>Can't kick, ban or slow anyone down</li>
 			<li>Toasts and bars carry your server's name</li>
 			<li>Java API and an open protocol</li>
 		</ul>
 	</div>
 
-	<div class="console in" style="--d:3" data-tabs="console">
+	<div class="console in d3" data-tabs="console">
 		<div class="win-bar" role="tablist" aria-label="Try a command">
 			<span class="win-label">CONSOLE</span>
 			<button role="tab" aria-selected="true" data-tab="0">toast</button>
@@ -81,6 +84,18 @@
 <div class="strip" aria-label="Platforms">
 	<div class="wrap strip-in"><span>RUNS ON</span><b>Paper</b><b>Purpur</b><b>Folia</b><b>Pufferfish</b><b>Spigot*</b><span class="mute">Minecraft 1.20.5 – 26.x · Java 21+</span></div>
 </div>
+
+<nav class="subnav" aria-label="On this page" data-subnav>
+	<div class="subnav-in">
+		<a href="#features">Features</a>
+		<a href="#setup">Setup</a>
+		<a href="#panel">Owner panel</a>
+		<a href="#api">Java API</a>
+		<a href="#protocol">Protocol</a>
+		<a href="#modules">Module ids</a>
+		<a href="#faq">FAQ</a>
+	</div>
+</nav>
 
 <!-- Features: pick one, switch between API / command / config -->
 <section class="sec wrap" id="features">
@@ -279,14 +294,52 @@ dependencies {
 
 <section class="wrap partner reveal">
 	<div><h2>Become a Velo partner server.</h2><p>Install Bridge, keep stats on and get in touch. Partner servers get featured in the Velo launcher.</p></div>
-	<div class="cta"><a class="btn btn-red" href="/downloads/VeloBridge-1.2.0.jar" download>Download VeloBridge</a><a class="btn" href="https://velo-client.com">About Velo Client</a></div>
+	<div class="cta"><a class="btn btn-red" href="/downloads/VeloBridge-1.2.0.jar" download>Download VeloBridge</a><a class="btn" href="https://velo-client.com/partners">Velo partners</a></div>
 </section>
 </main>
 
-<footer class="foot wrap">
-	<span>© Velo Client · Velo Bridge 1.0.0</span>
-	<span class="mute">Not affiliated with Mojang or Microsoft.</span>
-	<a href="https://velo-client.com">velo-client.com</a>
+<footer class="footer">
+	<div class="wrap footer-grid">
+		<div class="footer-brand">
+			<a class="brand" href="https://velo-client.com" aria-label="Velo Client home"><img src="/logo-72.webp" alt="" width="34" height="34" loading="lazy" decoding="async"></a>
+			<p>Velo Bridge is the free server plugin for Velo Client, a free, open-source Minecraft client with its own launcher. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
+		</div>
+		<nav aria-label="Velo Bridge">
+			<h2>Velo Bridge</h2>
+			<a href="/downloads/VeloBridge-1.2.0.jar" download>Download 1.2.0</a>
+			<a href="#setup">Setup</a>
+			<a href="#panel">Owner panel</a>
+			<a href="#api">Java API</a>
+			<a href="#protocol">Protocol</a>
+			<a href="#modules">Module ids</a>
+		</nav>
+		<nav aria-label="Client">
+			<h2>Client</h2>
+			<a href="https://velo-client.com/download">Download</a>
+			<a href="https://velo-client.com/features">Features</a>
+			<a href="https://velo-client.com/library">Library &amp; API</a>
+			<a href="https://velo-client.com/news">News</a>
+			<a href="https://velo-client.com/partners">Partners</a>
+		</nav>
+		<nav aria-label="Community">
+			<h2>Community</h2>
+			<a href="https://discord.gg/tGwn8RsMpv" rel="noopener" target="_blank">Discord</a>
+			<a href="https://www.youtube.com/@Velo.Client" rel="noopener" target="_blank">YouTube</a>
+			<a href="https://github.com/velo345/velo-client" rel="noopener" target="_blank">GitHub</a>
+			<a href="https://velo-client.com/creators">Creators</a>
+		</nav>
+		<nav aria-label="Legal">
+			<h2>Legal</h2>
+			<a href="https://velo-client.com/imprint">Imprint</a>
+			<a href="https://velo-client.com/privacy">Privacy</a>
+			<a href="https://velo-client.com/terms">Terms</a>
+		</nav>
+	</div>
+	<div class="wrap footer-base">
+		<span>© Velo Client · dev.velo-client.com · Velo Bridge 1.2.0</span>
+		<span>Minecraft is a trademark of Mojang Synergies AB</span>
+	</div>
+	<div class="footer-word" aria-hidden="true"><span>VELO</span></div>
 </footer>
 </body>
 </html>

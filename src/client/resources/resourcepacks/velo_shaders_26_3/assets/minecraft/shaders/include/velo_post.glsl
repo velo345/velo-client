@@ -3,6 +3,16 @@
 
 // Velo Shaders - helpers shared by the post passes (light, clouds). Needs minecraft:globals.glsl and velo_lib.glsl.
 
+// Sample counts for the shader quality (VeloShadersModule.writeGlobals): VeloPack4.y = AO samples, shadow blocker taps,
+// shadow filter taps, screen-space shadow steps; VeloPack4.z = god ray steps, cloud steps, cloud flags, quality 0-3.
+int velo_count(uint word, int index) {
+    return int((word >> uint(8 * index)) & 255u);
+}
+
+int velo_quality() {
+    return velo_count(VeloPack4.z, 3);
+}
+
 // Minecraft 26.2 on Vulkan renders with reversed Z (near = 1, far/sky = 0); its projection says which.
 bool reversed_z() {
     return VeloProj[2][2] > 0.0;

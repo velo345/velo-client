@@ -142,14 +142,8 @@ public final class KillFxCatalog {
 	}
 
 	private static JsonObject read() {
-		try {
-			if (Files.exists(file())) {
-				return JsonParser.parseString(Files.readString(file(), StandardCharsets.UTF_8)).getAsJsonObject();
-			}
-		} catch (Exception ignored) {
-			// Start over.
-		}
-		return new JsonObject();
+		// shared with a running game: a file it's writing right now is read again, not taken as {}
+		return LockerFiles.readObject(file());
 	}
 
 	/** Run after the kill effect settings changed (the Locker keeps the worn loadout in step). */
@@ -158,7 +152,7 @@ public final class KillFxCatalog {
 	private static void write(JsonObject o) {
 		try {
 			VeloPaths.ensureDirectories();
-			Files.writeString(file(), GSON.toJson(o), StandardCharsets.UTF_8);
+			LockerFiles.write(file(), GSON.toJson(o));
 		} catch (Exception e) {
 			throw new RuntimeException("Couldn't save the kill effect settings", e);
 		}
@@ -172,6 +166,7 @@ public final class KillFxCatalog {
 
 	/** Equips a kill effect - from the Store or a free one; null plays none. The game picks it up the next time it starts. */
 	public static void equip(String id) {
+		LockerFiles.requestShow(id == null ? null : "killfx");
 		JsonObject o = read();
 		if (id == null) {
 			o.add("effectId", com.google.gson.JsonNull.INSTANCE);

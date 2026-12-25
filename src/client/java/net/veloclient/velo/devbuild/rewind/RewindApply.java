@@ -581,7 +581,7 @@ public final class RewindApply {
 		return "loading";
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*public final class RewindApply {
 
 	private RewindApply() {
@@ -760,7 +760,7 @@ public final class RewindApply {
 			}
 			case "fixed" -> {
 				if (followOffset == null) {
-					var cam = mc.gameRenderer.mainCamera().position();
+					var cam = RewindCompat.camera(mc).position();
 					followOffset = cam.subtract(at);
 				}
 				want = at.add(followOffset);

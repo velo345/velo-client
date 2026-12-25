@@ -1,0 +1,10 @@
+{
+ "slot": "head",
+ "name": "Miner Helmet",
+ "price": 850,
+ "accent": "#f8d43a",
+ "description": "A yellow hard hat with a head lamp - ready for the deep mines.",
+ "bone": "head",
+ "mirror": null,
+ "tint": true
+}

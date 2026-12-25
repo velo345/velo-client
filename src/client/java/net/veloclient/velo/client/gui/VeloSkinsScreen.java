@@ -34,25 +34,37 @@ import java.util.concurrent.Executors;
 public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.velo.client.gui.window.MenuPage {
 
 	@Override
+	protected boolean sceneLayout() {
+		return true; // on the title screen the whole Locker is the windowless title layout, never one tab in a window
+	}
+
+	@Override
 	public String railId() {
 		return "skins";
 	}
 
 
 	private static final Map<String, Identifier> TEXTURES = new HashMap<>();
-	private static final int CARD_H = 124;
+	private static final int CARD_H = 108;
 	private static final int CARD_GAP = 8;
 
 	private final List<VeloUi.Hit> hits = new ArrayList<>();
 	private TextFieldWidget playerBox;
-	private boolean slimImport;
-	private String status = "Equip changes your skin on your Minecraft account. Rejoin a server to see it there.";
+	private String status = "";
 	private boolean busy;
-	private float scroll;
-	/** Skin shown in the 3D preview (clicked card); hovering a card previews it temporarily. */
-	private String selectedId;
-	private SkinLibrary.Skin hoveredSkin;
-	private boolean hoveringCurrent;
+	/** The skins list: wheel, a draggable scrollbar (it had none, only the wheel) and eased scrolling. */
+	private net.veloclient.velo.client.gui.widget.VeloScrollRegion list;
+/** The last clicked skin that isn't on the account yet (render thread only, like the rest of these). */
+	private static SkinLibrary.Skin wanted;
+	/** The skin being uploaded (or waiting for its turn). */
+	private static boolean uploading;
+	private static long uploadedAt;
+	private static String applyNote = "";
+	/** What you wore before the clicks, to go back to when an upload fails. */
+	private static Identifier keptTexture;
+	private static boolean keptSlim;
+	/** Mojang rate-limits skin changes: clicks in between only replace the skin that is next. */
+	private static final long UPLOAD_GAP_MS = 6000;
 	private net.minecraft.client.gui.widget.ClickableWidget preview;
 
 	public VeloSkinsScreen(Screen parent) {
@@ -104,41 +116,108 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	}
 
 	private int fieldWidth() {
-		return Math.max(90, Math.min(190, gridW() - 64 - 96 - 90 - 24));
+		return gridW();
+	}
+
+	@Override
+	public int stageFloor() {
+		return CapeEquipScreen.stageBottom() - 30;
+	}
+
+	@Override
+	protected boolean hasStage() {
+		return true;
 	}
 
 	@Override
 	protected void layoutContent() {
 		this.clearChildren();
 		String previous = playerBox != null ? playerBox.getText() : "";
-		playerBox = new TextFieldWidget(this.textRenderer, gridX() + 22, toolbarY() + 6, fieldWidth() - 28, 12, Text.literal("Player"));
-		playerBox.setPlaceholder(net.veloclient.velo.client.gui.widget.VeloUi.placeholder("Add by username or UUID"));
+		playerBox = new TextFieldWidget(this.textRenderer, gridX() + 22, toolbarY() + 8, fieldWidth() - 72, 12, Text.literal("Player"));
+		playerBox.setPlaceholder(net.veloclient.velo.client.gui.widget.VeloUi.placeholder("Name or UUID"));
 		playerBox.setDrawsBackground(false);
 		playerBox.setText(previous);
 		addDrawableChild(playerBox);
 		int x = showcaseX() + 6;
 		int y = contentY() + 6;
-		int w = CapeEquipScreen.SHOWCASE_WIDTH - 12;
-		int h = CapeEquipScreen.stageBottom() - contentY() - 76;
-		// Your player wearing the skin, with your cape, wings and aura (on the title screen too).
+		int w = CapeEquipScreen.showcaseW() - 12;
+		int h = CapeEquipScreen.stageBottom() - contentY() - 12;
+		// Only where the real player can't stand on the stage: you, drawn.
 		preview = new net.veloclient.velo.client.gui.widget.EntityPreviewWidget(x, y, w, h).noStage().zoom(1.35f).spin(0f, 20f);
 		addDrawableChild(preview);
 	}
 
-	private SkinLibrary.Skin previewSkin() {
-		if (hoveredSkin != null) {
-			return hoveredSkin;
+	@Override
+	protected boolean sceneStandsPlayer() {
+		return liveStage();
+	}
+
+	/** One click: the skin is on you at once and goes to your account. Fast clicking uploads only the last one. */
+	private static void apply(SkinLibrary.Skin skin) {
+		Identifier tex = texture(skin);
+		if (tex == null) {
+			applyNote = "Couldn't read " + skin.name();
+			return;
 		}
-		if (hoveringCurrent || selectedId == null) {
-			// null = the skin your account has right now.
-			return null;
+		if (!uploading) {
+			keptTexture = net.veloclient.velo.client.skins.SkinTryOn.equippedTexture();
+			keptSlim = net.veloclient.velo.client.skins.SkinTryOn.equippedSlim();
 		}
-		for (SkinLibrary.Skin skin : SkinLibrary.all()) {
-			if (skin.id().equals(selectedId)) {
-				return skin;
+		net.veloclient.velo.client.skins.SkinTryOn.setEquipped(tex, skin.slim());
+		wanted = skin;
+		applyNote = "Applying " + skin.name() + "...";
+		if (!uploading) {
+			uploadNext();
+		}
+	}
+
+	private static void uploadNext() {
+		SkinLibrary.Skin next = wanted;
+		if (next == null || next.id().equals(SkinLibrary.equippedId())) {
+			wanted = null;
+			uploading = false;
+			applyNote = "";
+			return;
+		}
+		uploading = true;
+		long wait = uploadedAt + UPLOAD_GAP_MS - System.currentTimeMillis();
+		if (wait > 0) {
+			java.util.concurrent.CompletableFuture.delayedExecutor(wait, java.util.concurrent.TimeUnit.MILLISECONDS)
+					.execute(() -> MinecraftClient.getInstance().execute(VeloSkinsScreen::uploadNext));
+			return;
+		}
+		wanted = null;
+		uploadedAt = System.currentTimeMillis();
+		Executors.newVirtualThreadPerTaskExecutor().submit(() -> {
+			String failed = null;
+			try {
+				upload(next);
+			} catch (Exception e) {
+				failed = e.getMessage() == null ? "Something went wrong" : e.getMessage();
 			}
+			String error = failed;
+			MinecraftClient.getInstance().execute(() -> uploaded(next, error));
+		});
+	}
+
+	private static void uploaded(SkinLibrary.Skin skin, String error) {
+		if (error == null) {
+			keptTexture = texture(skin);
+			keptSlim = skin.slim();
 		}
-		return null;
+		if (wanted != null) {
+			// clicked on meanwhile: keep showing that one while it waits for its turn
+			net.veloclient.velo.client.skins.SkinTryOn.setEquipped(texture(wanted), wanted.slim());
+			uploadNext();
+			return;
+		}
+		uploading = false;
+		if (error == null) {
+			applyNote = "Skin changed - others see it once you rejoin.";
+		} else {
+			net.veloclient.velo.client.skins.SkinTryOn.setEquipped(keptTexture, keptSlim);
+			applyNote = error;
+		}
 	}
 
 	/** Dev-only (screenshot tour): wears the Locker's equipped skin on your own player, like after equipping it. */
@@ -235,19 +314,16 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	@Override
 	protected void renderContentLayer(DrawContext context, int mouseX, int mouseY, float delta) {
 		hits.clear();
-		hoveredSkin = null;
-		hoveringCurrent = false;
+		float push = panelPush();
 		CapeEquipScreen.drawSlots(context, this.textRenderer, contentX(), contentY(), 0, mouseX, mouseY);
 		CapeEquipScreen.drawLoadouts(context, this.textRenderer, contentX(), contentY(), contentBottom(), mouseX, mouseY);
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(-push, 0f);
 		renderGrid(context, mouseX, mouseY);
-		// Try the hovered / selected skin on your player for the live preview.
-		SkinLibrary.Skin shown = previewSkin();
-		if (shown == null) {
-			net.veloclient.velo.client.skins.SkinTryOn.clear();
-		} else {
-			net.veloclient.velo.client.skins.SkinTryOn.set(texture(shown), shown.slim());
+		context.getMatrices().popMatrix();
+		if (preview != null) {
+			((net.veloclient.velo.client.gui.widget.EntityPreviewWidget) preview).show(!liveStage());
 		}
-		renderShowcase(context, mouseX, mouseY);
 		CapeEquipScreen.drawArmorToggle(context, this.textRenderer, mouseX, mouseY);
 	}
 
@@ -258,75 +334,52 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		List<SkinLibrary.Skin> library = SkinLibrary.all();
 		Text heading = MenuKit.display("Skins");
 		MenuKit.text(context, this.textRenderer, heading, x, CapeEquipScreen.rightTop() + 1, MenuKit.TEXT);
-		Text count = MenuKit.small(library.size() + " SAVED");
-		int hx = x + this.textRenderer.getWidth(heading) + 8;
-		MenuKit.text(context, this.textRenderer, count, hx, CapeEquipScreen.rightTop() + 4, MenuKit.TEXT_3);
-		Text hint = MenuKit.ui("hover or click one to try it on");
-		if (hx + this.textRenderer.getWidth(count) + 16 + this.textRenderer.getWidth(hint) <= x + width) {
-			MenuKit.text(context, this.textRenderer, hint, x + width - this.textRenderer.getWidth(hint), CapeEquipScreen.rightTop() + 2, MenuKit.TEXT_3);
-		}
-
-		// Toolbar: [search icon | username box] [Add]   ...   [Classic | Slim] [Import PNG]
+		// Toolbar: the username box with Add inside it, then Import PNG on its own line.
 		int ty = toolbarY();
 		int fw = fieldWidth();
 		boolean focused = playerBox != null && playerBox.isFocused();
 		VeloStyle.drawInputField(context, x, ty, fw, 24, focused, MenuKit.inside(mouseX, mouseY, x, ty, fw, 24));
 		MenuKit.icon(context, "friends", x + 7, ty + 7, 10, MenuKit.TEXT_3);
-		hits.add(button(context, x + fw + 6, ty, 56, "Add", true, mouseX, mouseY, this::addPlayer));
-		int importW = 88;
-		int ix = x + width - importW;
-		hits.add(button(context, ix, ty, importW, "Import PNG", false, mouseX, mouseY, this::importPng));
-		// Arms for imported PNGs: a two-way segmented switch.
-		int segW = 46;
-		int sx = ix - 8 - segW * 2;
-		VeloDraw.fillRounded(context, sx, ty, segW * 2, 24, 12, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF141011, 0x47000000));
-		// the pill glides between Classic and Slim (it jumped before)
-		float slimT = MenuKit.hover("skins:slimImport", slimImport);
-		VeloDraw.fillRounded(context, sx + 2 + segW * slimT, ty + 2, segW - 4, 20, 10, MenuKit.accent());
-		for (int i = 0; i < 2; i++) {
-			Text label = MenuKit.uiBold(i == 0 ? "Classic" : "Slim");
-			float on = i == 1 ? slimT : 1f - slimT;
-			MenuKit.text(context, this.textRenderer, label, sx + i * segW + (segW - this.textRenderer.getWidth(label)) / 2, ty + 8,
-					net.veloclient.velo.client.gui.widget.VeloAnim.lerpArgb(MenuKit.TEXT_3, MenuKit.onAccent(), on));
-			boolean slim = i == 1;
-			hits.add(new VeloUi.Hit(sx + i * segW, ty, segW, 24, () -> slimImport = slim));
-		}
+		boolean addHover = MenuKit.inside(mouseX, mouseY, x + fw - 43, ty + 3, 40, 18);
+		VeloDraw.fillRounded(context, x + fw - 43, ty + 3, 40, 18, 6, addHover ? 0xFFFFFFFF : 0xFFF5F6F9);
+		Text add = MenuKit.uiBold("Add");
+		MenuKit.text(context, this.textRenderer, add, x + fw - 23 - this.textRenderer.getWidth(add) / 2, ty + 8, 0xFF16171A);
+		hits.add(new VeloUi.Hit(x + fw - 43, ty + 3, 40, 18, this::addPlayer));
+		int ty2 = ty + 28;
+		hits.add(button(context, x, ty2, width, "Import PNG", false, mouseX, mouseY, this::importPng));
 
 		// Cards: "your account" first, then the library.
 		List<SkinLibrary.Skin> skins = new ArrayList<>();
 		skins.add(null);
 		skins.addAll(library);
 		String equipped = SkinLibrary.equippedId();
-		int top = ty + 34;
+		int top = ty2 + 34;
 		int bottom = contentBottom() - 16;
-		int columns = Math.max(3, (width + CARD_GAP) / (112 + CARD_GAP));
-		int cardW = (width - (columns - 1) * CARD_GAP) / columns;
+		list = net.veloclient.velo.client.gui.widget.VeloScrollRegion.manual(list, x, top, width, bottom - top);
+		int columns = Math.max(2, (width + CARD_GAP) / (96 + CARD_GAP));
 		int rows = (skins.size() + columns - 1) / columns;
-		float max = Math.max(0, rows * (CARD_H + CARD_GAP) - CARD_GAP - (bottom - top));
-		scroll = Math.clamp(scroll, 0, max);
+		int contentH = rows * (CARD_H + CARD_GAP) - CARD_GAP;
+		// the cards fill the row - and leave the scrollbar its strip once there's something to scroll
+		int cardsW = contentH > bottom - top ? list.viewportWidth() : width;
+		int cardW = (cardsW - (columns - 1) * CARD_GAP) / columns;
+		int scroll = list.manualOffset(contentH);
 		context.enableScissor(x, top, x + width, bottom);
 		for (int i = 0; i < skins.size(); i++) {
 			SkinLibrary.Skin skin = skins.get(i);
 			int cx = x + (i % columns) * (cardW + CARD_GAP);
-			int cy = top + (i / columns) * (CARD_H + CARD_GAP) - Math.round(scroll);
+			int cy = top + (i / columns) * (CARD_H + CARD_GAP) - scroll;
 			if (cy + CARD_H < top || cy > bottom) {
 				continue;
 			}
 			boolean hovered = VeloUi.inside(mouseX, mouseY, cx, cy, cardW, CARD_H) && mouseY >= top && mouseY < bottom;
-			boolean selected = skin == null ? selectedId == null : skin.id().equals(selectedId);
 			boolean isEquipped = skin != null && skin.id().equals(equipped);
-			if (hovered) {
-				if (skin == null) {
-					hoveringCurrent = true;
-				} else {
-					hoveredSkin = skin;
-				}
-			}
+			boolean pending = skin != null && wanted != null && skin.id().equals(wanted.id());
+			boolean selected = pending || wanted == null && isEquipped;
 			float t = MenuKit.hover(skin == null ? "skin:current" : "skin:" + skin.id(), hovered);
 			int edge = selected ? MenuKit.accent() : VeloAnim.lerpArgb(0x17FFFFFF, 0x38FFFFFF, t);
-			VeloDraw.fillRounded(context, cx, cy, cardW, CARD_H, 9, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(VeloAnim.lerpArgb(0xFF141011, 0xFF1A1516, t), VeloAnim.lerpArgb(0x12FFFFFF, 0x22FFFFFF, t)));
+			VeloDraw.fillRounded(context, cx, cy, cardW, CARD_H, 9, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(VeloAnim.lerpArgb(0xFF18191B, 0xFF212225, t), VeloAnim.lerpArgb(0x12FFFFFF, 0x22FFFFFF, t)));
 			if (selected && !net.veloclient.velo.client.gui.widget.VeloStyle.glass()) {
-				VeloDraw.fillRoundedGradient(context, cx, cy, cardW, CARD_H, 9, VeloUi.withAlpha(MenuKit.accent(), 0x1C), 0x00131318);
+				VeloDraw.fillRounded(context, cx, cy, cardW, CARD_H, 9, VeloUi.withAlpha(MenuKit.accent(), 0x14));
 			}
 			VeloDraw.strokeRounded(context, cx, cy, cardW, CARD_H, 9, edge);
 			// The skin, flat front view, on a soft stage.
@@ -338,13 +391,11 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 			}
 			String name = skin == null ? "Your account" : skin.name();
 			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(name), cardW - 16), cx + 8, cy + 95, MenuKit.TEXT);
-			String sub = skin == null ? "Wearing now" : slim ? "Slim arms" : "Classic arms";
-			MenuKit.text(context, this.textRenderer, MenuKit.small(sub.toUpperCase(java.util.Locale.ROOT)), cx + 8, cy + 108, MenuKit.TEXT_3);
 			if (isEquipped) {
 				Text tag = MenuKit.small("EQUIPPED");
 				int tw = this.textRenderer.getWidth(tag) + 10;
 				VeloDraw.fillRounded(context, cx + cardW - tw - 10, cy + 12, tw, 12, 4, VeloUi.withAlpha(MenuKit.accent(), 0xD0));
-				MenuKit.text(context, this.textRenderer, tag, cx + cardW - tw - 5, cy + 14, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFFFFFFFF, 0xFF141416));
+				MenuKit.text(context, this.textRenderer, tag, cx + cardW - tw - 5, cy + 14, MenuKit.onAccent());
 			}
 			int ay = Math.max(cy, top);
 			int ah = Math.min(cy + CARD_H, bottom) - ay;
@@ -357,7 +408,6 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 						}
 					}));
 				}
-				hits.add(new VeloUi.Hit(cx, ay, cardW, ah, () -> selectedId = null));
 				continue;
 			}
 			if (hovered && !isEquipped) {
@@ -371,21 +421,23 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 									}
 								}))));
 			}
-			hits.add(new VeloUi.Hit(cx, ay, cardW, ah, () -> selectedId = skin.id()));
+			hits.add(new VeloUi.Hit(cx, ay, cardW, ah, () -> apply(skin)));
 		}
 		context.disableScissor();
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(status), width), x, contentBottom() - 9, MenuKit.TEXT_3);
+		list.manualScrollbar(context, contentH);
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(applyNote.isEmpty() ? status : applyNote), width), x, contentBottom() - 9, MenuKit.TEXT_3);
 	}
 
 	/** Round badge in a card's corner: + (save a copy) or × (delete). */
 	private VeloUi.Hit cornerBadge(DrawContext context, int x, int y, String kind, boolean danger, int mouseX, int mouseY, Runnable action) {
 		boolean hover = VeloUi.inside(mouseX, mouseY, x, y, 16, 16);
 		VeloDraw.fillCircle(context, x + 8f, y + 8f, 8f, hover ? (danger ? 0xFFFF4D5A : MenuKit.accent()) : 0xE0202027);
+		int ink = hover && !danger ? MenuKit.onAccent() : 0xFFFFFFFF;   // never a white sign on a white accent
 		if (kind.equals("x")) {
-			VeloDraw.cross(context, x + 8f, y + 8f, 4f, 1.2f, 0xFFFFFFFF);
+			VeloDraw.cross(context, x + 8f, y + 8f, 4f, 1.2f, ink);
 		} else {
-			context.fill(x + 4, y + 7, x + 12, y + 9, 0xFFFFFFFF);
-			context.fill(x + 7, y + 4, x + 9, y + 12, 0xFFFFFFFF);
+			context.fill(x + 4, y + 7, x + 12, y + 9, ink);
+			context.fill(x + 7, y + 4, x + 9, y + 12, ink);
 		}
 		return new VeloUi.Hit(x, y, 16, 16, action);
 	}
@@ -393,52 +445,20 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	/** A 24px toolbar button (accent or quiet). */
 	private VeloUi.Hit button(DrawContext context, int x, int y, int w, String label, boolean primary, int mouseX, int mouseY, Runnable action) {
 		boolean hover = VeloUi.inside(mouseX, mouseY, x, y, w, 24);
-		int fill = primary ? (hover ? VeloAnim.lerpArgb(MenuKit.accent(), 0xFFFFFFFF, 0.15f) : MenuKit.accent()) : hover ? 0x1AFFFFFF : 0x0DFFFFFF;
+		int fill = primary ? (hover ? 0xFFFFFFFF : 0xFFF5F6F9) : hover ? 0x1AFFFFFF : 0x0DFFFFFF;
 		VeloDraw.fillRounded(context, x, y, w, 24, 7, fill);
 		if (!primary) {
 			VeloDraw.strokeRounded(context, x, y, w, 24, 7, hover ? 0x38FFFFFF : 0x17FFFFFF);
 		}
 		Text t = MenuKit.uiBold(label);
-		MenuKit.text(context, this.textRenderer, t, x + (w - this.textRenderer.getWidth(t)) / 2, y + 8, primary ? MenuKit.onAccent() : MenuKit.TEXT);
+		MenuKit.text(context, this.textRenderer, t, x + (w - this.textRenderer.getWidth(t)) / 2, y + 8, primary ? 0xFF16171A : MenuKit.TEXT);
 		return new VeloUi.Hit(x, y, w, 24, action);
-	}
-
-	/** The stage with the live preview, the skin's name and the Equip button. */
-	private void renderShowcase(DrawContext context, int mouseX, int mouseY) {
-		int x = showcaseX();
-		int y = contentY();
-		int w = CapeEquipScreen.SHOWCASE_WIDTH;
-		int h = CapeEquipScreen.stageBottom() - y;
-		VeloDraw.fillRounded(context, x, y, w, h, 10, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF100D0D, 0x12FFFFFF));
-		if (!net.veloclient.velo.client.gui.widget.VeloStyle.glass()) {
-			VeloDraw.fillRoundedGradient(context, x, y, w, h, 10, VeloUi.withAlpha(MenuKit.accent(), 0x14), 0x00111116);
-		}
-		VeloDraw.strokeRounded(context, x, y, w, h, 10, 0x17FFFFFF);
-		SkinLibrary.Skin skin = previewSkin();
-		boolean slim = skin == null ? net.veloclient.velo.client.gui.widget.SkinModelPreview.currentSlim() : skin.slim();
-		String name = skin == null ? "Your account's skin" : skin.name();
-		int by = CapeEquipScreen.stageBottom() - 30;
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.displaySm(name), w - 16), x + 10, by - 34, MenuKit.TEXT);
-		MenuKit.text(context, this.textRenderer, MenuKit.ui((slim ? "Slim" : "Classic") + " arms  ·  drag to turn"), x + 10, by - 19, MenuKit.TEXT_3);
-		if (skin == null) {
-			hits.add(button(context, x + 8, by, w - 16, busy ? "Saving..." : "Save a copy", false, mouseX, mouseY, () -> {
-				if (!busy) {
-					saveCurrent();
-				}
-			}));
-			return;
-		}
-		boolean isEquipped = skin.id().equals(SkinLibrary.equippedId());
-		hits.add(button(context, x + 8, by, w - 16, isEquipped ? "Equipped" : busy ? "Uploading..." : "Equip this skin", !isEquipped, mouseX, mouseY, () -> {
-			if (!isEquipped && !busy) {
-				equip(skin);
-			}
-		}));
 	}
 
 	/** Copies your current skin into the library (so you can switch back to it later). */
 	private void saveCurrent() {
 		busy = true;
+		applyNote = "";
 		status = "Saving your current skin...";
 		//? if <26.1 {
 		String name = MinecraftClient.getInstance().getSession().getUsername();
@@ -479,6 +499,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	}
 
 	private void addPlayer() {
+		applyNote = "";
 		String query = playerBox.getText().trim();
 		if (query.isEmpty() || busy) {
 			status = "Type a username or UUID first.";
@@ -498,7 +519,6 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 	}
 
 	private void importPng() {
-		boolean slim = slimImport;
 		Executors.newVirtualThreadPerTaskExecutor().submit(() -> {
 			try {
 				Path file = NativeFileDialog.pickPngFile("Choose a skin PNG (64x64)");
@@ -506,7 +526,8 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 					return;
 				}
 				String name = file.getFileName().toString().replaceFirst("\\.png$", "");
-				SkinLibrary.Skin skin = SkinLibrary.addPng(name, Files.readAllBytes(file), slim);
+				byte[] png = Files.readAllBytes(file);
+				SkinLibrary.Skin skin = SkinLibrary.addPng(name, png, slimArms(png));
 				done("Added " + skin.name() + ".");
 			} catch (Exception e) {
 				done("Import failed: " + e.getMessage());
@@ -514,17 +535,13 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 		});
 	}
 
-	private void equip(SkinLibrary.Skin skin) {
-		busy = true;
-		status = "Uploading " + skin.name() + "...";
-		Executors.newVirtualThreadPerTaskExecutor().submit(() -> {
-			try {
-				upload(skin);
-				done("Skin changed to " + skin.name() + " - others see it once you rejoin.");
-			} catch (Exception e) {
-				done(e.getMessage());
-			}
-		});
+	/** Slim arms leave the fourth column of the right arm empty, so the PNG says which model it is for. */
+	private static boolean slimArms(byte[] png) {
+		try (NativeImage image = NativeImage.read(new java.io.ByteArrayInputStream(png))) {
+			return image.getWidth() == 64 && image.getHeight() == 64 && (image.getColorArgb(54, 20) >>> 24) == 0;
+		} catch (java.io.IOException e) {
+			return false; // addPng says what is wrong with the file
+		}
 	}
 
 	/**
@@ -558,6 +575,10 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
+		// the list's scrollbar first: it sits beside the cards, never under one
+		if (click.button() == net.veloclient.velo.client.util.Keys.MOUSE_LEFT && net.veloclient.velo.client.gui.widget.VeloScrollRegion.pressScrollbar(this, click.x(), click.y())) {
+			return true;
+		}
 		if (CapeEquipScreen.loadoutClick(click.x(), click.y(), click.button(), contentX(), contentY(), contentBottom())) {
 			return true;
 		}
@@ -587,11 +608,13 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-		if (mouseX < gridX()) {
+		if (mouseX < gridX() || mouseX > gridX() + gridW()) {
 			// Over the stage: zoom the preview.
 			return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 		}
-		scroll -= (float) verticalAmount * 30;
+		if (list != null) {
+			list.scroll(mouseX, mouseY, verticalAmount);
+		}
 		return true;
 	}
 }

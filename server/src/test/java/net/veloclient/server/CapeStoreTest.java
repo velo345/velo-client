@@ -69,7 +69,10 @@ class CapeStoreTest {
 		assertNotNull(store.read(hash, u -> true));
 		assertEquals("image/gif", store.read(hash, u -> true).contentType());
 		assertNull(store.read(hash, u -> false));
-		assertThrows(CapeStore.RejectedUpload.class, () -> new CapeStore(dir.resolve("x")).store(member, gif(1024, 512, 2), true), "too wide");
+		// Animated cloaks go up to 1024 px wide (raised from 512 in 1.0.1); the next size up is refused.
+		assertNotNull(new CapeStore(dir.resolve("y")).store(member, gif(1024, 512, 2), true), "1024 px is allowed");
+		CapeStore.RejectedUpload tooWide = assertThrows(CapeStore.RejectedUpload.class, () -> new CapeStore(dir.resolve("x")).store(member, gif(1088, 544, 2), true), "too wide");
+		assertEquals(400, tooWide.status);
 	}
 
 	@Test

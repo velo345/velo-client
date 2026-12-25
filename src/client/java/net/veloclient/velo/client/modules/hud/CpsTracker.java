@@ -35,13 +35,13 @@ final class CpsTracker {
 
 	private static void onTick(MinecraftClient client) {
 		long now = System.currentTimeMillis();
-		boolean leftDown = client.options.attackKey.isPressed();
+		boolean leftDown = net.veloclient.velo.client.util.Keys.pressed(client.options.attackKey);
 		if (leftDown && !leftWasDown) {
 			LEFT_CLICKS.addLast(now);
 		}
 		leftWasDown = leftDown;
 
-		boolean rightDown = client.options.useKey.isPressed();
+		boolean rightDown = net.veloclient.velo.client.util.Keys.pressed(client.options.useKey);
 		if (rightDown && !rightWasDown) {
 			RIGHT_CLICKS.addLast(now);
 		}

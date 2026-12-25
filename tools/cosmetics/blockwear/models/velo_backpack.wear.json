@@ -1,0 +1,9 @@
+{
+	"name": "Velo Backpack",
+	"slot": "back",
+	"bone": "body",
+	"tint": true,
+	"price": 1100,
+	"accent": "#d83a34",
+	"description": "A sturdy backpack with the Velo logo on a dark patch - recolour the bag, the logo stays."
+}

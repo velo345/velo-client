@@ -58,6 +58,10 @@ final class StoreItems {
 		return net.veloclient.velo.client.cosmetics.killfx.KillFxManager.type(itemId.substring(net.veloclient.velo.client.cosmetics.killfx.KillFxManager.ITEM_PREFIX.length()));
 	}
 
+	private static Optional<net.veloclient.velo.client.cosmetics.wear.WearManager.WearType> wear(String itemId) {
+		return net.veloclient.velo.client.cosmetics.wear.WearManager.all().stream().filter(w -> w.itemId().equals(itemId)).findFirst();
+	}
+
 	/** Looping previews for the small item pictures, one per item. */
 	private static final java.util.Map<String, net.veloclient.velo.client.gui.widget.KillFxGuiRenderer.Loop> KILLFX_ART = new java.util.HashMap<>();
 
@@ -82,6 +86,11 @@ final class StoreItems {
 			return new net.veloclient.velo.client.gui.widget.VeloKillFxCard(width, height, killFx.get(),
 					() -> client.setScreen(new KillFxDetailScreen(parent, killFx.get())));
 		}
+		var wear = wear(itemId);
+		if (wear.isPresent()) {
+			return new net.veloclient.velo.client.gui.widget.VeloWearCard(width, height, wear.get(),
+					() -> client.setScreen(new WearDetailScreen(parent, wear.get())));
+		}
 		return StoreCatalog.byId(itemId).<ClickableWidget>map(item -> new VeloStoreItemTile(0, 0, width, height - net.veloclient.velo.client.gui.widget.StoreCard.INFO_H,
 				item, () -> client.setScreen(new StoreItemDetailScreen(parent, item)))).orElse(null);
 	}
@@ -103,6 +112,10 @@ final class StoreItems {
 		var killFx = killFx(itemId);
 		if (killFx.isPresent()) {
 			return StoreClient.price(itemId, killFx.get().price());
+		}
+		var wear = wear(itemId);
+		if (wear.isPresent()) {
+			return StoreClient.price(itemId, wear.get().price());
 		}
 		return StoreCatalog.byId(itemId).map(i -> StoreClient.price(itemId, i.priceCoins())).orElse(0);
 	}
@@ -129,6 +142,10 @@ final class StoreItems {
 		if (killFx.isPresent()) {
 			return net.veloclient.velo.client.cosmetics.killfx.KillFxManager.owns(killFx.get().id());
 		}
+		var wear = wear(itemId);
+		if (wear.isPresent()) {
+			return net.veloclient.velo.client.cosmetics.wear.WearManager.owns(wear.get().id());
+		}
 		return StoreOwnership.owns(itemId);
 	}
 
@@ -137,6 +154,7 @@ final class StoreItems {
 				.or(() -> aura(itemId).map(AuraManager.AuraType::name))
 				.or(() -> emote(itemId).map(net.veloclient.velo.client.emotes.EmoteCatalog.EmoteType::name))
 				.or(() -> killFx(itemId).map(net.veloclient.velo.client.cosmetics.killfx.KillFxManager.KillFxType::name))
+				.or(() -> wear(itemId).map(net.veloclient.velo.client.cosmetics.wear.WearManager.WearType::name))
 				.or(() -> StoreCatalog.byId(itemId).map(StoreItem::name)).orElse(itemId);
 	}
 
@@ -144,15 +162,24 @@ final class StoreItems {
 		return wings(itemId).map(WingsManager.WingType::accent)
 				.or(() -> aura(itemId).map(AuraManager.AuraType::accent))
 				.or(() -> emote(itemId).map(net.veloclient.velo.client.emotes.EmoteCatalog.EmoteType::accent))
-				.or(() -> killFx(itemId).map(net.veloclient.velo.client.cosmetics.killfx.KillFxManager.KillFxType::accent)).orElse(0xFF8B7CF6);
+				.or(() -> killFx(itemId).map(net.veloclient.velo.client.cosmetics.killfx.KillFxManager.KillFxType::accent))
+				.or(() -> wear(itemId).map(net.veloclient.velo.client.cosmetics.wear.WearManager.WearType::accent)).orElse(0xFF8B7CF6);
 	}
 
 	/** A small square picture of the item on a glow in its colour. */
 	static void drawArt(DrawContext context, String itemId, int x, int y, int size) {
 		int accent = accent(itemId);
 		VeloDraw.fillRounded(context, x, y, size, size, 6, 0xFF1C1C23);
-		VeloDraw.fillRoundedGradient(context, x, y, size, size, 6, VeloUi.withAlpha(accent, 0x38), 0x001C1C23);
+		VeloDraw.fillRounded(context, x, y, size, size, 6, VeloUi.withAlpha(accent, 0x22));
+		var wear = wear(itemId);
+		if (wear.isPresent()) {
+			net.veloclient.velo.client.gui.widget.ItemArt.wear(context, wear.get().id(), x + 2, y + 2, size - 4, size - 4);
+			return;
+		}
 		var wing = wings(itemId);
+		if (wing.isPresent() && net.veloclient.velo.client.gui.widget.ItemArt.wings(context, wing.get().id(), x + 2, y + 2, size - 4, size - 4)) {
+			return;
+		}
 		if (wing.isPresent()) {
 			Identifier picture = VeloWingCard.previewImage(wing.get().id());
 			if (picture != null) {
@@ -172,10 +199,8 @@ final class StoreItems {
 		}
 		var emote = emote(itemId);
 		if (emote.isPresent()) {
-			context.enableScissor(x, y, x + size, y + size);
-			net.veloclient.velo.client.gui.widget.EmoteFigure.draw(context, ("store-art:" + itemId).intern(), emote.get().id(), x + size / 2f, y + size - 3,
-					(size - 6) / 34f, emote.get().accent());
-			context.disableScissor();
+			net.veloclient.velo.client.gui.widget.EmoteStage.draw(context, ("store-art:" + itemId).intern(), emote.get().id(), x + 1, y + 1,
+					x + size - 1, y + size - 1, false);
 			return;
 		}
 		var killFx = killFx(itemId);
@@ -246,6 +271,29 @@ final class StoreItems {
 			total += regularPrice(id);
 		}
 		return total;
+	}
+
+	/**
+	 * What this player pays for a bundle: owning some items lowers it by their share - the server's formula
+	 * (StoreService.buyBundle: rounded to 10 coins, at least 10). Offline collections (price -1) stay -1.
+	 */
+	static int yourPrice(StoreClient.Bundle bundle) {
+		if (bundle.price() < 0) {
+			return bundle.price();
+		}
+		int full = 0;
+		int missing = 0;
+		for (String id : bundle.items()) {
+			int p = regularPrice(id);
+			full += p;
+			if (!owns(id)) {
+				missing += p;
+			}
+		}
+		if (full <= 0 || missing == 0 || missing == full) {
+			return bundle.price();
+		}
+		return Math.max(10, (int) Math.round((double) bundle.price() * missing / full / 10.0) * 10);
 	}
 
 	static int ownedCount(StoreClient.Bundle bundle) {

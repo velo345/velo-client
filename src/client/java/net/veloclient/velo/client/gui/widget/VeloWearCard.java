@@ -16,7 +16,7 @@ import net.veloclient.velo.client.cosmetics.wear.WearManager;
  */
 public final class VeloWearCard extends ClickableWidget {
 
-	private static final String[] SLOT_NAMES = {"Hat", "Ears", "Glasses", "Mask", "Neck", "Watch", "Shoes", "Back"};
+	private static final String[] SLOT_NAMES = {"Hat", "Ears", "Glasses", "Mask", "Headband", "Neck", "Hands", "Shoes", "Foot FX", "Back"};
 
 	private final WearManager.WearType type;
 	private final Runnable onOpen;
@@ -53,12 +53,13 @@ public final class VeloWearCard extends ClickableWidget {
 		int ph = pw * 3 / 4;
 		int px = x + (w - pw) / 2;
 		int py = y - lift + 3 + (area - ph) / 2 + Math.round(bob);
-		Identifier picture = WearManager.previewTexture(type.id());
+		boolean real = ItemArt.wear(context, type.id(), x + 6, y - lift + 6 + bob, w - 12, area - 8);
+		Identifier picture = real ? null : WearManager.previewTexture(type.id());
 		if (picture != null) {
 			context.drawTexture(net.minecraft.client.gl.RenderPipelines.GUI_TEXTURED, picture, px, py, 0f, 0f, pw, ph, pw, ph, pw, ph);
 		}
 		String state = type.id().equals(WearManager.equipped(type.slot())) ? "Wearing" : WearManager.owns(type.id()) ? "Owned" : null;
-		String kicker = "Bodywear · " + SLOT_NAMES[Math.max(0, WearManager.SLOTS.indexOf(type.slot()))];
+		String kicker = WearManager.groupName(type.slot()) + " · " + SLOT_NAMES[Math.max(0, WearManager.SLOTS.indexOf(type.slot()))];
 		StoreCard.info(context, textRenderer, x, y, w, h, lift, kicker, accent, type.name(), state,
 				net.veloclient.velo.client.network.StoreClient.price(type.itemId(), type.price()));
 	}

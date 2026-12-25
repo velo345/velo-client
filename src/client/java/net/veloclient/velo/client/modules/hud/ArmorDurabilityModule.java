@@ -72,6 +72,35 @@ public final class ArmorDurabilityModule extends AbstractModule implements HudMo
 		return position;
 	}
 
+	/** Room around the Classic layout inside its plate (wider at the sides, clear of the accent tick). */
+	private static final int CLASSIC_PAD_X = 8;
+	private static final int CLASSIC_PAD_Y = 5;
+
+	private static int classicPad(int side) {
+		return net.veloclient.velo.client.hud.HudLook.hasBackground() ? side * 2 : 0;
+	}
+
+	/** How many pieces the Classic layout draws (all four when nothing is worn, so it can still be placed). */
+	private static int wornPieces() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.player == null) {
+			return SLOTS.length;
+		}
+		int count = equippedPieces(client);
+		return count == 0 ? SLOTS.length : count;
+	}
+
+	/** Pieces worn right now (a plain loop: width(), height() and render() all ask, on every redraw). */
+	private static int equippedPieces(MinecraftClient client) {
+		int count = 0;
+		for (EquipmentSlot slot : SLOTS) {
+			if (!client.player.getEquippedStack(slot).isEmpty()) {
+				count++;
+			}
+		}
+		return count;
+	}
+
 	private int effectiveBarWidth() {
 		return barMatchesIcon ? ICON_SIZE : barWidth;
 	}
@@ -126,6 +155,13 @@ public final class ArmorDurabilityModule extends AbstractModule implements HudMo
 		int rowY = y;
 		int rowX = x;
 		int cellW = classicCellWidth();
+		if (net.veloclient.velo.client.hud.HudLook.hasBackground()
+				&& equippedPieces(client) > 0) {
+			net.veloclient.velo.client.hud.HudLook.panel(context, x, y, widthInner(), heightInner());
+			x += CLASSIC_PAD_X;
+			rowY += CLASSIC_PAD_Y;
+			rowX = x;
+		}
 		for (EquipmentSlot slot : SLOTS) {
 			ItemStack stack = client.player.getEquippedStack(slot);
 			if (stack.isEmpty()) {
@@ -407,7 +443,8 @@ public final class ArmorDurabilityModule extends AbstractModule implements HudMo
 			return (slotsHorizontal ? visibleSlots() * BARS_COL - 4 : 20 + BARS_BAR) + pad;
 		}
 		int cell = classicCellWidth();
-		return slotsHorizontal ? SLOTS.length * cell + (SLOTS.length - 1) * COLUMN_GAP : cell;
+		int pieces = wornPieces();
+		return (slotsHorizontal ? pieces * cell + (pieces - 1) * COLUMN_GAP : cell) + classicPad(CLASSIC_PAD_X);
 	}
 
 	@Override
@@ -423,7 +460,8 @@ public final class ArmorDurabilityModule extends AbstractModule implements HudMo
 			return (slotsHorizontal ? 22 : visibleSlots() * BARS_ROW) + (net.veloclient.velo.client.hud.HudLook.hasBackground() ? 12 : 0);
 		}
 		int rowHeight = rowHeight();
-		return slotsHorizontal ? rowHeight : SLOTS.length * rowHeight + (SLOTS.length - 1) * ROW_GAP;
+		int pieces = wornPieces();
+		return (slotsHorizontal ? rowHeight : pieces * rowHeight + (pieces - 1) * ROW_GAP) + classicPad(CLASSIC_PAD_Y);
 	}
 
 	@Override

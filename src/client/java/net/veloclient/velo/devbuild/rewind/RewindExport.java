@@ -60,6 +60,9 @@ public final class RewindExport {
 	private static Thread writer;
 	private static final ArrayBlockingQueue<Object[]> QUEUE = new ArrayBlockingQueue<>(6);
 	private static int fps;
+	// Frames taller than this are scaled down on the GPU before the readback (26.2+); -Dvelo.rewindMaxHeight raises it
+	// for native 1440x2560 portrait exports. Default unchanged.
+	private static final int MAX_HEIGHT = Integer.getInteger("velo.rewindMaxHeight", 2160);
 	private static int outW;
 	private static int outH;
 	private static double aspect;
@@ -105,6 +108,12 @@ public final class RewindExport {
 			return (long) virtualMs;
 		}
 		return realMs;
+	}
+
+	// System.nanoTime() for cosmetic effects (kill FX, emotes): follows the virtual clock while an exact export renders, so they play at video speed.
+	public static long nanos() {
+		long v = clock(Long.MIN_VALUE);
+		return v == Long.MIN_VALUE ? System.nanoTime() : v * 1_000_000L + 1_000_000_000_000L;
 	}
 
 	// A live clip (AI API: POST /clip): the normal game for a few seconds instead of a replay clip.
@@ -295,7 +304,7 @@ public final class RewindExport {
 			} catch (InterruptedException e) {
 				FrameCapture.release(rgba);
 			}
-		}, 2160);
+		}, MAX_HEIGHT);
 		if (exact && took) {
 			// this frame is in: the world moves on by exactly one frame, and its sound with it
 			virtualMs += 1000.0 / fps;
@@ -586,7 +595,7 @@ public final class RewindExport {
 		mc.execute(() -> setHud(mc, hudWasHidden));
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*public final class RewindExport {
 
 	private RewindExport() {
@@ -597,6 +606,12 @@ public final class RewindExport {
 
 	public static long clock(long realMs) {
 		return realMs;
+	}
+
+	// System.nanoTime() for cosmetic effects (kill FX, emotes): follows the virtual clock while an exact export renders, so they play at video speed.
+	public static long nanos() {
+		long v = clock(Long.MIN_VALUE);
+		return v == Long.MIN_VALUE ? System.nanoTime() : v * 1_000_000L + 1_000_000_000_000L;
 	}
 }
 *///?} else {
@@ -654,6 +669,9 @@ public final class RewindExport {
 	private static Thread writer;
 	private static final ArrayBlockingQueue<Object[]> QUEUE = new ArrayBlockingQueue<>(6);
 	private static int fps;
+	// Frames taller than this are scaled down on the GPU before the readback (26.2+); -Dvelo.rewindMaxHeight raises it
+	// for native 1440x2560 portrait exports. Default unchanged.
+	private static final int MAX_HEIGHT = Integer.getInteger("velo.rewindMaxHeight", 2160);
 	private static int outW;
 	private static int outH;
 	private static double aspect;
@@ -701,6 +719,12 @@ public final class RewindExport {
 		return realMs;
 	}
 
+	// System.nanoTime() for cosmetic effects (kill FX, emotes): follows the virtual clock while an exact export renders, so they play at video speed.
+	public static long nanos() {
+		long v = clock(Long.MIN_VALUE);
+		return v == Long.MIN_VALUE ? System.nanoTime() : v * 1_000_000L + 1_000_000_000_000L;
+	}
+
 	// A live clip (AI API: POST /clip): the normal game for a few seconds instead of a replay clip.
 	private static volatile boolean live;
 	private static long liveStart;
@@ -740,7 +764,7 @@ public final class RewindExport {
 				liveHud = hud;
 				liveNanos = (long) (Math.max(1, Math.min(300, seconds)) * 1e9);
 				liveStart = System.nanoTime();
-				hudWasHidden = mc.gui.hud.isHidden();
+				hudWasHidden = RewindCompat.hudHidden(mc);
 				setHud(mc, !hud);
 				frames = 0;
 				nextFrameNanos = 0;
@@ -810,7 +834,7 @@ public final class RewindExport {
 				if (p.paused()) {
 					p.togglePause();
 				}
-				hudWasHidden = mc.gui.hud.isHidden();
+				hudWasHidden = RewindCompat.hudHidden(mc);
 				setHud(mc, true);
 				if (!preGui()) {
 					mc.setScreen(null); // frames include the GUI: nothing may be open
@@ -834,12 +858,7 @@ public final class RewindExport {
 	}
 
 	static void setHud(Minecraft mc, boolean hidden) {
-		try {
-			var f = mc.gui.hud.getClass().getDeclaredField("isHidden");
-			f.setAccessible(true);
-			f.setBoolean(mc.gui.hud, hidden);
-		} catch (ReflectiveOperationException ignored) {
-		}
+		RewindCompat.hudHidden(mc, hidden);
 	}
 
 	// every rendered frame while exporting
@@ -890,7 +909,7 @@ public final class RewindExport {
 			} catch (InterruptedException e) {
 				FrameCapture.release(rgba);
 			}
-		}, 2160);
+		}, MAX_HEIGHT);
 		if (exact && took) {
 			// this frame is in: the world moves on by exactly one frame, and its sound with it
 			virtualMs += 1000.0 / fps;
@@ -1076,7 +1095,7 @@ public final class RewindExport {
 			if (p != null && !p.paused()) {
 				p.togglePause();
 			}
-			if (!(mc.gui.screen() instanceof RewindEditorScreen)) {
+			if (!(RewindCompat.screen(mc) instanceof RewindEditorScreen)) {
 				mc.setScreen(new RewindEditorScreen(true));
 			}
 		}

@@ -20,7 +20,8 @@ import java.util.concurrent.locks.LockSupport;
  * CPU part of the next frame overlaps with the present.
  *
  * <p>Errors on the worker are rethrown on the render thread at the next hand-off or wait, so a lost device still
- * crashes the same way as in vanilla. Opt-in with {@code -Dvelo.threadedPresent=true}: on a GPU-bound bench it changed
+ * crashes the same way as in vanilla. Stays off with a separate motion blur mod installed
+ * ({@link net.veloclient.velo.client.util.ExternalMotionBlur}). Opt-in with {@code -Dvelo.threadedPresent=true}: on a GPU-bound bench it changed
  * nothing (the render thread then just waits for the GPU elsewhere); it can only help when the CPU is the limit.
  */
 public final class ThreadedPresent {
@@ -34,6 +35,7 @@ public final class ThreadedPresent {
 	private static final boolean ON = !"false".equals(MODE);
 	private static final boolean FORCE = "true".equals(MODE);
 	private static final boolean STATS = Boolean.getBoolean("velo.presentStats");
+	private static final boolean AB = net.veloclient.velo.client.util.PerfAB.listed("tpresent");
 	/** Set by the surface's configure hook: the swapchain really runs IMMEDIATE (VSync off and the driver offers it). */
 	public static volatile boolean immediate;
 	/** The frame's decision, taken once at its start so its submit and present take the same path. */
@@ -74,13 +76,15 @@ public final class ThreadedPresent {
 	 * setups even with VSync off) and macOS keep vanilla's path.
 	 */
 	public static boolean eligible() {
-		return immediate && PerformanceBoostModule.turbo && DecoupledPresent.active();
+		return immediate && PerformanceBoostModule.turbo && DecoupledPresent.active()
+				&& net.veloclient.velo.client.util.ExternalMotionBlur.NAME == null;
 	}
 
 	/** Called at the start of every frame (before its acquire). */
 	public static void beginFrame() {
 		// Low Latency Mode's queue reduction waits in the submit: on the worker it would only block the worker
-		frameOn = ON && eligible() && (FORCE || gateOn) && !LowLatencyModule.queueReduction();
+		frameOn = ON && eligible() && (FORCE || gateOn) && !LowLatencyModule.queueReduction()
+				&& !(AB && net.veloclient.velo.client.util.PerfAB.offPhase);
 	}
 
 	/** Render thread time spent waiting for the GPU in the submit throttle. */

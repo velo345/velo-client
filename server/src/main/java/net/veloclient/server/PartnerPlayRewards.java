@@ -29,7 +29,8 @@ final class PartnerPlayRewards {
 	static final int MINUTES = 10;
 
 	/** Partner address (any subdomain counts) -> cosmetics it gives. */
-	private static final Map<String, List<String>> PARTNERS = Map.of("luckysmp.net", List.of("cape_luckysmp", "aura_lucky"));
+	private static final Map<String, List<String>> PARTNERS = Map.of("luckysmp.net", List.of("cape_luckysmp", "aura_lucky"),
+			"mythicempire.de", List.of());
 
 	private record Stay(String partner, long since) {
 	}
@@ -85,7 +86,16 @@ final class PartnerPlayRewards {
 	}
 
 	/** Display names of the reward items, for the partner cards. */
-	private static final Map<String, String> REWARD_TEXT = Map.of("luckysmp.net", "the LuckySMP cloak and the Lucky aura");
+	private static final Map<String, String> REWARD_TEXT = Map.of("luckysmp.net", "the LuckySMP cloak, the Lucky aura and the LuckySMP badge",
+			"mythicempire.de", "the MythicEmpire badge");
+
+	/** Partner badge name -> the address whose play reward unlocks it. */
+	static final Map<String, String> BADGES = Map.of("luckysmp", "luckysmp.net", "mythicempire", "mythicempire.de");
+
+	/** Whether this player has played long enough for the partner's badge. */
+	synchronized boolean earned(String uuid, String badge) {
+		return rewarded.contains(uuid + "|" + BADGES.get(badge));
+	}
 
 	/** {minutes, items, text} for a partner address, or null when playing there gives nothing. */
 	static Map<String, Object> rewardView(String address) {

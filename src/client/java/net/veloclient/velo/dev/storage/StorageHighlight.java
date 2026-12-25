@@ -51,7 +51,8 @@ public final class StorageHighlight {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, Identifier.of("velo-client", "dev_storage_target"),
 				(context, tickCounter) -> renderHud(context));
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
-				ScreenEvents.afterRender(screen).register((s, context, mouseX, mouseY, tickDelta) -> renderSlots(s, context)));
+				ScreenEvents.afterRender(screen).register((s, context, mouseX, mouseY, tickDelta) ->
+						net.veloclient.velo.client.modules.qol.InventoryScale.overlay(s, context, () -> renderSlots(s, context))));
 	}
 
 	private static Target blockTarget(String worldKey, String dim, int bx, int by, int bz, int[] other, String label, String hint) {

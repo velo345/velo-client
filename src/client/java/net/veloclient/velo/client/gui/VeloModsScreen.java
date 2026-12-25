@@ -38,9 +38,6 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 	private static final Map<String, Identifier> ICONS = new HashMap<>();
 	private static final Map<String, Integer> ICON_SIZES = new HashMap<>();
 
-	private enum Filter { ALL, SETTINGS, OFF, LIBRARIES }
-
-	private static Filter filter = Filter.ALL;
 	private TextFieldWidget searchField;
 	private String search = "";
 	private double scroll;
@@ -50,18 +47,13 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 	private final List<ModConfigs.Mod> mods = ModConfigs.mods();
 
 	public VeloModsScreen(Screen parent) {
-		super(Text.literal("Mods"), 640, 420);
+		super(Text.literal("Mods & Packs"), 860, 500);
 		returnTo(parent);
 	}
 
 	@Override
 	public String railId() {
 		return "mods";
-	}
-
-	@Override
-	public int shellMaxContentWidth() {
-		return 720;
 	}
 
 	@Override
@@ -88,13 +80,7 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 			if (!match) {
 				continue;
 			}
-			boolean keep = switch (filter) {
-				case ALL -> !mod.library() || !needle.isEmpty();
-				case SETTINGS -> ModConfigs.configFor(mod.id()) != null;
-				case OFF -> !ModConfigs.enabledNextStart(mod);
-				case LIBRARIES -> mod.library();
-			};
-			if (keep) {
+			if (!mod.library() || !needle.isEmpty()) {
 				out.add(mod);
 			}
 		}
@@ -119,36 +105,15 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 		hits.add(VeloUi.pill(context, x + searchW + 6, y, folderW, 20, "Open mods folder", 0, mouseX, mouseY,
 				() -> FileManagerOpener.open(net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods").toFile(), this::flash)));
 
-		// Filters.
-		int chipY = y + 28;
-		int chipX = x;
-		long settings = mods.stream().filter(m -> ModConfigs.configFor(m.id()) != null).count();
-		long libs = mods.stream().filter(ModConfigs.Mod::library).count();
-		String[] labels = {"All  " + (mods.size() - libs), "With settings  " + settings, "Off", "Libraries  " + libs};
-		for (Filter f : Filter.values()) {
-			String label = labels[f.ordinal()];
-			int w = this.textRenderer.getWidth(label) + 20;
-			boolean active = f == filter;
-			boolean hovered = VeloUi.inside(mouseX, mouseY, chipX, chipY, w, 18);
-			VeloDraw.fillRounded(context, chipX, chipY, w, 18, 9, active ? theme.accentStart() : hovered ? VeloUi.withAlpha(0xFFFFFFFF, 0x18)
-					: VeloUi.withAlpha(0xFF000000, 0x40));
-			context.drawTextWithShadow(this.textRenderer, label, chipX + 10, chipY + 5, active ? theme.onAccent() : theme.text());
-			hits.add(new VeloUi.Hit(chipX, chipY, w, 18, () -> {
-				filter = f;
-				scroll = 0;
-			}));
-			chipX += w + 4;
-		}
-
 		// List.
-		int listTop = chipY + 26;
+		int listTop = y + 28;
 		int listBottom = contentBottom() - 18;
 		List<ModConfigs.Mod> list = shown();
 		int contentHeight = list.size() * (ROW + 3);
 		int listHeight = listBottom - listTop;
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, contentHeight - listHeight)));
 		if (list.isEmpty()) {
-			String empty = filter == Filter.OFF ? "No mods switched off." : "No mods match \"" + search + "\".";
+			String empty = "No mods match \"" + search + "\".";
 			context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(empty), x + width / 2, listTop + 30, VeloUi.muted());
 		}
 		context.enableScissor(x, listTop, x + width, listBottom);
@@ -166,10 +131,9 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 			context.fill(x + width - 3, thumbY, x + width - 1, thumbY + thumb, VeloUi.withAlpha(theme.accentStart(), 0xAA));
 		}
 
-		// Footer.
+		// Footer: only when something just happened or a restart is due.
 		String footer = System.currentTimeMillis() < feedbackUntil ? feedback
-				: ModConfigs.restartNeeded() ? "Changes apply when you restart the game."
-				: list.size() + " mod" + (list.size() == 1 ? "" : "s") + "  -  everything Mod Menu did, built into Velo";
+				: ModConfigs.restartNeeded() ? "Changes apply when you restart the game." : "";
 		context.drawTextWithShadow(this.textRenderer, VeloUi.trim(footer, width), x, contentBottom() - 10,
 				ModConfigs.restartNeeded() ? theme.accentStart() : VeloUi.muted());
 	}
@@ -246,7 +210,7 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 		if (!on) {
 			line = "Off from the next start  -  " + line;
 		}
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(line), textW), textX, y + 20, VeloUi.muted());
+		MenuKit.text(context, this.textRenderer, MenuKit.ui(whole(line, textW)), textX, y + 20, VeloUi.muted());
 		if (hovered && !title.isEmpty() && !mod.authors().isBlank()) {
 			// authors in the row's own space only while hovered (keeps the list calm)
 			int aw = this.textRenderer.getWidth("by " + mod.authors());
@@ -283,30 +247,35 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 	}
 
 	/** The mod's own icon from its jar, as a texture (once per mod). */
-	private static Identifier icon(ModConfigs.Mod mod) {
+	public static Identifier icon(ModConfigs.Mod mod) {
 		if (mod.iconPath() == null) {
 			return null;
 		}
 		if (ICONS.containsKey(mod.id())) {
 			return ICONS.get(mod.id());
 		}
-		Identifier id = null;
-		try {
-			var path = mod.container().findPath(mod.iconPath()).orElse(null);
-			if (path != null && Files.isRegularFile(path)) {
+		ICONS.put(mod.id(), null);   // a letter until the icon is read
+		AsyncIcons.load(() -> {
+			try {
+				var path = mod.container().findPath(mod.iconPath()).orElse(null);
+				if (path == null || !Files.isRegularFile(path)) {
+					return;
+				}
 				try (InputStream in = Files.newInputStream(path)) {
 					NativeImage image = NativeImage.read(in);
-					ICON_SIZES.put(mod.id(), image.getWidth());
-					String key = mod.id().replaceAll("[^a-z0-9_.-]", "_");
-					id = Identifier.of("velo-client", "mod_icon/" + key);
-					MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(() -> key, image));
+					MinecraftClient.getInstance().execute(() -> {
+						String key = mod.id().replaceAll("[^a-z0-9_.-]", "_");
+						Identifier id = Identifier.of("velo-client", "mod_icon/" + key);
+						MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(() -> key, image));
+						ICON_SIZES.put(mod.id(), image.getWidth());
+						ICONS.put(mod.id(), id);
+					});
 				}
+			} catch (Exception ignored) {
+				// the letter stays
 			}
-		} catch (Exception ignored) {
-			// letter instead
-		}
-		ICONS.put(mod.id(), id);
-		return id;
+		});
+		return null;
 	}
 
 	private void flash(String message) {
@@ -329,5 +298,33 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
 		scroll -= verticalAmount * 20;
 		return true;
+	}
+
+	@Override
+	protected String[] headerTabs() {
+		return net.veloclient.velo.client.gui.window.PageTabs.CONTENT.labels();
+	}
+
+	@Override
+	protected int headerTab() {
+		return 0;
+	}
+
+	@Override
+	protected void selectHeaderTab(int index) {
+		if (index != 0) {
+			net.veloclient.velo.client.gui.window.PageTabs.CONTENT.open(this, index);
+		}
+	}
+
+
+	/** A row's one line of description: its first sentence, else as many whole words as fit - never dots. */
+	private String whole(String text, int width) {
+		int stop = text.indexOf(". ");
+		String line = stop > 0 ? text.substring(0, stop + 1) : text;
+		while (MenuKit.width(this.textRenderer, MenuKit.ui(line)) > width && line.lastIndexOf(' ') > 0) {
+			line = line.substring(0, line.lastIndexOf(' ')).replaceAll("[\\s,;:(-]+$", "");
+		}
+		return line;
 	}
 }

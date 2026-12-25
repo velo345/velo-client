@@ -171,6 +171,7 @@ public final class LyricsStudioScreen extends Screen {
 		y = header(context, textRenderer, "Look", x, y + 4);
 		y = choice(context, textRenderer, "Font", LyricsStyle.FONTS, () -> st.font, v -> st.font = v, x, y, w, mouseX, mouseY, top, bottom);
 		y = choice(context, textRenderer, "Letters", LyricsStyle.CASES, () -> st.textCase, v -> st.textCase = v, x, y, w, mouseX, mouseY, top, bottom);
+		y = choice(context, textRenderer, "Lyrics script", LyricsStyle.SCRIPTS, () -> st.script, v -> st.script = v, x, y, w, mouseX, mouseY, top, bottom);
 		y = slider(context, textRenderer, "Letter spacing", 0, 4, () -> st.spacing, v -> st.spacing = Math.round(v * 10) / 10.0, v -> String.format(Locale.ROOT, "%.1f", v), x, y, w, mouseX, mouseY, top, bottom);
 		y = choice(context, textRenderer, "Colours", LyricsStyle.SIMPLE_COLOR_MODES, () -> st.colorMode, v -> st.colorMode = v, x, y, w, mouseX, mouseY, top, bottom);
 		if (!"Rainbow".equals(st.colorMode)) {
@@ -500,7 +501,7 @@ public final class LyricsStudioScreen extends Screen {
 
 	// ---- 1.21.1: vanilla input still comes as numbers; the screens use 1.21.9's event objects ----
 	private boolean velo$superKeyPressed(net.minecraft.client.input.KeyInput c) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.keyPressed(c.key(), c.scancode(), c.modifiers());
 		*///?} else {
 		return super.keyPressed(c);
@@ -508,7 +509,7 @@ public final class LyricsStudioScreen extends Screen {
 	}
 
 	private boolean velo$superMouseClicked(net.minecraft.client.gui.Click c, boolean d) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.mouseClicked(c.x(), c.y(), c.button());
 		*///?} else {
 		return super.mouseClicked(c, d);
@@ -516,7 +517,7 @@ public final class LyricsStudioScreen extends Screen {
 	}
 
 	private boolean velo$superMouseDragged(net.minecraft.client.gui.Click c, double dx, double dy) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.mouseDragged(c.x(), c.y(), c.button(), dx, dy);
 		*///?} else {
 		return super.mouseDragged(c, dx, dy);
@@ -524,14 +525,14 @@ public final class LyricsStudioScreen extends Screen {
 	}
 
 	private boolean velo$superMouseReleased(net.minecraft.client.gui.Click c) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.mouseReleased(c.x(), c.y(), c.button());
 		*///?} else {
 		return super.mouseReleased(c);
 		//?}
 	}
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*@Override
 	public boolean mouseClicked(double x, double y, int button) {
 		return mouseClicked(new net.veloclient.velo.client.compat.Click(x, y, button), net.veloclient.velo.client.compat.Click.doubled(x, y, button));

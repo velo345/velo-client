@@ -25,7 +25,9 @@ public final class DeferredSky {
 		// Opt-in: measured 2026-11-07 (Chalet, mostly sky in view) 2993 vs 3124 FPS without - the extra projection upload and
 		// the depth-tested sky cost more than the covered sky pixels saved there.
 		return PerformanceBoostModule.turbo && Boolean.getBoolean("velo.deferredSky")
-				&& !net.veloclient.velo.client.modules.rendering.VeloShadersModule.active();
+				&& !net.veloclient.velo.client.modules.rendering.VeloShadersModule.active()
+				// a shader pack draws the sky with its own programs before the terrain
+				&& net.veloclient.velo.client.modules.rendering.ShaderPackTerrain.entities == null;
 	}
 
 	//? if >=26.2 && <26.3 {

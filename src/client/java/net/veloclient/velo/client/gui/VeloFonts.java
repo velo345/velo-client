@@ -127,7 +127,28 @@ public final class VeloFonts {
 		}
 		Screen screen = ClientCompat.currentScreen();
 		return screen instanceof VeloWindow || screen instanceof HudEditScreen || screen instanceof TitleScreen && VeloScreens.title()
+				|| underTitle(screen)
 				|| screen instanceof GameMenuScreen && VeloScreens.pause();
+	}
+
+	/** Vanilla's own screens under the title screen (create world, options...): one font with Velo's menus around them. */
+	private static boolean underTitle(Screen screen) {
+		//? if <26.1 {
+		boolean inWorld = net.minecraft.client.MinecraftClient.getInstance().world != null;
+		//?} else {
+		/*boolean inWorld = net.minecraft.client.Minecraft.getInstance().level != null;
+		*///?}
+		return screen != null && !inWorld && screen.getClass().getName().startsWith("net.minecraft.") && VeloScreens.title();
+	}
+
+	/**
+	 * Which glyphs {@link #remap} hands out right now (menu font swap, atlas scale, broken-font fallback). Every cache
+	 * of measured or prepared text must keep this with its entry: the same string has another width and other letters
+	 * inside a Velo menu than in the inventory (stack counts sat outside their slot when it was left out).
+	 */
+	public static int contextKey() {
+		int swap = menuScope() ? (modsShareScreen() ? 2 : 1) : 0;
+		return swap | scaleIndex() << 2 | hudScaleIndex() << 7 | (fontsBroken() ? 1 << 12 : 0);
 	}
 
 	/**

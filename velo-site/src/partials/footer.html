@@ -1,50 +1,60 @@
-<footer class="footer">
-  <div class="wrap footer-cta reveal">
-    <div>
-      <h2>Ready when you are.</h2>
-      <p>Free, no account needed beyond your Minecraft one. Takes a minute to set up.</p>
+<section class="m-cta" data-cta aria-labelledby="cta-h">
+  <img class="m-cta-bg" src="/assets/hero/hero-2560.webp" width="2560" height="1440" alt="" loading="lazy" decoding="async" data-cta-bg>
+  <div class="m-cta-in" data-cta-in>
+    <h2 id="cta-h">One click and you're in.</h2>
+    <div class="m-play">
+      <div class="m-prof"><img src="/assets/logo-72.webp" alt="" width="34" height="34" loading="lazy" decoding="async"><div><b>Velo Client</b><span>1.8.9 to 26.3 · Fabric</span></div><i>Free</i></div>
+      <a class="m-go" href="{{download.setup}}" data-dl-auto data-dl-win="{{download.setup}}" data-dl-mac="{{download.dmgArm}}" data-dl-linux="/download#all" data-download="windows">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg><span>Download</span>
+      </a>
+      <div class="m-opts"><a href="{{download.setup}}">Windows</a><a href="/download#all">Linux</a><a href="/download#all">macOS</a><a href="/download#all">Mod jar for any launcher</a><a href="{{links.github}}" rel="noopener" target="_blank">Open source</a></div>
     </div>
-    <a class="btn btn-primary btn-lg magnetic" href="/download">Download Velo Client</a>
   </div>
+</section>
+<footer class="footer" data-footer>
   <div class="wrap footer-grid">
     <div class="footer-brand">
-      <a class="brand" href="/"><img src="/assets/logo-72.webp" alt="" width="32" height="32" loading="lazy" decoding="async"><span>VELO CLIENT</span></a>
-      <p>A free Minecraft launcher and Fabric client. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
+      <a class="brand" href="/" aria-label="Velo Client home"><img src="/assets/logo-72.webp" alt="" width="34" height="34" loading="lazy" decoding="async"></a>
+      <p>A free, open-source Minecraft client with its own launcher, {{counts.modules}} modules and cosmetics. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
     </div>
-    <nav aria-label="Product">
-      <h2>Product</h2>
-      <a href="/features">Features</a>
-      <a href="/features#plus">Velo+</a>
-      <a href="/store">Store</a>
+    <nav aria-label="Client">
+      <h2>Client</h2>
       <a href="/download">Download</a>
+      <a href="/features">Features</a>
+      <a href="/features#modules">Modules</a>
+      <a href="/news">News</a>
+      <a href="/library">Library &amp; API</a>
+      <a href="https://dev.velo-client.com">For servers</a>
     </nav>
-    <nav aria-label="Servers">
-      <h2>Servers</h2>
-      <a href="https://dev.velo-client.com">Velo Bridge plugin</a>
-      <a href="https://dev.velo-client.com/#api">Developer API</a>
-      <a href="https://dev.velo-client.com/#protocol">Protocol</a>
+    <nav aria-label="Store">
+      <h2>Store</h2>
+      <a href="/store">Cosmetics</a>
+      <a href="/store#plus">Velo+</a>
+      <a href="/store#coins">Coins</a>
+      <a href="/partners">Partners</a>
     </nav>
     <nav aria-label="Community">
       <h2>Community</h2>
-      <a href="/library">Library &amp; API</a>
-      <a href="/news">News</a>
-      <a href="/partners">Partners</a>
-      <a href="/creators">Creators</a>
       <a href="{{links.discord}}" rel="noopener" target="_blank">Discord</a>
+      <a href="{{links.youtube}}" rel="noopener" target="_blank">YouTube</a>
+      <a href="{{links.tiktok}}" rel="noopener" target="_blank">TikTok</a>
+      <a href="{{links.instagram}}" rel="noopener" target="_blank">Instagram</a>
       <a href="{{links.github}}" rel="noopener" target="_blank">GitHub</a>
+      <a href="/creators">Creators</a>
       <a href="/#faq">FAQ</a>
     </nav>
     <nav aria-label="Legal">
       <h2>Legal</h2>
-      <a href="/terms">Terms of Service</a>
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/refunds">Refunds &amp; Velo+</a>
       <a href="/imprint">Imprint</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <a href="/refunds">Refunds &amp; Velo+</a>
     </nav>
   </div>
   <div class="wrap footer-base">
-    <span>© {{build.year}} Velo Client · Minecraft is a trademark of Mojang Synergies AB.</span>
-    <span>Payments by Tebex · v{{release.version}}</span>
+    <span>© {{build.year}} Velo Client · velo-client.com · v{{release.version}}</span>
+    <span>Minecraft is a trademark of Mojang Synergies AB · Payments by Tebex</span>
     <p class="footer-legal">Copyright © {{build.year}} Velo Client. All rights reserved. The Velo Client name and logo, this website's design, layout, code, text, images and screenshots, and the Velo Client software are the original work of Velo Client and protected by copyright. Copying, reproducing, republishing or imitating any of it, in whole or in part, without our written permission is prohibited.</p>
   </div>
+  <div class="footer-word" aria-hidden="true"><span data-footer-word>VELO</span></div>
 </footer>

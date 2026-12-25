@@ -2,7 +2,7 @@
 	"providers": [
 		{
 			"type": "ttf",
-			"file": "velo-client:archivo_semiexp_bold.ttf",
+			"file": "velo-client:gabarito_extrabold.ttf",
 			"size": 9,
 			"oversample": 6,
 			"shift": [

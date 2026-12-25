@@ -59,22 +59,22 @@ public final class ModulePreview {
 		return Kind.NONE;
 	}
 
-	/** The box behind a drawn preview: a calm sky-and-grass backdrop, like a bit of the game. */
+	/** The box behind a drawn preview: a real shot of the game (HUD hidden), so the preview looks like it will in game. */
 	public static void backdrop(DrawContext context, int x, int y, int w, int h) {
-		int horizon = y + h * 58 / 100;
-		VeloDraw.fillRoundedGradient(context, x, y, w, horizon - y + 4, 8, 0xFF5B7FA8, 0xFF8FB0CF);
-		context.fill(x, horizon, x + w, y + h - 8, 0xFF4F6B3A);
-		VeloDraw.fillRoundedGradient(context, x, y + h - 12, w, 12, 8, 0xFF46612F, 0xFF3C522C);
-		context.fill(x, horizon, x + w, horizon + 1, 0xFF5E7D45);
+		context.enableScissor(x, y, x + w, y + h);
+		net.veloclient.velo.client.gui.widget.GameShots.draw(context, net.veloclient.velo.client.gui.widget.GameShots.WORLD, x, y, w, h, 0xFFFFFFFF);
+		context.disableScissor();
 	}
 
 	/** Draws a HUD module's element centred in the box, as large as fits (up to 2x). */
 	public static void drawHud(DrawContext context, HudModule hud, int x, int y, int w, int h, float delta) {
 		// sample content (like the HUD editor): empty elements show an example of what they do
 		net.veloclient.velo.client.hud.HudSample.begin();
+		net.veloclient.velo.client.hud.HudSample.beginOffScreen();
 		try {
 			drawHudSampled(context, hud, x, y, w, h, delta);
 		} finally {
+			net.veloclient.velo.client.hud.HudSample.endOffScreen();
 			net.veloclient.velo.client.hud.HudSample.end();
 		}
 	}
@@ -88,7 +88,10 @@ public final class ModulePreview {
 			return;
 		}
 		float scale = Math.min(1.5f, Math.min((w - 24) / (float) ew, (h - 24) / (float) eh));
-		scale = Math.max(0.4f, scale);
+		// whole screen pixels per GUI pixel (crisp letters), counted in the finer scale a dense Velo window draws at
+		int gui = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
+		int drawn = DenseGui.active() ? DenseGui.effectiveScale() : gui;
+		scale = Math.max(1, (int) Math.floor(drawn * scale)) / (float) drawn;
 		float ox = x + (w - ew * scale) / 2f;
 		float oy = y + (h - eh * scale) / 2f;
 		context.enableScissor(x, y, x + w, y + h);
@@ -97,7 +100,7 @@ public final class ModulePreview {
 			net.veloclient.velo.client.modules.qol.SmallCapsModule.setHudRenderActive(true);
 		}
 		net.veloclient.velo.client.gui.VeloFonts.beginHud();
-		float previous = net.veloclient.velo.client.gui.VeloFonts.setHudPoseScale(scale);
+		float previous = net.veloclient.velo.client.gui.VeloFonts.setHudPoseScale(scale * drawn / gui);
 		context.getMatrices().pushMatrix();
 		try {
 			context.getMatrices().translate(ox, oy);

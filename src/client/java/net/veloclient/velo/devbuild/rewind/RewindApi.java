@@ -2156,7 +2156,7 @@ public final class RewindApi {
 			""";
 
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*public final class RewindApi {
 
 	private RewindApi() {
@@ -2240,9 +2240,9 @@ public final class RewindApi {
 	public static void init() {
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			Path open = pendingOpen;
-			if (open != null && client.level == null && !RewindPlayer.active() && client.gui.screen() instanceof TitleScreen) {
+			if (open != null && client.level == null && !RewindPlayer.active() && RewindCompat.screen(client) instanceof TitleScreen) {
 				pendingOpen = null;
-				RewindPlayer.open(open, client.gui.screen());
+				RewindPlayer.open(open, RewindCompat.screen(client));
 			}
 		});
 		if (FORCED != null) {
@@ -2254,7 +2254,7 @@ public final class RewindApi {
 		if (Boolean.getBoolean("velo.hiddenWindow")) {
 			// AI runs (launcher: Settings > AI Access > Start the game hidden): no window on screen; it still renders
 			net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
-				if (!windowHidden && client.gui.screen() instanceof TitleScreen) {
+				if (!windowHidden && RewindCompat.screen(client) instanceof TitleScreen) {
 					windowHidden = true;
 					client.options.pauseOnLostFocus = false;
 					hideWindow(client.getWindow().handle());
@@ -2264,9 +2264,9 @@ public final class RewindApi {
 		}
 		if (OPEN != null) {
 			net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
-				if (!opened && client.gui.screen() instanceof TitleScreen && client.level == null) {
+				if (!opened && RewindCompat.screen(client) instanceof TitleScreen && client.level == null) {
 					opened = true;
-					RewindPlayer.open(resolve(OPEN), client.gui.screen());
+					RewindPlayer.open(resolve(OPEN), RewindCompat.screen(client));
 				}
 			});
 		}
@@ -2442,7 +2442,7 @@ public final class RewindApi {
 						mc.setScreen(new TitleScreen());
 					}
 					if (mc.level == null && !RewindPlayer.active()) {
-						RewindPlayer.open(file, mc.gui.screen());
+						RewindPlayer.open(file, RewindCompat.screen(mc));
 					} else {
 						pendingOpen = file; // once the world is gone
 					}
@@ -2704,7 +2704,7 @@ public final class RewindApi {
 				}
 				requirePlay();
 				boolean all = b.has("all") && b.get("all").getAsBoolean();
-				if (mc.gui.screen() != null) {
+				if (RewindCompat.screen(mc) != null) {
 					throw new ApiError(409, "close the open screen first (POST /screen/close)");
 				}
 				// the inventory menu's hotbar slots are 36-44; THROW with button 1 throws the whole stack
@@ -2853,12 +2853,12 @@ public final class RewindApi {
 					throw new ApiError(409, "not in a world");
 				}
 				boolean hud = !b.has("hud") || b.get("hud").getAsBoolean();
-				boolean was = mc.gui.hud.isHidden();
+				boolean was = RewindCompat.hudHidden(mc);
 				RewindExport.setHud(mc, !hud);
 				String name = "ai-" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss")) + ".png";
 				// next frame, so the HUD change is in it
 				mc.execute(() -> mc.execute(() -> {
-					net.minecraft.client.Screenshot.grab(mc.gameDirectory, name, mc.gameRenderer.mainRenderTarget(), 1, m -> { });
+					net.minecraft.client.Screenshot.grab(mc.gameDirectory, name, RewindCompat.renderTarget(mc), 1, m -> { });
 					RewindExport.setHud(mc, was);
 				}));
 				JsonObject o = ok("saved");
@@ -2886,7 +2886,7 @@ public final class RewindApi {
 			case "GET /modules" -> send(ex, 200, game(RewindApi::modules));
 			case "POST /module" -> send(ex, 200, game(() -> module(b)));
 			case "GET /screen" -> send(ex, 200, game(() -> {
-				Screen sc = Minecraft.getInstance().gui.screen();
+				Screen sc = RewindCompat.screen(Minecraft.getInstance());
 				JsonObject o = new JsonObject();
 				o.addProperty("screen", sc == null ? null : sc.getClass().getSimpleName());
 				o.addProperty("title", sc == null ? null : sc.getTitle().getString());
@@ -3028,7 +3028,7 @@ public final class RewindApi {
 			o.addProperty("dimension", mc.level.dimension().identifier().toString());
 			o.addProperty("holding", pl.getMainHandItem().getHoverName().getString());
 		}
-		Screen sc = mc.gui.screen();
+		Screen sc = RewindCompat.screen(mc);
 		o.addProperty("screen", sc == null ? null : sc.getClass().getSimpleName());
 		return o;
 	}
@@ -3076,7 +3076,7 @@ public final class RewindApi {
 			JsonArray a = new JsonArray();
 			List<String> all = new ArrayList<>();
 			try {
-				var chat = Minecraft.getInstance().gui.hud.getChat();
+				var chat = RewindCompat.chat(Minecraft.getInstance());
 				var f = chat.getClass().getDeclaredField("allMessages");
 				f.setAccessible(true);
 				for (Object m : (List<?>) f.get(chat)) {
@@ -3183,7 +3183,7 @@ public final class RewindApi {
 		}
 		net.minecraft.world.entity.Entity best = null;
 		double bestD = Double.MAX_VALUE;
-		var cam = mc.gameRenderer.mainCamera().position();
+		var cam = RewindCompat.camera(mc).position();
 		for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) {
 			if (e == mc.player) {
 				continue;
@@ -3217,7 +3217,7 @@ public final class RewindApi {
 		if (mc.level == null) {
 			throw new ApiError(409, "not in a world");
 		}
-		var cam = mc.gameRenderer.mainCamera().position();
+		var cam = RewindCompat.camera(mc).position();
 		List<net.minecraft.world.entity.Entity> list = new ArrayList<>();
 		for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) {
 			if (e == mc.player) {
@@ -3529,7 +3529,7 @@ public final class RewindApi {
 		var menu = mc.player.containerMenu;
 		JsonObject o = new JsonObject();
 		o.addProperty("menu", menu.getClass().getSimpleName());
-		o.addProperty("open", mc.gui.screen() != null);
+		o.addProperty("open", RewindCompat.screen(mc) != null);
 		o.addProperty("selectedHotbar", mc.player.getInventory().getSelectedSlot());
 		o.addProperty("carried", menu.getCarried().isEmpty() ? null : stack(menu.getCarried()));
 		JsonArray slots = new JsonArray();
@@ -3736,7 +3736,7 @@ public final class RewindApi {
 			r.add("voices", GSON.toJsonTree(RewindSound.voiceTracks()));
 			r.addProperty("canRedo", p.autosave.canRedo());
 			if (mc.player != null) {
-				var cam = mc.gameRenderer.mainCamera();
+				var cam = RewindCompat.camera(mc);
 				JsonObject c = new JsonObject();
 				c.addProperty("x", cam.position().x);
 				c.addProperty("y", cam.position().y);
@@ -3748,7 +3748,7 @@ public final class RewindApi {
 			o.add("replay", r);
 		}
 		o.add("export", exportState());
-		Screen s = mc.gui.screen();
+		Screen s = RewindCompat.screen(mc);
 		o.addProperty("screen", s == null ? null : s.getClass().getSimpleName());
 		return o;
 	}
@@ -3845,8 +3845,8 @@ public final class RewindApi {
 	private static void begin(boolean cameraPath) {
 		Minecraft mc = Minecraft.getInstance();
 		capturing = true;
-		savedScreen = mc.gui.screen();
-		savedHud = mc.gui.hud.isHidden();
+		savedScreen = RewindCompat.screen(mc);
+		savedHud = RewindCompat.hudHidden(mc);
 		savedPreview = RewindApply.previewCamera;
 		savedPauseOnFocus = mc.options.pauseOnLostFocus;
 		mc.options.pauseOnLostFocus = false;

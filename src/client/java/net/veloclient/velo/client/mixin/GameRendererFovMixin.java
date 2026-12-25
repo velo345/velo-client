@@ -29,7 +29,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * anymore (verified by reading the real decompiled 26.1 source directly,
  * since this signature doesn't exist anywhere under the old shape).
  */
-//? if <26.1 {
+//? if <1.21.2 {
+/*@Mixin(GameRenderer.class)
+public abstract class GameRendererFovMixin {
+
+	// 1.21.1's getFov returns a double: a CallbackInfoReturnable<Float> handler compiles, but getReturnValueF() then
+	// throws ClassCastException (Double -> Float) the moment zoom is held (VELO-274).
+	@Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
+	private void velo$applyZoom(Camera camera, float tickProgress, boolean changingFov, CallbackInfoReturnable<Double> cir) {
+		if (changingFov && ZoomModule.isOverrideActive()) {
+			cir.setReturnValue((double) ZoomModule.apply((float) cir.getReturnValueD()));
+		}
+	}
+}
+*///?} else if <26.1 {
 @Mixin(GameRenderer.class)
 public abstract class GameRendererFovMixin {
 

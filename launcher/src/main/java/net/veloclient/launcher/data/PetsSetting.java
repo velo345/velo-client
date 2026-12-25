@@ -91,11 +91,11 @@ public final class PetsSetting {
 	}
 
 	public static void equip(String id) {
+		LockerFiles.requestShow(id == null ? null : "pets");
 		JsonObject json = new JsonObject();
 		json.addProperty("pet", id);
 		try {
-			Files.createDirectories(file().getParent());
-			Files.writeString(file(), json.toString(), StandardCharsets.UTF_8);
+			LockerFiles.write(file(), json.toString());
 		} catch (IOException ignored) {
 			// stays as it was
 		}

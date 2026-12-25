@@ -43,6 +43,15 @@ What it does:
   leaves the server. Everyone on the team gets the **Velo Staff cape** and **Velo+** only while they hold the role;
   mods also get the in-game `/velostaff` tools (look up players, censor custom capes), admins also service bans and
   player reports. **Helpers** get the cape and Velo+ but no moderation tools. Taking the role away removes it all.
+- **Staff commands** - `/staff` (answers only the staff member sees, deleted after `staffReplySeconds`, default 120):
+  `whois` (helper+: which Minecraft account a Discord member is, and back), `profile` / `cosmetics` / `bugreport`
+  (mod+: Velo+, coins, cosmetics, badges, bans, last coin changes; the newest bug report with specs, mods and the full
+  log as a file) and `ban` / `unban` (mod+), `refund` (admin+: coins, a cosmetic, Velo+ days or the OG badge - give or
+  `take`). Bans and refunds wait for a **Confirm** button. Right-click a member > Apps > *Velo: who is this?* does the
+  same as `whois` (`profile` for mods). Levels come from `/setup staff-role`; Discord admins count as managers. Every
+  use - lookups, refused tries and failures too - is posted to `staffLogChannelId` (in `bot-config.json`, default
+  `1580758053001629727`) and bans/refunds also land in the server's moderation log. Needs the server with
+  `BotStaffRoutes` (`/v1/admin/bot/*`).
 - **Donations, bug reports and player reports** are posted by the *Velo server* through channel webhooks (see
   below) - the bot creates the webhooks for you with `/setup webhooks`.
 

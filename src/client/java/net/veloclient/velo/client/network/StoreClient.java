@@ -226,6 +226,28 @@ public final class StoreClient {
 		});
 	}
 
+	/**
+	 * Only what you own, again - for the Locker sync when the launcher changed what you wear (it may have just bought or
+	 * been given it). Deliberately no Store restore: the launcher may still be writing the bought cloak's bundle, and a
+	 * restore here would import a second copy (1.5.1.1).
+	 */
+	public static void refreshWallet() {
+		if (demo || VeloServerClient.sessionToken() == null) {
+			return;
+		}
+		Set<String> ownedBefore = owned;
+		async(() -> {
+			applyWallet(get("/v1/store/wallet"));
+			return null;
+		}, ok -> {
+			if (!owned.equals(ownedBefore)) {
+				// the catalog lists what you own (testing pairs the owner gave you), so it follows the wallet
+				net.veloclient.velo.client.cosmetics.CosmeticsCatalog.refresh(true);
+			}
+		}, error -> {
+		});
+	}
+
 	// ---- Actions (results on the client thread; errors carry the server's message) ----
 
 	public static void buy(String itemId, Runnable onOk, Consumer<String> onError) {

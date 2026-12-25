@@ -7,12 +7,20 @@ import net.minecraft.client.network.PlayerListEntry;
 import net.veloclient.velo.client.hud.HudModule;
 import net.veloclient.velo.client.hud.HudPosition;
 import net.veloclient.velo.client.hud.HudLook;
+import net.veloclient.velo.client.hud.LivePingCard;
+import net.veloclient.velo.module.ConfigField;
+import net.veloclient.velo.module.Configurable;
 import net.veloclient.velo.module.AbstractModule;
 import net.veloclient.velo.module.ModuleCategory;
 import net.veloclient.velo.module.SafetyTag;
 
+import java.util.List;
+
 /** Shows round-trip latency to the server, same value vanilla shows next to your name in the tab list. */
-public final class PingDisplayModule extends AbstractModule implements HudModule {
+public final class PingDisplayModule extends AbstractModule implements HudModule, Configurable {
+
+	private static final List<String> STYLES = List.of("Classic", "Live Graph");
+	private String style = "Classic";
 
 	// Stacked just under Clock (also bottom-right by default) rather than
 	// top-right, which Scoreboard (also on by default) owns and can grow
@@ -39,21 +47,38 @@ public final class PingDisplayModule extends AbstractModule implements HudModule
 		PlayerListEntry entry = handler.getPlayerListEntry(client.player.getUuid());
 		// Velo's own measurement (OwnPing) - the server's number for you is often fake or seconds old.
 		int measured = net.veloclient.velo.client.util.OwnPing.ms();
-		int ping = measured >= 0 ? measured : entry != null ? entry.getLatency() : 0;
-		if (HudLook.on()) {
-			HudLook.stat(context, x, y, String.valueOf(ping), "ms", ping < 80 ? 0xFF6FE39A : ping < 160 ? 0xFFFFD56A : 0xFFFF7A7E);
+		int listed = entry != null ? entry.getLatency() : 0;
+		// Without an answer yet, a listed 0-1 ms on a real server is a placeholder: show "-" rather than fake it.
+		int ping = measured >= 0 ? measured
+				: listed > 1 || net.veloclient.velo.client.util.ClientCompat.isSingleplayer() ? listed : -1;
+		String shown = ping < 0 ? "-" : String.valueOf(ping);
+		if (live()) {
+			LivePingCard.draw(context, x, y, ping);
 			return;
 		}
-		net.veloclient.velo.client.hud.HudLook.draw(context, ping + " ms", x, y, 0xFFFFFFFF);
+		if (HudLook.on()) {
+			HudLook.stat(context, x, y, shown, "ms", ping < 80 ? 0xFF6FE39A : ping < 160 ? 0xFFFFD56A : 0xFFFF7A7E);
+			return;
+		}
+		net.veloclient.velo.client.hud.HudLook.draw(context, shown + " ms", x, y, 0xFFFFFFFF);
 	}
 
 	@Override
 	public int width() {
-		return HudLook.on() ? HudLook.statWidth("000", "ms") : net.veloclient.velo.client.hud.HudLook.measure("0000 ms");
+		return live() ? LivePingCard.WIDTH : HudLook.on() ? HudLook.statWidth("000", "ms") : net.veloclient.velo.client.hud.HudLook.measure("0000 ms");
 	}
 
 	@Override
 	public int height() {
-		return HudLook.on() ? HudLook.statHeight() : MinecraftClient.getInstance().textRenderer.fontHeight;
+		return live() ? LivePingCard.HEIGHT : HudLook.on() ? HudLook.statHeight() : MinecraftClient.getInstance().textRenderer.fontHeight;
+	}
+
+	private boolean live() {
+		return style.equals("Live Graph");
+	}
+
+	@Override
+	public List<ConfigField> configFields() {
+		return List.of(new ConfigField.ChoiceField("Style", STYLES, () -> style, v -> style = STYLES.contains(v) ? v : "Classic"));
 	}
 }

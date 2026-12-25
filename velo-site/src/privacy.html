@@ -23,7 +23,7 @@
   <ul>
     <li>No advertising trackers, no analytics, no cookies on this website. Fonts, scripts and images come from our own server.</li>
     <li>Our servers are in Germany. We never see your Microsoft password or Minecraft access token.</li>
-    <li>The game's offline features (modules, HUD, settings, profiles) run on your computer and send us nothing.</li>
+    <li>The game's offline features (modules, HUD, settings, profiles) run on your computer. The one thing the game sends on its own is an anonymous <a href="#perf">performance report</a> after an update, which you can turn off.</li>
     <li>The online features (friends, cosmetics, Store, rewards) need your Minecraft UUID and name, and you can switch them off.</li>
   </ul>
 
@@ -33,7 +33,7 @@
   <h3>3.2 No cookies, no tracking</h3>
   <p>This website sets no cookies and uses no analytics or advertising tools. All fonts and files are served from our own server - nothing is loaded from Google Fonts, CDNs or social networks.</p>
   <h3>3.3 Store sign-in</h3>
-  <p>To buy on this website you enter a one-time code from the launcher. We then link this browser to your Minecraft account with a random session token, which your browser keeps in its local storage (not a cookie) for up to 7 days or until you sign out. This storage is strictly necessary for the service you asked for (§ 25(2) no. 2 TDDDG; Art. 6(1)(b) GDPR). Before a sign-in, your browser solves a small computing puzzle to show it's not a bot; this happens entirely between your browser and our server, with no third party and no tracking.</p>
+  <p>To buy on this website you sign in with your Microsoft account or enter a one-time code from the launcher. With Microsoft, you type your password only on Microsoft's own page; our server then receives a one-time sign-in code, asks Microsoft, Xbox Live and Mojang for your Minecraft profile (UUID and name) and throws the access tokens away right after - we never store them. We then link this browser to your Minecraft account with a random session token, which your browser keeps in its local storage (not a cookie) for up to 14 days or until you sign out. This storage is strictly necessary for the service you asked for (§ 25(2) no. 2 TDDDG; Art. 6(1)(b) GDPR). Before a sign-in, your browser solves a small computing puzzle to show it's not a bot; this happens entirely between your browser and our server, with no third party and no tracking.</p>
   <h3>3.4 Downloads</h3>
   <p>Download buttons lead to files hosted on GitHub (GitHub Inc., USA). When you download, GitHub processes your IP address and request data under the <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">GitHub Privacy Statement</a>. Transfers to the USA are covered by the EU-US Data Privacy Framework.</p>
 
@@ -46,12 +46,24 @@
     <li><strong>Cosmetics:</strong> the cosmetics you own and wear, and - if "Share Custom Cloak" is on - the cloak image you upload, which other Velo players can see. Velo+ members' name style (colours and effect) is shown to other Velo players.</li>
     <li><strong>Cloud Sync (Velo+):</strong> if you turn it on, backups of your Velo settings, HUD layouts, profiles, waypoints and keybinds, with the time, size and the name of the PC each came from. Kept until you delete them, or 90 days after your membership ends. Account files and sign-in data are never included.</li>
     <li><strong>World Hosting:</strong> while you host, your world's name, who you invited or let in, its join code and whether it's listed in Discover; while you play in someone's hosted world, your connection is relayed through our server (Minecraft's own encryption stays end to end, we only pass the data on). Nothing about a hosted world is kept after it closes.</li>
+    <li><strong>Party voice chat:</strong> when you are in a Velo party with voice chat on, your microphone audio is sent to Velo's voice relay, which forwards it to the other members of your party. Audio is encrypted between your client and the relay (key exchange over HTTPS, AES-256-GCM per packet). It is not end-to-end encrypted: the relay decrypts and re-encrypts each packet in memory to route it, and uses this to enforce blocks, mutes and voice bans. The relay keeps a rolling buffer of the last 60 seconds of your party's voice in memory only; it is never written to disk unless someone in your party reports a player. In that case the last 60 seconds are attached to the report and stored on our server until staff have handled the report, at most 30 days, then deleted. Staff can listen to that recording to review the report and may ban an account from voice chat temporarily or permanently. Your voice mutes and blocks are stored with your account. You can turn voice chat off at any time in the Voice Chat module.</li>
     <li><strong>Shared clips:</strong> only clips you choose to share: the video, its thumbnail, title, length, server address if you leave it in, and a view count. Anyone with the link can watch it. You can delete it at any time; otherwise it's deleted after 30 days (60 days with Velo+), and Velo+ clips 30 days after your membership ends.</li>
     <li><strong>Velo Coins, Store and rewards:</strong> balance, a ledger of every change (purchases, gifts, rewards, refunds, grants), owned items, wishlist, invites, and for daily rewards your play time per day and totals of Minecraft's own statistics (e.g. blocks mined, distance travelled).</li>
     <li><strong>Reports:</strong> when you send a bug report or report a player, its content and the technical details you include.</li>
-    <li><strong>Usage statistics:</strong> when your account first and last used Velo, on which days and in which app (game, launcher, website), and how many players are online, sampled every 5 minutes. We use this to plan capacity and improve Velo (legitimate interest, Art. 6(1)(f) GDPR). It is not shared with anyone.</li>
+    <li><strong>Usage statistics:</strong> when your account first and last used Velo, on which days and in which app (game, launcher, website), and how many players are online, sampled every 5 minutes. For the country statistics we derive the country from your IP address with an offline database (DB-IP) and store only per-country counts; the IP address itself is not stored for this. We use this to plan capacity and improve Velo (legitimate interest, Art. 6(1)(f) GDPR). It is not shared with anyone.</li>
     <li><strong>Security:</strong> IP addresses and request times for rate limiting and abuse prevention (legitimate interest, Art. 6(1)(f) GDPR), kept in memory and in the 14-day server logs.</li>
   </ul>
+
+  <h3 id="perf">Performance reports</h3>
+  <p>To find out what makes the game slow and whether an update made it better or worse, the game sends us one performance report after Velo was updated, measured over about one minute of play; after that nothing is measured until the next update. This is separate from the Velo Network: switching the network off does not stop it. A report contains:</p>
+  <ul>
+    <li>a random ID made for this installation (not linked to your Minecraft account), the Velo and Minecraft versions;</li>
+    <li>operating system, processor and graphics card model, graphics driver, number of cores, memory, Java memory settings and the Java garbage collector;</li>
+    <li>start-up time, frame rate and stutter figures, garbage collection pauses, and which parts of the game, which mods and which Velo modules the processor time went into (counts and code names only);</li>
+    <li>the graphics interface in use (OpenGL or Vulkan) and why, video settings such as resolution and view distance, whether shaders are on, how many entities, particles and chunks were around you, and whether you played alone or on a server;</li>
+    <li>the IDs and versions of your installed mods and the IDs of your enabled Velo modules.</li>
+  </ul>
+  <p>It never contains your name or UUID, a server address, a world name, chat, file paths or anything shown on screen. Your IP address is used only to limit how often reports can be sent and is not stored with them. We rely on our legitimate interest in improving the client (Art. 6(1)(f) GDPR) and delete reports after one year. To turn it off, add <code>-Dvelo.noTelemetry=true</code> to the Java arguments in your launcher.</p>
 
   <h2 id="p5">5. Payments (Tebex)</h2>
   <p>Coin packs and Velo+ are sold by Tebex Limited, 202 Hamilton House, 1 Temple Avenue, London, EC4Y 0HA, United Kingdom, as reseller and merchant of record. The checkout opens on Tebex's website; Tebex processes your payment and billing data under its own <a href="https://www.tebex.io/legal/privacy" rel="noopener">privacy policy</a> - we never see card or bank details. Tebex sends us the order number, transaction ID, product, amount, currency and status (paid, refunded, disputed) so we can credit your coins or Velo+ and reverse them after a refund (Art. 6(1)(b) and (c) GDPR). The United Kingdom has an EU adequacy decision.</p>
@@ -77,8 +89,10 @@
   <ul>
     <li>Web server logs: up to 14 days. Backups: 14 days.</li>
     <li>Velo Network account data (friends, messages, cosmetics, coins, statistics): while you use the Velo Network; on request we delete it.</li>
+    <li>Performance reports: one year.</li>
     <li>Records of purchases and payments: as long as tax and commercial law require (usually up to 10 years under German law, Art. 6(1)(c) GDPR).</li>
     <li>Website sign-in: up to 7 days, or until you sign out.</li>
+    <li>Party voice: the last 60 seconds in memory only; a voice clip attached to a report until the report is handled, at most 30 days.</li>
   </ul>
 
   <h2 id="p11">11. Your rights</h2>

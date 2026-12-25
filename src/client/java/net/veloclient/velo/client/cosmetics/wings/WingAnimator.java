@@ -97,7 +97,15 @@ public final class WingAnimator {
 			// shadow: held back and low, a creeping figure-eight
 			Map.entry("umbra", new Profile(Wave.SMOOTH, 0.55f, 0.8f, 1.5f, 0.18f, -0.08f, 0.02f, 0.14f, 0.22f)),
 			// a sun: held wide open and high, slow breathing
-			Map.entry("solar", new Profile(Wave.SMOOTH, 0.45f, 0.7f, 0.8f, -0.12f, 0.1f, 0.03f, 0.2f, 0.0f)));
+			Map.entry("solar", new Profile(Wave.SMOOTH, 0.45f, 0.7f, 0.8f, -0.12f, 0.1f, 0.03f, 0.2f, 0.0f)),
+			// the block-built pairs (jointed, see WingModel.Bones): the joints do the folding, the profile sets the beat
+			Map.entry("shade", new Profile(Wave.POWER, 0.9f, 1.25f, 1f, 0.0f, 0.02f, 0.012f, 0.2f, 0.05f)),
+			Map.entry("seraph", new Profile(Wave.SMOOTH, 0.8f, 1.1f, 1f, -0.02f, 0.05f, 0.02f, 0.22f, 0.04f)),
+			Map.entry("fallen", new Profile(Wave.SMOOTH, 0.6f, 0.8f, 1f, 0.12f, -0.05f, 0.02f, 0.15f, 0.1f)),
+			Map.entry("skeletal", new Profile(Wave.DOUBLE, 0.8f, 1.0f, 1f, 0.02f, 0.02f, 0.03f, 0.25f, 0.03f)),
+			Map.entry("wyvern", new Profile(Wave.POWER, 0.75f, 1.35f, 1f, 0.0f, 0.03f, 0.012f, 0.2f, 0.05f)),
+			Map.entry("falcon", new Profile(Wave.SMOOTH, 0.85f, 1.1f, 1f, -0.02f, 0.05f, 0.02f, 0.22f, 0.04f)),
+			Map.entry("firebird", new Profile(Wave.SMOOTH, 0.9f, 1.15f, 1f, -0.03f, 0.06f, 0.02f, 0.3f, 0.05f)));
 
 	static Profile profile(String wingId) {
 		return wingId == null ? DEFAULT : PROFILES.getOrDefault(wingId, DEFAULT);
@@ -157,6 +165,9 @@ public final class WingAnimator {
 		return x * x * (3 - 2 * x);
 	}
 
+	/** How finely the outward bend is tabulated (steps along the span); every vertex interpolates between two entries. */
+	private static final int BEND_STEPS = 64;
+
 	private WingAnimator() {
 	}
 
@@ -181,7 +192,7 @@ public final class WingAnimator {
 	/** {@code wingId}: the pair (each pair has its own way of moving, see {@link Profile}). */
 	public static Pose pose(int id, Motion motion, WingsManager.Style style, WingsManager.Settings settings, String wingId) {
 		Profile profile = profile(wingId);
-		long now = System.nanoTime();
+		long now = net.veloclient.velo.devbuild.rewind.RewindExport.nanos();
 		State s = STATES.computeIfAbsent(id, k -> new State());
 		float dt = s.lastNanos == 0 ? 0f : Math.min(0.1f, (now - s.lastNanos) / 1e9f);
 		s.lastNanos = now;
@@ -300,6 +311,86 @@ public final class WingAnimator {
 	}
 
 	/**
+	 * Poses a block-built half's joints ({@link WingModel.Bones}) into {@code bones.posed}: each bone turns around its pivot
+	 * by the beat's bend times its share plus its own flutter (wider in the air, see {@link Pose#writhe}), children carried
+	 * along by their parents.
+	 */
+	private static void bones(WingModel.Half half, float[] src, Pose pose) {
+		WingModel.Bones b = half.bones;
+		float[] m = b.matrix;
+		int s = half.side;
+		for (int i = 0; i < b.count; i++) {
+			double turn = (b.hz[i] * pose.seconds() + b.phase[i]) * Math.PI * 2;
+			float a = pose.bend() * b.bend[i] + b.amp[i] * (0.5f + pose.writhe()) * (float) Math.sin(turn);
+			float r00 = 1, r01 = 0, r02 = 0, r10 = 0, r11 = 1, r12 = 0, r20 = 0, r21 = 0, r22 = 1;
+			if (b.axis[i] == 1) {
+				float c = (float) Math.cos(-s * a);
+				float sn = (float) Math.sin(-s * a);
+				r00 = c;
+				r02 = sn;
+				r20 = -sn;
+				r22 = c;
+			} else if (b.axis[i] == 2) {
+				float c = (float) Math.cos(-s * a);
+				float sn = (float) Math.sin(-s * a);
+				r00 = c;
+				r01 = -sn;
+				r10 = sn;
+				r11 = c;
+			} else {
+				float c = (float) Math.cos(a);
+				float sn = (float) Math.sin(a);
+				r11 = c;
+				r12 = -sn;
+				r21 = sn;
+				r22 = c;
+			}
+			float px = b.pivot[i * 3];
+			float py = b.pivot[i * 3 + 1];
+			float pz = b.pivot[i * 3 + 2];
+			float tx = px - (r00 * px + r01 * py + r02 * pz);
+			float ty = py - (r10 * px + r11 * py + r12 * pz) - b.bob[i] * (float) Math.cos(turn);
+			float tz = pz - (r20 * px + r21 * py + r22 * pz);
+			int o = i * 12;
+			int parent = b.parent[i];
+			if (parent < 0) {
+				m[o] = r00; m[o + 1] = r01; m[o + 2] = r02; m[o + 3] = tx;
+				m[o + 4] = r10; m[o + 5] = r11; m[o + 6] = r12; m[o + 7] = ty;
+				m[o + 8] = r20; m[o + 9] = r21; m[o + 10] = r22; m[o + 11] = tz;
+			} else {
+				int q = parent * 12;
+				for (int row = 0; row < 3; row++) {
+					float a0 = m[q + row * 4];
+					float a1 = m[q + row * 4 + 1];
+					float a2 = m[q + row * 4 + 2];
+					m[o + row * 4] = a0 * r00 + a1 * r10 + a2 * r20;
+					m[o + row * 4 + 1] = a0 * r01 + a1 * r11 + a2 * r21;
+					m[o + row * 4 + 2] = a0 * r02 + a1 * r12 + a2 * r22;
+					m[o + row * 4 + 3] = a0 * tx + a1 * ty + a2 * tz + m[q + row * 4 + 3];
+				}
+			}
+		}
+		float[] dst = b.posed;
+		int n = half.vertexCount();
+		for (int v = 0; v < n; v++) {
+			int o = (b.vertex[v] & 0xFF) * 12;
+			int i = v * 6;
+			float x = src[i];
+			float y = src[i + 1];
+			float z = src[i + 2];
+			dst[i] = m[o] * x + m[o + 1] * y + m[o + 2] * z + m[o + 3];
+			dst[i + 1] = m[o + 4] * x + m[o + 5] * y + m[o + 6] * z + m[o + 7];
+			dst[i + 2] = m[o + 8] * x + m[o + 9] * y + m[o + 10] * z + m[o + 11];
+			x = src[i + 3];
+			y = src[i + 4];
+			z = src[i + 5];
+			dst[i + 3] = m[o] * x + m[o + 1] * y + m[o + 2] * z;
+			dst[i + 4] = m[o + 4] * x + m[o + 5] * y + m[o + 6] * z;
+			dst[i + 5] = m[o + 8] * x + m[o + 9] * y + m[o + 10] * z;
+		}
+	}
+
+	/**
 	 * The deformed wing geometry for a pose, in body space: per half, {x, y, z, nx, ny, nz} per
 	 * vertex (same order as the model). Allocation-free when {@code out} is big enough.
 	 */
@@ -322,6 +413,11 @@ public final class WingAnimator {
 				WingRigs.pose(half.arms, pose.writhe(), pose.writheTime(), src, 6, half.posed, half.side);
 				src = half.posed;
 			}
+			boolean boned = half.bones != null;
+			if (boned) {
+				bones(half, src, pose);
+				src = half.bones.posed;
+			}
 			float billow = model.effect != null ? model.effect.billow() : 0;
 			float[] dst = out[h];
 			if (dst == null || dst.length != src.length) {
@@ -336,13 +432,16 @@ public final class WingAnimator {
 			float sinL = (float) Math.sin(lift);
 			float hingeX = s * SHOULDER_X;
 			int n = half.vertexCount();
-			// The bend grows with the square of the distance from the shoulder; quantised into a few
-			// bands so the trig isn't computed per vertex.
-			float[] cosY = new float[9];
-			float[] sinY = new float[9];
-			for (int b = 0; b <= 8; b++) {
-				float w = b / 8f;
-				float yaw = -s * (pose.sweep() + pose.bend() * w * w);
+			// The bend grows with the square of the distance from the shoulder. The turn is looked up in a fine table and
+			// interpolated per vertex so the trig isn't computed for each one. (Nine coarse bands used to be rounded to here:
+			// neighbouring vertices on either side of a band edge turned by different amounts, which tore the surface and
+			// pushed the thick parts - bones, spines, quills - through the thin membranes at the big strokes.)
+			float[] cosY = new float[BEND_STEPS + 2];
+			float[] sinY = new float[BEND_STEPS + 2];
+			for (int b = 0; b < cosY.length; b++) {
+				float w = b / (float) BEND_STEPS;
+				// a block-built wing folds at its joints instead of bending smoothly
+				float yaw = -s * (pose.sweep() + (boned ? 0f : pose.bend() * w * w));
 				cosY[b] = (float) Math.cos(yaw);
 				sinY[b] = (float) Math.sin(yaw);
 			}
@@ -360,9 +459,11 @@ public final class WingAnimator {
 			}
 			for (int v = 0; v < n; v++) {
 				int i = v * 6;
-				int band = Math.round(half.weight[v] * 8);
-				float cy = cosY[band];
-				float sy = sinY[band];
+				float at = half.weight[v] * BEND_STEPS;
+				int band = Math.min(BEND_STEPS, (int) at);
+				float frac = at - band;
+				float cy = cosY[band] + (cosY[band + 1] - cosY[band]) * frac;
+				float sy = sinY[band] + (sinY[band + 1] - sinY[band]) * frac;
 				float px = src[i] * scale;
 				float py = src[i + 1] * scale;
 				float pz = src[i + 2] * scale;

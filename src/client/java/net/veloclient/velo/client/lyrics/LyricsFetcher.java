@@ -48,8 +48,15 @@ final class LyricsFetcher {
 
 	/** Blocks (network) - call from a worker thread. */
 	static Lyrics fetch(String title, String artist, String album, long lengthMs) {
-		String cleanTitle = clean(title);
-		String cleanArtist = artist == null ? "" : artist.split(",|&| feat\\.| ft\\.")[0].trim();
+		// YouTube / YouTube Music (browser tabs, desktop apps) report video metadata: "Artist - Topic" or "ArtistVEVO"
+		// as the artist, "Artist - Song (Official Video)" as the title. Turn that into a plain artist and song first.
+		String[] meta = fromVideo(title, artist);
+		boolean video = !meta[0].equals(title == null ? "" : title) || !meta[1].equals(artist == null ? "" : artist);
+		String cleanTitle = clean(meta[0]);
+		String cleanArtist = meta[1].split(",|&| feat\\.| ft\\.| x ")[0].trim();
+		if (video) {
+			album = null; // a channel's "album" field (if any) is the video's, never the record's
+		}
 		Path cache = cacheFile(cleanTitle, cleanArtist);
 		try {
 			if (Files.isRegularFile(cache)) {
@@ -84,7 +91,39 @@ final class LyricsFetcher {
 						}
 						double d = lengthMs > 0 && o.has("duration") && !o.get("duration").isJsonNull()
 								? Math.abs(o.get("duration").getAsDouble() - lengthMs / 1000.0) : 0;
-						if (d < bestDiff && d < 8) {
+						if (d < bestDiff && d < (video ? 20 : 8)) {
+							bestDiff = d;
+							best = o;
+						}
+					}
+				}
+			}
+			// last tries: free-text search, for titles the database spells a little differently - and, for a video title
+			// "Artist - Song" uploaded by some other channel, with the artist from the title
+			List<String[]> tries = new ArrayList<>();
+			if (!cleanArtist.isEmpty()) {
+				tries.add(new String[] {cleanArtist, cleanTitle});
+			}
+			int dash = cleanTitle.indexOf(" - ");
+			if (dash > 0) {
+				tries.add(new String[] {cleanTitle.substring(0, dash).trim(), cleanTitle.substring(dash + 3).trim()});
+			}
+			for (String[] tr : tries) {
+				if (best != null && has(best, "syncedLyrics")) {
+					break;
+				}
+				String tryArtist = tr[0];
+				HttpResponse<String> r = get("https://lrclib.net/api/search?q=" + enc(tr[0] + " " + tr[1]));
+				if (r.statusCode() == 200) {
+					double bestDiff = Double.MAX_VALUE;
+					for (JsonElement e : JsonParser.parseString(r.body()).getAsJsonArray()) {
+						JsonObject o = e.getAsJsonObject();
+						if (!has(o, "syncedLyrics") || !sameText(o, "artistName", tryArtist)) {
+							continue;
+						}
+						double d = lengthMs > 0 && o.has("duration") && !o.get("duration").isJsonNull()
+								? Math.abs(o.get("duration").getAsDouble() - lengthMs / 1000.0) : 0;
+						if (d < bestDiff && d < (video ? 20 : 8)) {
 							bestDiff = d;
 							best = o;
 						}
@@ -104,6 +143,86 @@ final class LyricsFetcher {
 			return null; // network trouble: try again later, don't cache
 		}
 		return result;
+	}
+
+	/**
+	 * A romaji version of a Japanese song (someone uploaded the lyrics in Latin letters): kanji need a dictionary to read,
+	 * so for songs with kanji this is better than leaving those lines as they are. Same timing as the original (lines
+	 * line up within a second), and real romaji, not an English translation. Empty = none; cached like the lyrics.
+	 * Blocks (network) - call from a worker thread.
+	 */
+	static List<Line> romaji(String title, String artist, long lengthMs, List<Line> original) {
+		String[] meta = fromVideo(title, artist);
+		String cleanTitle = clean(meta[0]);
+		String cleanArtist = meta[1].split(",|&| feat\\.| ft\\.| x ")[0].trim();
+		Path cache = cacheFile(cleanTitle + " #romaji", cleanArtist);
+		try {
+			if (Files.isRegularFile(cache)) {
+				Lyrics l = parseCached(Files.readString(cache, StandardCharsets.UTF_8));
+				return l.found() ? l.lines() : List.of();
+			}
+		} catch (Exception ignored) {
+			// look again
+		}
+		List<Line> best = List.of();
+		try {
+			double bestScore = 0;
+			for (String q : new String[] {cleanArtist + " " + cleanTitle + " romaji", cleanArtist + " " + cleanTitle}) {
+				HttpResponse<String> r = get("https://lrclib.net/api/search?q=" + enc(q.trim()));
+				if (r.statusCode() != 200) {
+					continue;
+				}
+				for (JsonElement e : JsonParser.parseString(r.body()).getAsJsonArray()) {
+					JsonObject o = e.getAsJsonObject();
+					if (!has(o, "syncedLyrics")) {
+						continue;
+					}
+					if (lengthMs > 0 && o.has("duration") && !o.get("duration").isJsonNull()
+							&& Math.abs(o.get("duration").getAsDouble() - lengthMs / 1000.0) > 4) {
+						continue;
+					}
+					List<Line> lines = parseLrc(o.get("syncedLyrics").getAsString());
+					List<String> texts = new ArrayList<>();
+					for (Line l : lines) {
+						texts.add(l.text());
+					}
+					if (Romanizer.needed(String.join(" ", texts)) || !Romanizer.looksRomaji(texts)) {
+						continue;
+					}
+					double score = timingMatch(lines, original);
+					if (score > 0.6 && score > bestScore) {
+						bestScore = score;
+						best = lines;
+					}
+				}
+				if (!best.isEmpty()) {
+					break;
+				}
+			}
+			Files.createDirectories(cache.getParent());
+			Files.writeString(cache, toCache(best.isEmpty() ? Lyrics.NONE : new Lyrics(best, true, false)), StandardCharsets.UTF_8);
+		} catch (Exception e) {
+			VeloClient.LOGGER.debug("Romaji lookup failed for {} - {}", title, artist, e);
+		}
+		return best;
+	}
+
+	/** Share of text lines in {@code a} that start within a second of a text line in {@code b}. */
+	private static double timingMatch(List<Line> a, List<Line> b) {
+		int lines = 0, matched = 0;
+		for (Line x : a) {
+			if (x.text().isEmpty()) {
+				continue;
+			}
+			lines++;
+			for (Line y : b) {
+				if (!y.text().isEmpty() && Math.abs(x.startMs() - y.startMs()) <= 1000) {
+					matched++;
+					break;
+				}
+			}
+		}
+		return lines < 5 ? 0 : matched / (double) lines;
 	}
 
 	private static HttpResponse<String> get(String url) throws Exception {
@@ -140,6 +259,51 @@ final class LyricsFetcher {
 		}
 		lines.sort((a, b) -> Long.compare(a.startMs(), b.startMs()));
 		return lines;
+	}
+
+	/** Same artist, ignoring case, accents of spacing and a leading "The". */
+	private static boolean sameText(JsonObject o, String key, String want) {
+		if (!has(o, key)) {
+			return false;
+		}
+		String a = norm(o.get(key).getAsString()), b = norm(want);
+		return a.equals(b) || a.startsWith(b) || b.startsWith(a);
+	}
+
+	private static String norm(String s) {
+		String t = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+		return t.replaceAll("^the ", "").replaceAll("[^a-z0-9]", "");
+	}
+
+	private static final Pattern VIDEO_TAGS = Pattern.compile("(?i)\\s*[(\\[]\\s*(official|lyrics?|audio|visuali[sz]er|music video|video|mv|hd|hq|4k|explicit|clean)"
+			+ "[^)\\]]*[)\\]]");
+
+	/**
+	 * {title, artist} from YouTube-style metadata: strips "(Official Video)", "[Lyrics]", "| anything", turns
+	 * "Artist - Topic" / "ArtistVEVO" / "Artist Official" into "Artist", and splits "Artist - Song" titles when the
+	 * reported artist is a channel (or empty) rather than the song's artist. Plain music-app metadata passes unchanged.
+	 */
+	static String[] fromVideo(String title, String artist) {
+		String t = title == null ? "" : title;
+		String a = artist == null ? "" : artist;
+		String outT = VIDEO_TAGS.matcher(t).replaceAll("");
+		outT = outT.replaceAll("\\s+[|｜].*$", "").trim();
+		String outA = a.replaceAll("(?i)\\s*-\\s*topic$", "").replaceAll("(?i)\\s+official$", "").trim();
+		if (outA.matches("(?i).*vevo")) {
+			// "BillieEilishVEVO" -> "Billie Eilish"
+			outA = outA.substring(0, outA.length() - 4).replaceAll("(?<=[a-z])(?=[A-Z])", " ").trim();
+		}
+		int dash = outT.indexOf(" - ");
+		if (dash > 0) {
+			String left = outT.substring(0, dash).trim(), right = outT.substring(dash + 3).trim();
+			boolean channel = outA.isEmpty() || !a.equals(outA) || norm(left).contains(norm(outA)) || norm(outA).contains(norm(left));
+			if (channel && !right.isEmpty()) {
+				outA = left;
+				outT = right;
+			}
+		}
+		outT = outT.replaceAll("(?i)\\s*[(\\[]\\s*(feat|ft)\\.?\\s[^)\\]]*[)\\]]", "").replaceAll("(?i)\\s+(feat|ft)\\.\\s.*$", "").trim();
+		return new String[] {outT.isEmpty() ? t : outT, outA};
 	}
 
 	/** Drops "(Remastered 2011)", "- Radio Edit" and similar, which lyric databases leave out. */

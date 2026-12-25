@@ -63,9 +63,9 @@ public final class InputSamplerModule extends AbstractModule implements Configur
 	private boolean resetKeyWasDown;
 
 	public InputSamplerModule() {
-		// shown as "Fast Crystal" under PvP since 2026-11-26 (the id stays, so saved settings carry over)
-		super("input-sampler", "Fast Crystal",
-				"Reads your input again right before each tick, so a crystal place or hit isn't left waiting behind a slow frame. The server's tick and hit registration stay as they are.",
+		// shown as "Fast Input" under PvP (was "Input Latency", then "Fast Crystal" 2026-11-26 - it sounded like a cheat; the id stays, so saved settings carry over)
+		super("input-sampler", "Fast Input",
+				"Reads your input again right before each tick, so a click or key press isn't left waiting behind a slow frame. The server's tick and hit registration stay as they are.",
 				ModuleCategory.PVP, SafetyTag.CHECK_SERVER_RULES, false);
 		ClientTickEvents.START_CLIENT_TICK.register(client ->
 				ModuleProfiler.time(id(), ModuleProfiler.Phase.TICK, () -> onTickStart(client)));

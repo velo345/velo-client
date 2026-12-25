@@ -22,10 +22,11 @@ import java.util.List;
 public final class MouseButtonsModule extends AbstractModule implements HudModule, Configurable {
 
 	public static final String STYLE_BOXES = "Boxes";
+	public static final String STYLE_REAL = "Realistic";
 	public static final String STYLE_TEXT = "Text";
 	public static final String STYLE_MOUSE = "Mouse";
 	public static final String STYLE_HUD = "HUD Style";
-	private static final List<String> STYLES = List.of(STYLE_BOXES, STYLE_TEXT, STYLE_MOUSE);
+	private static final List<String> STYLES = List.of(STYLE_REAL, STYLE_BOXES, STYLE_TEXT, STYLE_MOUSE);
 
 	private static final int BOX_WIDTH = 34;
 	private static final int BOX_HEIGHT = 54;
@@ -42,7 +43,7 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 	private static volatile int lastScrollDirection;
 	private static final long SCROLL_SHOW_NANOS = 280_000_000L;
 
-	private String style = STYLE_MOUSE;
+	private String style = STYLE_REAL;
 	private boolean showCps = true;
 	// Off by default - the plain body box below the two buttons is mostly dead space.
 	private boolean showBodyBox = false;
@@ -77,6 +78,7 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 		boolean rightPressed = options.useKey.isPressed();
 		switch (style) {
 			case STYLE_TEXT -> renderText(context, client, x, y, leftPressed, rightPressed);
+			case STYLE_REAL -> renderReal(context, x, y, leftPressed, rightPressed);
 			case STYLE_MOUSE -> renderMouse(context, client, x, y, leftPressed, rightPressed);
 			default -> renderBoxes(context, client, x, y, leftPressed, rightPressed);
 		}
@@ -140,6 +142,7 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 	/** Called for every scroll of the mouse wheel. */
 	public static void noteScroll(double vertical) {
 		if (vertical != 0) {
+			wheelTarget -= (float) Math.signum(vertical) * 6f;
 			lastScrollDirection = vertical > 0 ? 1 : -1;
 			lastScrollNanos = System.nanoTime();
 		}
@@ -186,15 +189,8 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 		int wheelX = x + half - 2;
 		int wheelY = y + 4;
 		VeloDraw.fillRounded(context, wheelX - 1, wheelY - 1, wheelW + 2, wheelH + 2, 3, styled ? 0x66000000 : (idleColor & 0x00FFFFFF) | 0xFF000000);
-		VeloDraw.fillRounded(context, wheelX, wheelY, wheelW, wheelH, 2, middle ? pressedColor | 0xFF000000 : 0xCCFFFFFF);
-		float glow = scrollGlow();
-		if (glow > 0f) {
-			// Scrolling: a small red chevron just above / below the wheel, pointing the way it turned.
-			int color = (pressedColor & 0x00FFFFFF) | Math.round(255 * glow) << 24;
-			boolean up = lastScrollDirection > 0;
-			float cy = up ? wheelY - 2.5f : wheelY + wheelH + 2.5f;
-			VeloDraw.chevron(context, wheelX + wheelW / 2f, cy, 6f, 1.4f, up ? 3 : 1, color);
-		}
+		int wheelColor = middle ? pressedColor | 0xFF000000 : blend(0xFFCCCCCC, pressedColor, scrollGlow());
+		VeloDraw.fillRounded(context, wheelX, wheelY, wheelW, wheelH, 2, wheelColor);
 		if (!styled) {
 			VeloDraw.strokeRounded(context, x, y, MOUSE_W, MOUSE_H, radius, 0x40FFFFFF);
 		}
@@ -214,11 +210,87 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 		}
 	}
 
+	/** Where the wheel's surface should be after all scrolling so far, and where it is drawn. */
+	private static volatile float wheelTarget;
+	private float wheel, middleTravel, leftTravel, rightTravel;
+	private long lastFrame;
+
+	private static int blend(int color, int with, float t) {
+		int out = 0xFF000000;
+		for (int shift = 0; shift <= 16; shift += 8) {
+			int a = color >> shift & 0xFF, b = with >> shift & 0xFF;
+			out |= Math.round(a + (b - a) * t) << shift;
+		}
+		return out;
+	}
+
+	/** A mouse seen from above: buttons that light up, a ridged wheel, two thumb buttons. */
+	private void renderReal(DrawContext context, int x, int y, boolean leftPressed, boolean rightPressed) {
+		int w = MOUSE_W, h = MOUSE_H, cx = x + w / 2, split = MOUSE_SPLIT;
+		int radius = w / 2 - 1;
+		int accent = net.veloclient.velo.client.hud.HudLook.own(pressedColor, 0xFFFF4444, net.veloclient.velo.client.hud.HudLook.accent()) | 0xFF000000;
+		int shell = idleColor != DEFAULT_IDLE_COLOR ? idleColor | 0xFF000000 : 0xFF30323C;
+		long now = System.nanoTime();
+		float ms = Math.min(100f, (now - lastFrame) / 1e6f);
+		lastFrame = now;
+		leftTravel = KeystrokesModule.travel(leftTravel, leftPressed, ms);
+		rightTravel = KeystrokesModule.travel(rightTravel, rightPressed, ms);
+		// drawn like the keycaps: dark base, then every click surface its own cap (lit side walls, lighter top face)
+		VeloDraw.fillRounded(context, x - 2, y + 24, 5, 9, 2, 0xFF5C5F6D);
+		VeloDraw.fillRounded(context, x - 2, y + 35, 5, 9, 2, 0xFF5C5F6D);
+		VeloDraw.fillRounded(context, x, y, w, h, radius, 0xFF1C1D24);
+		int face = idleColor != DEFAULT_IDLE_COLOR ? idleColor | 0xFF000000 : 0xFF4A4D5A;
+		for (int side = 0; side < 2; side++) {
+			float t = side == 0 ? leftTravel : rightTravel;
+			float off = 2f * t;
+			int from = side == 0 ? x : cx + 2;
+			int to = side == 0 ? cx - 1 : x + w;
+			context.enableScissor(from, y, to, y + split);
+			VeloDraw.fillRounded(context, x + 2f, y + 2f + off, w - 4f, h - 4f, radius - 2f, blend(0xFF727688, accent, t));
+			context.disableScissor();
+			context.enableScissor(side == 0 ? x : cx + 3, y, side == 0 ? cx - 2 : x + w, y + split - 3 + Math.round(off));
+			VeloDraw.fillRounded(context, x + 3f, y + 2.75f + off, w - 6f, h - 5f, radius - 3f, blend(face, accent, 0.8f * t));
+			context.disableScissor();
+		}
+		// the palm rest under the buttons
+		context.enableScissor(x, y + split + 2, x + w, y + h);
+		VeloDraw.fillRounded(context, x + 2f, y + 2f, w - 4f, h - 4f, radius - 2f, 0xFF4A4D5A);
+		VeloDraw.fillRounded(context, x + 3f, y + 2f, w - 6f, h - 6f, radius - 3f, 0xFF33353F);
+		context.disableScissor();
+		VeloDraw.fillRounded(context, cx - 3, y + 4, 7, 15, 3, 0xFF0E0F13);
+		// the wheel: it sinks when pressed, its ridges roll with the scrolling
+		middleTravel = KeystrokesModule.travel(middleTravel, middlePressed(MinecraftClient.getInstance()), ms);
+		wheel += (wheelTarget - wheel) * Math.min(1f, ms / 60f);
+		float wy = y + 5f + 1.5f * middleTravel;
+		int tint = 0xFF000000;
+		for (int shift = 0; shift <= 16; shift += 8) {
+			int a = 0x9598A4 >> shift & 0xFF, b = accent >> shift & 0xFF;
+			tint |= Math.round(a + (b - a) * middleTravel) << shift;
+		}
+		VeloDraw.fillRounded(context, cx - 2f, wy, 5f, 13f - middleTravel, 2f, tint);
+		float phase = (wheel % 4f + 4f) % 4f;
+		for (int i = 0; i < 3; i++) {
+			float ry = 1.5f + phase + i * 4f;
+			if (ry < 12f - middleTravel) {
+				VeloDraw.fillRounded(context, cx - 2f, wy + ry, 5f, 1f, 0f, 0xFF3A3D48);
+			}
+		}
+		VeloDraw.fillRounded(context, cx - 6, y + h - 9, 12, 2, 1, accent);
+		if (showCps) {
+			// each button carries its own number and takes it down with it
+			float textY = y + 17f;
+			var legendL = net.veloclient.velo.client.hud.HudLook.legend(String.valueOf(CpsTracker.leftCps()));
+			var legendR = net.veloclient.velo.client.hud.HudLook.legend(String.valueOf(CpsTracker.rightCps()));
+			net.veloclient.velo.client.hud.HudLook.legendCentred(context, legendL, x + w / 4f + 0.5f, textY + 2f * leftTravel, w / 2f - 7f, textColor);
+			net.veloclient.velo.client.hud.HudLook.legendCentred(context, legendR, x + 3f * w / 4f, textY + 2f * rightTravel, w / 2f - 7f, textColor);
+		}
+	}
+
 	@Override
 	public int width() {
 		return switch (style) {
 			case STYLE_TEXT -> net.veloclient.velo.client.hud.HudLook.measure("00 | 00 CPS");
-			case STYLE_MOUSE -> MOUSE_W;
+			case STYLE_MOUSE, STYLE_REAL -> MOUSE_W;
 			default -> BOX_WIDTH;
 		};
 	}
@@ -227,7 +299,7 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 	public int height() {
 		return switch (style) {
 			case STYLE_TEXT -> MinecraftClient.getInstance().textRenderer.fontHeight;
-			case STYLE_MOUSE -> MOUSE_H;
+			case STYLE_MOUSE, STYLE_REAL -> MOUSE_H;
 			default -> showBodyBox ? BOX_HEIGHT : TOP_HEIGHT + INSET * 2;
 		};
 	}

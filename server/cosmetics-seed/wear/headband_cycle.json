@@ -1,0 +1,13 @@
+{
+ "slot": "headband",
+ "name": "Cycle Headband",
+ "price": 1000,
+ "accent": "#e9e6df",
+ "description": "A white band with one symbol that keeps switching: heart, star, bolt, diamond, moon.",
+ "bone": "head",
+ "mirror": null,
+ "tint": false,
+ "frames": 40,
+ "frametime": 100,
+ "smooth": true
+}

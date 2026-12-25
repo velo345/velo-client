@@ -433,10 +433,13 @@ public final class LauncherApp extends Application {
 		logStartup();
 		if (firstStart) {
 			offerClientImport();
-		} else if (System.getProperty("velo.launcherTour") == null && !net.veloclient.launcher.ui.ScreenStyleChoice.chosen()) {
-			// players from before the question existed: asked once whether they want Velo's or Minecraft's menus
+		} else if (System.getProperty("velo.launcherTour") == null && (!net.veloclient.launcher.ui.ScreenStyleChoice.chosen()
+				|| !net.veloclient.launcher.ui.MenuThemeChoice.chosen())) {
+			// players from before the questions existed: asked once whether they want Velo's or Minecraft's menus, then (one
+			// dialog after the other) whether Velo's menus should be Glass or Classic
 			javafx.animation.PauseTransition later = new javafx.animation.PauseTransition(Duration.seconds(5));
-			later.setOnFinished(e -> net.veloclient.launcher.ui.ScreenStyleChoice.askOnce(stage));
+			later.setOnFinished(e -> net.veloclient.launcher.ui.ScreenStyleChoice.askOnce(stage,
+					() -> net.veloclient.launcher.ui.MenuThemeChoice.askOnce(stage)));
 			later.play();
 		}
 		installIdleMode();
@@ -847,6 +850,11 @@ public final class LauncherApp extends Application {
 				net.veloclient.launcher.ui.OnboardingView.showAtStep(layers, onboardingHost(), found, index);
 			}});
 		}
+		steps.add(new Object[] {"09d-menu-look-dialog", (Runnable) () -> {
+			layers.getChildren().removeIf(n -> n.getStyleClass().contains("modal-scrim"));
+			showHome();
+			Platform.runLater(() -> net.veloclient.launcher.ui.MenuThemeChoice.askOnce(stage));
+		}});
 		steps.add(new Object[] {"10-dialog-profile", (Runnable) () -> Platform.runLater(() -> InstanceEditDialog.show(stage, theme, "New profile", "",
 				null, null))});
 		steps.add(new Object[] {"10b-dialog-server", (Runnable) () -> Platform.runLater(() -> ServerEditDialog.show(stage, "Add Server", "", "", 25565,
@@ -4577,32 +4585,38 @@ public final class LauncherApp extends Application {
 			return t;
 		});
 		watcher.scheduleWithFixedDelay(() -> {
-			long equip = 0;
+			String account = net.veloclient.launcher.data.VeloPaths.account();
+			boolean fresh = last[0] == Long.MIN_VALUE || !java.util.Objects.equals(account, lastAccount[0]);
+			// By content (LockerFiles): the launcher's own writes are known, so only the game's (or another launcher's)
+			// count. This used to skip every equip change that arrived while this window had focus - click back into
+			// the launcher within a second of equipping in game and the change was lost until the page was reopened.
+			boolean equipChanged = false;
 			for (String name : files) {
-				equip = equip * 31 + lockerStamp(net.veloclient.launcher.data.VeloPaths.accountConfig(name));
+				java.nio.file.Path file = net.veloclient.launcher.data.VeloPaths.accountConfig(name);
+				if (fresh) {
+					net.veloclient.launcher.data.LockerFiles.baseline(file);
+				} else {
+					equipChanged |= net.veloclient.launcher.data.LockerFiles.changed(file);
+				}
 			}
 			long capes = 0;
 			try (var list = java.nio.file.Files.list(VeloPaths.capes())) {
-				for (java.nio.file.Path p : list.filter(p -> p.toString().endsWith(".velocape")).toList()) {
+				for (java.nio.file.Path p : list.filter(p -> p.toString().endsWith(".velocape")).sorted().toList()) {
 					capes = capes * 31 + p.getFileName().hashCode() + lockerStamp(p);
 				}
 			} catch (Exception ignored) {
 				// No library yet.
 			}
-			String account = net.veloclient.launcher.data.VeloPaths.account();
-			boolean fresh = last[0] == Long.MIN_VALUE || !java.util.Objects.equals(account, lastAccount[0]);
 			boolean libraryChanged = !fresh && capes != last[1];
-			boolean equipTouched = !fresh && equip != last[0];
-			last[0] = equip;
+			last[0] = 0;
 			last[1] = capes;
 			lastAccount[0] = account;
-			if (libraryChanged || equipTouched) {
+			if (libraryChanged || equipChanged) {
 				Platform.runLater(() -> {
-					boolean equipChanged = equipTouched && !stage.isFocused();
-					if ((libraryChanged || equipChanged) && "home".equals(activePage)) {
+					if ("home".equals(activePage)) {
 						// only the 3D player changes - swapped in place
 						refreshHomePlayer();
-					} else if ((libraryChanged || equipChanged) && currentPage != null && "locker".equals(activePage)) {
+					} else if (currentPage != null && "locker".equals(activePage)) {
 						currentPage.run();
 					}
 				});
@@ -6985,6 +6999,8 @@ public final class LauncherApp extends Application {
 			try {
 				var release = net.veloclient.launcher.launch.UpdateService.check();
 				var policy = net.veloclient.launcher.launch.UpdateService.policy();
+				// the engine switch: when the native launcher is wanted, its zip is unpacked quietly now (NativeHop)
+				net.veloclient.launcher.launch.NativeHop.stageAsync(release, () -> javafx.application.Platform.runLater(this::switchToNativeLauncher));
 				if (status == null && release.anything() && net.veloclient.launcher.data.LauncherSettings.get().autoUpdate
 						&& net.veloclient.launcher.launch.UpdateService.packaged() && !policy.required()) {
 					backgroundUpdate(release);
@@ -7024,6 +7040,30 @@ public final class LauncherApp extends Application {
 		}, "velo-update-check");
 		thread.setDaemon(true);
 		thread.start();
+	}
+
+	/**
+	 * The new (native) launcher is unpacked: restart into it now. With a game running this one stays open - closing it would
+	 * cut the game's log and playtime tracking - and the switch happens at the next start.
+	 */
+	private void switchToNativeLauncher() {
+		if (!RunningInstanceManager.running().isEmpty()) {
+			return;
+		}
+		if (stage.getScene().getRoot() instanceof javafx.scene.layout.StackPane layers) {
+			net.veloclient.launcher.ui.Toasts.show(layers, "clock", "#9AA3B8", "Switching to the new Velo launcher...");
+		}
+		javafx.animation.PauseTransition pause = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(2));
+		pause.setOnFinished(e -> {
+			if (!RunningInstanceManager.running().isEmpty()) {
+				return;
+			}
+			net.veloclient.launcher.launch.UpdateService.log("[native] restarting into the new launcher");
+			net.veloclient.launcher.launch.UpdateService.relaunch();
+			javafx.application.Platform.exit();
+			System.exit(0);
+		});
+		pause.play();
 	}
 
 	/** Background updates (Settings > Automatic updates): set once the new launcher's installer is downloaded and checked. */

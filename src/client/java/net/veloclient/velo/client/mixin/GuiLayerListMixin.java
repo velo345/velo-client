@@ -1,9 +1,10 @@
 package net.veloclient.velo.client.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.veloclient.velo.client.util.GuiCellMaskList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
 
 import java.util.ArrayList;
 
@@ -15,9 +16,9 @@ import java.util.ArrayList;
 @Mixin(targets = "net.minecraft.client.gui.render.state.GuiRenderState$Layer")
 public abstract class GuiLayerListMixin {
 
-	@Redirect(method = {"addItem", "addText", "addSpecialElement", "addSimpleElement"},
+	@WrapOperation(method = {"addItem", "addText", "addSpecialElement", "addSimpleElement"},
 			at = @At(value = "NEW", target = "java/util/ArrayList"), require = 0)
-	private ArrayList<?> velo$maskedList() {
+	private ArrayList<?> velo$maskedList(Operation<ArrayList<?>> original) {
 		return new GuiCellMaskList<>();
 	}
 }
@@ -25,9 +26,9 @@ public abstract class GuiLayerListMixin {
 /*@Mixin(targets = "net.minecraft.client.renderer.state.gui.GuiRenderState$Node")
 public abstract class GuiLayerListMixin {
 
-	@Redirect(method = {"addItem", "addText", "addPicturesInPictureState", "addGuiElement"},
+	@WrapOperation(method = {"addItem", "addText", "addPicturesInPictureState", "addGuiElement"},
 			at = @At(value = "NEW", target = "java/util/ArrayList"), require = 0)
-	private ArrayList<?> velo$maskedList() {
+	private ArrayList<?> velo$maskedList(Operation<ArrayList<?>> original) {
 		return new GuiCellMaskList<>();
 	}
 }

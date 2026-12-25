@@ -79,6 +79,14 @@ public abstract class VeloShadersPostMixin {
 	private void velo$shaderPost(CallbackInfo ci) {
 		VeloShaderPasses.grade(mainRenderTarget, resourcePool);
 	}
+
+	// A shader pack's composite passes: after its hand programs drew the hand (grade() above catches a missed call).
+	@Inject(method = "renderLevel(Lnet/minecraft/client/DeltaTracker;)V", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
+			target = "Lnet/minecraft/client/renderer/GameRenderer;renderItemInHand(Lnet/minecraft/client/renderer/state/level/CameraRenderState;FLorg/joml/Matrix4fc;)V"),
+			require = 0)
+	private void velo$packAfterHand(CallbackInfo ci) {
+		VeloShaderPasses.afterHand(mainRenderTarget);
+	}
 }
 *///?} else {
 @Mixin(targets = "net.minecraft.client.Minecraft")

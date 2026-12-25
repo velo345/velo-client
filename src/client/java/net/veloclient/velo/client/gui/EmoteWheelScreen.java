@@ -134,9 +134,9 @@ public final class EmoteWheelScreen extends Screen {
 			float fx = cx + (float) Math.cos(angle) * (mid + grow / 2f);
 			float fy = cy + (float) Math.sin(angle) * (mid + grow / 2f);
 			if (id != null) {
-				float figScale = (thick - 16f) / 34f * (1f + 0.08f * h);
-				net.veloclient.velo.client.gui.widget.EmoteFigure.draw(context, slotFigures[i], id, fx, fy + 34f * figScale / 2f, figScale,
-						EmoteCatalog.accent(id));
+				float half = (thick - 6f) / 2f * (1f + 0.08f * h) * (0.6f + 0.4f * ease);
+				net.veloclient.velo.client.gui.widget.EmoteStage.draw(context, slotFigures[i], id, fx - half, fy - half, fx + half, fy + half,
+						i == hovered);
 			} else {
 				Text plus = Text.literal("+");
 				net.veloclient.velo.client.gui.title.MenuKit.text(context, this.textRenderer, plus, Math.round(fx - this.textRenderer.getWidth(plus) / 2f),
@@ -251,7 +251,7 @@ public final class EmoteWheelScreen extends Screen {
 
 	// ---- 1.21.1: vanilla input still comes as numbers; the screens use 1.21.9's event objects ----
 	private boolean velo$superKeyPressed(net.minecraft.client.input.KeyInput c) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.keyPressed(c.key(), c.scancode(), c.modifiers());
 		*///?} else {
 		return super.keyPressed(c);
@@ -259,7 +259,7 @@ public final class EmoteWheelScreen extends Screen {
 	}
 
 	private boolean velo$superKeyReleased(net.minecraft.client.input.KeyInput c) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.keyReleased(c.key(), c.scancode(), c.modifiers());
 		*///?} else {
 		return super.keyReleased(c);
@@ -267,14 +267,14 @@ public final class EmoteWheelScreen extends Screen {
 	}
 
 	private boolean velo$superMouseClicked(net.minecraft.client.gui.Click c, boolean d) {
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*return super.mouseClicked(c.x(), c.y(), c.button());
 		*///?} else {
 		return super.mouseClicked(c, d);
 		//?}
 	}
 
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*@Override
 	public boolean mouseClicked(double x, double y, int button) {
 		return mouseClicked(new net.veloclient.velo.client.compat.Click(x, y, button), net.veloclient.velo.client.compat.Click.doubled(x, y, button));

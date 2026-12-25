@@ -51,7 +51,12 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 		int width = contentWidth() - CARD_PAD * 2;
 		int y = contentY() + 12 - settingsScroll;
 
-		y = section("Appearance", y, 1);
+		y = section("Appearance", y, 2);
+		// Glass (frosted, the default) or Classic (the solid look from before the glass redesign) - same menus either way
+		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Menu look"), VeloValueRow.Kind.CHOICE,
+				net.veloclient.velo.client.gui.glass.MenuTheme::name, null,
+				b -> net.veloclient.velo.client.gui.glass.MenuTheme.set(!net.veloclient.velo.client.gui.glass.MenuTheme.classic())));
+		y += ROW_HEIGHT;
 		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Theme"), VeloValueRow.Kind.LINK,
 				() -> net.veloclient.velo.client.gui.widget.VeloStyle.glass() ? net.veloclient.velo.client.gui.glass.GlassPrefs.accentName()
 						: net.veloclient.velo.client.theme.ThemeManager.active().name(), null,
@@ -72,7 +77,7 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 			y += ROW_HEIGHT + CARD_PAD + SECTION_GAP;
 		}
 
-		y = section("Controls", y, 4);
+		y = section("Controls", y, 5);
 		var menuKey = net.veloclient.velo.client.keybind.VeloKeybinds.OPEN_MOD_MENU;
 		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Open Velo menu"), VeloValueRow.Kind.KEY,
 				() -> menuKey.getBoundKeyLocalizedText().getString(), null,
@@ -93,10 +98,14 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 				() -> net.veloclient.velo.client.gui.drawer.DrawerPrefs.size() * 100.0,
 				v -> net.veloclient.velo.client.gui.drawer.DrawerPrefs.setSize((float) (v / 100.0)),
 				v -> Math.round(v / 5.0) * 5.0, v -> Math.round(v) + " %").strongLabel());
+		y += ROW_HEIGHT;
+		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Module tiles"), VeloValueRow.Kind.CHOICE,
+				net.veloclient.velo.client.gui.drawer.DrawerPrefs::tilesName, null, b -> net.veloclient.velo.client.gui.drawer.DrawerPrefs.cycleTiles()));
 		y += ROW_HEIGHT + CARD_PAD + SECTION_GAP;
 
 		// One "all" switch, then two columns of single screens.
-		y = section("Velo screens", y, 6);
+		boolean lobby = net.veloclient.velo.client.lobby.Lobby.supported();
+		y = section("Velo screens", y, lobby ? 7 : 6);
 		int half = (width - CARD_PAD) / 2;
 		int right = x + half + CARD_PAD;
 		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("All Minecraft screens"), VeloValueRow.Kind.CHOICE,
@@ -116,7 +125,14 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 		y += ROW_HEIGHT;
 		addDrawableChild(screenRow(x, y, half, "Statistics", VeloScreens::statistics, VeloScreens::setStatistics));
 		addDrawableChild(screenRow(right, y, half, "Advancements", VeloScreens::advancements, VeloScreens::setAdvancements));
-		y += ROW_HEIGHT + CARD_PAD + SECTION_GAP;
+		y += ROW_HEIGHT;
+		if (lobby) {
+			// the 3D place behind the title screen: Off (the normal background), Clear, Dusk or Misty
+			addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Title screen place"), VeloValueRow.Kind.CHOICE,
+					net.veloclient.velo.client.lobby.Lobby::styleName, null, b -> net.veloclient.velo.client.lobby.Lobby.cycleStyle()));
+			y += ROW_HEIGHT;
+		}
+		y += CARD_PAD + SECTION_GAP;
 
 		y = section("Setup & files", y, 2);
 		addDrawableChild(new VeloValueRow(x, y, width, ROW_HEIGHT, Text.literal("Setup guide (pick modules, HUD and look again)"), VeloValueRow.Kind.LINK,
@@ -170,6 +186,8 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 			int barY = contentY() + (areaH - barH) * settingsScroll / maxScroll;
 			VeloDraw.fillRounded(context, windowX + windowWidth - 7, barY, 3, barH, 1.5f, 0x40FFFFFF);
 		}
+		context.drawTextWithShadow(this.textRenderer, listeningForMenuKey ? Text.literal("Press the new key - Esc cancels") : status,
+				contentX() + 2, contentBottom() - 10, VeloStyle.textMuted());
 	}
 
 	/** True / false when every screen is Velo / vanilla, null when mixed. */
@@ -232,15 +250,5 @@ public final class SettingsTabScreen extends VeloWindow implements net.veloclien
 			return true;
 		}
 		return super.keyPressed(input);
-	}
-
-	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
-		if (listeningForMenuKey) {
-			context.drawTextWithShadow(this.textRenderer, "Press the new key - Esc cancels", contentX() + 2, contentBottom() - 10, VeloStyle.textMuted());
-		} else {
-			context.drawTextWithShadow(this.textRenderer, status, contentX() + 2, contentBottom() - 10, VeloStyle.textMuted());
-		}
 	}
 }

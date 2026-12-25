@@ -75,7 +75,20 @@ public final class EmoteEffects {
 		return (at, out) -> anchor(uuid, preview, at, out);
 	}
 
+	/** The anchors of a fixed pose (body space): for previews that pose their own model. */
+	public static EmoteFx.Anchors anchorsFor(float[] pose) {
+		return (at, out) -> anchor(pose, at, out);
+	}
+
 	private static boolean anchor(UUID uuid, boolean preview, String at, float[] out) {
+		float w = preview || uuid == null ? Emotes.posePreview(POSE) : Emotes.pose(uuid, POSE);
+		if (w <= 0f) {
+			System.arraycopy(EmoteGeometry.restPose(), 0, POSE, 0, POSE.length);
+		}
+		return anchor(POSE, at, out);
+	}
+
+	private static boolean anchor(float[] pose, String at, float[] out) {
 		if (at != null && at.startsWith("@")) {
 			// a fixed spot in body space: "@x,y,z" (where a prop stands, say)
 			String[] xyz = at.substring(1).split(",");
@@ -110,11 +123,7 @@ public final class EmoteEffects {
 			default -> {
 			}
 		}
-		float w = preview || uuid == null ? Emotes.posePreview(POSE) : Emotes.pose(uuid, POSE);
-		if (w <= 0f) {
-			System.arraycopy(EmoteGeometry.restPose(), 0, POSE, 0, POSE.length);
-		}
-		EmoteGeometry.anchor(POSE, at, POINT);
+		EmoteGeometry.anchor(pose, at, POINT);
 		// model pixels (y down, facing -Z, right = -X; feet at y = 24) -> body space blocks
 		out[0] = -POINT[0] / 16f;
 		out[1] = (24f - POINT[1]) / 16f;
@@ -135,7 +144,7 @@ public final class EmoteEffects {
 				it.remove();
 			}
 		}
-		EMITTERS.values().removeIf(em -> em.idle() && System.nanoTime() - em.lastNanos() > 2_000_000_000L);
+		EMITTERS.values().removeIf(em -> em.idle() && net.veloclient.velo.devbuild.rewind.RewindExport.nanos() - em.lastNanos() > 2_000_000_000L);
 		previewTick();
 	}
 

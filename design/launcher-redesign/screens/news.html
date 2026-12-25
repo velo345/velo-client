@@ -1,0 +1,161 @@
+<section class="screen" id="s-news" data-title="News">
+<template class="bar">
+<div class="news-bar" id="news-ov"><div class="seg" id="news-seg" aria-label="Show"><button class="on" data-v="all">All</button><button data-v="update">Updates</button><button data-v="event">Events</button></div>
+<label class="in" id="news-find"><span data-i="search" style="display:flex"></span><input type="text" placeholder="Search the changelog" aria-label="Search the changelog"><button id="news-clear" title="Clear search" data-i="x" hidden></button></label><span class="sp"></span><button class="btn g" id="news-read">Mark all read</button></div>
+<div class="news-bar" id="news-ar" hidden><button class="btn" id="news-back" title="Back (Esc)" data-i="left"><span>All news</span></button><span class="sp"></span><button class="btn g" id="news-prev" title="Previous story (left arrow)" data-i="left">Previous</button><button class="btn g" id="news-next" title="Next story (right arrow)">Next</button></div>
+</template>
+<style>
+.news-bar{display:flex;align-items:center;gap:10px;flex:1;min-width:0}.news-bar[hidden],#news-clear[hidden]{display:none}#news-find{width:226px}#news-clear{display:flex;color:var(--mute)}#news-clear:hover{color:var(--text)}#news-ar .btn:disabled,#news-read:disabled{opacity:.35;pointer-events:none}
+#s-news [hidden]{display:none!important}
+#s-news .ov{position:relative;height:708px}
+/* story */
+#s-news .st{position:absolute;display:block;padding:0}
+#s-news .art{position:relative;display:block;overflow:hidden;border-radius:4px;background:var(--s1)}
+#s-news .im{position:absolute;inset:0;display:flex;gap:3px;transition:transform .6s var(--ease)}#s-news .im img{flex:1;width:0;min-width:0;height:100%;object-fit:cover}
+#s-news .st .zm{position:absolute;inset:0;transition:transform .6s var(--ease)}#s-news .st:hover .zm{transform:scale(1.03)}
+#s-news .un{color:var(--red-ink);font-weight:600}#s-news .im img[src]{object-view-box:var(--vb)}
+#s-news .ti{display:block;font:800 16px/1.2 var(--fd);letter-spacing:-.01em;margin-top:10px}#s-news .me{display:flex;justify-content:space-between;gap:12px;white-space:nowrap;color:var(--mute);margin-top:3px;font-size:12.5px;line-height:1.35}#s-news .su{display:none;color:var(--mute);margin-top:5px;font-size:14px}
+#s-news .st:hover .ti span{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+#s-news .big .ti{font-size:23px;margin-top:12px}#s-news .big .me{font-size:13px}
+#s-news .notch{position:absolute;left:0;bottom:0;background:var(--ground);padding:16px 26px 0 0;border-radius:0 4px 0 0}
+#s-news .lead .ti{font-size:54px;line-height:1;letter-spacing:-.025em;margin:0}
+#s-news .ft{display:flex;align-items:baseline;justify-content:space-between;gap:24px}#s-news .lead .ft{margin-top:12px}#s-news .lead .su{display:block;margin:0;color:var(--text)}#s-news .lead .me,#s-news .flat .me{margin:0;font-size:13px}
+#s-news .flat .ti{font-size:40px;line-height:1.05;letter-spacing:-.02em;margin-top:14px}#s-news .flat .ft{margin-top:5px}#s-news .flat .su{display:block;margin:0}
+#s-news .side{display:flex;gap:20px;align-items:center}#s-news .side .art{flex:none}#s-news .side .ti{font-size:18px;margin:0}#s-news .side .su{display:block;font-size:13px;line-height:1.45}#s-news .side .me{margin-top:8px}
+#s-news .wide{display:flex;gap:28px;align-items:center}#s-news .wide .art{flex:none}#s-news .wide .ti{font-size:32px;letter-spacing:-.02em;margin:0}#s-news .wide .su{display:block;margin-top:10px;font-size:15px;line-height:1.55;max-width:460px}#s-news .wide .me{margin-top:12px;font-size:13px;justify-content:flex-start}
+/* timeline */
+#s-news .tl{position:absolute;left:780px;top:0;width:232px;height:708px;display:flex;flex-direction:column}
+#s-news .vs{position:relative;padding-left:22px}#s-news .vs:before{content:"";position:absolute;left:4px;top:22px;bottom:22px;width:2px;background:var(--s3)}
+#s-news .vs i{position:absolute;left:0;top:17px;width:10px;height:10px;background:var(--red);transition:transform .3s var(--ease);z-index:1}
+#s-news .vs button{position:relative;padding:0;display:flex;align-items:baseline;justify-content:space-between;width:100%;height:44px;line-height:44px;color:var(--mute);transition:color .15s}#s-news .vs button b{font:800 19px/44px var(--fd)}#s-news .vs button:after{content:"";position:absolute;left:-20px;top:19px;width:6px;height:6px;background:var(--line2)}
+#s-news .vs button.on,#s-news .vs button:hover{color:var(--text)}
+#s-news .hl{flex:1;margin-top:14px;background:var(--s1);border-radius:4px;padding:20px 18px 18px;display:flex;flex-direction:column}
+#s-news .hl h2{font-size:20px;line-height:1.15;margin-bottom:6px}#s-news .hl li{list-style:none;padding:12px 0;border-top:1px solid var(--line);line-height:1.45}#s-news .hl li:first-child{border:0}#s-news .hl ul{padding:0}#s-news .hl .btn{margin-top:auto;background:var(--s3)}#s-news .hl .btn:hover{background:var(--line2)}
+/* search */
+#s-news .rs{position:absolute;left:0;top:0;width:748px;height:736px;overflow:auto;scrollbar-width:none;padding-bottom:28px}
+#s-news .rs .sum{font-size:14px;color:var(--mute);height:44px;line-height:36px}#s-news .rs .g{display:grid;grid-template-columns:132px 1fr;border-top:1px solid var(--line);padding:14px 8px 20px 0}#s-news .rs .g>div:first-child b{display:block;font:800 28px/36px var(--fd);letter-spacing:-.02em}
+#s-news .ln{display:flex;gap:20px;width:calc(100% + 12px);margin-left:-12px;padding:8px 12px;border-radius:4px;font-size:14.5px;line-height:1.5}#s-news .ln:hover{background:var(--s1)}#s-news .ln span:first-child{flex:1}#s-news .ln span+span{color:var(--mute);font-size:13px;line-height:22px;flex:none}
+#s-news mark{background:var(--red);color:var(--on,#fff);border-radius:2px;padding:0 1px;margin:0 -1px}
+#s-news .no{padding-top:60px}#s-news .no h2{font-size:28px;margin-bottom:8px}#s-news .no .r{margin-top:18px}
+/* article */
+#s-news .hd{position:relative}#s-news .hd .notch{padding:22px 34px 0 0}#s-news .hd h1{font-size:58px;line-height:1;letter-spacing:-.025em}
+#s-news .hd.split{display:flex;align-items:flex-end;justify-content:space-between;gap:40px}#s-news .hd.split .intro{margin:18px 0 0}
+#s-news .intro{font-size:18px;line-height:1.5;max-width:62ch;margin-bottom:36px;text-wrap:pretty}
+#s-news .bd{display:grid;grid-template-columns:212px 760px;gap:40px;padding-top:32px}
+#s-news .as{position:sticky;top:24px;align-self:start}#s-news .as .v{font:800 28px/1 var(--fd);letter-spacing:-.02em}#s-news .as .btn{width:100%;height:42px;margin:18px 0 20px}#s-news .as .j{display:block;width:100%;padding:6px 0;color:var(--mute);line-height:1.4}#s-news .as .j:hover{color:var(--text)}#s-news .as .j.t{color:var(--text);font-weight:600}
+#s-news .tx h2{font-size:30px;letter-spacing:-.02em;margin-bottom:18px}#s-news .tx section+section{border-top:1px solid var(--line);margin-top:40px;padding-top:32px}
+#s-news .sb+.sb{margin-top:34px}#s-news .sb h3{font:800 18px/1.25 var(--fd);margin-bottom:10px}
+#s-news .tx ul{padding:0;max-width:66ch;font-size:15px;line-height:1.6}#s-news .tx li{position:relative;list-style:none;padding:5px 10px 5px 20px;border-radius:4px;color:#d6d0d3;text-wrap:pretty}#s-news .tx li:before{content:"";position:absolute;left:2px;top:14px;width:6px;height:6px;background:var(--line2)}#s-news .tx b{font-weight:600;color:var(--text)}
+#s-news .sb>.btn{margin-top:14px}
+#s-news figure{margin:16px 0 18px}#s-news figure img{width:760px;border-radius:4px}#s-news figcaption{color:var(--mute);margin-top:8px}
+#s-news .pf{position:relative;height:210px;border-radius:4px;overflow:hidden}#s-news .pf canvas{width:100%;height:146px;display:block}#s-news .pf .f{position:absolute;left:0;right:0;bottom:0;height:64px;background:var(--s1);display:flex;align-items:center;gap:12px;padding:0 14px 0 18px}
+#s-news .cl3{display:grid;grid-template-columns:300px 1fr;gap:12px;height:324px;margin-bottom:6px}#s-news .cl3 .vw{background:var(--s1);border-radius:4px;overflow:hidden;position:relative}#s-news .cl3 .pp{position:absolute;inset:34px 0 0}#s-news .cl3 .op{display:flex;flex-direction:column;gap:12px}#s-news .cl3 .op button{flex:1;padding:0 20px;border-radius:4px;background:var(--s1);transition:background .18s;font-size:14px;line-height:1.5;color:var(--mute)}#s-news .cl3 .op button b{display:block;font:800 17px/1.3 var(--fd)}#s-news .cl3 .op button:hover{background:var(--s2)}#s-news .cl3 .op .on,#s-news .cl3 .op .on:hover{background:var(--red);color:var(--on,#fff)}
+#s-news .nx{display:flex;padding:0;align-items:center;gap:24px;width:100%;margin-top:48px;border-radius:4px;background:var(--s1);overflow:hidden;transition:background .15s}#s-news .nx:hover{background:var(--s2)}#s-news .nx .art{width:252px;height:128px;border-radius:0;flex:none}#s-news .nx .ti{font-size:26px;margin-top:2px}#s-news .nx svg{margin-right:24px;color:var(--mute)}
+</style>
+<div class="ov"><div class="ss"></div><div class="rs" hidden></div><aside class="tl" aria-label="Versions"><div class="vs"></div><div class="hl"></div></aside></div>
+<article class="ar" hidden></article>
+<script>Velo.screen('news',{init(root){const{$,$$,icon,anim,stagger,hydrate}=Velo;
+const DATE={'1.6.3':'10 December','1.6.2':'30 November','1.6.1':'29 November','1.6.0':'27 November'};
+/* order = newest first. art: list of images, z = zoom inside small tiles, o = zoom origin, p = object position */
+const ST=[
+{id:'launcher',v:'1.6.3',cat:'update',t:'A brand-new launcher',br:'A brand-new<br>launcher',s:'Mods switch on and off while you play, and 1.21.11 runs on Velo\'s own Vulkan renderer.',
+ art:['hero'],p:'50% 62%',ah:400,go:['profiles','Try it in Profiles'],
+ intro:'1.6.3 is the biggest update so far: a new launcher, live mod switching and a lot more FPS. It is a required update, and it installs by itself.',
+ new:[{h:'Rebuilt from the ground up',l:['It starts faster and uses far less memory','**Your launcher switches over by itself.** Profiles, worlds, settings and account stay','New profile page, one clean settings window per profile, and a page for every mod, pack, shader and modpack','Several modpacks can share one profile','Optional game sandbox per profile, off by default']},
+ {h:'Turn mods on and off while you play',l:['New Mods page with **LiveSwitch by urivo**: switch mods without restarting','Add mods from Modrinth right in the game','Clear marks show what switches instantly and what needs a restart']},
+ {h:'Faster',fig:'profile',l:['1.21.11 runs on **Velo\'s own Vulkan renderer**. 26.2 and 26.3 use Vulkan on dedicated graphics cards','Particles, held items and entities are drawn on the graphics card, hidden terrain is left out','Faster resource pack loading','Your video settings are no longer overwritten at game start']},
+ {h:'In the game',l:['Inventory Size, crosshair placement indicator, Skybox Maker','Rebuilt Opponent Armor preview, and module previews show your player again','Voice chat settings and a cleaner microphone','A subtle glow under your cursor in the Velo menu']}],
+ fix:['Crash with the Natural Motion Blur mod on Vulkan','Velo Doctor installs missing libraries from the right project','Doctor findings and the sign-in window no longer cut off text and buttons']},
+{id:'christmas',v:'1.6.2',cat:'update event',t:'Christmas is here',s:'Snow Globe, Cozy Hearth and Evergreen: three new 3D cloaks in the Store.',
+ art:['cloak_snow_globe','cloak_hearth','cloak_evergreen'],split:[618,326],go:['store','Try it in the Store'],
+ intro:'Three 3D cloaks, two emotes and a lot more for Christmas, plus fixes for Instant Play and profile import.',
+ new:[{h:'Three new 3D cloaks',fig:'cloaks',l:['**Snow Globe** A snowman and a cottage under the northern lights. Jump and the snow whirls up inside the glass','**Cozy Hearth** A crackling fireplace with stockings, candles, a wreath and fairy lights','**Evergreen** A decorated Christmas tree turning in real 3D, with chasing lights and presents']},
+ {h:'More for Christmas',go:['locker','Open the Locker'],l:['New emotes: **Snow Angel** (the angel you draw in the snow stays glowing) and **Brrr!**','Wings: **Snowdrift**, **Ice Star**, **Frostblade** and **Hellblade**','Auras **Frost Halo** and **Festive**, the **Santa Hat**, and **Jingle the Reindeer** (December only)']}],
+ fix:['**Instant Play**: the waiting game no longer restarts every twenty seconds, and Play shows it right away. Profiles on VulkanMod aren\'t used for it, because their window can\'t be hidden','**Profile import** is safer: an imported zip can only add files to its own profile','A startup crash when a mod (FancyMenu) asked for the screen too early','**Velo Doctor** finds mod versions that really work together, and the launcher installs a build that fits your mods']},
+{id:'advent',v:'1.6.2',cat:'event',t:'Advent calendar',me:'1 to 24 December',s:'One door a day, with wings, cloaks, auras, pets, emotes, kill effects, Velo Coins and days of Velo+. Open all 24 for a bonus behind the last one.',
+ art:['cloak_evergreen'],split:[240,384],go:['store','Try it in the Store'],
+ intro:'Every door of the calendar has something behind it. One opens each day from 1 to 24 December.',
+ new:[{h:'What is behind the doors',l:['Wings, cloaks, auras, pets, emotes, kill effects, Velo Coins and days of Velo+','Open all 24 doors for a bonus behind the last one']},
+ {h:'If you already have it',go:['locker','Open the Locker'],l:['Got the cosmetic already? You get its **price in Velo Coins** instead, with a message telling you so','Days of **Velo+ stack** on whatever Velo+ time you have, and they never use up the free trial']}],
+ fix:['The free Velo+ trial is kept when you only got Advent days']},
+{id:'servers',v:'1.6.1',cat:'update',t:'A new server list',s:'Partner servers, favourites and all your servers in one place.',
+ art:['news_161_servers'],p:'50% 0%',z:1.75,o:'0% 22%',ah:300,go:['servers','Try it in Servers'],
+ intro:'1.6.1 is mostly about what you told us after 1.6: more FPS, no more flickering menus, and a new server list.',
+ new:[{h:'Servers and worlds',l:['**Discover** partner servers, **star** your favourites, everything else under All servers','LAN worlds get their own section. With Essential installed, Minecraft\'s list stays','The same look for **singleplayer worlds** (1.21.10 and newer) and every dialog around them','Prefer Minecraft\'s own screens? R-Shift, Settings, **Velo screens**']},
+ {h:'Performance',go:['profiles','Switch a profile to Vulkan'],l:['**Vulkan on 1.21.11** with one switch in your profile. The launcher sets up VulkanMod and pauses the mods that can\'t run with it','**Custom Skybox** now costs almost nothing. At 1440p it went from 690 to 810 FPS, with the sky off it is 819','Memory settings are back to 1.5.1 level or better. With enough free RAM, Java collects **half as often**','Less RAM used for cloaks, wings and the skybox']},
+ {h:'Also new',l:['**Menu size** slider if the Velo menu is too small for you','If your bug report needs details, **we can ask you** right in the game or launcher','Velo+ Customize has a **Server list** tab']}],
+ fix:['Stripes and flickering around Velo windows','Menu shaking, HUD and crosshair blinking, white toggles on the white theme','Flickering Velo menus with VulkanMod','Crashes with VulkanMod on 1.21.x, Anti Coords Leak and when closing the game','Mods in your profile show as Installed, and removed mods stay removed','Files locked by antivirus no longer stop the launch','Saved accounts keep a backup']},
+{id:'look',v:'1.6.0',cat:'update',t:'A whole new look',s:'New menus, a new title screen and a new Locker.',
+ art:['news_160_glass-menu'],p:'50% 8%',z:1.35,o:'12% 18%',ah:440,go:['locker','Try it in the Locker'],
+ intro:'1.6 gives the whole client a new face. Every menu, the launcher and the title screen share one glass design: the game stays sharp, only the panels are frosted.',
+ new:[{h:'Menus',img:['news_160_drawer','The compact drawer. Your HUD stays visible next to it.'],l:['**R-Shift is a drawer** and the HUD editor at the same time: drag, scale and click HUD elements, slide it away, or grow it into the full menu','**Every Velo window** has the same look: Store, Locker, friends, the emote wheel, Redstone Mode','**Theme settings**: accent colour, glass darkness, blur and roundness, live in every menu']},
+ {h:'Pause menu',img:['news_160_pause','Blur only behind the panels, the game around stays clear.'],l:['Quick access to the Velo menu, Store, Friends and a bug report']},
+ {h:'Title screen',img:['news_160_title','Your player floats behind the new title screen.'],l:['Shows your player, Realms, Mods, Rewind, Store and Discover','**Customize** (Velo+): your own look for the title, pause and loading screens']},
+ {h:'Launcher',go:['settings','Turn on Instant Play'],l:['**New Home** with your 3D player, the games that are running, your friends and the news','**Instant Play**, off by default: the game waits hidden at its title screen, so Play opens it at once','**Game priority boost** for Windows: faster loading and steadier frames next to other programs']},
+ {h:'In the game',l:['**Tier Tagger**: PvPTiers and SubTiers tiers above heads and in the tab list','**Velo Turbo, Velo Rewind and the account switcher** now also on Minecraft 1.21.11','**Faster HUD** and two Sodium options: Terrain Culling Window and Leaf Culling Depth','**Armor Bar** follows extra hearts and can hide when the server hides the hearts','**Cloud Sync** redesigned, with restore points by day']},
+ {h:'Store and coins',go:['store','Open the Store'],l:['Cosmetics are **30% cheaper**, with more daily quests','**Velo+** gives 3,000 Velo Coins a month','**1,000 Velo Coins welcome gift** for every new account, and everyone who missed it got it paid']}],
+ fix:['Minecraft 1.21.1: the Velo loading screen finishes again','The Doctor knows the inotify limit crash and packs that need a newer Minecraft','Dozens of small visual fixes in the launcher and the menus, many of them from your reports']}];
+const HL=[['1.6.3','launcher','A brand-new launcher',['Starts faster and uses far less memory','Switch mods while you play with LiveSwitch','Velo\'s own Vulkan renderer on 1.21.11','Inventory Size, Skybox Maker and a crosshair placement indicator','Natural Motion Blur no longer crashes on Vulkan']],
+['1.6.2','christmas','Christmas is here',['Advent calendar with 24 doors','Three 3D cloaks: Snow Globe, Cozy Hearth and Evergreen','New emotes Snow Angel and Brrr!','Four new pairs of wings','Instant Play no longer restarts its waiting game']],
+['1.6.1','servers','A new server list',['Discover, Favourites and All servers','The same look for singleplayer worlds','Vulkan on 1.21.11 with one switch','Custom Skybox costs almost nothing','No more stripes and flickering around Velo windows']],
+['1.6.0','look','A whole new look',['R-Shift is a drawer and the HUD editor','New title screen and pause menu','Instant Play opens the game at once','Tier Tagger above heads and in the tab list','Cosmetics are 30% cheaper']]];
+const ov=$('.ov',root),ss=$('.ss',root),rs=$('.rs',root),ar=$('.ar',root),vs=$('.vs',root),hl=$('.hl',root),by=id=>ST.find(s=>s.id===id);
+const unread=new Set(['launcher','christmas','advent']);let fil='all',q='',cur=null,ver='1.6.3',slot=root,fading=null;
+const esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),md=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>'),plain=t=>t.replace(/\*\*(Snow Globe|Cozy Hearth|Evergreen)\*\* (?=A )/,'$1: ').replace(/\*\*/g,'');
+const meta=s=>s.me||`${s.v}, ${DATE[s.v]}`,has=s=>fil==='all'||s.cat.includes(fil);
+const im=(s,z)=>`<span class="im" style="${z&&s.z?`transform:scale(${s.z});transform-origin:${s.o}`:''}">${s.art.map(a=>`<img data-a="${a}" alt="" style="object-position:${s.p||'50% 50%'}${a.startsWith('cloak')?';--vb:inset(2.5%)':''}">`).join('')}</span>`;
+/* overview: x, y, width, art height, class, [art width] */
+const LAY={all:{launcher:[0,0,748,376,'lead'],christmas:[0,430,312,196,'big'],advent:[332,430,168,232,''],servers:[520,430,228,87,''],look:[520,575,228,87,'']},
+update:{launcher:[0,0,748,376,'lead'],christmas:[0,430,312,196,'big'],servers:[332,430,416,119,'side',200],look:[332,569,416,119,'side',200]},
+event:{christmas:[0,0,748,342,'flat'],advent:[0,450,748,258,'wide',161]}};
+const zoomed=c=>!c||c==='side',box=e=>{const w=$('#win').getBoundingClientRect(),k=w.width/1280,b=e.getBoundingClientRect();return{x:(b.left-w.left)/k,y:(b.top-w.top)/k,w:b.width/k,h:b.height/k}};
+function stories(){const L=LAY[fil];ss.innerHTML=ST.filter(s=>L[s.id]).map(s=>{const[x,y,w,h,c,aw]=L[s.id],lead=c==='lead',ti=`<span class="ti"><span>${lead&&s.br||s.t}</span></span>`;
+ return`<button class="st ${c}" data-id="${s.id}" style="left:${x}px;top:${y}px;width:${w}px"><span class="art" style="height:${h}px;${aw?`width:${aw}px`:''}"><span class="zm">${im(s,zoomed(c))}</span></span>${lead?`<span class="notch" style="bottom:auto;top:${h}px;transform:translateY(-100%)">${ti}</span>`:''}<span style="display:block${c==='side'?';flex:1':''}">${lead?'':ti}<span class="${lead||c==='flat'?'ft':''}"><span class="su">${s.s}</span><span class="me"><span>${meta(s)}</span>${unread.has(s.id)||fading===s.id?'<span class="un">Unread</span>':''}</span></span></span></button>`}).join('');hydrate(ss)}
+function count(){const n=unread.size,b=$('#nav [data-go="news"]');if(b){let t=$('b',b);if(!t){t=document.createElement('b');t.className='num';b.append(t)}t.textContent=n||''}const r=$('#news-read');if(r)r.disabled=!n}
+function relayout(){const old={};$$('.st',ss).forEach(e=>old[e.dataset.id]=box(e));stories();$$('.st',ss).forEach((e,i)=>{const o=old[e.dataset.id],n=box(e);if(!o)anim(e,[{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{delay:60});else if(o.x!==n.x||o.y!==n.y)anim(e,[{transform:`translate(${o.x-n.x}px,${o.y-n.y}px)`},{transform:'none'}],{duration:400})})}
+/* grow el out of (or back into) another box without squashing the picture */
+function flip(el,f,z0,z1,org){const t=box(el),k=Math.max(f.w/t.w,f.h/t.h),ix=(t.w-f.w/k)/2,iy=(t.h-f.h/k)/2,o={duration:460};el.style.transformOrigin='0 0';const p=el.closest('.st');if(p)p.style.zIndex=4;
+ const a=anim(el,[{transform:`translate(${f.x-t.x-ix*k}px,${f.y-t.y-iy*k}px) scale(${k})`,clipPath:`inset(${iy}px ${ix}px)`},{transform:'none',clipPath:'inset(0px 0px)'}],o);const i=$('.im',el);if(z0!==z1){i.style.transformOrigin=org;anim(i,[{transform:`scale(${z0})`},{transform:`scale(${z1})`}],o)}a.finished.then(()=>{if(p)p.style.zIndex=''}).catch(()=>{})}
+/* timeline */
+vs.innerHTML='<i></i>'+HL.map(h=>`<button data-v="${h[0]}"><b class="num">${h[0]}</b><span class="num">${DATE[h[0]]}</span></button>`).join('');
+function pick(v,still){if(v===ver&&!still)return;ver=v;const i=HL.findIndex(h=>h[0]===v),h=HL[i];$('i',vs).style.transform=`translateY(${i*44}px)`;$$('button',vs).forEach(b=>b.classList.toggle('on',b.dataset.v===v));hl.innerHTML=`<h2>${h[2].replace(/\S+-\S+/,'<span style="white-space:nowrap">$&</span>')}</h2><ul>${h[3].map(l=>`<li>${l}</li>`).join('')}</ul><button class="btn">Read ${v}</button>`;$('.btn',hl).onclick=()=>open(h[1]);if(!still)stagger($$('h2,li',hl),{y:8,d:22,ms:260})}
+vs.addEventListener('pointerover',e=>{const b=e.target.closest('button');if(b)pick(b.dataset.v)});vs.addEventListener('focusin',e=>pick(e.target.dataset.v));vs.addEventListener('click',e=>{const b=e.target.closest('button');if(b)open(HL.find(h=>h[0]===b.dataset.v)[1])});
+/* search */
+const lines=s=>[...s.new.flatMap(n=>n.l.map(t=>[t,n.h])),...s.fix.map(t=>[t,'Fixed'])];
+function search(){const w=q.trim(),on=!!w;rs.hidden=!on;ss.hidden=on;$('#news-clear').hidden=!q;if(!on)return;const lw=w.toLowerCase();let n=0;const mk=t=>{let o='',i=0,j;const l=t.toLowerCase();while((j=l.indexOf(lw,i))>=0){o+=esc(t.slice(i,j))+`<mark>${esc(t.slice(j,j+w.length))}</mark>`;i=j+w.length}return o+esc(t.slice(i))};
+ const g=Object.keys(DATE).map(v=>{const h=ST.filter(s=>s.v===v&&has(s)).flatMap(s=>lines(s).map(([t,sec],i)=>({s,t:plain(t),sec,i})).filter(l=>l.t.toLowerCase().includes(lw)));n+=h.length;return h.length?`<div class="g"><div><b class="num">${v}</b><span class="mute">${DATE[v]}</span></div><div>${h.map(l=>`<button class="ln" data-id="${l.s.id}" data-l="${l.i}"><span>${mk(l.t)}</span><span>${l.sec}</span></button>`).join('')}</div></div>`:''}).join('');
+ rs.innerHTML=n?`<p class="sum">${n} ${n===1?'line':'lines'} with “${esc(w)}”</p>${g}`:`<div class="no"><h2>Nothing about “${esc(w)}”</h2><p class="mute">${fil==='all'?'No line in 1.6.0 to 1.6.3 mentions it.':'You are only searching '+(fil==='event'?'events':'updates')+'.'} Try one of these.</p><div class="r">${['Vulkan','Cloak','Doctor'].map(t=>`<button class="btn" data-q="${t}">${t}</button>`).join('')}</div></div>`;rs.scrollTop=0}
+rs.addEventListener('click',e=>{const t=e.target.closest('[data-q]'),l=e.target.closest('.ln');if(t){const i=$('#news-find input');i.value=q=t.dataset.q;search();i.focus()}if(l)open(l.dataset.id,+l.dataset.l)});
+/* article */
+function fig(s,n,at){if(n.fig==='profile')return`<figure><div class="pf"><canvas></canvas><div class="f"><b>Survival</b><span class="mute">1.21.11 on Vulkan</span><span class="sp"></span><button class="btn w" data-play>Play Survival</button></div></div></figure>`;
+ if(n.fig==='cloaks')return`<div class="cl3"><div class="vw"><div class="pp"></div></div><div class="op">${n.l.map((t,i)=>{const m=t.match(/\*\*(.+?)\*\* (.+)/);return`<button data-l="${at+i}" data-c="${s.art[i].slice(6)}" aria-pressed="${!i}" class="${i?'':'on'}"><b>${m[1]}</b>${m[2]}</button>`}).join('')}</div></div>`;
+ return n.img?`<figure><img data-a="${n.img[0]}" alt="${n.img[1]}"><figcaption>${n.img[1]}</figcaption></figure>`:''}
+function article(s){const i=ST.indexOf(s),nx=ST[(i+1)%ST.length];let at=0;const li=(t,k)=>`<li data-l="${k}">${md(t)}</li>`,art=(w,h)=>`<div class="art" style="width:${w}px;height:${h}px">${im(s)}</div>`;
+ const body=s.new.map((n,j)=>{const a=at;at+=n.l.length;return`<div class="sb" id="news-sb${j}"><h3>${n.h}</h3>${n.fig==='cloaks'?'':`<ul>${n.l.map((t,x)=>li(t,a+x)).join('')}</ul>`}${fig(s,n,a)}${n.go?`<button class="btn" data-to="${n.go[0]}">${n.go[1]}</button>`:''}</div>`}).join('');
+ ar.innerHTML=(s.split?`<header class="hd split"><div class="hx"><h1>${s.t}</h1><p class="intro">${s.intro}</p></div>${art(...s.split)}</header>`:`<header class="hd">${art(1012,s.ah)}<div class="notch hx"><h1>${s.br||s.t}</h1></div></header>`)+
+ `<div class="bd"><aside class="as"><div class="v num">${s.v}</div><p class="mute" style="margin-top:6px">${s.me||DATE[s.v]+' 2026'}</p><button class="btn p" data-to="${s.go[0]}">${s.go[1]}</button><button class="j t" data-j="news-new">New</button>${s.new.map((n,j)=>`<button class="j" data-j="news-sb${j}">${n.h}</button>`).join('')}<button class="j t" data-j="news-fix">Fixed</button></aside>
+ <div class="tx">${s.split?'':`<p class="intro">${s.intro}</p>`}<section id="news-new"><h2>New</h2>${body}</section><section id="news-fix"><h2>Fixed</h2><ul>${s.fix.map((t,x)=>li(t,at+x)).join('')}</ul></section>
+ <button class="nx" data-nx="${nx.id}"><span class="art">${im(nx,1)}</span><span><span class="mute">${i===ST.length-1?'Back to the newest':'Next story'}</span><span class="ti"><span>${nx.t}</span></span></span><span class="sp"></span>${icon('right',22)}</button></div></div>`;
+ hydrate(ar);const c=$('.pf canvas',ar);if(c)Velo.scene(c,Velo.data.profiles[0].world);
+ const pp=$('.cl3 .pp',ar);if(pp){const pl=Velo.player(pp,{skin:'velo',cloak:'snow_globe',u:8,yaw:156});$('.op',ar).onclick=e=>{const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;$$('.op button',ar).forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});pl.set({cloak:b.dataset.c,yaw:-204});pl.turn(156,800)}}}
+function bar(){$('#news-ov').hidden=!!cur;$('#news-ar').hidden=!cur;if(!cur){$('#news-seg')._mv?.();return}const i=ST.indexOf(cur);$('#news-back span').textContent=q.trim()?'Search results':'All news';$('#news-prev').disabled=!i;$('#news-next').disabled=i===ST.length-1}
+const jump=(e,sm=true)=>{const k=$('#win').getBoundingClientRect().width/1280;root.scrollTo({top:root.scrollTop+(e.getBoundingClientRect().top-root.getBoundingClientRect().top)/k-24,behavior:sm&&!Velo.reduced?'smooth':'auto'})};
+function open(id,line){const s=by(id),src=!ss.hidden&&!cur&&$(`.st[data-id="${id}"] .art`,ss),f=src&&box(src),dir=cur?Math.sign(ST.indexOf(s)-ST.indexOf(cur)):0,z=src&&zoomed(LAY[fil][id][4])&&s.z||1;if(unread.delete(id))fading=id;cur=s;article(s);ov.hidden=true;ar.hidden=false;root.scrollTop=0;bar();count();
+ const a=$('.hd .art',ar);if(f)flip(a,f,z,1,s.o);else anim(a,[{opacity:0,transform:`translateX(${dir*48}px)`},{opacity:1,transform:'none'}],{duration:340});
+ anim($('.hx',ar),[{opacity:0,transform:`translate(${dir*24}px,${dir?0:16}px)`},{opacity:1,transform:'none'}],{delay:f?200:60});stagger([$('.as',ar),...$('.tx',ar).children],{y:18,d:50});
+ if(line!=null){const l=$(`[data-l="${line}"]`,ar);if(l){jump(l,false);root.scrollTop-=200;if(l.matches('[data-c]'))l.click();else anim(l,[{background:'#ee243e'},{background:'#ee243e',offset:.4},{background:'transparent'}],{duration:1500})}}else $('#news-back').focus({preventScroll:true})}
+function close(){if(!cur)return;const s=cur,a=$('.hd .art',ar),f=box(a),seen=f.y+f.h>60;cur=null;ov.hidden=false;ar.hidden=true;root.scrollTop=0;bar();stories();search();const e=!ss.hidden&&$(`.st[data-id="${s.id}"]`,ss);
+ if(e){const l=LAY[fil][s.id];if(seen)flip($('.art',e),f,1,zoomed(l[4])&&s.z||1,s.o);e.focus({preventScroll:true})}$$('.st',ss).forEach(x=>{if(x!==e)anim(x,[{opacity:0},{opacity:1}],{duration:300,delay:80})});sq(s.id);ar.innerHTML=''}
+/* the unread word slides out once a story is read */
+function sq(...ids){ids.forEach(id=>{const u=$(`.st[data-id="${id}"] .un`,ss);if(u&&!unread.has(id))anim(u,[{opacity:1,transform:'none'},{opacity:0,transform:'translateX(8px)'}],{duration:260,delay:fading?420:0,fill:'both'}).finished.then(()=>u.remove()).catch(()=>{})});fading=null}
+const step=d=>{const s=ST[ST.indexOf(cur)+d];if(s)open(s.id)};
+ss.addEventListener('click',e=>{const b=e.target.closest('.st');if(b)open(b.dataset.id)});
+ar.addEventListener('click',e=>{const g=k=>e.target.closest(`[data-${k}]`)?.dataset[k];if(g('to'))Velo.go(g('to'));else if(g('j'))jump($('#'+g('j'),ar));else if(g('nx'))open(g('nx'));else if(e.target.closest('[data-play]'))Velo.state.run?Velo.toast('Stop the running game first'):Velo.play('survival')});
+document.addEventListener('keydown',e=>{if(Velo.state.screen!=='news'||$('.veil')||$('#openmenu'))return;if(e.key==='Escape'){if(cur)close();else if(q){q=$('#news-find input').value='';search()}}else if(cur&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.target.matches('input')){if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}},true);
+root._news={enter(arg){cur=null;fil='all';q='';fading=null;ov.hidden=false;ar.hidden=true;ar.innerHTML='';root.scrollTop=0;
+ const i=$('#news-find input');i.oninput=()=>{q=i.value;search()};$('#news-clear').onclick=()=>{q=i.value='';search();i.focus()};$('#news-next').insertAdjacentHTML('beforeend',icon('right'));
+ $('#news-seg').addEventListener('change',e=>{fil=e.detail;if(q.trim()){stories();search()}else relayout()});$('#news-back').onclick=close;$('#news-prev').onclick=()=>step(-1);$('#news-next').onclick=()=>step(1);
+ $('#news-read').onclick=()=>{const was=[...unread];unread.clear();sq(...was);count();Velo.toast('All stories marked as read','Undo',()=>{was.forEach(x=>unread.add(x));if(!cur)stories();count()})};
+ stories();search();pick('1.6.3',true);bar();count();stagger($$('.st',ss),{y:16,d:45});const s=arg&&(by(arg)||ST.find(x=>x.v===arg));if(s)open(s.id)}};count()},
+enter(root,arg){root._news.enter(arg)}})</script>
+</section>

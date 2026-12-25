@@ -1,0 +1,334 @@
+{
+ "title": "Velo 1.6.3.4: voice chat, shader packs everywhere, new launcher",
+ "summary": "Big build: party voice chat, Vulkan on 1.21.11 and 26.1, shader packs, the new launcher, 1.21.4 and lots of new modules. Work through the list from the top (groups: Voice, Vulkan, Shaders, Launcher, Menus, Modules, Cosmetics, Versions) and press Works / Broken / Skip. Broken? Press \"Broken - report it\", say what you did, your version and GPU, and attach a screenshot or clip. Skip what you cannot test.",
+ "changes": [
+  "Party voice chat: 2D/3D, speaking rings above heads, tab list, pause screen and launcher; V quick panel; encrypted",
+  "Shader Packs screen in Video Settings, per profile, packs added in the launcher",
+  "Shader packs on Vulkan for 1.21.11, 26.1, 26.2 and 26.3 (more packs: Solas, Bliss, Photon, Rethinking Voxels)",
+  "New launcher with live server previews, readable party page, browser sign-in",
+  "Direct Connect and Add Server show icon, MOTD, players and ping while typing",
+  "Server list: drag favourites, new ping bars, Continue shows the real icon",
+  "Pause screen shows party and friends",
+  "Locker: cloak tabs Velo Cloaks / My Uploads / Community",
+  "Distant Detail module",
+  "Alt+Tab crash on old Intel graphics fixed",
+  "Lag spike report always shows the heaviest parts",
+  "Much smaller launcher updates",
+  "No more mod clashes from replaced game calls: works next to Lunar and other mods that change the same code",
+  "Velo on Lunar no longer crashes"
+ ],
+ "test": [
+  {
+   "group": "Voice chat (new)",
+   "id": "v632-voice",
+   "title": "Voice chat in a party",
+   "how": "Make a party with a friend (launcher Party page or in game). Talk. Can you hear each other? Does the ring light up when someone talks: above the head, in the tab list (Tab), on the pause screen (Esc) and on the launcher Party page?"
+  },
+  {
+   "group": "Voice chat (new)",
+   "id": "v632-voice-panel",
+   "title": "Voice quick panel (V)",
+   "how": "In game press V. Try mute, deafen, 2D/3D switch, microphone sensitivity and the device pickers. In 3D: does a friend get quieter when they walk away?"
+  },
+  {
+   "group": "Voice chat (new)",
+   "id": "v632-voice-launcher",
+   "title": "Voice in the launcher",
+   "how": "Stay in the launcher (no game running) with your party: can you talk there? Start the game: voice moves into the game."
+  },
+  {
+   "group": "Voice chat (new)",
+   "id": "v632-voice-report",
+   "title": "Report with voice clip",
+   "how": "In a call, report a player and attach the last minute of voice. Does the report send without an error?"
+  },
+  {
+   "group": "Voice chat (new)",
+   "id": "v632-voice-settings",
+   "title": "Voice settings",
+   "how": "Mod Menu / R-Shift > Voice Chat settings: noise suppression, echo cancellation, push-to-talk key. Does your voice sound clean to your friend?"
+  },
+  {
+   "group": "Vulkan on 1.21.11 & 26.1 (new)",
+   "id": "v632-vk1211",
+   "title": "1.21.11 on Vulkan",
+   "how": "Launcher > 1.21.11 > Graphics: Vulkan (Velo's own renderer). Play normally for 10 minutes: does it start, is FPS better or worse than OpenGL, any glitches or crash? Tell us your GPU."
+  },
+  {
+   "group": "Vulkan on 1.21.11 & 26.1 (new)",
+   "id": "v632-vk261",
+   "title": "26.1 on Vulkan",
+   "how": "Same on 26.1 (Vulkan is the default there when your GPU supports it)."
+  },
+  {
+   "group": "Vulkan on 1.21.11 & 26.1 (new)",
+   "id": "v632-vk-fallback",
+   "title": "Fallback to OpenGL",
+   "how": "If Vulkan does not start on your PC: does the game come back on OpenGL by itself?"
+  },
+  {
+   "group": "Vulkan on 1.21.11 & 26.1 (new)",
+   "id": "v632-gpu-entities",
+   "title": "GPU entities",
+   "how": "Big mob farm / many players / item frames on 26.2 and Vulkan: smooth? Any invisible or wrong-looking mobs, armour or capes?"
+  },
+  {
+   "group": "Shaders (new)",
+   "id": "v632-shaderpacks",
+   "title": "Shader Packs screen",
+   "how": "Launcher: add 2-3 shader packs (Shaders tab - the number updates right away). In game: Options > Video Settings > Shader Packs... Pick one, Apply. Restart the game: is the same pack still on? Remove that pack in the launcher and start again: game starts normally with shaders off."
+  },
+  {
+   "group": "Shaders (new)",
+   "id": "v632-shaders-packs",
+   "title": "Which packs work?",
+   "how": "Try as many as you can: Complementary, BSL, Bliss, Solas, Photon, Rethinking Voxels, MakeUp, Sildur's. For each broken one report: pack name, Minecraft version, Vulkan or OpenGL, and a screenshot (black screen, missing water/mobs/hand/sky, wrong colours)."
+  },
+  {
+   "group": "Shaders (new)",
+   "id": "v632-shaders-vk",
+   "title": "Shaders on Vulkan",
+   "how": "Same as above with Vulkan on 1.21.11 and 26.1 (launcher version settings > Graphics: Vulkan). These are brand new - every report helps."
+  },
+  {
+   "group": "Shaders (new)",
+   "id": "v632-veloshaders",
+   "title": "Velo Shaders quality",
+   "how": "R-Shift > Velo Shaders: try Low / Medium / High / Ultra. Looks good? FPS per level?"
+  },
+  {
+   "group": "New launcher",
+   "id": "v632-launcher",
+   "title": "New launcher basics",
+   "how": "Click into every text field (search, server address, chat) - typing works? Sign in, Play each version you use once (the first start downloads the game files), Mods/Packs pages, Doctor."
+  },
+  {
+   "group": "New launcher",
+   "id": "v632-ms-login",
+   "title": "Sign in with Microsoft",
+   "how": "Add an account: one button opens the browser, sign in there - are you signed in back in the launcher?"
+  },
+  {
+   "group": "New launcher",
+   "id": "v632-menulook",
+   "title": "Glass or Classic menu look",
+   "how": "First start asks Glass or Classic. Pick one, check the in-game R-Shift menu matches; switch later in settings."
+  },
+  {
+   "group": "New launcher",
+   "id": "v632-profile-counts",
+   "title": "Mods / packs / shaders pages",
+   "how": "Profile page: add mods, resource packs and shaders - the numbers on the left update right away?"
+  },
+  {
+   "group": "New launcher",
+   "id": "v632-clips",
+   "title": "Clips page",
+   "how": "Clips shows your clips and the normal Minecraft screenshots folder?"
+  },
+  {
+   "group": "New launcher",
+   "id": "v632-party-launcher",
+   "title": "Party page",
+   "how": "Party page: readable text, buttons not cut off, invite friends, chat, leader controls."
+  },
+  {
+   "group": "New launcher",
+   "id": "v632-gamejar",
+   "title": "First Play per version",
+   "how": "The update no longer carries all game files: the first Play of each version downloads it (progress in the launch bar). Works for every version you use?"
+  },
+  {
+   "group": "New launcher",
+   "id": "v632-instant",
+   "title": "Instant Play",
+   "how": "If you use Instant Play: Play shows the game right away, no restart loop."
+  },
+  {
+   "group": "New launcher",
+   "id": "v632-doctor",
+   "title": "Doctor",
+   "how": "If the game crashes: does the Doctor explain it and offer a fix?"
+  },
+  {
+   "group": "Menus, server list & HUD",
+   "id": "v632-servers",
+   "title": "Server list",
+   "how": "Add Server / Direct Connect: type an address - icon, MOTD, players and ping appear while typing. Drag favourites into a new order. Ping bars look right. Continue on the title screen shows the server's real icon."
+  },
+  {
+   "group": "Menus, server list & HUD",
+   "id": "v632-pause",
+   "title": "Pause screen",
+   "how": "Press Esc in a world: party and online friends on the right side?"
+  },
+  {
+   "group": "Menus, server list & HUD",
+   "id": "v632-dc",
+   "title": "Direct Connect",
+   "how": "Multiplayer > Direct Connect: clean card with live preview while you type."
+  },
+  {
+   "group": "Menus, server list & HUD",
+   "id": "v632-glass-header",
+   "title": "Window titles",
+   "how": "R-Shift windows (Settings etc.) in Glass look: logo, title and tabs on one line?"
+  },
+  {
+   "group": "Menus, server list & HUD",
+   "id": "v632-hotbar-chat",
+   "title": "Hotbar & Chat Layout",
+   "how": "New modules Hotbar Layout and Chat Layout: scale and move hotbar and chat in Edit HUD."
+  },
+  {
+   "group": "Menus, server list & HUD",
+   "id": "v632-media",
+   "title": "Media Player HUD",
+   "how": "Play music (Spotify/YouTube): new Media Player card with cover, stays while music plays."
+  },
+  {
+   "group": "Menus, server list & HUD",
+   "id": "v632-lyrics",
+   "title": "Lyrics",
+   "how": "Lyrics for a song in another script: Latin letters setting works?"
+  },
+  {
+   "group": "Menus, server list & HUD",
+   "id": "v632-flicker",
+   "title": "No flicker / blur",
+   "how": "Open menus over the world: no flickering edges, menu blur looks clean (no sky frost)."
+  },
+  {
+   "group": "Modules & features",
+   "id": "v632-distant",
+   "title": "Distant Detail",
+   "how": "Turn on Distant Detail (Performance) with a high render distance. More FPS? Does far terrain look OK and close terrain unchanged?"
+  },
+  {
+   "group": "Modules & features",
+   "id": "v632-lag",
+   "title": "Lag spike report",
+   "how": "Turn on lag spike recording, play a minute, open the report: it shows what costs the most."
+  },
+  {
+   "group": "Modules & features",
+   "id": "v632-screenshots",
+   "title": "Screenshots",
+   "how": "F2 saves into .minecraft/screenshots."
+  },
+  {
+   "group": "Modules & features",
+   "id": "v632-soundvol",
+   "title": "Sound Volume",
+   "how": "Sound Volume module: change single sound volumes (e.g. explosions, villagers)."
+  },
+  {
+   "group": "Modules & features",
+   "id": "v632-armor",
+   "title": "Opponent Armor",
+   "how": "Opponent Armor module: shows the armour durability of who you fight."
+  },
+  {
+   "group": "Modules & features",
+   "id": "v632-hats",
+   "title": "Hats over helmets",
+   "how": "Wear a hat cosmetic with a helmet: hat sits on top of the helmet."
+  },
+  {
+   "group": "Modules & features",
+   "id": "v632-notex",
+   "title": "No Texture / No Light",
+   "how": "Performance modules No Texture and No Light: more FPS, game still playable?"
+  },
+  {
+   "group": "Modules & features",
+   "id": "v632-zoom",
+   "title": "Zoom on 1.21.1",
+   "how": "Zoom works on 1.21.1 (crashed before)."
+  },
+  {
+   "group": "Modules & features",
+   "id": "v632-rewind",
+   "title": "Velo Rewind on 26.1",
+   "how": "Record and watch a Rewind on 26.1."
+  },
+  {
+   "group": "Modules & features",
+   "id": "v632-redstone",
+   "title": "Redstone Mode paste",
+   "how": "Redstone Mode: paste a build with entities (item frames, armour stands) on a server."
+  },
+  {
+   "group": "Modules & features",
+   "id": "v632-packeditor",
+   "title": "Pack editor",
+   "how": "Resource pack editor: paint over animated textures, copy an item."
+  },
+  {
+   "group": "Cosmetics & Locker",
+   "id": "v632-cloaks",
+   "title": "Locker cloak tabs",
+   "how": "Locker > Cloaks: tabs Velo Cloaks / My Uploads / Community. Upload a cloak: it shows in My Uploads as waiting, and only appears in Community after staff approve it."
+  },
+  {
+   "group": "Cosmetics & Locker",
+   "id": "v632-cosmetics",
+   "title": "Cosmetics load",
+   "how": "Wings, pets, emotes, cloaks, title screen background: everything shows like before? (They now load from the server.)"
+  },
+  {
+   "group": "Cosmetics & Locker",
+   "id": "v632-pets",
+   "title": "Pets size",
+   "how": "Locker > Pets: size slider, shoulder pets no longer in your head."
+  },
+  {
+   "group": "Cosmetics & Locker",
+   "id": "v632-locker-sync",
+   "title": "Locker sync",
+   "how": "Equip in the launcher Locker, start the game: same items on. Equip in game: launcher shows it."
+  },
+  {
+   "group": "Cosmetics & Locker",
+   "id": "v632-equip-on",
+   "title": "Equip turns module on",
+   "how": "Equip wings/pet in the Locker: they show in game without turning the module on by hand."
+  },
+  {
+   "group": "Versions, mods & crashes",
+   "id": "v632-mods",
+   "title": "Other mods / Lunar",
+   "how": "Play with your usual mods (Sodium, Iris, Essential, ...) or with Lunar. Does the game start and run without a crash? Velo no longer replaces game calls other mods change too."
+  },
+  {
+   "group": "Versions, mods & crashes",
+   "id": "v632-alt-tab",
+   "title": "Alt+Tab (old Intel graphics)",
+   "how": "On a laptop / old Intel graphics: fullscreen, then Alt+Tab out and back 5 times. Any crash?"
+  },
+  {
+   "group": "Versions, mods & crashes",
+   "id": "v632-1214",
+   "title": "Minecraft 1.21.4",
+   "how": "New version 1.21.4: start, play, R-Shift menu, HUD."
+  },
+  {
+   "group": "Versions, mods & crashes",
+   "id": "v632-189",
+   "title": "1.8.9",
+   "how": "1.8.9: new glass R-Shift menu, more PvP modules, Velo Menu in the pause menu, FPS."
+  },
+  {
+   "group": "Versions, mods & crashes",
+   "id": "v632-startup",
+   "title": "Start-up time",
+   "how": "How long from Play to the title screen, with and without many mods?"
+  },
+  {
+   "group": "Versions, mods & crashes",
+   "id": "v632-update",
+   "title": "Update speed",
+   "how": "Was this update quick to download? How long did it take?"
+  }
+ ]
+}

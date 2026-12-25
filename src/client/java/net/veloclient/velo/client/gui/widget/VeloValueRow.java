@@ -53,6 +53,9 @@ public final class VeloValueRow extends ClickableWidget {
 		onPress.accept(this);
 	}
 
+	/** The eased switch position; below 0 until first drawn. */
+	private float knob = -1f;
+
 	@Override
 	protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
 		Theme theme = ThemeManager.active();
@@ -84,6 +87,13 @@ public final class VeloValueRow extends ClickableWidget {
 
 		context.drawTextWithShadow(textRenderer, VeloUi.trimStyled(getMessage(), w - chipWidth - 10, t -> t),
 				x, y + (h - 8) / 2, VeloStyle.text());
+
+		// on/off is a switch, not a value to read
+		if (!listening && (shown.equals("On") || shown.equals("Off"))) {
+			knob = VeloAnim.step(knob < 0 ? (shown.equals("On") ? 1f : 0f) : knob, shown.equals("On") ? 1f : 0f, dt * 1.5f);
+			VeloToggle.drawSwitch(context, x + w - 20, y + (h - 11) / 2f, 20, 11, knob, hover);
+			return;
+		}
 
 		VeloStyle.pushScale(context, chipX + chipWidth / 2f, chipY + chipHeight / 2f, VeloStyle.pressScale(pressedAt));
 		int chipBg;

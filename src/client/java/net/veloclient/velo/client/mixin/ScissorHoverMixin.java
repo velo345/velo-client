@@ -26,12 +26,13 @@ public abstract class ScissorHoverMixin {
 	*///?}
 	private void velo$mapThroughPose(int x, int y, CallbackInfoReturnable<Boolean> cir) {
 		// Only dense Velo windows hand widgets the mouse in pose units; elsewhere (other mods' scaled UIs) the point is
-		// already in screen units and mapping it again would break their hover.
-		if (velo$mapping || !net.veloclient.velo.client.gui.window.DenseGui.active()) {
+		// already in screen units and mapping it again would break their hover. Resized inventories are in pose units too.
+		if (velo$mapping || !net.veloclient.velo.client.gui.window.DenseGui.active()
+				&& net.veloclient.velo.client.modules.qol.InventoryScale.drawing() == 1f) {
 			return;
 		}
 		DrawContext self = (DrawContext) (Object) this;
-		//? if <1.21.2 {
+		//? if <1.21.5 {
 		/*var m4 = self.getMatrices().peek().getPositionMatrix();
 		org.joml.Matrix3x2f pose = new org.joml.Matrix3x2f(m4.m00(), m4.m01(), m4.m10(), m4.m11(), m4.m30(), m4.m31());
 		*///?} else {

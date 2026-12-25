@@ -1,5 +1,5 @@
 /*
- * Velo Library (velo-client.com/library): every tool page. The page's <main data-tool="..."> picks the tool; all data
+ * Velo Library (velo-client.com/library): every tool page. The page's <div class="lib" data-tool="..."> picks the tool; all data
  * comes from the Library API on the same origin (/v2/...). Community presets sit under each tool.
  */
 (() => {
@@ -58,7 +58,7 @@
 		container.replaceChildren(...options.map(([k, l]) => pill(l, k === current, () => onPick(k))));
 	}
 	const signedIn = () => !!token();
-	const signInLink = () => el("a", { class: "lib-btn red", href: "/store#signin" }, "Sign in with your launcher code");
+	const signInLink = () => el("a", { class: "lib-btn red", href: "/store#signin" }, "Sign in");
 	const fmtDate = (ms) => ms ? new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
 	const ago = (ms) => {
 		const s = (Date.now() - ms) / 1000;
@@ -248,6 +248,17 @@
 
 	// ---------------------------------------------------------------- tools
 	const tools = {};
+
+	// An icon the API can't draw (chests, banners, heads and other block-entity items answer 404) shows a quiet
+	// placeholder instead of the browser's broken-image glyph.
+	const NO_ICON = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2" fill="none" stroke="#5e5e66" stroke-dasharray="2 2"/></svg>');
+	document.addEventListener("error", (e) => {
+		const im = e.target;
+		if (im.tagName !== "IMG" || im.dataset.noIcon || !/\/v2\/(item|head|sprite)\//.test(im.src)) return;
+		im.dataset.noIcon = "1";
+		im.title = im.title || "No icon for this one";
+		im.src = NO_ICON;
+	}, true);
 
 	tools.hub = () => {
 		const TOOLS = [
@@ -1647,13 +1658,27 @@
 		let size = 64;
 		const load = debounce(async () => {
 			try {
-				const r = await api("items?q=" + encodeURIComponent(q.value.trim()) + "&limit=400");
-				$("#count").textContent = r.count + " items · " + r.version;
-				grid.replaceChildren(...r.items.map((it) => el("button", { type: "button", class: "lib-box", title: it.id, style: { display: "flex", flexDirection: "column", alignItems: "center", gap: "6px",
+				const r = await api("items?q=" + encodeURIComponent(q.value.trim()) + "&limit=2000");
+				const list = r.items.filter((it) => it.id !== "air");
+				$("#count").textContent = (q.value.trim() ? list.length + (list.length === 1 ? " match" : " matches") + " of " : "") + r.count + " items · " + r.version;
+				if (!list.length) { grid.replaceChildren(el("div", { class: "lib-empty", style: { gridColumn: "1 / -1" } }, "No item called “" + q.value.trim() + "”.")); return; }
+				// 120 at a time - 400 icons at once ran a phone page to 27 000 px and through the anonymous icon budget
+				const tile = (it) => el("button", { type: "button", class: "lib-box", title: it.id, style: { display: "flex", flexDirection: "column", alignItems: "center", gap: "6px",
 					padding: "12px 6px 8px", cursor: "pointer", color: "var(--text)" }, onclick: () => copy("https://velo-client.com/v2/item/" + it.id + ".png?size=" + size, "Icon URL copied") },
 				el("img", { src: "/v2/item/" + it.id + ".png?size=64", alt: it.name, class: "lib-px", style: { width: "48px", height: "48px" }, loading: "lazy" }),
 				el("span", { style: { fontSize: "12px", textAlign: "center", lineHeight: 1.3 } }, it.name),
-				el("span", { class: "lib-muted", style: { font: "500 10px var(--mono)", wordBreak: "break-all" } }, it.id))));
+				el("span", { class: "lib-muted", style: { font: "500 10px var(--mono)", wordBreak: "break-all" } }, it.id));
+				let shown = 0;
+				const more = el("button", { type: "button", class: "lib-btn", style: { gridColumn: "1 / -1", justifySelf: "center" } }, "Show more");
+				const page = () => {
+					more.remove();
+					grid.append(...list.slice(shown, shown + 120).map(tile));
+					shown += 120;
+					if (shown < list.length) { more.textContent = "Show more (" + (list.length - shown) + ")"; grid.append(more); }
+				};
+				more.addEventListener("click", page);
+				grid.replaceChildren();
+				page();
 			} catch (e) { grid.replaceChildren(el("div", { class: "lib-empty" }, e.message)); }
 		}, 250);
 		pills($("#sizes"), [[32, "32"], [64, "64"], [128, "128"], [256, "256"]], size, function pick(k) { size = k; pills($("#sizes"), [[32, "32"], [64, "64"], [128, "128"], [256, "256"]], size, pick); });
@@ -1796,6 +1821,30 @@
 		const TILE = 512; // biome cells per tile side
 		// finest biome scale that still gives at least one cell per device pixel - crisp at every zoom
 		function scaleFor(z) { const dev = z / Math.min(2, devicePixelRatio || 1); return dev >= 256 ? 256 : dev >= 64 ? 64 : dev >= 16 ? 16 : dev >= 4 ? 4 : 1; }
+		// The API draws at most 3 map jobs at once (more get 503 "busy") and allows 60 per minute without a key (then 429):
+		// tiles load 3 at a time, middle of the view first, and a failed tile is dropped and asked for again later with backoff.
+		const tileQueue = [], tileTries = new Map(), visible = new Set();
+		let tileBusy = 0;
+		function pumpTiles() {
+			while (tileBusy < 3 && tileQueue.length) {
+				// the tile nearest the middle of the view first
+				let best = 0, bestD = Infinity;
+				tileQueue.forEach((t, i) => { const d = Math.hypot(t.mx - st.cx, t.mz - st.cz); if (d < bestD) { bestD = d; best = i; } });
+				const { key, img, src } = tileQueue.splice(best, 1)[0];
+				if (tiles.get(key) !== img) continue;
+				if (!visible.has(key)) { tiles.delete(key); continue; } // scrolled away before it loaded - asked for again if it comes back
+				tileBusy++;
+				img.onload = () => { tileBusy--; tileTries.delete(key); paint(); };
+				img.onerror = () => {
+					tileBusy--;
+					const n = (tileTries.get(key) || 0) + 1;
+					tileTries.set(key, n);
+					if (n <= 6) setTimeout(() => { if (tiles.get(key) === img) { tiles.delete(key); paint(); } }, Math.min(30000, 1000 * 2 ** n));
+					pumpTiles();
+				};
+				img.src = src;
+			}
+		}
 		function paint() {
 			const dpr = Math.min(2, devicePixelRatio || 1), W = map.clientWidth, H = map.clientHeight;
 			canvas.width = W * dpr; canvas.height = H * dpr;
@@ -1805,17 +1854,18 @@
 			g.fillStyle = "#0b0b14"; g.fillRect(0, 0, W, H);
 			const bpp = st.zoom; // blocks per screen pixel
 			const x0 = st.cx - W / 2 * bpp, z0 = st.cz - H / 2 * bpp;
+			visible.clear();
 			if (info.biomes) {
 				const sc = scaleFor(bpp);
 				const span = TILE * sc; // blocks per tile
 				for (let tz = Math.floor(z0 / span); tz * span < z0 + H * bpp; tz++) for (let tx = Math.floor(x0 / span); tx * span < x0 + W * bpp; tx++) {
 					const key = [st.seed, st.mc, st.dim, sc, tx, tz].join("|");
+					visible.add(key);
 					let img = tiles.get(key);
 					if (!img) {
 						img = new Image();
-						img.onload = () => paint();
-						img.src = `/v2/seed/${encodeURIComponent(st.seed)}/tile.png?mc=${st.mc}&dim=${st.dim}&scale=${sc}&x=${tx * TILE}&z=${tz * TILE}&w=${TILE}&h=${TILE}`;
 						tiles.set(key, img);
+						tileQueue.push({ key, img, mx: (tx + .5) * span, mz: (tz + .5) * span, src: `/v2/seed/${encodeURIComponent(st.seed)}/tile.png?mc=${st.mc}&dim=${st.dim}&scale=${sc}&x=${tx * TILE}&z=${tz * TILE}&w=${TILE}&h=${TILE}` });
 					}
 					if (img.complete && img.naturalWidth) g.drawImage(img, (tx * span - x0) / bpp, (tz * span - z0) / bpp, span / bpp + 1, span / bpp + 1);
 					else {
@@ -1829,6 +1879,7 @@
 					}
 				}
 			}
+			pumpTiles();
 			if (st.show.slime && st.dim === 0 && bpp <= 8) {
 				g.fillStyle = "rgba(127,255,80,.45)";
 				for (const [x, z] of slimeCache) g.fillRect((x * 16 - x0) / bpp, (z * 16 - z0) / bpp, 16 / bpp, 16 / bpp);
@@ -1863,7 +1914,7 @@
 					if (structs.has(key) || !types) continue;
 					structs.set(key, []);
 					api(`seed/${encodeURIComponent(st.seed)}/structures?mc=${st.mc}&dim=${st.dim}&x0=${gx}&z0=${gz}&x1=${gx + grid}&z1=${gz + grid}&types=${types}`)
-						.then((r) => { structs.set(key, r.structures); paint(); }).catch(() => structs.delete(key));
+						.then((r) => { structs.set(key, r.structures); paint(); }).catch(() => { structs.delete(key); setTimeout(loadData, 8000); }); // busy / rate limited: ask again
 				}
 			}
 			paint();

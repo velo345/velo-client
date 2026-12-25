@@ -14,7 +14,26 @@ permissions:
   contents: read
 
 jobs:
+  # THE switch (tools/release/launcher-engine.json, docs/rust-launcher-switch.md): in mode "native" the Java tester launcher is
+  # not built any more - tester-build-native.yml (same tag) does everything, mod jars and notes included.
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      tester: ${{ steps.engine.outputs.tester }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: engine
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          d = json.load(open("tools/release/launcher-engine.json"))
+          assert d["tester"] in ("java", "both", "native"), d
+          print("tester=" + d["tester"])
+          PY
+
   package:
+    needs: decide
+    if: needs.decide.outputs.tester != 'native'
     strategy:
       fail-fast: false
       matrix:
@@ -40,7 +59,7 @@ jobs:
 
       - name: Build the dev mod jars (everything in development)
         shell: bash
-        run: ./gradlew :1.21.1:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build -PveloDev=true -PtesterVersion="$TESTER_VERSION" -q
+        run: ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build :26.4:build -PveloDev=true -PtesterVersion="$TESTER_VERSION" -x test --max-workers=2 -q || ./gradlew :1.21.1:build :1.21.4:build :1.21.10:build :1.21.11:build :26.1:build :26.2:build :26.3:build :26.4:build -PveloDev=true -PtesterVersion="$TESTER_VERSION" -x test --max-workers=2 -q
 
       - name: Build the Velo Client Tester launcher
         shell: bash

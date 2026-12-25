@@ -1,6 +1,6 @@
 <!--page {
-	"title": "Velo Client – Free Minecraft Launcher & Fabric Client (1.21.11 – 26.3)",
-	"description": "Velo Client is a free Minecraft launcher and Fabric client: more FPS out of the box, 119 free modules, a HUD you style yourself, friends and parties, PvP tools and 3D cosmetics. For 1.21.11, 26.1, 26.2 and 26.3.",
+	"title": "Velo Client – Free Minecraft Launcher & Fabric Client (1.8.9, 1.21.1 – 26.3)",
+	"description": "Velo Client is a free, open-source Minecraft launcher and Fabric client: more FPS out of the box, 160 free modules, a HUD you style yourself, friends and parties, PvP tools and 3D cosmetics. For 1.8.9, 1.21.1, 1.21.10, 1.21.11, 26.1, 26.2 and 26.3.",
 	"path": "/",
 	"active": "home",
 	"priority": "1.0",
@@ -9,244 +9,303 @@
 	"css": "home.css",
 	"js": "home.js",
 	"headScript": "intro-gate.js",
-	"bodyClass": "v2 home",
+	"bodyClass": "home",
 	"ogImage": "/assets/hero/og.jpg",
-	"preload": [{"href": "/assets/hero/hero-mobile.webp", "media": "(max-width: 760px)"}, {"href": "/assets/hero/hero-1600.webp", "srcset": "/assets/hero/hero-1600.webp 1600w, /assets/hero/hero-2560.webp 2560w", "media": "(min-width: 761px)"}],
-	"images": ["/assets/hero/hero-2560.webp", "/assets/shots/l-home.webp", "/assets/shots/title-velo-dark.webp", "/assets/shots/l-locker.webp"],
+	"preload": [{"href": "/assets/hero/hero-mobile.webp", "media": "(max-width: 760px)"}, {"href": "/assets/hero/hero-2560.webp", "media": "(min-width: 761px)"}],
+	"images": ["/assets/hero/hero-2560.webp", "/assets/shots/l3-home.webp", "/assets/shots/g3-title.webp", "/assets/shots/l3-locker.webp"],
 	"schema": [
-		{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Velo Client", "applicationCategory": "GameApplication", "applicationSubCategory": "Minecraft client", "operatingSystem": "Windows 10, Windows 11, Linux", "softwareVersion": "1.1.0", "datePublished": "2026-11-01", "url": "https://velo-client.com/", "downloadUrl": "https://velo-client.com/download", "screenshot": ["https://velo-client.com/assets/shots/l-home.webp", "https://velo-client.com/assets/shots/title-velo-dark.webp", "https://velo-client.com/assets/shots/l-locker.webp"], "image": "https://velo-client.com/assets/hero/og.jpg", "description": "A free Minecraft launcher and Fabric client with performance mods built in, 119 free modules, a customizable HUD, friends and parties, PvP tools and 3D cosmetics.", "featureList": ["Performance mods (Sodium, Lithium, FerriteCore) installed automatically", "119 free modules", "Drag-and-drop HUD editor", "Friends, parties and chat across servers", "World map and waypoints", "Clips: save the last 30 seconds", "Redstone Mode", "Emoji in chat like Discord", "Animated 3D wings, cloaks, auras, emotes, kill effects and bodywear"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR", "availability": "https://schema.org/InStock"}, "publisher": {"@id": "https://velo-client.com/#org"}},
+		{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Velo Client", "applicationCategory": "GameApplication", "applicationSubCategory": "Minecraft client", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "1.6.2", "datePublished": "2026-11-01", "url": "https://velo-client.com/", "downloadUrl": "https://velo-client.com/download", "license": "https://opensource.org/licenses/MIT", "screenshot": ["https://velo-client.com/assets/shots/l3-home.webp", "https://velo-client.com/assets/shots/g3-title.webp", "https://velo-client.com/assets/shots/l3-locker.webp"], "image": "https://velo-client.com/assets/hero/og.jpg", "description": "A free, open-source Minecraft launcher and Fabric client for 1.8.9 and 1.21.1 to 26.3 with performance mods built in, 160 free modules, a customizable HUD, friends and parties, PvP tools and 3D cosmetics.", "featureList": ["Performance mods (Sodium, Lithium, FerriteCore) installed automatically", "160 free modules", "Minecraft 1.8.9, 1.21.1, 1.21.10, 1.21.11, 26.1, 26.2 and 26.3", "Drag-and-drop HUD editor", "Friends, parties and chat across servers", "World map and waypoints", "Clips: save the last 30 seconds", "Redstone Mode", "Emoji in chat like Discord", "Animated 3D wings, cloaks, auras, emotes, kill effects and bodywear"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR", "availability": "https://schema.org/InStock"}, "publisher": {"@id": "https://velo-client.com/#org"}},
 		{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
-			{"@type": "Question", "name": "Is Velo Client free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The launcher, the client and all 119 modules are free. Velo+ and Store cosmetics are optional and never needed to play."}},
-			{"@type": "Question", "name": "Which Minecraft versions does Velo Client support?", "acceptedAnswer": {"@type": "Answer", "text": "Minecraft Java Edition 1.21.11, 26.1, 26.2 and 26.3 on Fabric. The launcher installs the right build for every profile."}},
+			{"@type": "Question", "name": "Is Velo Client free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The launcher, the client and all 160 modules are free and open source (MIT). Velo+ and Store cosmetics are optional and never needed to play."}},
+			{"@type": "Question", "name": "Which Minecraft versions does Velo Client support?", "acceptedAnswer": {"@type": "Answer", "text": "Minecraft Java Edition 1.8.9, 1.21.1, 1.21.10, 1.21.11, 26.1, 26.2 and 26.3. The launcher installs the right build for every profile."}},
+			{"@type": "Question", "name": "Is Velo Client faster than other clients?", "acceptedAnswer": {"@type": "Answer", "text": "In our own benchmark on an RTX 3060, Velo Client on 26.2 with Vulkan ran at 999 FPS standing where Lunar Client ran at 881, and the game used 2.1 GB of RAM against Lunar's 4.9 GB. In our comparison videos Velo averaged 30% more FPS than Fast Client and 40% more than NoRisk Client."}},
 			{"@type": "Question", "name": "Can I keep my own mods?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Every profile is a normal Fabric instance: add mods from Modrinth inside the launcher or drop in your own jars. The Velo mod also works in any other Fabric launcher."}},
 			{"@type": "Question", "name": "Is Velo Client allowed on servers?", "acceptedAnswer": {"@type": "Answer", "text": "The client is made for normal play on any server. Always follow the rules of the server you join."}},
 			{"@type": "Question", "name": "Can I move over from Lunar Client, Modrinth or CurseForge?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The launcher finds your existing Lunar, Modrinth and CurseForge setups and imports their mods, settings and servers in a few clicks."}},
-			{"@type": "Question", "name": "What is Velo+?", "acceptedAnswer": {"@type": "Answer", "text": "An optional monthly subscription: World Hosting for your friends, Cloud Sync with restore points, Clips Pro (1080p60 replay buffer, share links in 1080p60 for 60 days), picture and whiteboard World Notes, animated Name Styles, animated custom cloaks, 3,000 Velo Coins every month, the + badge and the VIP role on Discord. Monthly or yearly, cancel any time."}},
+			{"@type": "Question", "name": "What is Velo+?", "acceptedAnswer": {"@type": "Answer", "text": "An optional monthly subscription: World Hosting for your friends, Cloud Sync with restore points, Clips Pro (1080p60 replay buffer, share links in 1080p60 for 60 days), picture and whiteboard World Notes, animated Name Styles, animated custom cloaks, Velo Coins every month, the + badge and the VIP role on Discord. Monthly or yearly, cancel any time."}},
 			{"@type": "Question", "name": "Is there a free trial of Velo+?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Every account that never had Velo+ can try it free for 7 days, once. No payment details are needed and it ends by itself."}},
-			{"@type": "Question", "name": "Is Velo Client out of beta?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Velo Client 1.0 came out on November 1, 2026. Every new account gets 1,000 Velo Coins free when it first signs in to Velo, and every player can pick one Store cosmetic for free."}},
 			{"@type": "Question", "name": "How do I get Velo Coins?", "acceptedAnswer": {"@type": "Answer", "text": "Earn them free from daily rewards, quests and inviting friends, get them every month with Velo+, or buy a coin pack."}},
-			{"@type": "Question", "name": "Does Velo Client run on Mac?", "acceptedAnswer": {"@type": "Answer", "text": "The launcher is available for Windows and Linux. On macOS you can use the Velo mod jars in any Fabric launcher."}}
+			{"@type": "Question", "name": "Does Velo Client run on Mac?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The launcher is available for Windows, macOS (Apple Silicon and Intel) and Linux. The Velo mod jars also run in any Fabric launcher."}}
 		]}
 	]
 }-->
-<div class="intro" aria-hidden="true" data-intro>
-  <div class="intro-grid" data-intro-grid></div>
-  <div class="intro-mark"><img src="/assets/logo-112.webp" alt="" width="64" height="64"><span>VELO</span></div>
-</div>
+<div class="m-intro" aria-hidden="true" data-intro><div class="m-intro-grid" data-intro-grid></div></div>
 
-<section class="h-hero" data-hero>
-  <picture class="h-hero-bg" data-hero-bg>
-    <source media="(max-width: 760px)" srcset="/assets/hero/hero-mobile.webp">
-    <img src="/assets/hero/hero-1600.webp" srcset="/assets/hero/hero-1600.webp 1600w, /assets/hero/hero-2560.webp 2560w" sizes="100vw" width="2560" height="1440" alt="A Velo player in the Velo Neon cloak on a floating island at night" fetchpriority="high">
+<section class="m-hero" id="top" data-hero aria-labelledby="hero-h">
+  <picture class="m-hero-bg">
+    <source media="(max-width: 760px)" srcset="/assets/hero/hero-mobile.webp" width="810" height="1080">
+    <img src="/assets/hero/hero-2560.webp" width="2560" height="1440" alt="A Velo player in the Velo Neon cloak on a floating island at night" fetchpriority="high" data-hero-img>
   </picture>
-  <div class="h-hero-shade" aria-hidden="true"></div>
-  <div class="h-wrap h-hero-copy">
-    <a class="h-kicker h-in" style="--d:0" href="/news/1-0"><span>NEW</span> Velo Client 1.0 is out →</a>
-    <h1 class="h-title">
-      <span class="h-line"><span style="--d:1">Less setup.</span></span>
-      <span class="h-line"><span style="--d:2">More game.</span></span>
-    </h1>
-    <p class="h-lead h-in" style="--d:4">Profiles, mods, servers, friends and your cosmetics in one place, then one click and you're in. {{counts.modules}} free modules and the performance mods come built in.</p>
-    <div class="h-cta h-in" style="--d:5">
-      <a class="h-btn h-btn-red" href="{{download.exe}}" data-download="windows">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7-1v7H3zM11 4.4 21 3v8.5H11zM3 12.5h7v7l-7-1zM11 12.5h10V21l-10-1.4z"/></svg>
-        Download for Windows
+  <div class="m-hero-shade" aria-hidden="true"></div>
+  <div class="m-word" aria-hidden="true" data-hero-word><span>VELO</span></div>
+  <div class="m-hero-copy" data-hero-copy>
+    <a class="m-kicker" href="/news">v{{release.version}} · the new glass launcher →</a>
+    <h1 id="hero-h">More frames.<br>Zero cost.</h1>
+    <p>Free and open source for Minecraft 1.8.9 to 26.3. More FPS than Lunar in our tests, less than half the RAM, {{counts.modules}} modules.</p>
+    <div class="m-cta-row">
+      <a class="m-dl" href="{{download.setup}}" data-dl-auto data-dl-win="{{download.setup}}" data-dl-mac="{{download.dmgArm}}" data-dl-linux="/download" data-download="windows">
+        <svg class="os-ico os-ico-windows" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7-1v7H3zM11 4.4 21 3v8.5H11zM3 12.5h7v7l-7-1zM11 12.5h10V21l-10-1.4z"/></svg><svg class="os-ico os-ico-mac" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.6-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.2 1-4 2.5-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.1-1.2 2.9-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.4-.9-2.4-4.1zM14 5.5c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg><svg class="os-ico os-ico-linux" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c-2 0-3 2-3 4.5 0 1.5-.5 3-1.5 4.5S5 15 5 17c0 2.5 3 4 7 4s7-1.5 7-4c0-2-1.5-3.5-2.5-5S15 9 15 7.5C15 5 14 3 12 3zM10 8h.01M14 8h.01M10.5 10.5h3"/></svg>
+        <span data-dl-label>Download for Windows</span>
       </a>
-      <a class="h-btn" href="/download">Linux &amp; mod jars</a>
+      <div class="m-os" aria-label="Other systems">
+        <a class="m-os-btn" data-os="windows" href="{{download.setup}}" data-download="windows"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7-1v7H3zM11 4.4 21 3v8.5H11zM3 12.5h7v7l-7-1zM11 12.5h10V21l-10-1.4z"/></svg><span>Windows</span></a>
+        <a class="m-os-btn" data-os="mac" href="/download#macos"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.6-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.2 1-4 2.5-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.1-1.2 2.9-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.4-.9-2.4-4.1zM14 5.5c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg><span>macOS</span></a>
+        <a class="m-os-btn" data-os-only="mac" href="{{download.dmgX64}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.6-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.2 1-4 2.5-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.1-1.2 2.9-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.4-.9-2.4-4.1zM14 5.5c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg><span>Intel Mac</span></a>
+        <a class="m-os-btn" data-os="linux" href="/download#linux"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c-2 0-3 2-3 4.5 0 1.5-.5 3-1.5 4.5S5 15 5 17c0 2.5 3 4 7 4s7-1.5 7-4c0-2-1.5-3.5-2.5-5S15 9 15 7.5C15 5 14 3 12 3zM10 8h.01M14 8h.01M10.5 10.5h3"/></svg><span>Linux</span></a>
+      </div>
     </div>
-    <div class="h-meta h-in" style="--d:6"><span>v{{release.version}}</span><span>Minecraft {{minecraft.version}}</span><span>Free forever</span></div>
-  </div>
-  <div class="h-hero-foot h-wrap h-in" style="--d:7">
-    <span>Velo Neon cloak · rendered from the real cloak art</span>
-    <a href="#launcher" class="h-scroll">Take the tour <span aria-hidden="true">↓</span></a>
+    <div class="m-meta"><span>v{{release.version}}</span><span>Minecraft {{minecraft.version}}</span><span>Free forever</span><a href="/download#mod">Mod jars</a><a href="#launcher">Take it apart ↓</a></div>
   </div>
 </section>
 
 {{> sale-strip}}
 
-<div class="h-ticker" aria-hidden="true">
-  <div class="h-ticker-track">
-    <span>{{counts.modules}} free modules</span><i>/</i><span>Sodium, Lithium &amp; FerriteCore built in</span><i>/</i><span>Import from Lunar, Modrinth, CurseForge</span><i>/</i><span>Minecraft 1.21.11 – 26.3</span><i>/</i><span>Friends &amp; parties on every server</span><i>/</i><span>Clips of your last 30 seconds</span><i>/</i>
-    <span>{{counts.modules}} free modules</span><i>/</i><span>Sodium, Lithium &amp; FerriteCore built in</span><i>/</i><span>Import from Lunar, Modrinth, CurseForge</span><i>/</i><span>Minecraft 1.21.11 – 26.3</span><i>/</i><span>Friends &amp; parties on every server</span><i>/</i><span>Clips of your last 30 seconds</span><i>/</i>
-  </div>
-</div>
-
-<section class="h-sec" id="launcher" aria-labelledby="launcher-h">
-  <div class="h-wrap">
-    <header class="h-head reveal">
-      <div><span class="h-num">01 / Launcher</span><h2 id="launcher-h">Click through<br>the real app.</h2></div>
-      <p>Every picture on this page is a real capture of Velo Client {{release.version}}. Switch pages like you would in the launcher, and tap the numbered points on Home.</p>
-    </header>
-    <div class="h-window reveal" data-tabs="launcher">
-      <div class="h-window-bar">        <span class="h-window-label" aria-hidden="true">LAUNCHER</span>
-        <div class="h-window-tabs" role="tablist" aria-label="Launcher pages">
-          <button role="tab" aria-selected="true" data-tab="0">Home</button>
-          <button role="tab" aria-selected="false" data-tab="1">Library</button>
-          <button role="tab" aria-selected="false" data-tab="2">Servers</button>
-          <button role="tab" aria-selected="false" data-tab="3">Store</button>
-          <button role="tab" aria-selected="false" data-tab="4">Locker</button>
-          <button role="tab" aria-selected="false" data-tab="5">Clips</button>
+<section class="m-ex" id="launcher" aria-labelledby="ex-h" data-ex>
+  <div class="m-ex-pin">
+    <div class="m-wrap m-ex-grid">
+      <div class="m-ex-stage">
+        <div class="m-stack" data-stack>
+          <div class="m-ly m-base"><img src="/assets/shots/l3-home.webp" srcset="/assets/shots/l3-home-800.webp 800w, /assets/shots/l3-home.webp 1536w" sizes="(max-width: 860px) 92vw, 62vw" width="1536" height="940" alt="The new Velo glass launcher: Home with the 3D player, Play card, friends and running games" loading="lazy" decoding="async"><i class="m-dim" aria-hidden="true"></i></div>
+          <div class="m-ly m-cut" data-cut style="--t:0;--r:94;--b:0;--l:0" aria-hidden="true"><img src="/assets/shots/l3-home.webp" srcset="/assets/shots/l3-home-800.webp 800w, /assets/shots/l3-home.webp 1536w" sizes="(max-width: 860px) 92vw, 62vw" width="1536" height="940" alt="" loading="lazy" decoding="async"></div>
+          <div class="m-ly m-cut" data-cut style="--t:12.5;--r:35.5;--b:30;--l:34.5" aria-hidden="true"><img src="/assets/shots/l3-home.webp" srcset="/assets/shots/l3-home-800.webp 800w, /assets/shots/l3-home.webp 1536w" sizes="(max-width: 860px) 92vw, 62vw" width="1536" height="940" alt="" loading="lazy" decoding="async"></div>
+          <div class="m-ly m-cut" data-cut style="--t:70.2;--r:32.8;--b:5.1;--l:30.7" aria-hidden="true"><img src="/assets/shots/l3-home.webp" srcset="/assets/shots/l3-home-800.webp 800w, /assets/shots/l3-home.webp 1536w" sizes="(max-width: 860px) 92vw, 62vw" width="1536" height="940" alt="" loading="lazy" decoding="async"></div>
+          <div class="m-ly m-cut" data-cut style="--t:26.8;--r:2.3;--b:54;--l:78" aria-hidden="true"><img src="/assets/shots/l3-home.webp" srcset="/assets/shots/l3-home-800.webp 800w, /assets/shots/l3-home.webp 1536w" sizes="(max-width: 860px) 92vw, 62vw" width="1536" height="940" alt="" loading="lazy" decoding="async"></div>
         </div>
       </div>
-      <div class="h-stage h-stage-launcher">
-        <img class="on" data-pane="0" src="/assets/shots/l-home.webp" srcset="/assets/shots/l-home-800.webp 800w, /assets/shots/l-home.webp 1600w" sizes="(max-width: 1280px) 100vw, 1240px" width="1600" height="950" alt="Velo launcher Home: continue playing LuckySMP, what's new, jump back in" loading="lazy">
-        <img data-pane="1" src="/assets/shots/l-library.webp" srcset="/assets/shots/l-library-800.webp 800w, /assets/shots/l-library.webp 1600w" sizes="(max-width: 1280px) 100vw, 1240px" width="1600" height="950" alt="Velo launcher Library with profiles for 26.2 and 1.21.11" loading="lazy">
-        <img data-pane="2" src="/assets/shots/l-servers.webp" srcset="/assets/shots/l-servers-800.webp 800w, /assets/shots/l-servers.webp 1600w" sizes="(max-width: 1280px) 100vw, 1240px" width="1600" height="950" alt="Velo launcher Servers with live ping and player counts" loading="lazy">
-        <img data-pane="3" src="/assets/shots/l-store.webp" srcset="/assets/shots/l-store-800.webp 800w, /assets/shots/l-store.webp 1600w" sizes="(max-width: 1280px) 100vw, 1240px" width="1600" height="950" alt="Velo launcher Store with a featured wings collection" loading="lazy">
-        <img data-pane="4" src="/assets/shots/l-locker.webp" srcset="/assets/shots/l-locker-800.webp 800w, /assets/shots/l-locker.webp 1600w" sizes="(max-width: 1280px) 100vw, 1240px" width="1600" height="950" alt="Velo launcher Locker with cloak, wings and aura on a 3D player" loading="lazy">
-        <img data-pane="5" src="/assets/shots/l-clips.webp" srcset="/assets/shots/l-clips-800.webp 800w, /assets/shots/l-clips.webp 1600w" sizes="(max-width: 1280px) 100vw, 1240px" width="1600" height="950" alt="Velo launcher Clips and screenshots" loading="lazy">
-        <div class="h-spots" data-spots>
-          <button type="button" style="left:10%;top:29.4%" data-spot="0" aria-label="Continue playing">1</button>
-          <button type="button" style="left:37%;top:4.3%" data-spot="1" aria-label="Search everything">2</button>
-          <button type="button" style="left:10%;top:51%" data-spot="2" aria-label="Live stats">3</button>
-          <button type="button" style="left:68.7%;top:13.2%" data-spot="3" aria-label="What's new">4</button>
-          <button type="button" style="left:19.3%;top:62.8%" data-spot="4" aria-label="Jump back in">5</button>
-          <button type="button" style="left:80.9%;top:91.9%" data-spot="5" aria-label="Connect">6</button>
-        </div>
-      </div>
-      <div class="h-caption" aria-live="polite">
-        <div><span class="h-caption-k" data-cap-k>HOME</span><strong data-cap-t>Continue where you left off</strong></div>
-        <p data-cap-p>Your last server with its mods and hours played up front. Connect starts the game straight onto it. Tap the numbered points.</p>
+      <div class="m-ex-text">
+        <span class="m-num">01 / Launcher</span>
+        <h2 id="ex-h">A launcher made of glass.</h2>
+        <ol class="m-lbl" data-lbl>
+          <li><h3>Glass sidebar</h3><p>Home, profiles, locker, store, friends, servers, news and clips, one click each.</p></li>
+          <li><h3>You, in 3D</h3><p>Your skin with your wings, cloak and aura, live on the home screen.</p></li>
+          <li><h3>One big Play</h3><p>Pick the profile, check its mods and packs, launch. Velo checks the profile first and offers a fix if something would crash.</p></li>
+          <li><h3>Friends &amp; running games</h3><p>See who's online and join their party. Your running games show up right here.</p></li>
+        </ol>
       </div>
     </div>
   </div>
 </section>
 
-<section class="h-sec" id="ingame" aria-labelledby="ingame-h">
-  <div class="h-wrap">
-    <header class="h-head reveal">
-      <div><span class="h-num">02 / In game</span><h2 id="ingame-h">Your game,<br>your look.</h2></div>
-      <p>Pick a menu theme and see the title screen exactly as it opens. Everything you need in game sits one key away.</p>
-    </header>
-    <div class="h-split">
-      <div class="reveal" data-tabs="themes">
-        <div class="h-stage h-frame">
-          <img class="on" data-pane="0" src="/assets/shots/title-velo-dark.webp" srcset="/assets/shots/title-velo-dark-800.webp 800w, /assets/shots/title-velo-dark.webp 1600w" sizes="(max-width: 980px) 100vw, 620px" width="1600" height="900" alt="Velo title screen, Velo Dark theme" loading="lazy">
-          <img data-pane="1" src="/assets/shots/title-midnight.webp" srcset="/assets/shots/title-midnight-800.webp 800w, /assets/shots/title-midnight.webp 1600w" sizes="(max-width: 980px) 100vw, 620px" width="1600" height="900" alt="Velo title screen, Midnight theme" loading="lazy">
-          <img data-pane="2" src="/assets/shots/title-nord.webp" srcset="/assets/shots/title-nord-800.webp 800w, /assets/shots/title-nord.webp 1600w" sizes="(max-width: 980px) 100vw, 620px" width="1600" height="900" alt="Velo title screen, Nord theme" loading="lazy">
-          <img data-pane="3" src="/assets/shots/title-monochrome.webp" srcset="/assets/shots/title-monochrome-800.webp 800w, /assets/shots/title-monochrome.webp 1600w" sizes="(max-width: 980px) 100vw, 620px" width="1600" height="900" alt="Velo title screen, Monochrome theme" loading="lazy">
-          <img data-pane="4" src="/assets/shots/title-emerald.webp" srcset="/assets/shots/title-emerald-800.webp 800w, /assets/shots/title-emerald.webp 1600w" sizes="(max-width: 980px) 100vw, 620px" width="1600" height="900" alt="Velo title screen, Emerald theme" loading="lazy">
-          <img data-pane="5" src="/assets/shots/title-sunset.webp" srcset="/assets/shots/title-sunset-800.webp 800w, /assets/shots/title-sunset.webp 1600w" sizes="(max-width: 980px) 100vw, 620px" width="1600" height="900" alt="Velo title screen, Sunset theme" loading="lazy">
-        </div>
-        <div class="h-chips" role="tablist" aria-label="Menu theme">
-          <button role="tab" aria-selected="true" data-tab="0"><i style="--c:#ff4444"></i>Velo Dark</button>
-          <button role="tab" aria-selected="false" data-tab="1"><i style="--c:#3b5bff"></i>Midnight</button>
-          <button role="tab" aria-selected="false" data-tab="2"><i style="--c:#88c0d0"></i>Nord</button>
-          <button role="tab" aria-selected="false" data-tab="3"><i style="--c:#bbbbbb"></i>Monochrome</button>
-          <button role="tab" aria-selected="false" data-tab="4"><i style="--c:#2ecc71"></i>Emerald</button>
-          <button role="tab" aria-selected="false" data-tab="5"><i style="--c:#ff8040"></i>Sunset</button>
-        </div>
-      </div>
-      <div class="reveal" data-tabs="ingame">
-        <div class="h-list" role="tablist" aria-label="In-game screens">
-          <button role="tab" aria-selected="true" data-tab="0"><b>01</b><span><strong>Right Shift menu</strong><small>{{counts.modules}} modules, searchable, with the HUD editor</small></span><em></em></button>
-          <button role="tab" aria-selected="false" data-tab="1"><b>02</b><span><strong>Locker in game</strong><small>Change your look without leaving the server</small></span><em></em></button>
-          <button role="tab" aria-selected="false" data-tab="2"><b>03</b><span><strong>Friends</strong><small>Messages and party invites while you play</small></span><em></em></button>
-          <button role="tab" aria-selected="false" data-tab="3"><b>04</b><span><strong>Emoji chat</strong><small>Real emoji in chat, :shortcodes: included</small></span><em></em></button>
-        </div>
-        <div class="h-stage h-frame">
-          <img class="on" data-pane="0" src="/assets/shots/g-rshift.webp" srcset="/assets/shots/g-rshift-800.webp 800w, /assets/shots/g-rshift.webp 1600w" sizes="(max-width: 980px) 100vw, 620px" width="1600" height="900" alt="Velo Right Shift menu with module cards" loading="lazy">
-          <img data-pane="1" src="/assets/shots/g-locker.webp" srcset="/assets/shots/g-locker-800.webp 800w, /assets/shots/g-locker.webp 1600w" sizes="(max-width: 980px) 100vw, 620px" width="1600" height="900" alt="Velo Locker in game: wings on a 3D player" loading="lazy">
-          <img data-pane="2" src="/assets/shots/g-friends.webp" srcset="/assets/shots/g-friends-800.webp 800w, /assets/shots/g-friends.webp 1600w" sizes="(max-width: 980px) 100vw, 620px" width="1600" height="900" alt="Velo friends list in game" loading="lazy">
-          <img data-pane="3" src="/assets/shots/g-emoji.webp" srcset="/assets/shots/g-emoji-800.webp 800w, /assets/shots/g-emoji.webp 1600w" sizes="(max-width: 980px) 100vw, 620px" width="1600" height="900" alt="Emoji suggestions in Minecraft chat" loading="lazy">
-        </div>
-      </div>
+<section class="m-hz" id="inside" aria-labelledby="hz-h" data-hz>
+  <div class="m-hz-pin">
+    <div class="m-wrap m-hz-head">
+      <span class="m-num">02 / In game</span>
+      <h2 id="hz-h">Inside the game, too.</h2>
+    </div>
+    <div class="m-track" data-track>
+      <figure class="m-card" data-zoom data-full="{{g3.rshift_open.still}}"><span class="m-shot"><img src="{{g3.rshift_open.still800}}" width="800" height="450" alt="Velo Right Shift menu with module cards" loading="lazy" decoding="async"><img class="m-col" src="{{g3.rshift_open.still800}}" width="800" height="450" alt="" loading="lazy" decoding="async"></span><figcaption><h3>Right Shift menu</h3><p>{{counts.modules}} modules, searchable, with the HUD editor.</p></figcaption></figure>
+      <figure class="m-card" data-zoom data-full="{{g3.title.still}}"><span class="m-shot"><img src="{{g3.title.still800}}" width="800" height="450" alt="Velo title screen, Velo Dark theme" loading="lazy" decoding="async"><img class="m-col" src="{{g3.title.still800}}" width="800" height="450" alt="" loading="lazy" decoding="async"></span><figcaption><h3>Title screen</h3><p>Six menu themes, your servers and worlds.</p></figcaption></figure>
+      <figure class="m-card" data-zoom data-full="/assets/shots/l3-store.webp"><span class="m-shot"><img src="/assets/shots/l3-store-800.webp" width="800" height="490" alt="The Store in the new Velo launcher" loading="lazy" decoding="async"><img class="m-col" src="/assets/shots/l3-store-800.webp" width="800" height="490" alt="" loading="lazy" decoding="async"></span><figcaption><h3>Store</h3><p>Try wings, cloaks and auras on your own skin before you buy.</p></figcaption></figure>
+      <figure class="m-card" data-zoom data-full="/assets/shots/l3-locker.webp"><span class="m-shot"><img src="/assets/shots/l3-locker-800.webp" width="800" height="490" alt="Velo Locker in game: wings on a 3D player" loading="lazy" decoding="async"><img class="m-col" src="/assets/shots/l3-locker-800.webp" width="800" height="490" alt="" loading="lazy" decoding="async"></span><figcaption><h3>Locker in game</h3><p>Change your look without leaving the server.</p></figcaption></figure>
+      <figure class="m-card" data-zoom data-full="/assets/shots/l3-invite.webp"><span class="m-shot"><img src="/assets/shots/l3-invite-800.webp" width="800" height="490" alt="Inviting friends in the Velo launcher" loading="lazy" decoding="async"><img class="m-col" src="/assets/shots/l3-invite-800.webp" width="800" height="490" alt="" loading="lazy" decoding="async"></span><figcaption><h3>Friends</h3><p>Invite friends and play together in a party.</p></figcaption></figure>
+      <figure class="m-card" data-zoom data-full="/assets/shots/g3-emoji.webp"><span class="m-shot"><img src="/assets/shots/g3-emoji-800.webp" style="object-position:0 100%" width="800" height="450" alt="Emoji suggestions in Minecraft chat" loading="lazy" decoding="async"><img class="m-col" src="/assets/shots/g3-emoji-800.webp" style="object-position:0 100%" width="800" height="450" alt="" loading="lazy" decoding="async"></span><figcaption><h3>Emoji chat</h3><p>Real emoji in chat, :shortcodes: included.</p></figcaption></figure>
+      <figure class="m-card" data-zoom data-full="/assets/shots/l3-skins.webp"><span class="m-shot"><img src="/assets/shots/l3-skins-800.webp" width="800" height="490" alt="Skins in the new Velo launcher" loading="lazy" decoding="async"><img class="m-col" src="/assets/shots/l3-skins-800.webp" width="800" height="490" alt="" loading="lazy" decoding="async"></span><figcaption><h3>Skins</h3><p>Your saved skins, switched in one click.</p></figcaption></figure>
     </div>
   </div>
 </section>
 
-<section class="h-sec" id="locker" aria-labelledby="locker-h">
-  <div class="h-wrap">
-    <header class="h-head reveal">
-      <div><span class="h-num">03 / Locker</span><h2 id="locker-h">Seen by everyone<br>on Velo.</h2></div>
-      <p>Cloaks with cloth physics, wings, auras, emotes and bodywear. Equip them in the launcher or in game and every Velo player around you sees them.</p>
+<section class="m-sec" id="performance" aria-labelledby="perf-h">
+  <div class="m-wrap">
+    <header class="m-head reveal">
+      <span class="m-num">03 / Performance</span>
+      <h2 id="perf-h">Benchmarked, not promised.</h2>
+      <p class="m-lead">Same PC, same world, same route. Every number below is from our own runs.</p>
     </header>
-    <div class="h-window reveal" data-tabs="locker">
-      <div class="h-window-bar">        <span class="h-window-label" aria-hidden="true">LOCKER</span>
-        <div class="h-window-tabs" role="tablist" aria-label="Locker">
-          <button role="tab" aria-selected="true" data-tab="0">Cloaks</button>
-          <button role="tab" aria-selected="false" data-tab="1">Wings</button>
-          <button role="tab" aria-selected="false" data-tab="2">Auras</button>
-          <button role="tab" aria-selected="false" data-tab="3">Skins</button>
-        </div>
-        <a class="h-window-link" href="/store">Open the Store →</a>
-      </div>
-      <div class="h-stage h-stage-locker">
-        <img class="on" data-pane="0" src="/assets/shots/l-locker.webp" srcset="/assets/shots/l-locker-800.webp 800w, /assets/shots/l-locker.webp 1600w" sizes="(max-width: 1280px) 100vw, 1240px" width="1600" height="950" alt="Locker, Cloaks tab: Obsidian cloak equipped" loading="lazy">
-        <img data-pane="1" src="/assets/shots/l-locker-wings.webp" srcset="/assets/shots/l-locker-wings-800.webp 800w, /assets/shots/l-locker-wings.webp 1600w" sizes="(max-width: 1280px) 100vw, 1240px" width="1600" height="950" alt="Locker, Wings tab with size, height and flap settings" loading="lazy">
-        <img data-pane="2" src="/assets/shots/l-locker-auras.webp" srcset="/assets/shots/l-locker-auras-800.webp 800w, /assets/shots/l-locker-auras.webp 1600w" sizes="(max-width: 1280px) 100vw, 1240px" width="1600" height="950" alt="Locker, Auras tab with colour and density" loading="lazy">
-        <img data-pane="3" src="/assets/shots/l-locker-skins.webp" srcset="/assets/shots/l-locker-skins-800.webp 800w, /assets/shots/l-locker-skins.webp 1600w" sizes="(max-width: 1280px) 100vw, 1240px" width="1600" height="950" alt="Locker, Skins tab with your saved skins" loading="lazy">
-      </div>
-      <div class="h-facts">
-        <div><b>Cloth physics</b><span>Cloaks swing, fold and catch the wind.</span></div>
-        <div><b>Your own cloak</b><span>Any picture or GIF becomes a cloak, elytra included.</span></div>
-        <div><b>Loadouts</b><span>Save a look, switch in one click, per account.</span></div>
-      </div>
+    <div class="m-cmp" data-cmp>
+      <div class="m-cm reveal"><h3>vs Lunar Client <em>+13%</em></h3><div class="m-bar v"><span class="m-bar-n">Velo</span><span class="m-bar-t"><i style="--w:1"></i></span><span class="m-bar-v">999 FPS</span></div><div class="m-bar"><span class="m-bar-n">Lunar</span><span class="m-bar-t"><i style="--w:.882"></i></span><span class="m-bar-v">881 FPS</span></div></div>
+      <div class="m-cm reveal"><h3>Game RAM <em>−57%</em></h3><div class="m-bar v"><span class="m-bar-n">Velo</span><span class="m-bar-t"><i style="--w:.43"></i></span><span class="m-bar-v">2.1 GB</span></div><div class="m-bar"><span class="m-bar-n">Lunar</span><span class="m-bar-t"><i style="--w:1"></i></span><span class="m-bar-v">4.9 GB</span></div></div>
+      <div class="m-cm reveal"><h3>vs Fast Client <em>+31%</em></h3><div class="m-bar v"><span class="m-bar-n">Velo</span><span class="m-bar-t"><i style="--w:1"></i></span><span class="m-bar-v">1818 FPS</span></div><div class="m-bar"><span class="m-bar-n">Fast Client</span><span class="m-bar-t"><i style="--w:.76"></i></span><span class="m-bar-v">1381 FPS</span></div></div>
+      <div class="m-cm reveal"><h3>vs NoRisk <em>+40%</em></h3><div class="m-bar v"><span class="m-bar-n">Velo</span><span class="m-bar-t"><i style="--w:1"></i></span><span class="m-bar-v">1182 FPS</span></div><div class="m-bar"><span class="m-bar-n">NoRisk</span><span class="m-bar-t"><i style="--w:.712"></i></span><span class="m-bar-v">842 FPS</span></div></div>
     </div>
+    <p class="m-fine reveal">RTX 3060, 1080p. Lunar: 26.2 Vulkan standing, Dec 2026. Fast Client: render distance 16. NoRisk: Nov 2026. Sodium, Lithium and FerriteCore come built in on every Fabric version.</p>
   </div>
 </section>
 
-<section class="h-sec h-plus" id="plus" aria-labelledby="plus-h">
-  <div class="h-wrap">
-    <header class="h-head reveal">
-      <div><span class="h-num h-num-plus">04 / Velo<b>+</b></span><h2 id="plus-h">Host your world.<br>Keep your setup.</h2></div>
-      <p>Velo is free and stays free. Velo+ adds the things that cost us servers to run, and keeps Velo independent.</p>
+<section class="m-sec" id="safety" aria-labelledby="safe-h">
+  <div class="m-wrap">
+    <header class="m-head reveal">
+      <span class="m-num">04 / Safety</span>
+      <h2 id="safe-h">Safe to install. Check it yourself.</h2>
     </header>
-    <div class="h-plus-grid">
-      <div class="h-plus-offer reveal">
-        <div class="h-price"><span>{{plus.price}}</span><small>per month · or yearly</small></div>
-        <ul class="h-plus-list" role="tablist" aria-label="Velo+ features" data-tabs-control="plus">
-          <li role="presentation"><button role="tab" aria-selected="true" data-tab="0"><strong>World Hosting</strong><small>Your world for friends, no port forwarding</small></button></li>
-          <li role="presentation"><button role="tab" aria-selected="false" data-tab="1"><strong>Name Styles</strong><small>Animated names in chat, tab list and above your head</small></button></li>
-          <li role="presentation"><button role="tab" aria-selected="false" data-tab="2"><strong>Cloud Sync</strong><small>Restore points for your setup on every PC</small></button></li>
-          <li role="presentation"><button role="tab" aria-selected="false" data-tab="3"><strong>Discover</strong><small>Join friends' worlds and public worlds</small></button></li>
-          <li role="presentation"><button role="tab" aria-selected="false" data-tab="4"><strong>Everything in Velo+</strong><small>{{plus.monthlyCoins}} coins a month, Clips Pro, the + badge</small></button></li>
+    <div class="m-safe">
+      <a class="m-safe-card m-safe-gh reveal" href="{{links.github}}" rel="noopener" target="_blank">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
+        <h3>Open source</h3>
+        <p>Every line of the client and the launcher is public on GitHub, under the MIT licence.</p>
+        <span class="m-safe-link">github.com/velo345/velo-client ↗</span>
+      </a>
+      <div class="m-safe-card reveal">
+        <h3>Official Microsoft sign-in</h3>
+        <p>You sign in on Microsoft's own page with a one-time code. Velo never sees your Microsoft password.</p>
+      </div>
+      <a class="m-safe-card reveal" href="/privacy">
+        <h3>What the privacy policy says</h3>
+        <p>No advertising trackers, no analytics, no cookies on this website. Ads only if you pick "Watch an ad" for free coins.</p>
+        <span class="m-safe-link">Read the privacy policy →</span>
+      </a>
+      <div class="m-safe-card m-safe-vt reveal">
+        <h3>Scanned on VirusTotal</h3>
+        <ul class="vt-list">
+{{safety.rows}}
         </ul>
-        <div class="h-cta">
-          <a class="h-btn h-btn-red" href="/store#plus">Try {{plus.trialDays}} days free</a>
-          <a class="h-btn" href="/features#plus">Compare</a>
-        </div>
-        <p class="h-fine">Free for {{plus.trialDays}} days, once per account. No payment details, nothing renews by itself.</p>
-      </div>
-      <div class="reveal" data-tabs="plus">
-        <div class="h-stage h-frame">
-          <img class="on" data-pane="0" src="/assets/shots/g-host.webp" srcset="/assets/shots/g-host-800.webp 800w, /assets/shots/g-host.webp 1600w" sizes="(max-width: 980px) 100vw, 720px" width="1600" height="900" alt="World Hosting: play this world with friends" loading="lazy">
-          <img data-pane="1" src="/assets/shots/g-namestyle.webp" srcset="/assets/shots/g-namestyle-800.webp 800w, /assets/shots/g-namestyle.webp 1600w" sizes="(max-width: 980px) 100vw, 720px" width="1600" height="900" alt="Name Styles with presets and live preview" loading="lazy">
-          <img data-pane="2" src="/assets/shots/g-cloud.webp" srcset="/assets/shots/g-cloud-800.webp 800w, /assets/shots/g-cloud.webp 1600w" sizes="(max-width: 980px) 100vw, 720px" width="1600" height="900" alt="Cloud Sync with restore points" loading="lazy">
-          <img data-pane="3" src="/assets/shots/g-discover.webp" srcset="/assets/shots/g-discover-800.webp 800w, /assets/shots/g-discover.webp 1600w" sizes="(max-width: 980px) 100vw, 720px" width="1600" height="900" alt="Discover worlds to join" loading="lazy">
-          <img data-pane="4" src="/assets/shots/l-plus.webp" srcset="/assets/shots/l-plus-800.webp 800w, /assets/shots/l-plus.webp 1600w" sizes="(max-width: 980px) 100vw, 720px" width="1600" height="950" alt="Velo+ in the launcher Store: what you get" loading="lazy">
-        </div>
+        <a class="m-safe-link" href="/download#verify">SHA-256 checksums →</a>
       </div>
     </div>
   </div>
 </section>
 
-<section class="h-sec" aria-labelledby="news-h">
-  <div class="h-wrap">
-    <header class="h-head reveal">
-      <div><span class="h-num">05 / News</span><h2 id="news-h">What's new</h2></div>
-      <a class="h-link" href="/news">All news →</a>
+<section class="m-sec" id="cosmetics" aria-labelledby="cos-h" data-cos data-lazy-script="/assets/skin3d.js">
+  <div class="m-wrap">
+    <header class="m-head m-head-split reveal">
+      <div><span class="m-num">05 / Cosmetics</span><h2 id="cos-h">Wear something nobody else has.</h2></div>
+      <a class="btn" href="/store">Open the Store →</a>
     </header>
-    <div class="news-grid h-news">
+    <div class="m-cos reveal">
+      <div class="m-cos-stage" data-cos-stage>
+        <img class="m-cos-pic" data-cos-pic src="/assets/shots/l3-store-800.webp" srcset="/assets/shots/l3-store-800.webp 800w, /assets/shots/l3-store.webp 1536w" sizes="(max-width: 980px) 92vw, 60vw" width="1536" height="940" alt="The Store in the Velo launcher" loading="lazy" decoding="async">
+        <div class="m-cos-3d" data-cos-3d></div>
+        <div class="m-cos-now"><b data-cos-name>The Store</b><span data-cos-type>New every few weeks</span></div>
+        <button type="button" class="m-cos-emote" data-cos-emote aria-pressed="false" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg><span>Emote</span></button>
+        <span class="m-cos-hint" aria-hidden="true">Drag to turn</span>
+      </div>
+      <ol class="m-cos-rail" data-cos-rail role="listbox" aria-label="Newest cosmetics">
+        <li><a href="/store"><b>Wings</b><small>animated 3D</small></a></li>
+        <li><a href="/store"><b>Cloaks</b><small>HD, with cloth physics</small></a></li>
+        <li><a href="/store"><b>Masks &amp; chains</b><small>bodywear</small></a></li>
+        <li><a href="/store"><b>Emotes</b><small>with their own effects</small></a></li>
+        <li><a href="/store"><b>Auras &amp; kill effects</b><small>seen by every Velo player</small></a></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="m-sec" id="videos" aria-labelledby="vids-h">
+  <div class="m-wrap">
+    <header class="m-head m-head-split reveal">
+      <div><span class="m-num">06 / Videos</span><h2 id="vids-h">See it in action.</h2></div>
+      <div class="m-arrows">
+        <span class="m-vprog" aria-hidden="true"><i data-vids-prog></i></span>
+        <button type="button" class="m-arrow m-arrow-l" data-vids-prev aria-label="Previous videos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" class="m-arrow m-arrow-r" data-vids-next aria-label="Next videos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </header>
+  </div>
+  <div class="m-vrow" data-vids tabindex="0" aria-label="Videos about Velo Client">
+      <a class="m-vc long" href="https://www.youtube.com/watch?v=skibKzpESVE" target="_blank" rel="noopener" data-yt="skibKzpESVE"><span class="m-vc-th"><img src="/v1/videos/art/skibKzpESVE" alt="" loading="lazy" decoding="async" width="480" height="270"><span class="m-vc-pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span></span><span class="m-vc-t">Velo Client 1.0 – Now Released</span></a>
+      <a class="m-vc" href="https://www.youtube.com/shorts/8pK0i6V3wcU" target="_blank" rel="noopener" data-yt="8pK0i6V3wcU"><span class="m-vc-th"><img src="/v1/videos/art/8pK0i6V3wcU" alt="" loading="lazy" decoding="async" width="270" height="480"><span class="m-vc-pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="m-vc-tag">Short</span></span><span class="m-vc-t">Lunar vs Velo vs Modrinth vs CurseForge – which is fastest?</span></a>
+      <a class="m-vc" href="https://www.youtube.com/shorts/bN9HsFm24YM" target="_blank" rel="noopener" data-yt="bN9HsFm24YM"><span class="m-vc-th"><img src="/v1/videos/art/bN9HsFm24YM" alt="" loading="lazy" decoding="async" width="270" height="480"><span class="m-vc-pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="m-vc-tag">Short</span></span><span class="m-vc-t">NoRisk vs Velo Client – 40% more FPS?</span></a>
+      <a class="m-vc" href="https://www.youtube.com/shorts/8VaxjCZLw40" target="_blank" rel="noopener" data-yt="8VaxjCZLw40"><span class="m-vc-th"><img src="/v1/videos/art/8VaxjCZLw40" alt="" loading="lazy" decoding="async" width="270" height="480"><span class="m-vc-pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="m-vc-tag">Short</span></span><span class="m-vc-t">Fast Client vs Velo Client – FPS test</span></a>
+      <a class="m-vc" href="https://www.youtube.com/shorts/FXDp2Patnlg" target="_blank" rel="noopener" data-yt="FXDp2Patnlg"><span class="m-vc-th"><img src="/v1/videos/art/FXDp2Patnlg" alt="" loading="lazy" decoding="async" width="270" height="480"><span class="m-vc-pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="m-vc-tag">Short</span></span><span class="m-vc-t">These kill effects are INSANE</span></a>
+      <a class="m-vc" href="https://www.youtube.com/shorts/6KpxVNVY3TE" target="_blank" rel="noopener" data-yt="6KpxVNVY3TE"><span class="m-vc-th"><img src="/v1/videos/art/6KpxVNVY3TE" alt="" loading="lazy" decoding="async" width="270" height="480"><span class="m-vc-pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="m-vc-tag">Short</span></span><span class="m-vc-t">31 animated HD capes and the Relics wings</span></a>
+      <a class="m-vc" href="https://www.youtube.com/shorts/rR4mO2YqOdk" target="_blank" rel="noopener" data-yt="rR4mO2YqOdk"><span class="m-vc-th"><img src="/v1/videos/art/rR4mO2YqOdk" alt="" loading="lazy" decoding="async" width="270" height="480"><span class="m-vc-pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="m-vc-tag">Short</span></span><span class="m-vc-t">Anti Farm Lag: 4x the FPS in a massive farm</span></a>
+      <a class="m-vc" href="https://www.youtube.com/shorts/WbgRwMoT0ew" target="_blank" rel="noopener" data-yt="WbgRwMoT0ew"><span class="m-vc-th"><img src="/v1/videos/art/WbgRwMoT0ew" alt="" loading="lazy" decoding="async" width="270" height="480"><span class="m-vc-pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="m-vc-tag">Short</span></span><span class="m-vc-t">Stop leaking your coords on stream</span></a>
+      <a class="m-vc" href="https://www.youtube.com/shorts/IgB5I_zmNzY" target="_blank" rel="noopener" data-yt="IgB5I_zmNzY"><span class="m-vc-th"><img src="/v1/videos/art/IgB5I_zmNzY" alt="" loading="lazy" decoding="async" width="270" height="480"><span class="m-vc-pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="m-vc-tag">Short</span></span><span class="m-vc-t">Litematica built in now?!</span></a>
+      <a class="m-vc" href="https://www.youtube.com/shorts/5Hk7Rr_2WOI" target="_blank" rel="noopener" data-yt="5Hk7Rr_2WOI"><span class="m-vc-th"><img src="/v1/videos/art/5Hk7Rr_2WOI" alt="" loading="lazy" decoding="async" width="270" height="480"><span class="m-vc-pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="m-vc-tag">Short</span></span><span class="m-vc-t">Meet the new Velo</span></a>
+      <a class="m-vc" href="https://www.youtube.com/shorts/Tvzxq6hmnwg" target="_blank" rel="noopener" data-yt="Tvzxq6hmnwg"><span class="m-vc-th"><img src="/v1/videos/art/Tvzxq6hmnwg" alt="" loading="lazy" decoding="async" width="270" height="480"><span class="m-vc-pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="m-vc-tag">Short</span></span><span class="m-vc-t">Your client is stealing your FPS</span></a>
+      <a class="m-vc" href="https://www.youtube.com/shorts/gxuqWof-mpA" target="_blank" rel="noopener" data-yt="gxuqWof-mpA"><span class="m-vc-th"><img src="/v1/videos/art/gxuqWof-mpA" alt="" loading="lazy" decoding="async" width="270" height="480"><span class="m-vc-pl" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="m-vc-tag">Short</span></span><span class="m-vc-t">Mojang removed this. We brought it back.</span></a>
+  </div>
+</section>
+
+<section class="m-sec" id="news" aria-labelledby="news-h">
+  <div class="m-wrap">
+    <header class="m-head m-head-split reveal">
+      <div><span class="m-num">07 / News</span><h2 id="news-h">What's new</h2></div>
+      <a class="m-more" href="/news">All news →</a>
+    </header>
+    <div class="news-grid">
 {{news.latest}}
     </div>
   </div>
 </section>
 
-<section class="h-sec" id="faq" aria-labelledby="faq-h">
-  <div class="h-wrap h-faq-wrap">
-    <header class="h-head reveal">
-      <div><span class="h-num">06 / FAQ</span><h2 id="faq-h">Questions,<br>answered.</h2></div>
+<section class="m-rs" id="features" aria-labelledby="feat-h" data-rs>
+  <div class="m-rs-pin">
+    <div class="m-wrap m-rs-grid">
+      <div class="m-rs-text">
+        <span class="m-num">08 / Right Shift</span>
+        <h2 id="feat-h"><span data-rs-count>{{counts.modules}}</span> modules.<br>One key.</h2>
+        <ol class="m-rs-steps" data-rs-steps>
+          <li class="on"><b>Open</b> Right Shift opens the menu over your game.</li>
+          <li><b>Search</b> Type and every module, setting and keybind is there.</li>
+          <li><b>Place</b> Drag HUD modules where you want them, style each one.</li>
+        </ol>
+        <ul class="m-rs-cats" data-rs-cats>
+          <li data-rs-cat><b>{{counts.cat.hud}}</b><span><strong>HUD</strong><small>Keystrokes, CPS, Armor, Potion Timers, Minimap, Coordinates, Waypoints, Scoreboard, FPS and ping.</small></span></li>
+          <li data-rs-cat><b>{{counts.cat.pvp}}</b><span><strong>PvP</strong><small>Target HUD, Cooldowns, Hit Color, Old Animations, Reach Display, Fight Recap, Custom Crosshair.</small></span></li>
+          <li data-rs-cat><b>{{counts.cat.qol}}</b><span><strong>Quality of life</strong><small>Emoji Chat, Zoom, Free Look, Toggle Sprint, Shulker Preview, Clips, World Map, Auto Reconnect.</small></span></li>
+          <li data-rs-cat><b>{{counts.cat.performance}}</b><span><strong>Performance</strong><small>Performance Boost, Turbo Entities, Render Culling, Shader Cache, Anti Farm Lag.</small></span></li>
+          <li data-rs-cat><b>{{counts.cat.rendering}}</b><span><strong>Visual</strong><small>Hide Foliage, Container Animations, Block Outline, Full Bright, TNT Timer, Weather &amp; Fog.</small></span></li>
+          <li data-rs-cat><b>{{counts.cat.server_tools}}</b><span><strong>Server tools</strong><small>Background Queue, Game Mode Presets, Light Level, Chunk Borders, TPS graph, Redstone Mode.</small></span></li>
+          <li data-rs-cat><b>{{counts.cat.cosmetics}}</b><span><strong>Cosmetics</strong><small>Cloaks with cloth physics, kill effects and the Velo Network badge.</small></span></li>
+          <li data-rs-cat><b>{{counts.cat.debug}}</b><span><strong>Debug</strong><small>Better F3, Block and Entity Inspector, Module Profiler, keybind conflicts.</small></span></li>
+        </ul>
+        <a class="m-more" href="/features">See every module →</a>
+      </div>
+      <div class="m-rs-frame" data-rs-frame>
+          <figure class="m-rs-clip on" data-rs-clip><img src="{{g3.rshift_open.still}}" alt="The Velo Right Shift menu opening in game" loading="lazy" decoding="async" width="1600" height="900"><video muted loop playsinline preload="none" aria-hidden="true" data-rs-video poster="{{g3.rshift_open.poster}}">{{g3.rshift_open.sources}}</video></figure>
+          <figure class="m-rs-clip" data-rs-clip><img src="{{g3.rshift_search.still}}" alt="Searching modules in the Right Shift menu" loading="lazy" decoding="async" width="1600" height="900"><video muted loop playsinline preload="none" aria-hidden="true" data-rs-video poster="{{g3.rshift_search.poster}}">{{g3.rshift_search.sources}}</video></figure>
+          <figure class="m-rs-clip" data-rs-clip><img src="{{g3.hud_editor.still}}" alt="The HUD editor in game" loading="lazy" decoding="async" width="1600" height="900"><video muted loop playsinline preload="none" aria-hidden="true" data-rs-video poster="{{g3.hud_editor.poster}}">{{g3.hud_editor.sources}}</video></figure>
+      </div>
+    </div>
+  </div>
+</section>
+<div class="m-wrap m-rs-after">
+  <ul class="m-also reveal">
+    <li>Import from Lunar, Modrinth and CurseForge</li><li>Friends &amp; parties on every server</li><li>Clips of your last 30 seconds</li><li>Your own mods next to Velo's</li>
+  </ul>
+  <div class="m-vers reveal" aria-label="Supported Minecraft versions"><span>1.8.9</span><span>1.21.1</span><span>1.21.10</span><span>1.21.11</span><span>26.1</span><span>26.2</span><span>26.3</span></div>
+</div>
+
+<section class="m-sec m-plus" id="plus" aria-labelledby="plus-h">
+  <div class="m-wrap m-split m-split-rev">
+    <div class="reveal">
+      <span class="m-num">09 / Velo+</span>
+      <h2 id="plus-h">Host your world. Keep your setup.</h2>
+      <p class="m-lead">Velo is free and stays free. Velo+ adds the things that cost us servers to run, and keeps Velo independent.</p>
+      <ul class="m-tabs" role="tablist" aria-label="Velo+ features" data-tabs-control="plus">
+        <li role="presentation"><button role="tab" aria-selected="true" data-tab="0"><strong>Name Styles</strong><small>Animated names in chat, tab list and above your head</small></button></li>
+        <li role="presentation"><button role="tab" aria-selected="false" data-tab="1"><strong>Velo Coins</strong><small>{{plus.monthlyCoins}} coins every month for the Store</small></button></li>
+        <li role="presentation"><button role="tab" aria-selected="false" data-tab="2"><strong>World Hosting</strong><small>Your world for friends, no port forwarding</small></button></li>
+        <li role="presentation"><button role="tab" aria-selected="false" data-tab="3"><strong>Discover</strong><small>Join friends' worlds and public worlds</small></button></li>
+        <li role="presentation"><button role="tab" aria-selected="false" data-tab="4"><strong>Cloud Sync</strong><small>Restore points for your setup on every PC</small></button></li>
+        <li role="presentation"><button role="tab" aria-selected="false" data-tab="5"><strong>Clips Pro</strong><small>A 1080p60 replay buffer and share links</small></button></li>
+      </ul>
+      <p class="m-plus-price"><b>{{plus.price}}</b> a month or yearly · {{plus.monthlyCoins}} coins a month, Clips Pro, the + badge</p>
+      <div class="m-row">
+        <a class="btn btn-primary" href="/store#plus">Try {{plus.trialDays}} days free</a>
+        <a class="btn" href="/features#plus">Compare</a>
+      </div>
+      <p class="m-fine">Free for {{plus.trialDays}} days, once per account. No payment details, nothing renews by itself.</p>
+    </div>
+    <div class="reveal" data-tabs="plus">
+      <div class="m-frame m-panes">
+        <img class="on" data-pane="0" src="{{g3.namestyle.still}}" srcset="{{g3.namestyle.still800}} 800w, {{g3.namestyle.still}} 1600w" sizes="(max-width: 980px) 92vw, 56vw" width="1600" height="900" alt="Name Styles with presets and live preview" loading="lazy" decoding="async">
+        <img data-pane="1" src="/assets/shots/l3-store.webp" srcset="/assets/shots/l3-store-800.webp 800w, /assets/shots/l3-store.webp 1536w" sizes="(max-width: 980px) 92vw, 56vw" width="1600" height="900" alt="The Store in the Velo launcher, where Velo Coins are spent" loading="lazy" decoding="async">
+        <img data-pane="2" src="{{g3.host.still}}" srcset="{{g3.host.still800}} 800w, {{g3.host.still}} 1600w" sizes="(max-width: 980px) 92vw, 56vw" width="1600" height="900" alt="World Hosting: play this world with friends" loading="lazy" decoding="async">
+        <img data-pane="3" src="{{g3.discover.still}}" srcset="{{g3.discover.still800}} 800w, {{g3.discover.still}} 1600w" sizes="(max-width: 980px) 92vw, 56vw" width="1600" height="900" alt="Discover worlds to join" loading="lazy" decoding="async">
+        <img data-pane="4" src="{{g3.cloudsync.still}}" srcset="{{g3.cloudsync.still800}} 800w, {{g3.cloudsync.still}} 1600w" sizes="(max-width: 980px) 92vw, 56vw" width="1600" height="900" alt="Cloud Sync with restore points" loading="lazy" decoding="async">
+        <img data-pane="5" src="{{g3.clips.still}}" srcset="{{g3.clips.still800}} 800w, {{g3.clips.still}} 1600w" sizes="(max-width: 980px) 92vw, 56vw" width="1600" height="900" alt="Clips in Velo" loading="lazy" decoding="async">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="m-sec" id="faq" aria-labelledby="faq-h">
+  <div class="m-wrap m-faq-wrap">
+    <header class="m-head reveal">
+      <span class="m-num">10 / FAQ</span>
+      <h2 id="faq-h">Questions, answered.</h2>
     </header>
-    <div class="h-faq">
-<details class="reveal"><summary>Is Velo Client free?</summary><div class="answer"><p>Yes. The launcher, the client and all {{counts.modules}} modules are free. Velo+ and Store cosmetics are optional and never needed to play.</p></div></details>
-<details class="reveal"><summary>Which Minecraft versions does Velo Client support?</summary><div class="answer"><p>Minecraft Java Edition {{minecraft.version}} on Fabric. The launcher installs the right build for every profile.</p></div></details>
+    <div class="faq">
+<details class="reveal"><summary>Is Velo Client free?</summary><div class="answer"><p>Yes. The launcher, the client and all {{counts.modules}} modules are free and open source (MIT). Velo+ and Store cosmetics are optional and never needed to play.</p></div></details>
+<details class="reveal"><summary>Which Minecraft versions does Velo Client support?</summary><div class="answer"><p>Minecraft Java Edition 1.8.9, 1.21.1, 1.21.10, 1.21.11, 26.1, 26.2 and 26.3. The launcher installs the right build for every profile.</p></div></details>
+<details class="reveal"><summary>Is Velo Client faster than other clients?</summary><div class="answer"><p>In our own benchmark on an RTX 3060, Velo Client on 26.2 with Vulkan ran at 999 FPS standing where Lunar Client ran at 881, and the game used 2.1 GB of RAM against Lunar's 4.9 GB. In our comparison videos Velo averaged 30% more FPS than Fast Client and 40% more than NoRisk Client.</p></div></details>
 <details class="reveal"><summary>Can I keep my own mods?</summary><div class="answer"><p>Yes. Every profile is a normal Fabric instance: add mods from Modrinth inside the launcher or drop in your own jars. The Velo mod also works in any other Fabric launcher.</p></div></details>
 <details class="reveal"><summary>Is Velo Client allowed on servers?</summary><div class="answer"><p>The client is made for normal play on any server. Always follow the rules of the server you join.</p></div></details>
 <details class="reveal"><summary>Can I move over from Lunar Client, Modrinth or CurseForge?</summary><div class="answer"><p>Yes. The launcher finds your existing Lunar, Modrinth and CurseForge setups and imports their mods, settings and servers in a few clicks.</p></div></details>
 <details class="reveal"><summary>What is Velo+?</summary><div class="answer"><p>An optional monthly subscription: World Hosting for your friends, Cloud Sync with restore points, Clips Pro (1080p60 replay buffer, share links in 1080p60 for 60 days), picture and whiteboard World Notes, animated Name Styles, animated custom cloaks, {{plus.monthlyCoins}} Velo Coins every month, the + badge and the VIP role on Discord. Cancel any time.</p></div></details>
 <details class="reveal"><summary>How do I get Velo Coins?</summary><div class="answer"><p>Earn them free from daily rewards, quests and inviting friends, get them every month with Velo+, or buy a coin pack.</p></div></details>
-<details class="reveal"><summary>Does Velo Client run on Mac?</summary><div class="answer"><p>The launcher is available for Windows and Linux. On macOS you can use the Velo mod jars in any Fabric launcher.</p></div></details>
+<details class="reveal"><summary>Does Velo Client run on Mac?</summary><div class="answer"><p>Yes. The launcher is available for Windows, macOS (Apple Silicon and Intel) and Linux. The Velo mod jars also run in any Fabric launcher.</p></div></details>
     </div>
   </div>
 </section>

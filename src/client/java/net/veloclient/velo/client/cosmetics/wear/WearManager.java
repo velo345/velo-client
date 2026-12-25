@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Bodywear: hats, ears, glasses, masks, chains, watches, shoes and backpacks - one item per {@link #SLOTS slot}, every slot worn at
+ * Bodywear: hats, ears, glasses, masks, chains, watches, shoes, foot effects and backpacks - one item per {@link #SLOTS slot}, every slot worn at
  * once, each optionally recoloured. Items are Velo Store items ({@code wear_<id>}) from the server catalog: a mesh in
  * the bone's own space (skin pixels from the bone's pivot, y down, the face towards -z; made by
  * tools/cosmetics/wear/blender_wear.py), the bone it rides on ({@code model.bone}, feet also {@code model.mirror} with a
@@ -27,7 +27,22 @@ public final class WearManager {
 
 	public static final String ITEM_PREFIX = "wear_";
 	/** The slots, in the order the Locker lists them. */
-	public static final List<String> SLOTS = List.of("head", "ears", "face", "mask", "neck", "wrist", "feet", "back");
+	public static final List<String> SLOTS = List.of("head", "ears", "face", "mask", "headband", "neck", "wrist", "feet", "ankle", "back");
+
+	/**
+	 * The slots the Store and the Locker show under Headwear; every other slot is Bodywear. Display only: ids, slots,
+	 * saved equips and the catalog stay as they are.
+	 */
+	public static final List<String> HEAD_SLOTS = List.of("head", "ears", "face", "mask", "headband");
+
+	public static boolean headwear(String slot) {
+		return HEAD_SLOTS.contains(slot);
+	}
+
+	/** "Headwear" or "Bodywear": the tab a slot's items are listed under. */
+	public static String groupName(String slot) {
+		return headwear(slot) ? "Headwear" : "Bodywear";
+	}
 
 	/** A bodywear item from the catalog (its id without the prefix). */
 	public record WearType(String id, String name, String description, String slot, String bone, String mirrorBone, int price, boolean inStore,
@@ -37,7 +52,12 @@ public final class WearManager {
 		}
 
 		public boolean tintable() {
-			return files.containsKey("mask");
+			return files.containsKey("mask") || effect() != null;
+		}
+
+		/** A hand / foot effect drawn by code ({@code fx_<id>}, see LimbEffects) instead of a mesh, or null. */
+		public String effect() {
+			return net.veloclient.velo.client.cosmetics.aura.LimbEffects.effect(id);
 		}
 	}
 
@@ -128,7 +148,19 @@ public final class WearManager {
 		return item.map(WearManager::of);
 	}
 
+	// asked every frame for every worn item: one record per catalog entry, not one per call
+	private static final Map<String, Map.Entry<CosmeticsCatalog.Item, WearType>> BUILT = new java.util.concurrent.ConcurrentHashMap<>();
+
 	private static WearType of(CosmeticsCatalog.Item item) {
+		var built = BUILT.get(item.id());
+		if (built == null || built.getKey() != item) {
+			built = Map.entry(item, build(item));
+			BUILT.put(item.id(), built);
+		}
+		return built.getValue();
+	}
+
+	private static WearType build(CosmeticsCatalog.Item item) {
 		return new WearType(item.id().substring(ITEM_PREFIX.length()), item.name(), item.description(), item.slot(),
 				item.bone() == null ? "head" : item.bone(), item.mirrorBone(), item.price(), item.inStore(), item.accent(), item.collection(), item.files());
 	}
@@ -189,6 +221,8 @@ public final class WearManager {
 
 	/** Puts an owned item on in its slot (replacing what was there), or empties {@code slot} with null. */
 	public static synchronized boolean equip(String slot, String id) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-wear.json");
 		ensureLoaded();
 		if (id == null) {
 			SLOTS_WORN.remove(slot);
@@ -209,6 +243,8 @@ public final class WearManager {
 
 	/** Sets an item's colour code ({@link WearTint}; 0 = its own colour). */
 	public static synchronized void setColor(String id, int code) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-wear.json");
 		ensureLoaded();
 		if (code <= 0 || !WearTint.valid(code)) {
 			COLORS.remove(id);
@@ -225,6 +261,8 @@ public final class WearManager {
 	}
 
 	public static synchronized void setOffset(String id, int offset) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-wear.json");
 		ensureLoaded();
 		int o = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, offset));
 		if (o == 0) {
@@ -242,6 +280,8 @@ public final class WearManager {
 	}
 
 	public static synchronized void setDepth(String id, int depth) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-wear.json");
 		ensureLoaded();
 		int d = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, depth));
 		if (d == 0) {
@@ -255,6 +295,7 @@ public final class WearManager {
 	/** Locker try-on: shows {@code id} (null = nothing) in {@code slot} on you until {@link #clearPreview()}. */
 	public static synchronized void setPreview(String slot, String id) {
 		PREVIEW.put(slot, id);
+		net.veloclient.velo.client.cosmetics.CosmeticPreviews.noteSet();
 	}
 
 	public static synchronized void clearPreview() {
@@ -291,12 +332,27 @@ public final class WearManager {
 		return parts.isEmpty() ? null : String.join(",", parts);
 	}
 
-	/** Reads another player's value. */
+	private static final java.util.concurrent.ConcurrentHashMap<String, List<Worn>> PARSED = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** Reads another player's value: the parsed list (read-only, shared: other players' values are parsed every frame, so repeats come from a small cache). */
 	public static List<Worn> parseNetworkValue(String value) {
-		List<Worn> out = new ArrayList<>();
 		if (value == null || value.isBlank()) {
-			return out;
+			return List.of();
 		}
+		List<Worn> cached = PARSED.get(value);
+		if (cached != null) {
+			return cached;
+		}
+		if (PARSED.size() > 512) {
+			PARSED.clear();
+		}
+		List<Worn> parsed = parseNetworkValueUncached(value);
+		PARSED.put(value, parsed);
+		return parsed;
+	}
+
+	private static List<Worn> parseNetworkValueUncached(String value) {
+		List<Worn> out = new ArrayList<>();
 		for (String part : value.split(",")) {
 			String[] bits = part.split(":", 4);
 			if (!bits[0].matches("[a-z0-9_-]{1,40}")) {
@@ -304,7 +360,7 @@ public final class WearManager {
 			}
 			out.add(new Worn(bits[0], bits.length > 1 ? WearTint.decode(bits[1]) : 0, bits.length > 2 ? quarter(bits[2]) : 0, bits.length > 3 ? quarter(bits[3]) : 0));
 		}
-		return out;
+		return List.copyOf(out);
 	}
 
 	private static int quarter(String text) {
@@ -337,7 +393,7 @@ public final class WearManager {
 			return model;
 		}
 		WearType type = type(id).orElse(null);
-		if (type == null || !LOADING.add(id)) {
+		if (type == null || type.effect() != null || !LOADING.add(id)) {
 			return null;
 		}
 		Thread.ofVirtual().name("velo-wear-mesh").start(() -> {
@@ -350,6 +406,11 @@ public final class WearManager {
 					Model built = new Model(mesh, mirrored, lod(mesh), lod(mirrored), lowLod(mesh), lowLod(mirrored));
 					synchronized (WearManager.class) {
 						MODELS.put(id, built);
+					}
+				} else {
+					// the files are still downloading: look again in half a second, not with a new thread every frame
+					synchronized (WearManager.class) {
+						FAILED.put(id, System.currentTimeMillis() - 29_500);
 					}
 				}
 			} catch (Exception e) {
@@ -390,8 +451,15 @@ public final class WearManager {
 	 */
 	public static synchronized Identifier texture(String id, int code) {
 		WearType type = type(id).orElse(null);
-		if (type == null) {
+		if (type == null || type.effect() != null) {
 			return null;
+		}
+		if (type.files().containsKey("anim")) {
+			Identifier frame = animated(id, type);
+			if (frame != null) {
+				return frame;
+			}
+			// not loaded yet (or broken): the still texture below
 		}
 		int c = type.tintable() && WearTint.valid(code) ? code : 0;
 		String key = id + ":" + c;
@@ -439,6 +507,102 @@ public final class WearManager {
 			FAILED.put(key, System.currentTimeMillis());
 			VeloClient.LOGGER.warn("Couldn't load bodywear texture {}", id, e);
 			return null;
+		}
+	}
+
+	/** Animated items' frames, by id. */
+	private static final Map<String, Identifier[]> ANIMATED = new HashMap<>();
+	private static final Map<String, Integer> FRAME_MILLIS = new HashMap<>();
+
+	/**
+	 * Animated bodywear (headbands): the catalog entry has an {@code anim} file - the frames one under the other, each
+	 * laid out like the still {@code texture} - and {@code model.frames} (how many), {@code model.frametime}
+	 * (milliseconds each, 100 if absent) and {@code model.smooth} (sampled smoothly: painted art, not pixel art).
+	 * Returns the frame to show now, or null while it loads. Items without it, older clients, the launcher and the
+	 * website show the still texture. Animated items keep their own colours.
+	 */
+	private static Identifier animated(String id, WearType type) {
+		Identifier[] frames = ANIMATED.get(id);
+		if (frames == null) {
+			String key = id + ":anim";
+			com.google.gson.JsonObject model = CosmeticsCatalog.model(type.itemId());
+			int count = number(model, "frames", 0);
+			java.nio.file.Path file = CosmeticsCatalog.file(type.files().get("anim"));
+			if (count < 2 || count > 240 || file == null || failedRecently(key)) {
+				return null;
+			}
+			try {
+				// read and cut into frames on a worker (AsyncLoad); registered here once ready. Frames that repeat (the
+				// still stretches between two glitches) are kept once.
+				Object[] cut = net.veloclient.velo.client.cosmetics.AsyncLoad.poll("wear:" + key, () -> {
+					try (InputStream in = java.nio.file.Files.newInputStream(file)) {
+						net.minecraft.client.texture.NativeImage strip = net.minecraft.client.texture.NativeImage.read(in);
+						int w = strip.getWidth();
+						int h = strip.getHeight() / count;
+						List<int[]> seen = new ArrayList<>();
+						List<net.minecraft.client.texture.NativeImage> pictures = new ArrayList<>();
+						int[] order = new int[count];
+						for (int f = 0; f < count; f++) {
+							int[] pixels = new int[w * h];
+							for (int y = 0; y < h; y++) {
+								for (int x = 0; x < w; x++) {
+									pixels[y * w + x] = strip.getColorArgb(x, f * h + y);
+								}
+							}
+							int same = -1;
+							for (int k = 0; k < seen.size() && same < 0; k++) {
+								if (java.util.Arrays.equals(seen.get(k), pixels)) {
+									same = k;
+								}
+							}
+							if (same < 0) {
+								net.minecraft.client.texture.NativeImage picture = new net.minecraft.client.texture.NativeImage(w, h, false);
+								for (int y = 0; y < h; y++) {
+									for (int x = 0; x < w; x++) {
+										picture.setColorArgb(x, y, pixels[y * w + x]);
+									}
+								}
+								same = seen.size();
+								seen.add(pixels);
+								pictures.add(picture);
+							}
+							order[f] = same;
+						}
+						strip.close();
+						return new Object[] {pictures, order};
+					}
+				});
+				if (cut == null) {
+					return null;
+				}
+				@SuppressWarnings("unchecked")
+				List<net.minecraft.client.texture.NativeImage> pictures = (List<net.minecraft.client.texture.NativeImage>) cut[0];
+				int[] order = (int[]) cut[1];
+				boolean smooth = model.has("smooth") && model.get("smooth").isJsonPrimitive() && model.get("smooth").getAsBoolean();
+				Identifier[] unique = new Identifier[pictures.size()];
+				for (int k = 0; k < unique.length; k++) {
+					unique[k] = net.veloclient.velo.client.cosmetics.CapeManager.registerPreloadedTexture("wear_" + id + "_f" + k, pictures.get(k), "bodywear " + id, smooth);
+				}
+				frames = new Identifier[order.length];
+				for (int f = 0; f < order.length; f++) {
+					frames[f] = unique[order[f]];
+				}
+				ANIMATED.put(id, frames);
+				FRAME_MILLIS.put(id, Math.max(20, Math.min(2000, number(model, "frametime", 100))));
+			} catch (Exception e) {
+				FAILED.put(key, System.currentTimeMillis());
+				VeloClient.LOGGER.warn("Couldn't load the animation of bodywear {}", id, e);
+				return null;
+			}
+		}
+		return frames[(int) (net.veloclient.velo.devbuild.rewind.RewindExport.nanos() / 1_000_000L / FRAME_MILLIS.getOrDefault(id, 100) % frames.length)];
+	}
+
+	private static int number(com.google.gson.JsonObject o, String key, int fallback) {
+		try {
+			return o != null && o.has(key) && o.get(key).isJsonPrimitive() ? o.get(key).getAsInt() : fallback;
+		} catch (RuntimeException e) {
+			return fallback;
 		}
 	}
 

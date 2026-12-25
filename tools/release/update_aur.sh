@@ -3,12 +3,16 @@
 # release's linux-x64.tar.gz in, and writes .SRCINFO (no makepkg needed - this isn't an Arch box).
 # Run after CI attached the tarball to the release:   tools/release/update_aur.sh 1.1.3
 # Then publish to the AUR (once: create the package on aur.archlinux.org with your SSH key):
+# <version> native  (or: the launcher-engine.json mode is "native") uses packaging/aur-native/PKGBUILD, the native build's.
 #   git clone ssh://aur@aur.archlinux.org/velo-client-launcher-bin.git /tmp/aur-velo
 #   cp packaging/aur/PKGBUILD packaging/aur/.SRCINFO /tmp/aur-velo/ && cd /tmp/aur-velo && git commit -am "1.1.3" && git push
 set -euo pipefail
 version="${1:?usage: update_aur.sh <version>}"
 here="$(cd "$(dirname "$0")/../.." && pwd)"
-dir="$here/packaging/aur"
+flavour="${2:-}"
+[ -n "$flavour" ] || { [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])' "$here/tools/release/launcher-engine.json")" = native ] && flavour=native || flavour=java; }
+dir="$here/packaging/aur"; [ "$flavour" = native ] && dir="$here/packaging/aur-native"
+echo "AUR package flavour: $flavour ($dir)"
 asset="velo-client-launcher-${version}-linux-x64.tar.gz"
 url="https://github.com/velo345/velo-client/releases/download/v${version}/${asset}"
 

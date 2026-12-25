@@ -4,7 +4,7 @@ package net.veloclient.velo.client.mixin;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.entity.player.SkinTextures;
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*// (no AssetInfo before 1.21.9)
 *///?} else {
 import net.minecraft.util.AssetInfo;
@@ -47,7 +47,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * same per-player-skin mechanism this mixin hooks for the cape), so there's
  * nothing Wavey-Capes-specific about it at all.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*@Mixin(AbstractClientPlayerEntity.class)
 public abstract class LocalPlayerSkinCapeMixin {
 
@@ -173,6 +173,11 @@ public abstract class LocalPlayerSkinCapeMixin {
 /*@Mixin(AbstractClientPlayer.class)
 public abstract class LocalPlayerSkinCapeMixin {
 
+	@org.spongepowered.asm.mixin.Unique
+	private java.util.Optional<CapeDefinition> velo$capeCached;
+	@org.spongepowered.asm.mixin.Unique
+	private long velo$capeAt;
+
 	@Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
 	private void velo$tryOnSkin(CallbackInfoReturnable<PlayerSkin> cir) {
 		Identifier skin = net.veloclient.velo.client.skins.SkinTryOn.texture();
@@ -191,9 +196,16 @@ public abstract class LocalPlayerSkinCapeMixin {
 		if ((Object) this == Minecraft.getInstance().player) {
 			equipped = CapeManager.renderCape();
 		} else {
-			AbstractClientPlayer self = (AbstractClientPlayer) (Object) this;
-			equipped = net.veloclient.velo.client.cosmetics.RemoteCapeCache.resolve(
-					net.veloclient.velo.client.network.VeloUserRegistry.capeIdFor(self.getUUID(), self.getGameProfile().name()));
+			// getSkin runs for every player in every renderer lookup (BadOptimizations routes getRenderer through it, ~4x a frame per
+			// player): the registry answer is kept for 250 ms instead of hashing and allocating each call (~1% of the frame at spawn)
+			long now = System.nanoTime();
+			if (velo$capeCached == null || now - velo$capeAt > 250_000_000L) {
+				AbstractClientPlayer self = (AbstractClientPlayer) (Object) this;
+				velo$capeCached = net.veloclient.velo.client.cosmetics.RemoteCapeCache.resolve(
+						net.veloclient.velo.client.network.VeloUserRegistry.capeIdFor(self.getUUID(), self.getGameProfile().name()));
+				velo$capeAt = now;
+			}
+			equipped = velo$capeCached;
 		}
 		if (equipped.isEmpty()) {
 			return;

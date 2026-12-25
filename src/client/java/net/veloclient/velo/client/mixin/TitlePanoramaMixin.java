@@ -4,10 +4,12 @@ package net.veloclient.velo.client.mixin;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 //?} else {
 /*import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.ConnectScreen;
 *///?}
 import net.veloclient.velo.client.gui.title.TitleScreenTheme;
 import org.spongepowered.asm.mixin.Mixin;
@@ -43,9 +45,35 @@ public abstract class TitlePanoramaMixin {
 		if (!net.veloclient.velo.client.gui.VeloScreens.title()) {
 			return; // the player picked vanilla's screen (Settings > Screens)
 		}
-		if (!(((Object) this) instanceof TitleScreen self)) {
+		// every screen under the title screen (server and world dialogs, create world, options...): the same place behind it.
+		// The server and world lists draw it themselves (SceneColumn), and so do Velo's own pages.
+		if (net.veloclient.velo.client.gui.window.MenuScene.available()
+				&& !(((Object) this) instanceof TitleScreen || ((Object) this) instanceof ConnectScreen
+						|| ((Object) this) instanceof net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen
+						|| ((Object) this) instanceof net.minecraft.client.gui.screen.world.SelectWorldScreen)
+				// add server / direct connect draw the place with their own card
+				&& !net.veloclient.velo.client.gui.servers.DirectPreview.hidesLabels(this)
+				&& ((Object) this).getClass().getName().startsWith("net.minecraft.")) {
+			Screen dialog = (Screen) (Object) this;
+			// the screens under singleplayer (and confirmations) are narrow: you stand beside them
+			if (dialog instanceof net.minecraft.client.gui.screen.world.CreateWorldScreen
+					|| dialog instanceof net.minecraft.client.gui.screen.world.EditWorldScreen
+					|| dialog instanceof net.minecraft.client.gui.screen.ConfirmScreen) {
+				net.veloclient.velo.client.gui.window.MenuScene.besideDialog(context, dialog.width, dialog.height, 165);
+			} else if (net.veloclient.velo.client.gui.servers.VeloSkin.titleOptions(dialog)) {
+				// options: two columns of buttons (310 wide), you stand to the right of them
+				net.veloclient.velo.client.gui.window.MenuScene.besideDialog(context, dialog.width, dialog.height, 175);
+			} else {
+				net.veloclient.velo.client.gui.window.MenuScene.draw(context, dialog.width, dialog.height, 0.5f);
+			}
+			ci.cancel();
 			return;
 		}
+		// the connecting screen keeps the place too: your figure leaves it there
+		if (!(((Object) this) instanceof TitleScreen || ((Object) this) instanceof ConnectScreen)) {
+			return;
+		}
+		Screen self = (Screen) (Object) this;
 		if (TitleScreenTheme.tryDrawPanorama(context, self.width, self.height)) {
 			ci.cancel();
 		}
@@ -60,9 +88,35 @@ public abstract class TitlePanoramaMixin {
 		if (!net.veloclient.velo.client.gui.VeloScreens.title()) {
 			return; // the player picked vanilla's screen (Settings > Screens)
 		}
-		if (!(((Object) this) instanceof TitleScreen self)) {
+		// every screen under the title screen (server and world dialogs, create world, options...): the same place behind it.
+		// The server and world lists draw it themselves (SceneColumn), and so do Velo's own pages.
+		if (net.veloclient.velo.client.gui.window.MenuScene.available()
+				&& !(((Object) this) instanceof TitleScreen || ((Object) this) instanceof ConnectScreen
+						|| ((Object) this) instanceof net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
+						|| ((Object) this) instanceof net.minecraft.client.gui.screens.worldselection.SelectWorldScreen)
+				// add server / direct connect draw the place with their own card
+				&& !net.veloclient.velo.client.gui.servers.DirectPreview.hidesLabels(this)
+				&& ((Object) this).getClass().getName().startsWith("net.minecraft.")) {
+			Screen dialog = (Screen) (Object) this;
+			// the screens under singleplayer (and confirmations) are narrow: you stand beside them
+			if (dialog instanceof net.minecraft.client.gui.screens.worldselection.CreateWorldScreen
+					|| dialog instanceof net.minecraft.client.gui.screens.worldselection.EditWorldScreen
+					|| dialog instanceof net.minecraft.client.gui.screens.ConfirmScreen) {
+				net.veloclient.velo.client.gui.window.MenuScene.besideDialog(context, dialog.width, dialog.height, 165);
+			} else if (net.veloclient.velo.client.gui.servers.VeloSkin.titleOptions(dialog)) {
+				// options: two columns of buttons (310 wide), you stand to the right of them
+				net.veloclient.velo.client.gui.window.MenuScene.besideDialog(context, dialog.width, dialog.height, 175);
+			} else {
+				net.veloclient.velo.client.gui.window.MenuScene.draw(context, dialog.width, dialog.height, 0.5f);
+			}
+			ci.cancel();
 			return;
 		}
+		// the connecting screen keeps the place too: your figure leaves it there
+		if (!(((Object) this) instanceof TitleScreen || ((Object) this) instanceof ConnectScreen)) {
+			return;
+		}
+		Screen self = (Screen) (Object) this;
 		if (TitleScreenTheme.tryDrawPanorama(context, self.width, self.height)) {
 			ci.cancel();
 		}

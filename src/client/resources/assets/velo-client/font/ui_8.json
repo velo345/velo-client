@@ -2,7 +2,7 @@
 	"providers": [
 		{
 			"type": "ttf",
-			"file": "velo-client:inter_medium.ttf",
+			"file": "velo-client:onest_medium.ttf",
 			"size": 9,
 			"oversample": 8,
 			"shift": [0, 0]

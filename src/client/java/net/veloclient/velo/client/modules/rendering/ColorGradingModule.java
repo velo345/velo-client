@@ -33,7 +33,7 @@ public final class ColorGradingModule extends AbstractModule implements Configur
 	private static final List<String> PRESETS = List.of("Custom", "Vivid", "Cinematic", "Warm", "Cold", "Black & White", "Crisp PvP");
 
 	//? if <26.1 {
-	//? if <1.21.2 {
+	//? if <1.21.5 {
 	/*private static final Object POOL = null;
 	*///?} else {
 	private static final net.minecraft.client.util.memory.ObjectPool POOL = new net.minecraft.client.util.memory.ObjectPool(3);
@@ -76,7 +76,7 @@ public final class ColorGradingModule extends AbstractModule implements Configur
 		}
 		try {
 			m.uploadParams(client);
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*//
 			*///?} else {
 			// Fetched every frame (vanilla caches it): a resource reload - e.g. a server resource pack - closes the old one.
@@ -89,7 +89,7 @@ public final class ColorGradingModule extends AbstractModule implements Configur
 				return;
 			}
 			//? if <26.1 {
-			//? if <1.21.2 {
+			//? if <1.21.5 {
 			/*//
 			*///?} else {
 			processor.render(client.getFramebuffer(), POOL);
@@ -108,7 +108,7 @@ public final class ColorGradingModule extends AbstractModule implements Configur
 		}
 	}
 
-	//? if >=1.21.2 {
+	//? if >=1.21.5 {
 	private static PostEffectProcessor load(MinecraftClient client, Identifier id) {
 		return client.getShaderLoader().loadPostEffect(id, DefaultFramebufferSet.MAIN_ONLY);
 	}

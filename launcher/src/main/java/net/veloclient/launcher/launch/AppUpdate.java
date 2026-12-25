@@ -360,6 +360,10 @@ public final class AppUpdate {
 	public static boolean hopped;
 
 	public static boolean hop(String[] args) {
+		// the native (Rust) launcher, when the engine switch says so (docs/rust-launcher-switch.md)
+		if (NativeHop.hop(args)) {
+			return true;
+		}
 		try {
 			if (!supported() || System.getProperty("velo.appHop") != null) {
 				return false;

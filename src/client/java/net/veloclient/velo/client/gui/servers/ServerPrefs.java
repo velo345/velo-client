@@ -80,6 +80,33 @@ public final class ServerPrefs {
 		save();
 	}
 
+	/** Where a favourite sits in the player's own Favourites order (the order they were starred, or dragged into). */
+	public static int favouriteIndex(String address) {
+		int i = 0;
+		String k = key(address);
+		for (String f : data().favourites) {
+			if (f.equals(k)) {
+				return i;
+			}
+			i++;
+		}
+		return Integer.MAX_VALUE;
+	}
+
+	/** The Favourites dragged into a new order: kept here, servers.dat (and so All servers) stays as it is. */
+	public static void orderFavourites(java.util.List<String> addresses) {
+		Set<String> ordered = new LinkedHashSet<>();
+		for (String a : addresses) {
+			String k = key(a);
+			if (data().favourites.contains(k)) {
+				ordered.add(k);
+			}
+		}
+		ordered.addAll(data().favourites);   // ones not on screen keep their place at the end
+		data().favourites = ordered;
+		save();
+	}
+
 	public static boolean collapsed(String section) {
 		return data().collapsed.contains(section);
 	}

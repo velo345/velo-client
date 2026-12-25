@@ -27,6 +27,10 @@ public final class DamageNumbersModule extends AbstractModule implements Configu
 	}
 
 	private final Map<Integer, Float> lastHealth = new HashMap<>();
+	// Which number each reading came from: the server's shown health and the entity's own health use different scales
+	// (and the server one goes stale after 3 s out of view), so a switch between them is never a hit or a heal - it
+	// refreshed the number forever before (report 61b4c9fa9a92: numbers stayed until the module was toggled).
+	private final Map<Integer, Boolean> lastFromServer = new HashMap<>();
 	private final Map<Integer, Change> shown = new HashMap<>();
 	private long tick;
 	private boolean showHeals = true;
@@ -41,6 +45,14 @@ public final class DamageNumbersModule extends AbstractModule implements Configu
 		NameTagLines.register(-10, (id, hasScore) -> line(id));
 	}
 
+	@Override
+	public void onDisable() {
+		// a later re-enable must not compare against health from before
+		lastHealth.clear();
+		lastFromServer.clear();
+		shown.clear();
+	}
+
 	public static void tickAll() {
 		DamageNumbersModule m = instance;
 		if (m == null || !m.isEnabled()) {
@@ -48,13 +60,16 @@ public final class DamageNumbersModule extends AbstractModule implements Configu
 		}
 		m.tick++;
 		Map<Integer, Float> now = new HashMap<>();
+		Map<Integer, Boolean> nowFromServer = new HashMap<>();
 		for (var player : PvpCompat.otherPlayers()) {
 			// The server's own displayed health when it shows one - more trustworthy on PvP servers.
 			Float shown = net.veloclient.velo.client.pvp.ServerHealth.get(player.getId());
 			float health = shown != null ? shown : player.getHealth() + player.getAbsorptionAmount();
 			now.put(player.getId(), health);
+			nowFromServer.put(player.getId(), shown != null);
 			Float before = m.lastHealth.get(player.getId());
-			if (before == null || Math.abs(health - before) < 0.05f || health <= 0f) {
+			if (before == null || m.lastFromServer.get(player.getId()) != Boolean.valueOf(shown != null)
+					|| Math.abs(health - before) < 0.05f || health <= 0f) {
 				continue;
 			}
 			float delta = health - before;
@@ -69,6 +84,10 @@ public final class DamageNumbersModule extends AbstractModule implements Configu
 		}
 		m.lastHealth.clear();
 		m.lastHealth.putAll(now);
+		m.lastFromServer.clear();
+		m.lastFromServer.putAll(nowFromServer);
+		// players who left view keep no number either
+		m.shown.keySet().retainAll(now.keySet());
 		m.shown.values().removeIf(c -> c.untilTick() < m.tick);
 	}
 
@@ -78,6 +97,9 @@ public final class DamageNumbersModule extends AbstractModule implements Configu
 			return null;
 		}
 		Change change = m.shown.get(entityId);
+		if (change != null && change.untilTick() < m.tick) {
+			change = null;
+		}
 		if (m.showSource) {
 			// Diagnostic: which health number Velo sees for this player and where it came from.
 			Float server = net.veloclient.velo.client.pvp.ServerHealth.get(entityId);

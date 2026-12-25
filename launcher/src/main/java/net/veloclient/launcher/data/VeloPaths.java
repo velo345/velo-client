@@ -25,11 +25,16 @@ public final class VeloPaths {
 		if (os.contains("win")) {
 			String appData = System.getenv("APPDATA");
 			Path base = appData != null ? Path.of(appData) : Path.of(System.getProperty("user.home"));
-			return base.resolve(dev ? "VeloClientDev" : "VeloClient");
+			Path root = base.resolve(dev ? "VeloClientDev" : "VeloClient");
+			if (dev) {
+				net.veloclient.launcher.instance.TesterProfileImport.seed(base.resolve("VeloClient"), root);
+			}
+			return root;
 		}
 		Path root = Path.of(System.getProperty("user.home"), dev ? ".velo-client-dev" : ".velo-client");
 		if (dev) {
 			copyAccountOnce(root);
+			net.veloclient.launcher.instance.TesterProfileImport.seed(Path.of(System.getProperty("user.home"), ".velo-client"), root);
 		}
 		return root;
 	}

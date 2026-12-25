@@ -1,0 +1,123 @@
+//! Compact party roster and invitation picker on the Friends page.
+
+use crate::app::app;
+use crate::screens::parts;
+use crate::widgets;
+use serde_json::Value;
+use std::rc::Rc;
+use velo_ui::prelude::*;
+
+const CAPACITY: usize = 8;
+
+struct Member {
+    uuid: String,
+    name: String,
+    online: bool,
+}
+
+fn others() -> Vec<Member> {
+    let social = &app().net.social;
+    let Some(party) = social.party() else { return Vec::new() };
+    let mine = social.my_uuid().unwrap_or_default();
+    party
+        .get("members")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|m| {
+            let uuid = m.get("uuid")?.as_str()?.to_string();
+            (!uuid.is_empty() && uuid != mine).then(|| Member {
+                name: m.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
+                online: m.get("online").and_then(Value::as_bool).unwrap_or(false),
+                uuid,
+            })
+        })
+        .collect()
+}
+
+pub fn build(ui: &mut Ui, open_party: Rc<dyn Fn(&mut Ui)>, invite: Rc<dyn Fn(&mut Ui)>) -> NodeId {
+    let app = app();
+    let places = ui.hbox(4.0, &[]);
+    ui.set_alignment(places, Pos::Center);
+    let name = widgets::label(ui, "", &["v-h3"]);
+    let room = widgets::label(ui, "", &["v-small"]);
+    let words = ui.vbox(1.0, &[name, room]);
+    ui.set_min_width(words, 0.0);
+    let party_button = parts::button_small(ui, "Party", parts::Kind::Plain, move |ui| open_party(ui));
+    let space = widgets::hspacer(ui);
+    let leave = parts::button_small(ui, "Leave", parts::Kind::Ghost, |ui| {
+        let social = crate::app::app().net.social.clone();
+        widgets::background(ui, move || social.party_leave(), |ui, error| {
+            parts::toast(ui, &error.unwrap_or_else(|| "You left the party".into()));
+        });
+    });
+    let top = ui.hbox(8.0, &[words, space, leave, party_button]);
+    ui.set_alignment(top, Pos::CenterLeft);
+    let strip = ui.vbox(10.0, &[top, places]);
+    ui.add_class(strip, "pg-party");
+    let nodes = Rc::new((places, name, room, leave));
+    let n = nodes.clone();
+    let i = invite.clone();
+    app.watch_party(strip, Rc::new(move |ui| fill(ui, &n, &i)));
+    fill(ui, &nodes, &invite);
+    strip
+}
+
+fn fill(ui: &mut Ui, nodes: &Rc<(NodeId, NodeId, NodeId, NodeId)>, invite: &Rc<dyn Fn(&mut Ui)>) {
+    let (places, name, room, leave) = **nodes;
+    if !ui.exists(places) {
+        return;
+    }
+    ui.set_shown(leave, app().net.social.party().is_some());
+    let others = others();
+    let count = others.len() + 1;
+    let pending = app().net.social.party().and_then(|p| p.get("invited")?.as_array().map(Vec::len)).unwrap_or(0);
+    let remaining = CAPACITY.saturating_sub(count + pending);
+    let mut kids = vec![me(ui)];
+    for m in others.iter().take(3) {
+        kids.push(member(ui, m));
+    }
+    if remaining > 0 {
+        kids.push(gap(ui, invite.clone()));
+    }
+    ui.rebuild(places, &kids);
+    ui.set_text(name, &if count > 1 { format!("Party of {count}") } else { "Just you".to_string() });
+    ui.set_text(room, &if pending > 0 { format!("{pending} invited") } else if remaining == 0 { "Party full".into() } else { format!("{remaining} open spots") });
+}
+
+fn column(ui: &mut Ui, body: NodeId, caption: &str) -> NodeId {
+    let caption = widgets::label(ui, caption, &["v-small"]);
+    ui.set_min_width(caption, 0.0);
+    let col = ui.vbox(6.0, &[body, caption]);
+    ui.set_alignment(col, Pos::TopCenter);
+    ui.set_pref_width(col, 80.0);
+    ui.set_min_width(col, 0.0);
+    ui.set_hgrow(col, Priority::Always);
+    col
+}
+
+fn me(ui: &mut Ui) -> NodeId {
+    let (uuid, name) = app().session().map(|s| (s.uuid, s.username)).unwrap_or_default();
+    let head = widgets::head(ui, &uuid, &name, 44.0);
+    column(ui, head, "You")
+}
+
+fn member(ui: &mut Ui, m: &Member) -> NodeId {
+    let head = widgets::head(ui, &m.uuid, &m.name, 44.0);
+    let col = column(ui, head, &m.name);
+    ui.set_opacity(col, if m.online { 1.0 } else { 0.55 });
+    widgets::tooltip(ui, col, &format!("{}{}", m.name, if m.online { "" } else { " (offline)" }));
+    col
+}
+
+/// An empty place: a plus; a click opens the party with the friends list already down.
+fn gap(ui: &mut Ui, invite: Rc<dyn Fn(&mut Ui)>) -> NodeId {
+    let plus = icons::icon(ui, "plus", 16.0, Rgba::web("#a59ea3"));
+    let figure = ui.stack(&[plus]);
+    ui.add_class(figure, "pg-gap");
+    widgets::fixed(ui, figure, 44.0, 44.0);
+    let col = column(ui, figure, "Invite");
+    ui.set_cursor(col, Cursor::Hand);
+    ui.on_mouse_clicked(col, move |ui, _| invite(ui));
+    col
+}

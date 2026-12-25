@@ -1,0 +1,24 @@
+{
+	"id": "frog",
+	"name": "Puddle the Frog",
+	"kind": "walk",
+	"gait": "hop",
+	"scale": 0.62,
+	"leg": 1,
+	"hop": 4.2,
+	"hops": 2,
+	"nod": 8,
+	"accent": "#7ddc4a",
+	"follow": [
+		15,
+		0,
+		-16
+	],
+	"perch": [
+		6.6,
+		24,
+		-0.4
+	],
+	"price": 1900,
+	"description": "A wide-mouthed block frog with eyes on top of its head. Leaps after you in big hops and sits on your shoulder like a paperweight."
+}

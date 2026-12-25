@@ -56,8 +56,8 @@ public final class TotemCounterModule extends AbstractModule implements HudModul
 		}
 		String label = String.valueOf(count);
 		int textWidth = net.veloclient.velo.client.hud.HudLook.measure(label);
-		if (showBackground) {
-			VeloDraw.fillRounded(context, x, y, width(), 22, 6, 0x90101014);
+		if (showBackground || net.veloclient.velo.client.hud.HudLook.hasBackground()) {
+			net.veloclient.velo.client.hud.HudLook.box(context, x, y, width(), 22, 6);
 		}
 		if (totem == null) {
 			totem = new ItemStack(Items.TOTEM_OF_UNDYING);

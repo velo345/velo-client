@@ -219,37 +219,6 @@ public final class TitleScreenTheme {
 	private static final int LOGO_SOURCE_SIZE = 500;
 	/** The Velo brand red, sampled straight from logo.png - the "VELO CLIENT" wordmark always uses this, never the active theme's accent color, so it stays recognizable as the Velo brand regardless of what theme is selected. */
 	private static final int LOGO_RED = 0xFFF24759;
-	/*
-	 * The panorama is a path-traced 360-degree central-cylindrical render (tools/panorama), so
-	 * panning it sideways is distortion-free and its two ends meet seamlessly. Four textures:
-	 * the scene itself, the theme-glow layer (white light from the crystals/portal/lanterns,
-	 * added on top in the theme accent color), and the looping duel as frame atlases of the
-	 * same two layers. Glow layers are soft light, so they are stored at half resolution and
-	 * scaled back up by the linear filter. Glow textures have alpha 1/255 - vanilla's GUI shader discards alpha 0 -
-	 * so the premultiplied pipeline adds them almost exactly additively.
-	 */
-	private static final Identifier PANO_BASE = Identifier.of("velo-client", "textures/gui/title/pano_base.png");
-	private static final Identifier PANO_GLOW = Identifier.of("velo-client", "textures/gui/title/pano_glow.png");
-	private static final Identifier DUEL_BASE = Identifier.of("velo-client", "textures/gui/title/pano_duel.png");
-	private static final Identifier DUEL_GLOW = Identifier.of("velo-client", "textures/gui/title/pano_duel_glow.png");
-	private static final int PANO_W = 6144;
-	private static final int PANO_H = 1152;
-	/** Where the duel's animated crop sits in the panorama, and its frame atlas layout. */
-	// "Drift" (2026-11-25, tools/panorama/panorama_space.py): the animated crop is the floating astronaut
-	// 2026-11-25: 48 frames of a slow 360 degree roll, 704 x 704 crop, atlas at half resolution (glow at a quarter)
-	private static final int DUEL_X = 2720;
-	private static final int DUEL_Y = 173;
-	private static final int DUEL_FRAME_W = 704;
-	private static final int DUEL_FRAME_H = 704;
-	private static final int DUEL_COLUMNS = 8;
-	private static final int DUEL_FRAMES = 120;   // 2026-11-26: a calm 12 s zero-g drift (was a 48-frame roll)
-	private static final int DUEL_ATLAS_DIV = 2;
-	private static final float DUEL_FPS = 10f;   // 120 frames = one 12 s loop; neighbouring frames are cross-faded
-	/** Panorama pixels scrolled per second - one full turn takes about four minutes. */
-	private static final double PAN_PIXELS_PER_SECOND = 25.0;
-	private static final int EMBERS = 34;
-	/** First panorama draw - the pan starts on the duel instead of wherever the clock happens to be. */
-	private static long panoramaStart;
 	/** Vanilla's own main-menu button width (its {@code ButtonWidget.DEFAULT_WIDTH}) - matched instead of stretching toward the screen edges, which is what made buttons look oversized at high/Auto GUI Scale (a small scaled screen has little margin, so "screenWidth - 40" was nearly the full width). */
 	private static final int BUTTON_WIDTH = 200;
 	private static final int BUTTON_HEIGHT = 20;
@@ -406,7 +375,7 @@ public final class TitleScreenTheme {
 	 * twice (at 0 and one width further) which covers every wrap position. Time is measured
 	 * with {@code nanoTime} deltas as doubles - a float of epoch millis loses all precision.
 	 */
-	private static boolean panoramaFailed;
+	private static boolean backgroundFailed;
 
 	/**
 	 * Draws Velo's background; false (and vanilla's panorama for the rest of the session) when that failed - a driver or
@@ -416,13 +385,14 @@ public final class TitleScreenTheme {
 	private static final LookPicture TITLE_PICTURE = new LookPicture("title");
 
 	public static boolean tryDrawPanorama(DrawContext context, int screenWidth, int screenHeight) {
-		if (panoramaFailed) {
+		if (backgroundFailed) {
 			return false;
 		}
 		ScreenLook.Title look = ScreenLook.title();
 		if (look.background.equals("vanilla")) {
 			return false;
 		}
+		lobbyShown = false;
 		try {
 			if (look.background.equals("image")) {
 				context.fill(0, 0, screenWidth, screenHeight, 0xFF0B0B10);
@@ -432,62 +402,70 @@ public final class TitleScreenTheme {
 				}
 			} else {
 				TITLE_PICTURE.release();
+				// the place you last played, in 3D (Settings > Title place); the panorama while there is none yet
+				net.veloclient.velo.client.lobby.Lobby.open();
+				// you stand inside the place with everything you wear; where the game can't draw that, the place paints your skin
+				net.veloclient.velo.client.lobby.Lobby.figureOutside(net.veloclient.velo.client.gui.widget.EntityPreviewWidget.STANDING);
+				if (!glassTitle()) {
+					net.veloclient.velo.client.lobby.Lobby.rest();
+				}
+				//? if <26.1 {
+				net.veloclient.velo.client.lobby.Lobby.leave(net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.minecraft.client.gui.screen.multiplayer.ConnectScreen);
+				//?} else {
+				/*net.veloclient.velo.client.lobby.Lobby.leave(net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.minecraft.client.gui.screens.ConnectScreen);
+				*///?}
+				if (net.veloclient.velo.client.lobby.Lobby.ready()) {
+					// the menu stands on the right: the place moves over to the left
+					net.veloclient.velo.client.lobby.Lobby.focus(glassTitle() ? 0.6f : 0.42f);
+					if (net.veloclient.velo.client.lobby.Lobby.draw(context, screenWidth, screenHeight)) {
+						lobbyShown = true;
+						drawShade(context, screenWidth, screenHeight, look);
+						if (net.veloclient.velo.client.gui.widget.EntityPreviewWidget.STANDING) {
+							TitleFigure.draw(context, screenWidth, screenHeight, Math.round(screenHeight * 0.6f), -1, -1, 1f);
+						}
+						return true;
+					}
+				}
+				if (net.veloclient.velo.client.lobby.Lobby.loading()) {
+					context.fill(0, 0, screenWidth, screenHeight, 0xFF000000); // the place fades in from black
+					return true;
+				}
 			}
 			drawPanorama(context, screenWidth, screenHeight);
 			return true;
 		} catch (RuntimeException | LinkageError e) {
-			panoramaFailed = true;
+			backgroundFailed = true;
 			org.slf4j.LoggerFactory.getLogger("velo-client").error("Velo title background failed - using Minecraft's for this session", e);
 			return false;
 		}
 	}
 
+	/** The title screen itself in the Glass look: its menu is on the left (other screens keep the usual picture). */
+	private static boolean glassTitle() {
+		//? if <26.1 {
+		boolean title = net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.minecraft.client.gui.screen.TitleScreen;
+		//?} else {
+		/*boolean title = net.veloclient.velo.client.util.ClientCompat.currentScreen() instanceof net.minecraft.client.gui.screens.TitleScreen;
+		*///?}
+		return title;
+	}
+
+	private static boolean lobbyShown;
+
+	/** The 3D lobby (with its own you in it) was drawn this frame. */
+	static boolean lobbyShown() {
+		return lobbyShown;
+	}
+
+	/** A still picture of Velo's own place: when the 3D one is switched off or can't be shown here. */
+	private static final Identifier STILL = Identifier.of("velo-client", "textures/gui/title_place.png");
+	private static final int STILL_W = 1280, STILL_H = 720;
+
 	public static void drawPanorama(DrawContext context, int screenWidth, int screenHeight) {
-		Theme theme = ThemeManager.active();
-		long now = System.nanoTime();
-		if (panoramaStart == 0) {
-			panoramaStart = now;
-		}
-		double seconds = (now - panoramaStart) / 1_000_000_000.0;
-
-		float scale = Math.max(screenHeight / (float) PANO_H, screenWidth / (float) PANO_W);
-		float viewWidth = screenWidth / scale;
-		float viewTop = (PANO_H - screenHeight / scale) / 2f;
-		// Opens with the duel on the right, clear of the button column, then lets it drift across.
-		double offset = (DUEL_X + DUEL_FRAME_W / 2.0 - viewWidth * 0.8 + seconds * PAN_PIXELS_PER_SECOND) % PANO_W;
-		if (offset < 0) {
-			offset += PANO_W;
-		}
-
-		float framePos = (float) ((seconds * DUEL_FPS) % DUEL_FRAMES);
-		int frame = (int) framePos;
-		int nextFrame = (frame + 1) % DUEL_FRAMES;
-		float blend = framePos - frame;
-		int accent = theme.accentStart() | 0xFF000000;
-
-		context.getMatrices().pushMatrix();
-		context.getMatrices().scale(scale, scale);
-		context.getMatrices().translate((float) -offset, -viewTop);
-		for (int copy = 0; copy < 2; copy++) {
-			int x = copy * PANO_W;
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, PANO_BASE, x, 0, 0f, 0f, PANO_W, PANO_H,
-					PANO_W, PANO_H, PANO_W, PANO_H, 0xFFFFFFFF);
-			// Duel frames carry a feathered alpha edge, so they melt into the static render.
-			drawDuelFrame(context, RenderPipelines.GUI_TEXTURED, DUEL_BASE, x, frame, 0xFFFFFFFF);
-			drawDuelFrame(context, RenderPipelines.GUI_TEXTURED, DUEL_BASE, x, nextFrame,
-					(Math.round(blend * 255) << 24) | 0xFFFFFF);
-			context.drawTexture(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, PANO_GLOW, x, 0, 0f, 0f, PANO_W, PANO_H,
-					PANO_W / 2, PANO_H / 2, PANO_W / 2, PANO_H / 2, accent);
-			drawDuelFrame(context, RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, DUEL_GLOW, x, frame, scaleRgb(accent, 1f - blend));
-			drawDuelFrame(context, RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, DUEL_GLOW, x, nextFrame, scaleRgb(accent, blend));
-		}
-		context.getMatrices().popMatrix();
-
-		drawEmbers(context, screenWidth, screenHeight, seconds, scale, accent);
-
-		// A light grade toward the theme background, edge fades, and a soft scrim behind the
-		// logo + button column so the wordmark never sits on bright sky unprotected.
-		context.fill(0, 0, screenWidth, screenHeight, (theme.background() & 0x00FFFFFF) | 0x1E000000);
+		float scale = Math.max(screenWidth / (float) STILL_W, screenHeight / (float) STILL_H);
+		int w = Math.round(STILL_W * scale), h = Math.round(STILL_H * scale);
+		context.drawTexture(RenderPipelines.GUI_TEXTURED, STILL, (screenWidth - w) / 2, (screenHeight - h) / 2, 0f, 0f, w, h,
+				STILL_W, STILL_H, STILL_W, STILL_H, 0xFFFFFFFF);
 		drawShade(context, screenWidth, screenHeight, ScreenLook.title());
 	}
 
@@ -496,94 +474,26 @@ public final class TitleScreenTheme {
 	 * as chosen (100 = Velo's default).
 	 */
 	private static void drawShade(DrawContext context, int screenWidth, int screenHeight, ScreenLook.Title look) {
-		Theme theme = ThemeManager.active();
-		context.fillGradient(0, 0, screenWidth, 48, 0x55000000, 0x00000000);
-		context.fillGradient(0, screenHeight - 120, screenWidth, screenHeight, 0x00000000, 0xAA000000);
+		//? if >=26.2 {
+		/*if (net.veloclient.velo.client.devtools.TitleShots.BARE) {
+			return;
+		}
+		*///?}
 		if (look.dim > 0) {
 			context.fill(0, 0, screenWidth, screenHeight, Math.round(look.dim * 2.4f) << 24);
 		}
-		int dark = theme.background() & 0x00FFFFFF;
-		int a = Math.round(0xD8 * look.scrim / 100f);
-		if (a <= 0) {
-			return;
+		int a = Math.round(0x80 * look.scrim / 100f);
+		// the Glass title has its menu on the left and draws its own fade there
+		if (a > 0 && !glassTitle()) {
+			int dark = Math.min(255, a * 13 / 8) << 24;
+			MenuKit.hGradient(context, Math.round(screenWidth * 0.45f), 0, Math.round(screenWidth * 0.82f) - Math.round(screenWidth * 0.45f), screenHeight, 0x00000000, dark);
+			context.fill(Math.round(screenWidth * 0.82f), 0, screenWidth, screenHeight, dark);
 		}
-		int solidA = dark | (a << 24);
-		// the Play Deck is centred: a soft band down the middle instead of the left column's fade
-		switch (TitleMenu.deck(look) ? "center" : look.align) {
-			case "right" -> {
-				int solid = Math.round(screenWidth * 0.22f);
-				context.fill(screenWidth - solid, 0, screenWidth, screenHeight, solidA);
-				int fade = Math.round(screenWidth * 0.36f);
-				MenuKit.hGradient(context, screenWidth - solid - fade, 0, fade, screenHeight, dark, solidA);
-			}
-			case "center" -> {
-				// a soft band down the middle
-				int band = Math.round(screenWidth * 0.18f);
-				int fade = Math.round(screenWidth * 0.16f);
-				int cx = screenWidth / 2;
-				int mid = dark | (Math.round(a * 0.8f) << 24);
-				context.fill(cx - band, 0, cx + band, screenHeight, mid);
-				MenuKit.hGradient(context, cx - band - fade, 0, fade, screenHeight, dark, mid);
-				MenuKit.hGradient(context, cx + band, 0, fade, screenHeight, mid, dark);
-			}
-			default -> {
-				// The menu column lives on the left (TitleMenu): the scene fades to the theme's dark there.
-				int solid = Math.round(screenWidth * 0.22f);
-				context.fill(0, 0, solid, screenHeight, solidA);
-				MenuKit.hGradient(context, solid, 0, Math.round(screenWidth * 0.36f), screenHeight, solidA, dark);
-			}
-		}
-	}
-
-	private static void drawDuelFrame(DrawContext context, com.mojang.blaze3d.pipeline.RenderPipeline pipeline, Identifier texture,
-			int copyX, int frame, int color) {
-		// nothing to add: a fully transparent base frame, or a black (zero-brightness) glow frame
-		boolean additive = pipeline != RenderPipelines.GUI_TEXTURED;
-		if (additive ? (color & 0xFFFFFF) == 0 : (color >>> 24) == 0) {
-			return;
-		}
-		int div = additive ? DUEL_ATLAS_DIV * 2 : DUEL_ATLAS_DIV; // the atlas is half resolution, its glow a quarter
-		int frameW = DUEL_FRAME_W / div;
-		int frameH = DUEL_FRAME_H / div;
-		float u = (frame % DUEL_COLUMNS) * frameW;
-		float v = (frame / DUEL_COLUMNS) * frameH;
-		context.drawTexture(pipeline, texture, copyX + DUEL_X, DUEL_Y, u, v, DUEL_FRAME_W, DUEL_FRAME_H,
-				frameW, frameH, frameW * DUEL_COLUMNS, frameH * (DUEL_FRAMES / DUEL_COLUMNS), color);
-	}
-
-	/** Multiplies an opaque color's RGB by {@code factor} - for additive layers, that's their brightness. */
-	private static int scaleRgb(int argb, float factor) {
-		int r = Math.round(((argb >> 16) & 0xFF) * factor);
-		int g = Math.round(((argb >> 8) & 0xFF) * factor);
-		int b = Math.round((argb & 0xFF) * factor);
-		return 0xFF000000 | (r << 16) | (g << 8) | b;
-	}
-
-	/** Theme-colored star dust drifting sideways through space, a little faster than the pan (parallax), twinkling. */
-	private static void drawEmbers(DrawContext context, int screenWidth, int screenHeight, double seconds, float scale, int accent) {
-		int span = screenWidth + 60;
-		int core = VeloAnim.lerpArgb(accent, 0xFFFFFFFF, 0.45f);
-		for (int i = 0; i < EMBERS; i++) {
-			double r1 = hash(i * 3 + 1), r2 = hash(i * 3 + 2), r3 = hash(i * 3 + 3);
-			double drift = seconds * PAN_PIXELS_PER_SECOND * scale * (1.25 + 0.5 * r3);
-			float x = (float) (((r3 * span - drift) % span + span) % span) - 30;
-			// weightless: a slow sway up and down instead of rising like sparks
-			float y = (float) (screenHeight * (0.06 + 0.88 * r1)) + (float) Math.sin(seconds * (0.25 + 0.2 * r2) + i) * 8f;
-			float fade = (float) (0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(seconds * (0.6 + r2) + i * 1.7), 2));
-			float size = 0.6f + (float) r2 * 0.9f;
-			VeloDraw.fillCircle(context, x, y, size * 3.2f, VeloUi.withAlpha(accent, Math.round(0x2A * fade)));
-			VeloDraw.fillCircle(context, x, y, size, VeloUi.withAlpha(core, Math.round(0xC8 * fade)));
-		}
-	}
-
-	private static double hash(int n) {
-		double s = Math.sin(n * 12.9898) * 43758.5453;
-		return s - Math.floor(s);
 	}
 
 	/**
 	 * A modern "frosted glass" pill with a HUD-style futuristic treatment: a
-	 * soft drop shadow for depth, the theme's translucent surface fill, a
+	 * the theme's translucent surface fill, a
 	 * bright top hairline (the edge real glass catches light on) inset by
 	 * the corner radius so it never overhangs the rounded corners, detached
 	 * corner brackets (a targeting-reticle look, common in sci-fi UIs) that
@@ -628,12 +538,10 @@ public final class TitleScreenTheme {
 		boolean glow = hovered && active;
 		float hover = hoverProgress(x, y, glow);
 
-		VeloDraw.shadow(context, x, y, w, h, radius, 8, 1, VeloUi.withAlpha(0xFF000000, 0x38 + Math.round(0x20 * hover)));
 		int base = solidify(theme.surfaceWithOpacity(), MIN_BUTTON_ALPHA);
 		int top = VeloAnim.lerpArgb(VeloAnim.lerpArgb(base, 0xFFFFFFFF, 0.07f),
 				VeloAnim.lerpArgb(base, theme.accentStart() | 0xFF000000, 0.28f), hover);
-		int bottom = VeloAnim.lerpArgb(base, VeloAnim.lerpArgb(base, theme.accentStart() | 0xFF000000, 0.12f), hover);
-		VeloDraw.fillRoundedGradient(context, x, y, w, h, radius, top, bottom);
+		VeloDraw.fillRounded(context, x, y, w, h, radius, top);
 		if (hover > 0.01f) {
 			drawSpotlight(context, x + 1, y + 1, w - 2, h - 2, mouseX, mouseY, h * 3,
 					theme.accentStart() & 0xFFFFFF);

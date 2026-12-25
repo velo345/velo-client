@@ -154,7 +154,7 @@ public final class CustomLinesModule extends AbstractModule implements HudModule
 		}
 		int w = width();
 		if (showBackground) {
-			VeloDraw.fillRounded(context, x, y, w, height(), 5, 0x90101014);
+			net.veloclient.velo.client.hud.HudLook.box(context, x, y, w, height(), 5);
 		}
 		String a = align.equals("Auto") ? (position.xFraction() > 0.66f ? "Right" : position.xFraction() > 0.34f ? "Center" : "Left") : align;
 		for (int i = 0; i < built.size(); i++) {

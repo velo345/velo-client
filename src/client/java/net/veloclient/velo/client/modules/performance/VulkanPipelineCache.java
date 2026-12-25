@@ -47,6 +47,8 @@ public final class VulkanPipelineCache {
 	private static volatile VkDevice device;
 	private static volatile long cache;
 	private static volatile boolean dirty;
+	// size of the cache data last written by this session; -1 before the first save
+	private static volatile int savedLength = -1;
 	private static ScheduledFuture<?> pendingSave;
 	// VkPipelineCache is internally synchronized, so pipelines compile in parallel (read lock) - this used to be one
 	// global lock around vkCreateGraphicsPipelines, which put every pipeline compile, from every compile thread, in
@@ -56,11 +58,12 @@ public final class VulkanPipelineCache {
 	private VulkanPipelineCache() {
 	}
 
-	// Replaces vanilla's {@code vkCreateGraphicsPipelines(device, 0L, ...)} - same call, plus our cache.
+	// Replaces vanilla's {@code vkCreateGraphicsPipelines(device, 0L, ...)} - same call, plus our cache. {@code create} is the
+	// wrapped vanilla call (VulkanPipelineCacheMixin), so another mod wrapping it still runs.
 	public static int createGraphicsPipelines(VkDevice vkDevice, long ignoredCache, VkGraphicsPipelineCreateInfo.Buffer info,
-			VkAllocationCallbacks allocator, LongBuffer pipelines) {
+			VkAllocationCallbacks allocator, LongBuffer pipelines, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Integer> create) {
 		if (!ShaderCache.enabled) {
-			return VK12.vkCreateGraphicsPipelines(vkDevice, 0L, info, allocator, pipelines);
+			return create.call(vkDevice, 0L, info, allocator, pipelines);
 		}
 		if (device != vkDevice || cache == 0L) {
 			LOCK.writeLock().lock();
@@ -76,7 +79,7 @@ public final class VulkanPipelineCache {
 		LOCK.readLock().lock();
 		try {
 			handle = device == vkDevice ? cache : 0L;
-			result = VK12.vkCreateGraphicsPipelines(vkDevice, handle, info, allocator, pipelines);
+			result = create.call(vkDevice, handle, info, allocator, pipelines);
 		} finally {
 			LOCK.readLock().unlock();
 		}
@@ -188,20 +191,26 @@ public final class VulkanPipelineCache {
 				return;
 			}
 			int length = (int) Math.min(Integer.MAX_VALUE - 64, size.get(0));
+			// Every pipeline compile marks the cache dirty, also one the cache already knew. The data only ever grows with
+			// something new, so the same size means the same file: writing ~29 MB again was for nothing.
+			if (length == savedLength) {
+				return;
+			}
 			ByteBuffer data = MemoryUtil.memAlloc(length);
 			try {
 				size.put(0, length);
 				if (VK10.vkGetPipelineCacheData(device, cache, size, data) != VK10.VK_SUCCESS) {
 					return;
 				}
-				byte[] payload = new byte[(int) size.get(0)];
-				data.get(0, payload);
+				int written = (int) size.get(0);
+				byte[] file = new byte[16 + written];
+				data.get(0, file, 16, written);
 				CRC32 crc = new CRC32();
-				crc.update(payload);
-				ByteBuffer out = ByteBuffer.allocate(16 + payload.length);
-				out.putInt(MAGIC).putInt(payload.length).putLong(crc.getValue()).put(payload);
-				ShaderCache.writeAtomically(ShaderCache.pipelineCacheFile(), out.array());
-				VeloClient.LOGGER.info("Velo shader cache: saved {} KB of Vulkan pipeline cache. {}", payload.length / 1024, ShaderCache.summary());
+				crc.update(file, 16, written);
+				ByteBuffer.wrap(file).putInt(MAGIC).putInt(written).putLong(crc.getValue());
+				ShaderCache.writeAtomically(ShaderCache.pipelineCacheFile(), file);
+				savedLength = length;
+				VeloClient.LOGGER.info("Velo shader cache: saved {} KB of Vulkan pipeline cache. {}", written / 1024, ShaderCache.summary());
 			} finally {
 				MemoryUtil.memFree(data);
 			}

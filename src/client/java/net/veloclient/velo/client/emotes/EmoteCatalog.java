@@ -144,6 +144,8 @@ public final class EmoteCatalog {
 
 	/** Puts an emote in a slot (null clears it); an emote already elsewhere on the wheel moves here. */
 	public static synchronized void setSlot(int index, String id) {
+		// the launcher may have changed this file since the last check: start from its version, not a stale copy
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-emotes.json");
 		String[] s = slots();
 		if (id != null) {
 			for (int i = 0; i < s.length; i++) {
@@ -154,6 +156,9 @@ public final class EmoteCatalog {
 		}
 		s[index] = id;
 		save();
+		if (id != null) {
+			net.veloclient.velo.client.cosmetics.LockerVisibility.show("emotes");   // on the wheel means usable: Emotes on
+		}
 	}
 
 	/** Which slot holds this emote, or -1. */
@@ -172,6 +177,11 @@ public final class EmoteCatalog {
 		if (!StoreClient.walletLoaded()) {
 			return;
 		}
+		if (KNOWN.containsAll(owned())) {
+			return;
+		}
+		// about to save: start from the launcher's wheel if it changed it since the last check
+		net.veloclient.velo.client.cosmetics.LockerFileSync.pull("cosmetics-emotes.json");
 		String[] s = slots();
 		boolean changed = false;
 		for (String id : owned()) {

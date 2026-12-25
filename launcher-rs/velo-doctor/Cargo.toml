@@ -1,0 +1,17 @@
+[package]
+name = "velo-doctor"
+version = "0.1.0"
+edition = "2021"
+description = "Velo Doctor: finds, explains and fixes crashes, with the same findings as the Java launcher"
+
+[dependencies]
+velo-core = { path = "../velo-core" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+indexmap = { version = "2", features = ["serde"] }
+regex = "1"
+fancy-regex = "0.16"
+sha1 = "0.10"
+zip = { version = "4", default-features = false, features = ["deflate"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }

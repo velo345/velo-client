@@ -4,6 +4,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.veloclient.velo.client.gui.title.LookPicture;
 import net.veloclient.velo.client.gui.title.MenuKit;
 import net.veloclient.velo.client.gui.title.ScreenLook;
+import net.veloclient.velo.client.gui.title.TitleKit;
 import net.veloclient.velo.client.gui.title.TitleScreenTheme;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
 
@@ -17,15 +18,17 @@ import net.veloclient.velo.client.gui.widget.VeloDraw;
 public final class ListLook {
 
 	private static final LookPicture PICTURE = new LookPicture("lists");
-	private static final float CARD_TIME = 0.34f;
-	private static final float STAGGER = 0.045f;
+	private static final float CARD_TIME = 0.26f;
+	private static final float STAGGER = 0.04f;
+	/** Cards follow the heading. */
+	private static final float LEAD = 0.07f;
 
 	private ListLook() {
 	}
 
 	public static int accent() {
 		int custom = ScreenLook.lists().accent;
-		return custom >= 0 ? 0xFF000000 | custom : MenuKit.accent();
+		return custom >= 0 ? 0xFF000000 | custom : SceneColumn.available() ? TitleKit.accent() : MenuKit.accent();
 	}
 
 	/** The background over the whole screen (behind everything): the player's picture and / or darkening. */
@@ -49,7 +52,7 @@ public final class ListLook {
 		if ("none".equals(ScreenLook.lists().enter)) {
 			return 1f;
 		}
-		float t = (seconds(openedAt) - Math.min(index, 10) * STAGGER) / CARD_TIME;
+		float t = (seconds(openedAt) - LEAD - Math.min(index, 10) * STAGGER) / CARD_TIME;
 		return ease(Math.max(0f, Math.min(1f, t)));
 	}
 
@@ -74,6 +77,16 @@ public final class ListLook {
 	/** A card in the chosen style. */
 	public static void card(DrawContext context, int x, int y, int w, int h, boolean hovered, boolean selected) {
 		ScreenLook.Lists look = ScreenLook.lists();
+		if (SceneColumn.available() && "glass".equals(look.cards) && look.clear == 0) {
+			// the title screen's own sheet, dense enough to read over you; pointing at one only lifts it a little
+			float r = TitleKit.radius();
+			TitleKit.sheet(context, x, y, w, h, r, 0xC011131A);
+			if (hovered || selected) {
+				VeloDraw.fillRounded(context, x, y, w, h, r, selected ? 0x14FFFFFF : 0x0EFFFFFF);
+				VeloDraw.strokeRounded(context, x, y, w, h, r, 1f, selected ? (accent() & 0x00FFFFFF) | 0x8C000000 : 0x38FFFFFF);
+			}
+			return;
+		}
 		int r = look.radius;
 		int alpha = Math.round((1f - look.clear / 100f) * 255);
 		switch (look.cards) {

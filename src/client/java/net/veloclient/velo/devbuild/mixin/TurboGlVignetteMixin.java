@@ -1,7 +1,7 @@
 package net.veloclient.velo.devbuild.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=1.21.2 && <26.2 {
+//? if >=1.21.5 && <26.2 {
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.veloclient.velo.client.modules.performance.PerformanceBoostModule;
@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * dst * (1 - texture * color); in daylight its color fades to black and the quad multiplies every pixel by one - a
  * full-screen pass for nothing. A pure black color (no world-border tint) skips the draw; at night it draws as always.
  */
-//? if >=1.21.2 && <26.1 {
+//? if >=1.21.5 && <26.1 {
 @Mixin(net.minecraft.client.gui.hud.InGameHud.class)
 public abstract class TurboGlVignetteMixin {
 

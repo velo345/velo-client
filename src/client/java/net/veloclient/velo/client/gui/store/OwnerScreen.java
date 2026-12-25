@@ -978,9 +978,8 @@ public final class OwnerScreen extends VeloWindow {
 	private void cycle(DrawContext context, int x, int y, int w, String value, int mouseX, int mouseY, Consumer<Integer> step) {
 		boolean hover = MenuKit.inside(mouseX, mouseY, x, y, w, 14);
 		VeloDraw.fillRounded(context, x, y, w, 14, 4, hover ? 0x1AFFFFFF : 0x0FFFFFFF);
-		VeloDraw.strokeRounded(context, x, y, w, 14, 4, 0x17FFFFFF);
-		MenuKit.text(context, this.textRenderer, MenuKit.uiBold("‹"), x + 5, y + 3, MenuKit.TEXT_2);
-		MenuKit.text(context, this.textRenderer, MenuKit.uiBold("›"), x + w - 9, y + 3, MenuKit.TEXT_2);
+		VeloUi.chevron(context, x + 7, y + 7, false, hover && mouseX < x + w / 2);
+		VeloUi.chevron(context, x + w - 7, y + 7, true, hover && mouseX >= x + w / 2);
 		Text text = MenuKit.fit(this.textRenderer, MenuKit.ui(value), w - 28);
 		MenuKit.text(context, this.textRenderer, text, x + (w - this.textRenderer.getWidth(text)) / 2, y + 3, MenuKit.TEXT);
 		hits.add(new VeloUi.Hit(x, y, w / 2, 14, () -> step.accept(-1)));

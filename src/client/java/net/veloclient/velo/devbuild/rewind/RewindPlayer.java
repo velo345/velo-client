@@ -935,7 +935,7 @@ final class RewindPlayer {
 		}
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*final class RewindPlayer {
 
 	private RewindPlayer() {
@@ -1294,7 +1294,7 @@ final class RewindPlayer {
 		} catch (Exception e) {
 			LOG.warn("Velo Rewind couldn't open {}", file, e);
 			current = null;
-			net.minecraft.client.gui.components.toasts.SystemToast.add(mc.gui.toastManager(),
+			net.minecraft.client.gui.components.toasts.SystemToast.add(RewindCompat.toasts(mc),
 					net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
 					net.minecraft.network.chat.Component.literal("Velo Rewind"), net.minecraft.network.chat.Component.literal("Couldn't open: " + e.getMessage()));
 		}
@@ -1327,7 +1327,7 @@ final class RewindPlayer {
 				}, new TransferState(java.util.Map.of(), java.util.Map.of(), false));
 		connection.initiateServerboundPlayConnection("velo-rewind", 0, login);
 		setPending(mc, connection);
-		deliver(new ClientboundLoginFinishedPacket(mc.getGameProfile(), UUID.randomUUID()));
+		deliver(RewindCompat.loginFinished(mc.getGameProfile()));
 		try (RewindReader.Frames config = reader.open("config-" + segments.get(index)[0] + ".bin")) {
 			for (RewindReader.Frame f; (f = config.next()) != null; ) {
 				if (f.type() == RewindWriter.F_PACKET) {
@@ -1445,7 +1445,7 @@ final class RewindPlayer {
 		testTicks++;
 		if (testTicks == 60 && mc.level == null) {
 			mc.options.pauseOnLostFocus = false; // the hidden test window never has focus
-			open(Path.of(PLAY_TEST), mc.gui.screen());
+			open(Path.of(PLAY_TEST), RewindCompat.screen(mc));
 		}
 		RewindPlayer p = current;
 		if (p == null || mc.player == null) {
@@ -1453,7 +1453,7 @@ final class RewindPlayer {
 		}
 		if (testTicks == 150) {
 			// a camera move, a whole-clip time of day and some rain
-			var cam = mc.gameRenderer.mainCamera();
+			var cam = RewindCompat.camera(mc);
 			RewindEdits.Clip c = p.edits.clip();
 			c.tracks.clear();
 			put(c, "cam_x", 0, cam.position().x);
@@ -1526,7 +1526,7 @@ final class RewindPlayer {
 	}
 
 	private static void shot(Minecraft mc, String name) {
-		net.minecraft.client.Screenshot.grab(mc.gameDirectory, name, mc.gameRenderer.mainRenderTarget(), 1, msg -> LOG.info("Velo Rewind test shot {}", name));
+		net.minecraft.client.Screenshot.grab(mc.gameDirectory, name, RewindCompat.renderTarget(mc), 1, msg -> LOG.info("Velo Rewind test shot {}", name));
 	}
 
 	// ---- per game tick ----
@@ -1546,7 +1546,7 @@ final class RewindPlayer {
 			// never got into its world: back to the library with a message instead of a black screen
 			LOG.warn("Velo Rewind: {} didn't load in 60 s", p.file.getFileName());
 			exit();
-			net.minecraft.client.gui.components.toasts.SystemToast.add(mc.gui.toastManager(),
+			net.minecraft.client.gui.components.toasts.SystemToast.add(RewindCompat.toasts(mc),
 					net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
 					net.minecraft.network.chat.Component.literal("Velo Rewind"), net.minecraft.network.chat.Component.literal("The replay didn't load"));
 			return;
@@ -1693,7 +1693,7 @@ final class RewindPlayer {
 		Vec3 eye = mc.player != null ? mc.player.position() : null;
 		float yRot = mc.player != null ? mc.player.getYRot() : 0;
 		float xRot = mc.player != null ? mc.player.getXRot() : 0;
-		Screen screen = mc.gui.screen();
+		Screen screen = RewindCompat.screen(mc);
 		// leave the old world properly (a short "Velo Rewind" screen in between), then join the segment again
 		EmbeddedChannel oldChannel = channel;
 		connection = null;
@@ -1816,8 +1816,7 @@ final class RewindPlayer {
 			markDirty(p);
 		}
 		if (p instanceof ClientboundLoginPacket login) {
-			p = new ClientboundLoginPacket(CAMERA_ID, login.hardcore(), login.levels(), login.maxPlayers(), login.chunkRadius(), login.simulationDistance(),
-					login.reducedDebugInfo(), false, login.doLimitedCrafting(), spectator(login.commonPlayerSpawnInfo()), login.onlineMode(), false);
+			p = RewindCompat.login(login, CAMERA_ID, spectator(login.commonPlayerSpawnInfo()));
 		} else if (p instanceof ClientboundRespawnPacket respawn) {
 			p = new ClientboundRespawnPacket(spectator(respawn.commonPlayerSpawnInfo()), respawn.dataToKeep());
 		} else if (p instanceof ClientboundAddEntityPacket add && add.getId() == selfId && cameraAt == null) {

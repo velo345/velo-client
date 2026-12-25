@@ -1,0 +1,12 @@
+# Shell items: account menu entries, bell, bug button, maximized frame. VELO_GATE_SCRIPT=$PWD/scripts/shell.txt ./run.sh "01-home"
+sh0-settle wait:3000
+sh1-account class:nav-account;wait:800
+sh2-account-skins text:Skins;wait:2500
+sh3-account class:nav-account;wait:800
+sh4-account-themes text:Themes;wait:2500
+sh5-bell class:icon-button-flat;wait:800
+sh6-bell-close close;wait:300;class:coins-pill;wait:2000
+sh7-bug class:icon-button-flat#1;wait:1200
+sh8-bug-close close;wait:600
+sh9-maximize chromemax:1;wait:2500
+sh10-restore chromerestore:1;wait:2500

@@ -314,7 +314,11 @@ public final class GameLauncher {
 		// (the Windows timeout fix above) and still connects over IPv6 where a host or network has nothing else.
 		jvmArgs.add("-Djava.net.preferIPv4Addresses=true");
 		FirstRunOptions.apply(instance.id()); // first: the two below can create options.txt
-		GraphicsApi.applyPending(instance.id());
+		GraphicsApi.prepare(instance.id(), version.id());
+		if (GraphicsApi.ownRenderer(version.id()) && GraphicsApi.VULKAN.equals(GraphicsApi.effective(instance.id(), version.id()))) {
+			jvmArgs.add("-Dvelo.vulkan=true");
+			jvmArgs.add("-Dorg.lwjgl.system.stackSize=512"); // NVIDIA's extension list needs it while the device is made
+		}
 		LegacyOptions.apply(instance.id(), version, InstancePaths.modsDir(instance.id()));
 		// The Doctor explains and fixes mod problems itself - Fabric's own error window would only stand in its way.
 		jvmArgs.add("-Dfabric.noGui=true");

@@ -22,6 +22,7 @@ public class VeloButton extends ClickableWidget {
 	private float hoverProgress;
 	private boolean primary;
 	private boolean selected;
+	private boolean tab;
 	private long lastNanos;
 	private long pressedAt;
 
@@ -38,6 +39,13 @@ public class VeloButton extends ClickableWidget {
 	/** Tints the button as "currently active" (e.g. the selected sidebar category), independent of hover. */
 	public VeloButton selected(boolean selected) {
 		this.selected = selected;
+		return this;
+	}
+
+	/** One segment of a tab bar, like the Modules page's category chips: white while it is the chosen one. */
+	public VeloButton tab(boolean on) {
+		this.tab = true;
+		this.selected = on;
 		return this;
 	}
 
@@ -69,13 +77,25 @@ public class VeloButton extends ClickableWidget {
 
 		// 0.9.7 (launcher look): primary = flat accent; selected (a sidebar entry) = soft accent tint with white text;
 		// everything else = graphite with a hairline that brightens on hover.
+		if (tab) {
+			VeloUi.chip(context, x, y, w, h, getMessage().getString(), selected, hovered);
+			VeloStyle.popScale(context);
+			return;
+		}
 		boolean tinted = primary;
-		if (primary) {
-			int fill = VeloAnim.lerpArgb(VeloStyle.accent(), VeloStyle.accentHover(), hoverProgress);
+		boolean floating = net.veloclient.velo.client.gui.title.TitleKit.floating;
+		if (floating) {
+			// no window under it: the title's glass, the theme colour for the main action and the chosen one
+			boolean main = (primary || selected) && this.active;
+			VeloDraw.fillRounded(context, x, y, w, h, radius, main ? 0xE0000000 | net.veloclient.velo.client.gui.title.TitleKit.accent() & 0xFFFFFF
+					: VeloAnim.lerpArgb(net.veloclient.velo.client.gui.title.TitleKit.SHEET, 0xD0353844, hoverProgress));
+		} else if (primary) {
+			// the main action: the theme colour, flat
+			int accent = net.veloclient.velo.client.gui.title.MenuKit.accent();
+			int fill = VeloAnim.lerpArgb(accent, 0xFFFFFFFF, 0.12f * hoverProgress);
 			if (!this.active) {
 				fill = VeloAnim.lerpArgb(fill, 0xFF000000, 0.5f);
 			}
-			// launcher look: flat, no glow on hover
 			VeloDraw.fillRounded(context, x, y, w, h, radius, fill);
 		} else if (selected && glass) {
 			// glass: the selected one is a white pill with dark text (like the R-Shift tabs)
@@ -84,17 +104,17 @@ public class VeloButton extends ClickableWidget {
 		} else if (selected) {
 			VeloDraw.fillRounded(context, x, y, w, h, radius, VeloUi.withAlpha(theme.accentStart(), 0x33 + Math.round(0x14 * hoverProgress)));
 		} else {
-			int bg = glass ? VeloAnim.lerpArgb(0x16FFFFFF, 0x26FFFFFF, hoverProgress) : VeloAnim.lerpArgb(0x0DFFFFFF, 0x1AFFFFFF, hoverProgress);
+			int bg = VeloAnim.lerpArgb(0x14FFFFFF, 0x26FFFFFF, hoverProgress);
 			if (!this.active) {
 				bg = 0x08FFFFFF;
 			}
 			VeloDraw.fillRounded(context, x, y, w, h, radius, bg);
-			if (!glass) {
-				VeloDraw.strokeRounded(context, x, y, w, h, (int) radius, VeloAnim.lerpArgb(0x17FFFFFF, 0x38FFFFFF, hoverProgress));
-			}
 		}
 
-		int textColor = tinted ? (glass ? net.veloclient.velo.client.gui.glass.GlassPrefs.onAccent() : VeloStyle.onAccent()) : selected ? 0xFFFFFFFF : VeloStyle.text();
+		int textColor = primary ? net.veloclient.velo.client.gui.title.MenuKit.onAccent() : tinted ? (glass ? net.veloclient.velo.client.gui.glass.GlassPrefs.onAccent() : VeloStyle.onAccent()) : selected ? 0xFFFFFFFF : VeloStyle.text();
+		if (floating) {
+			textColor = (primary || selected) && this.active ? VeloAnim.inkOn(net.veloclient.velo.client.gui.title.TitleKit.accent()) : 0xFFFFFFFF;
+		}
 		if (!this.active) {
 			textColor = VeloStyle.textFaint();
 		}

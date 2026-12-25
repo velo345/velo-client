@@ -22,6 +22,8 @@ dependencies {
 	// Store wallets, owned items, orders and the coin ledger live in one SQLite file in the data
 	// directory - real transactions (no half-applied purchases), nothing extra to install or run.
 	implementation 'org.xerial:sqlite-jdbc:3.46.1.3'
+	// Party voice reports: staff hear the attached minute (Opus decoded with Concentus, pure Java, BSD).
+	implementation files(rootProject.file('libs/concentus-1.0.2.jar'))
 
 	testImplementation platform('org.junit:junit-bom:5.10.2')
 	testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -33,16 +35,16 @@ test {
 }
 
 // The cosmetics the server knows from the start (server/cosmetics-seed/seed.json): server-only art
-// lives next to it, the art the mod bundles anyway is copied from the mod's resources.
+// lives next to it; the catalog's "client/wings/..." files come from the remote assets (cosmetics-seed/assets, no longer in the mod).
 def cosmeticSeedRoot = layout.buildDirectory.dir("generated/cosmetic-seed")
 tasks.register("bundleCosmeticSeed", Copy) {
 	from(file("cosmetics-seed")) { into("cosmetics-seed") }
-	from(rootProject.file("src/client/resources/assets/velo-client/cosmetics/wings")) {
+	from(file("cosmetics-seed/assets/cosmetics/wings")) {
 		include("*.vmesh")
 		into("cosmetics-seed/client/wings")
 	}
-	from(rootProject.file("src/client/resources/assets/velo-client/textures/cosmetics/wings")) { into("cosmetics-seed/client/wings/textures") }
-	from(rootProject.file("src/client/resources/assets/velo-client/textures/store/cape")) { into("cosmetics-seed/client/capes") }
+	from(file("cosmetics-seed/assets/textures/cosmetics/wings")) { into("cosmetics-seed/client/wings/textures") }
+	from(file("cosmetics-seed/client-capes")) { into("cosmetics-seed/client/capes") } // the first cloaks: no longer in the mod either
 	into(cosmeticSeedRoot)
 }
 sourceSets.main.resources.srcDir(cosmeticSeedRoot)

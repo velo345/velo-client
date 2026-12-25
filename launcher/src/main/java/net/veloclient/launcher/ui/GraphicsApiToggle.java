@@ -56,7 +56,9 @@ final class GraphicsApiToggle {
 		};
 		paint.run();
 		java.util.function.Consumer<Boolean> pick = toGl -> {
-			if (toGl == opengl[0]) {
+			// 26.2+: "Vulkan" can be lit while the game's option still says "default" - the click must then write it
+			if (toGl == opengl[0] && (!GraphicsApi.nativeVulkan(instance.mcVersion())
+					|| GraphicsApi.read(instance.id()).equals(toGl ? GraphicsApi.OPENGL : GraphicsApi.VULKAN))) {
 				return;
 			}
 			boolean running = RunningInstanceManager.running().stream().anyMatch(r -> r.instance().id().equals(instance.id()));
@@ -74,7 +76,7 @@ final class GraphicsApiToggle {
 			paint.run();
 			if (running) {
 				Toasts.show(pill, "info", "#7dbbff", "Switches to " + (toGl ? "OpenGL" : "Vulkan") + " the next time you start this profile");
-			} else if (!toGl && note != null) {
+			} else if (!toGl && GraphicsApi.viaVulkanMod(instance.mcVersion())) {
 				Toasts.show(pill, "info", "#7dbbff", "Vulkan through VulkanMod - Sodium and other OpenGL mods pause while it's on");
 			}
 		};

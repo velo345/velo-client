@@ -1,0 +1,10 @@
+{
+ "slot": "head",
+ "name": "Pirate Hat",
+ "price": 1000,
+ "accent": "#f2c23c",
+ "description": "A captain's hat, brim turned up front and back, gold trim and a skull on the front.",
+ "bone": "head",
+ "mirror": null,
+ "tint": true
+}

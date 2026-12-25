@@ -215,6 +215,18 @@ public final class ClipsModule extends AbstractModule implements Configurable {
 				new ConfigField.SliderField("Quality", 40, 95, () -> quality, v -> {
 					quality = Math.round(v);
 					apply();
-				}, v -> (int) Math.round(v) + "%"));
+				}, v -> (int) Math.round(v) + "%"),
+				// F2: the normal Minecraft folder (default) or this Velo instance - shared with the launcher (screenshots.json).
+				new ConfigField.ChoiceField(SCREENSHOTS_FOLDER, List.of("Minecraft Folder", "Velo Instance"),
+						() -> net.veloclient.velo.client.util.ScreenshotFolder.useMinecraftFolder() ? "Minecraft Folder" : "Velo Instance",
+						v -> net.veloclient.velo.client.util.ScreenshotFolder.setUseMinecraftFolder(!"Velo Instance".equals(v))));
+	}
+
+	private static final String SCREENSHOTS_FOLDER = "Screenshots Folder";
+
+	/** The screenshots folder lives in screenshots.json (shared with the launcher) - a profile copy would undo a launcher switch. */
+	@Override
+	public boolean persistField(String label) {
+		return !SCREENSHOTS_FOLDER.equals(label);
 	}
 }

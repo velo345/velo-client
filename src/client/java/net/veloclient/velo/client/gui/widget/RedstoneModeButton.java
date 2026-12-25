@@ -42,7 +42,7 @@ public final class RedstoneModeButton extends ClickableWidget {
 		int h = getHeight();
 		VeloStyle.pushScale(context, x + w / 2f, y + h / 2f, VeloStyle.pressScale(pressedAt));
 		int top = VeloAnim.lerpArgb(0xFFB3261E, 0xFFD8392F, hover);
-		VeloDraw.fillRoundedGradient(context, x, y, w, h, 8, top, VeloAnim.lerpArgb(top, 0xFF3A0806, 0.45f));
+		VeloDraw.fillRounded(context, x, y, w, h, 8, top);
 		VeloDraw.strokeRounded(context, x, y, w, h, 8, VeloAnim.lerpArgb(0x60FF8A80, 0xC0FFB0A8, hover));
 		int iconSize = h - 10;
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, ICON, x + 6, y + 5, 0f, 0f, iconSize, iconSize, 64, 64, 64, 64, 0xFFFFFFFF);

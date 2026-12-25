@@ -22,7 +22,7 @@ import net.veloclient.velo.module.SafetyTag;
  * section 6.4). All of this is data the client already has client-side to
  * render the target; nothing is queried beyond it.
  */
-public final class LookingAtInspectorModule extends AbstractModule implements HudModule {
+public final class LookingAtInspectorModule extends AbstractModule implements HudModule, net.veloclient.velo.client.hud.Plated {
 
 	private final HudPosition position = new HudPosition(0.3f, 0.4f);
 

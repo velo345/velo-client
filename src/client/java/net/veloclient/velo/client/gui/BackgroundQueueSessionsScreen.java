@@ -248,7 +248,7 @@ public final class BackgroundQueueSessionsScreen extends VeloWindow implements n
 		if (!summary.singleplayer()) {
 			bx -= 58;
 			boolean peeked = BackgroundQueueManager.isPeeked(key);
-			hits.add(VeloUi.pill(context, bx, buttonY, 54, 18, peeked ? "Unpeek" : "Peek", peeked ? 1 : 0, mouseX, mouseY, () -> {
+			hits.add(VeloUi.pill(context, bx, buttonY, 54, 18, peeked ? "Unpeek" : "Peek", peeked ? 4 : 0, mouseX, mouseY, () -> {
 				if (BackgroundQueueManager.isPeeked(key)) {
 					BackgroundQueueManager.clearPeeked();
 				} else {

@@ -117,7 +117,7 @@ void main() {
 #endif
     // Glass (Sodium marks it): thinner streaks for more see-through, and in the translucent pass the clear part
     // stays (it carries the reflection) instead of being cut away.
-    bool veloGlass = velo_on() && v_VeloEmissive > 2.5;
+    bool veloGlass = velo_on() && abs(v_VeloEmissive - 3.0) < 0.5;
     float veloGlassFrame = 1.0;
     if (veloGlass) {
         vec2 local = velo_glass_local(v_VeloPos);
@@ -147,7 +147,12 @@ void main() {
     if (velo_on()) {
         vec3 faceNormal = velo_face_normal(v_VeloPos);
         // Velo's own light model on the albedo (texture x biome tint x vanilla face shade/AO)
-        vec4 shaded = velo_shade(texel.rgb * v_VeloTint.rgb, v_VeloLight, dot(faceNormal, velo_light_dir()));
+        float veloNdl = dot(faceNormal, velo_light_dir());
+        if (v_VeloEmissive > 3.5) {
+            veloNdl = velo_foliage_ndl(veloNdl, v_VeloPos, v_VeloEmissive > 4.5 ? 0.75 : 1.0);
+        }
+        vec3 veloAlbedo = texel.rgb * velo_unshade(v_VeloTint.rgb, faceNormal);
+        vec4 shaded = velo_shade(veloAlbedo, v_VeloLight, veloNdl);
         float strength = velo_lighting();
         vec3 lit = mix(color.rgb, shaded.rgb, min(strength, 1.0)) * (1.0 + max(strength - 1.0, 0.0) * 0.25);
         if (v_VeloWater > 0.5) {
@@ -158,13 +163,13 @@ void main() {
             sunShare = 0.0; // it glows by itself: shadows don't darken it
         } else {
             // only real light sources glow (Sodium marks them) - not everything next to a torch
-            if (v_VeloEmissive > 2.5) {
+            if (veloGlass) {
                 color = velo_glass(vec4(lit, color.a), v_VeloPos, faceNormal, v_VeloLight, u_FogColor.rgb, veloPassTranslucent);
-            } else if (v_VeloEmissive > 1.5) {
+            } else if (abs(v_VeloEmissive - 2.0) < 0.5) {
                 color.rgb = velo_redstone(lit, texel.rgb * v_VeloTint.rgb);
                 sunShare = shaded.a * 0.5;
             } else {
-                color.rgb = v_VeloEmissive > 0.5 ? velo_emissive(lit, texel.rgb, vec2(1.0)) : lit;
+                color.rgb = abs(v_VeloEmissive - 1.0) < 0.5 ? velo_emissive(lit, texel.rgb, vec2(1.0)) : lit;
             }
             color.rgb = velo_wet(color.rgb, v_VeloPos, faceNormal, v_VeloLight, u_FogColor.rgb);
             if (sunShare < 0.0) {

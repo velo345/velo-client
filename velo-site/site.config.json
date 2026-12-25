@@ -2,7 +2,7 @@
   "site": {
     "name": "Velo Client",
     "url": "https://velo-client.com",
-    "description": "Velo Client is a free Minecraft launcher and Fabric client for 1.21.1 to 26.3 and 1.8.9, on Windows, macOS and Linux: more FPS out of the box, 150+ free modules, a HUD you style yourself, friends and parties, and 3D wings, cloaks and auras.",
+    "description": "Velo Client is a free, open-source Minecraft launcher and Fabric client for 1.8.9 and 1.21.1 to 26.3, on Windows, macOS and Linux: more FPS out of the box, 160 free modules, a HUD you style yourself, friends and parties, and 3D wings, cloaks and auras.",
     "themeColor": "#0b0b0e",
     "twitter": ""
   },
@@ -14,15 +14,17 @@
   },
   "release": {
     "_comment": "Bump version on every release - the download buttons link straight to these GitHub release assets.",
-    "version": "1.6.2",
+    "version": "1.6.3",
     "channel": "Release",
-    "launcherExe": "Velo.Client.Launcher-1.6.2.exe",
-    "launcherDeb": "velo-client-launcher_1.6.2_amd64.deb",
-    "launcherTar": "velo-client-launcher-1.6.2-linux-x64.tar.gz",
-    "date": "2026-11-30",
-    "datePretty": "Nov 30, 2026",
-    "launcherDmgArm": "velo-client-launcher-1.6.2-macos-arm64.dmg",
-    "launcherDmgX64": "velo-client-launcher-1.6.2-macos-x64.dmg",
+    "launcherExe": "Velo-Client-Setup-1.6.3.exe",
+    "installerExe": "Velo-Client-Setup-1.6.3.exe",
+    "launcherDeb": "velo-client-launcher_1.6.3_amd64.deb",
+    "launcherTar": "velo-client-launcher-1.6.3-linux-x64.tar.gz",
+    "launcherTarRun": "./velo-client-launcher/velo-launcher",
+    "date": "2026-12-10",
+    "datePretty": "Dec 10, 2026",
+    "launcherDmgArm": "velo-client-launcher-1.6.3-macos-arm64.dmg",
+    "launcherDmgX64": "velo-client-launcher-1.6.3-macos-x64.dmg",
     "legacyMod": "velo-client-1.2.0+mc1.8.9.jar",
     "newsPath": "/news"
   },
@@ -51,7 +53,10 @@
     "github": "https://github.com/velo345/velo-client",
     "releases": "https://github.com/velo345/velo-client/releases",
     "downloadMirror": "https://velo-client.com/dl",
-    "discord": "https://discord.gg/tGwn8RsMpv"
+    "discord": "https://discord.gg/tGwn8RsMpv",
+    "youtube": "https://www.youtube.com/@Velo.Client",
+    "tiktok": "https://www.tiktok.com/@velo.client",
+    "instagram": "https://www.instagram.com/velo.client"
   },
   "legal": {
     "_comment": "",
@@ -61,28 +66,32 @@
     "country": "Germany",
     "email": "support@velo-client.com",
     "responsiblePersonName": "David Seibert",
-    "lastUpdated": "2026-10-29",
+    "lastUpdated": "2026-12-07",
     "hostingProvider": "24fire GmbH, Kronenstraße 4, 68723 Schwetzingen, Germany",
     "hostingLocation": "Germany"
   },
   "api": {
-    "_comment": "The Velo server. The web Store reads the catalog from here and signs in with a code from the launcher.",
+    "_comment": "The Velo server. The web Store reads the catalog from here and signs in with Microsoft (or a code from the launcher).",
     "url": "https://api.velo-client.com"
   },
   "plus": {
     "_comment": "Shown before the live price loads (the server's /v1/plus/status is the real one).",
     "price": "€9.99",
-    "monthlyCoins": "2,000",
+    "monthlyCoins": "3,000",
     "trialDays": "7"
   },
   "counts": {
     "_comment": "Shown across the site - update when modules are added.",
-    "modules": "152",
+    "modules": "160",
     "categories": "8"
   },
   "seo": {
     "_comment": "IndexNow tells Bing, Yandex, Seznam and others about new pages right after a deploy (deploy.sh pings it).",
     "indexNowKey": "a75aae4b980def6cd4e3c3da0e0887cc"
+  },
+  "advent": {
+    "_comment": "The Advent calendar page (/advent) is always built; this shows its link in the navigation - switch off after Christmas.",
+    "nav": "true"
   },
   "sale": {
     "_comment": "Black Friday: the bar on every page + the sale card on Home and the Store are built into the HTML (no layout shift). The server's catalog still decides whether prices are live; past 'until' the pages hide it by themselves.",

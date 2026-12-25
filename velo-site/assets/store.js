@@ -1,4 +1,4 @@
-/* The web Store: sign in with a code from the launcher, buy with Velo Coins, coin packs and Velo+ through Tebex. */
+/* The web Store: sign in with Microsoft (or a code from the launcher), buy with Velo Coins, coin packs and Velo+ through Tebex. */
 "use strict";
 (() => {
 	const { el, $, $$, cosmeticArt, observeReveals } = window.velo;
@@ -47,7 +47,7 @@
 		const data = await res.json().catch(() => ({}));
 		if (res.status === 401 && store.token && opts.auth !== false) {
 			signOut(true);
-			throw new Error("You were signed out - sign in again with a new code.");
+			throw new Error("You were signed out - please sign in again.");
 		}
 		if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong (HTTP " + res.status + ")"), { status: res.status });
 		return data;
@@ -108,9 +108,17 @@
 		throw new Error("The security check didn't finish - reload the page.");
 	}
 
+	function msLogo() {
+		const sq = (x, y, c) => { const r = document.createElementNS("http://www.w3.org/2000/svg", "rect"); r.setAttribute("x", x); r.setAttribute("y", y); r.setAttribute("width", "9"); r.setAttribute("height", "9"); r.setAttribute("fill", c); return r; };
+		const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+		svg.setAttribute("width", "18"); svg.setAttribute("height", "18"); svg.setAttribute("viewBox", "0 0 19 19"); svg.setAttribute("aria-hidden", "true");
+		svg.append(sq(0, 0, "#f25022"), sq(10, 0, "#7fba00"), sq(0, 10, "#00a4ef"), sq(10, 10, "#ffb900"));
+		return svg;
+	}
+
 	function openSignIn(then) {
-		let pow = solveChallenge().catch(() => null);
-		const proof = async () => (await pow) || (await solveChallenge());
+		let pow = null;
+		const proof = async () => (await (pow || (pow = solveChallenge().catch(() => null)))) || (await solveChallenge());
 		const name = el("input", { class: "field-input", placeholder: "Your Minecraft name", autocomplete: "username", maxlength: "16", value: recall(LAST) || "", "aria-label": "Minecraft name" });
 		const send = el("button", { class: "btn btn-primary", type: "submit" }, "Send code to my launcher");
 		const sent = el("div", { class: "notice", hidden: true });
@@ -118,18 +126,42 @@
 		const err = el("div", { class: "error", hidden: true });
 		const submit = el("button", { class: "btn btn-primary btn-lg", type: "submit" }, "Sign in");
 		const sendForm = el("form", { class: "send-row" }, el("span", { class: "send-head" }, name.value ? head(name.value, 36) : el("span", { class: "avatar", style: "width:36px;height:36px" }, "?")), name, send);
-		const codeForm = el("form", { style: "display:grid;gap:12px" }, el("label", { class: "field" }, "The 6-digit code from your launcher", input), err, submit);
-		const box = el("div", { class: "dlg-pad" },
-			el("h2", {}, "Sign in with the launcher"),
-			el("p", {}, "Purchases go to the Minecraft account you play with. No password is ever typed here."),
+		const codeForm = el("form", { style: "display:grid;gap:12px" }, el("label", { class: "field" }, "The 6-digit code from your launcher", input), submit);
+		const launcherBox = el("div", { class: "signin-launcher", hidden: true },
 			el("div", { class: "signin-step" }, el("b", {}, "1 · Get a code"),
 				el("p", { class: "small" }, "Open the Velo launcher (or keep it open) and send the code there - it pops up right away."),
 				sendForm, sent,
 				el("p", { class: "mono", style: "font-size:12px" }, "Or in the launcher: Settings › Account › Website sign-in › Get a code.")),
-			el("div", { class: "signin-step" }, el("b", {}, "2 · Type it here"), codeForm),
-			el("p", { class: "mono", style: "font-size:12px" }, "You stay signed in on this browser for 14 days. An invisible bot check runs in your browser - no cookies, no tracking."));
+			el("div", { class: "signin-step" }, el("b", {}, "2 · Type it here"), codeForm));
+		const msButton = el("button", { class: "btn btn-lg ms-btn", type: "button" }, msLogo(), "Sign in with Microsoft");
+		const msBox = el("div", { class: "signin-ms" }, msButton,
+			el("p", { class: "small" }, "Use the Microsoft account you play Minecraft with. You sign in on Microsoft's own page - Velo never sees your password."));
+		const toLauncher = el("button", { class: "link-btn", type: "button" }, "Sign in with the launcher instead");
+		const showLauncher = () => {
+			launcherBox.hidden = false;
+			msBox.hidden = true;
+			toLauncher.hidden = true;
+			if (!pow) pow = solveChallenge().catch(() => null);
+			setTimeout(() => (name.value ? input : name).focus(), 30);
+		};
+		toLauncher.addEventListener("click", showLauncher);
+		msButton.addEventListener("click", async () => {
+			err.hidden = true;
+			try {
+				await busy(msButton, () => window.velo.signInMicrosoft(location.pathname + location.search));
+			} catch (x) {
+				err.textContent = x.message;
+				err.hidden = false;
+			}
+		});
+		const box = el("div", { class: "dlg-pad" },
+			el("h2", {}, "Sign in"),
+			el("p", {}, "Purchases and Advent calendar rewards go to the Minecraft account you play with."),
+			msBox, launcherBox, err, toLauncher,
+			el("p", { class: "mono", style: "font-size:12px" }, "You stay signed in on this browser for 14 days. No cookies, no tracking."));
+		window.velo.microsoftEnabled().then((on) => { if (!on) showLauncher(); });
 		const d = dialog(box, true);
-		setTimeout(() => (name.value ? input : name).focus(), 50);
+		setTimeout(() => msButton.focus(), 50);
 		let headTimer = 0;
 		name.addEventListener("input", () => {
 			clearTimeout(headTimer);
@@ -261,12 +293,13 @@
 		if (item.accent && /^#[0-9a-f]{3,8}$/i.test(item.accent)) art.style.setProperty("--accent", item.accent + "55");
 		if (owns(item.id)) art.append(el("span", { class: "ribbon owned" }, "OWNED"));
 		else if (p && p.full) art.append(el("span", { class: "ribbon" }, "-" + Math.round((1 - p.price / p.full) * 100) + "%"));
+		if (item.isNew && !owns(item.id)) art.append(el("span", { class: "ribbon new" + (p && p.full ? " right" : "") }, "NEW"));
 		const card = el("button", { class: "card item tilt", type: "button" },
 			art,
 			el("span", { class: "body" },
 				el("b", {}, item.name),
 				el("span", { class: "meta" },
-					el("span", { class: "kind" }, item.type === "cape" ? "Animated cloak" : item.type === "killfx" ? "Kill effect" : item.type === "wear" ? "Bodywear" : item.type === "pet" ? "Pet" : item.type),
+					el("span", { class: "kind" }, item.type === "cape" ? "Animated cloak" : item.type === "killfx" ? "Kill effect" : item.type === "wear" ? wearGroup(item) : item.type === "pet" ? "Pet" : item.type === "shield" ? "Shield" : item.type),
 					p ? el("span", { class: "price-tag" }, el("i", { class: "coin-dot" }), coins(p.price), p.full ? el("s", {}, coins(p.full)) : null)
 						: item.unlock === "discord" ? el("span", { class: "kind" }, "Link Discord") : el("span", { class: "kind" }, "Not for sale"))));
 		card.addEventListener("click", () => openItem(item));
@@ -306,11 +339,12 @@
 		};
 		const killFx = item.type === "killfx";
 		const pet = item.type === "pet";
-		const noSkin = killFx || pet;
+		const shield = item.type === "shield";
+		const noSkin = killFx || pet || shield;
 		const skinBtn = noSkin ? null : mode(store.token ? "On my skin" : "On a skin", () => showSkin(who.value.trim()));
-		const artBtn = mode(killFx ? "Play" : pet ? "Turn around" : "Item", showArt);
+		const artBtn = mode(killFx ? "Play" : pet || shield ? "Turn around" : "Item", showArt);
 		who.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (skinBtn) skinBtn.click(); } });
-		const bar = el("div", { class: "tryon-bar" }, pet ? null : modes, noSkin ? null : who);
+		const bar = el("div", { class: "tryon-bar" }, pet || shield ? null : modes, noSkin ? null : who);
 		art.append(stage, bar, noSkin ? null : el("span", { class: "hint tryon-hint" }, "Drag to turn"));
 		// dances come with music: play it here too (the game plays it at the dancer, for everyone around)
 		let music = null;
@@ -388,7 +422,7 @@
 		};
 		update();
 		const d = dialog(el("div", { class: "detail" }, art, el("div", { class: "detail-body" },
-			el("span", { class: "eyebrow" }, item.type === "cape" ? "Animated cloak" : item.type === "aura" ? "Aura" : item.type === "emote" ? "Emote" : killFx ? "Kill effect" : item.type === "wear" ? "Bodywear" : pet ? "Pet" : "3D wings"),
+			el("span", { class: "eyebrow" }, item.type === "cape" ? "Animated cloak" : item.type === "aura" ? "Aura" : item.type === "emote" ? "Emote" : killFx ? "Kill effect" : item.type === "wear" ? wearGroup(item) : pet ? "Pet" : shield ? "Shield" : "3D wings"),
 			el("h2", {}, item.name),
 			coll ? el("span", { class: "pill" }, coll.name) : null,
 			el("p", {}, item.description || ""),
@@ -397,6 +431,7 @@
 			el("div", { class: "detail-actions" }, buy, gift),
 			el("p", { class: "mono", style: "font-size:12px" }, killFx ? "Plays where your kills fall, with its own sound. Cosmetic only - no gameplay advantage."
 				: pet ? "Follows you, does tricks, sits on your shoulder - and you can ride it. Every Velo player sees it. Cosmetic only - no gameplay advantage."
+				: shield ? "A skin for the shield you hold and block with. Every Velo player sees it. Cosmetic only - no gameplay advantage."
 				: "Every Velo player sees it on you. Cosmetic only - no gameplay advantage."), credit)));
 		d.addEventListener("close", () => {
 			if (viewer) viewer.dispose();
@@ -475,6 +510,9 @@
 
 	// Built in small steps (on-screen parts first, one section per task) so the page never freezes while ~2000 elements
 	// go in; a newer render() (search, sort) cancels an unfinished one.
+	const HEAD_SLOTS = ["head", "ears", "face", "mask", "headband"];
+	const headwear = (item) => HEAD_SLOTS.includes(item.slot);
+	const wearGroup = (item) => headwear(item) ? "Headwear" : "Bodywear";
 	let renderRun = 0;
 	const nextTask = () => new Promise((r) => setTimeout(r, 0));
 	async function render() {
@@ -487,11 +525,13 @@
 		renderCodeBox();
 		renderPacks();
 		renderPlus();
-		for (const type of ["wings", "cape", "aura", "emote", "killfx", "wear", "pet"]) {
+		// the wearables are two sections: what sits on the head (Headwear) and the other slots (Bodywear)
+		for (const type of ["wings", "cape", "aura", "emote", "killfx", "headwear", "wear", "pet", "shield"]) {
 			await nextTask();
 			if (run !== renderRun) return;
 			const grid = $(`[data-grid="${type}"]`);
-			const list = sorted(shown.filter((i) => i.type === type));
+			if (!grid) continue;
+			const list = sorted(shown.filter((i) => type === "headwear" ? i.type === "wear" && headwear(i) : i.type === type && !(type === "wear" && headwear(i))));
 			grid.replaceChildren(...(list.length ? list.map((i) => itemCard(i, type === "cape" ? 10 : 9)) : [el("p", { class: "kind" }, "Nothing matches.")]));
 		}
 		// pets arrive in waves - no empty section (or tab) before the first one is out
@@ -499,6 +539,11 @@
 		$("#pets").hidden = !anyPets;
 		const petTab = $('#store-tabs a[href="#pets"]');
 		if (petTab) petTab.hidden = !anyPets;
+		// shields the same: nothing shown until the first one is released
+		const anyShields = shown.some((i) => i.type === "shield");
+		$("#shields").hidden = !anyShields;
+		const shieldTab = $('#store-tabs a[href="#shields"]');
+		if (shieldTab) shieldTab.hidden = !anyShields;
 		await nextTask();
 		if (run !== renderRun) return;
 		// Bundles
@@ -512,7 +557,13 @@
 		const items = b.items.map((id) => store.byId[id]).filter(Boolean);
 		const full = items.reduce((a, i) => a + ((priceOf(i.id) || {}).price || 0), 0);
 		const allOwned = items.every((i) => owns(i.id));
-		const buy = el("button", { class: "btn btn-primary", type: "button", disabled: allOwned }, allOwned ? "Owned" : `Buy bundle · ${coins(b.price)}`);
+		// owning part of it lowers the price by their share (server StoreService.buyBundle: rounded to 10, at least 10)
+		const base = (i) => { const p = priceOf(i.id) || {}; return p.full || p.price || 0; };
+		const baseAll = items.reduce((a, i) => a + base(i), 0);
+		const missing = items.filter((i) => !owns(i.id)).reduce((a, i) => a + base(i), 0);
+		const yours = baseAll > 0 && missing > 0 && missing < baseAll ? Math.max(10, Math.round(b.price * missing / baseAll / 10) * 10) : b.price;
+		const partly = yours !== b.price;
+		const buy = el("button", { class: "btn btn-primary", type: "button", disabled: allOwned }, allOwned ? "Owned" : partly ? `Buy the rest · ${coins(yours)}` : `Buy bundle · ${coins(b.price)}`);
 		buy.addEventListener("click", async (e) => {
 			if (!store.token) return openSignIn();
 			const { clientX: x, clientY: y } = e;
@@ -530,7 +581,8 @@
 			el("p", { style: "margin:0;color:var(--text-2)" }, b.description),
 			el("div", { class: "bundle-items" }, items.map((i) => { const a = el("button", { class: "art", type: "button", "aria-label": i.name, style: "border:0;cursor:pointer" }, cosmeticArt(i, 6)); a.onclick = () => openItem(i); return a; })),
 			el("div", { style: "display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between" },
-				el("span", { class: "price-tag", style: "font-size:20px" }, el("i", { class: "coin-dot" }), coins(b.price), full > b.price ? el("s", {}, coins(full)) : null,
+				partly ? el("span", { class: "price-tag", style: "font-size:20px" }, el("i", { class: "coin-dot" }), coins(yours), el("s", {}, coins(b.price)))
+				: el("span", { class: "price-tag", style: "font-size:20px" }, el("i", { class: "coin-dot" }), coins(b.price), full > b.price ? el("s", {}, coins(full)) : null,
 					full > b.price ? el("span", { class: "pill", style: "height:24px;color:#8fe3b6" }, "Save " + Math.round((1 - b.price / full) * 100) + "%") : null),
 				buy));
 	}
@@ -693,28 +745,121 @@
 		} catch (x) { toast(x.message, "err"); }
 	});
 
+	// ---- Featured: the top of the Store. A live 3D player wears the featured collection (or, when that one has left the
+	// Store, the newest items), with a switcher, the price, Try on and Buy. ----
+	let featViewer = null;
 	function renderFeatured() {
 		const box = $("#featured");
-		const coll = (store.cosmetics.collections || []).find((c) => c.id === store.cosmetics.featured);
-		const items = coll ? store.cosmetics.items.filter((i) => i.collection === coll.id && i.inStore) : [];
-		if (!coll || !items.length) { box.hidden = true; return; }
-		const from = Math.min(...items.map((i) => (priceOf(i.id) || { price: 1e9 }).price));
-		const art = el("div", { class: "featured-art" }, items.slice(0, 3).map((i) => {
-			const a = el("button", { type: "button", style: "background:none;border:0;cursor:pointer;display:grid;place-items:center", "aria-label": i.name }, cosmeticArt(i, 9));
-			a.onclick = () => openItem(i);
-			return a;
-		}));
-		const anchor = items[0].type === "cape" ? "#capes" : items[0].type === "aura" ? "#auras" : items[0].type === "emote" ? "#emotes" : items[0].type === "killfx" ? "#killfx" : items[0].type === "wear" ? "#wear" : items[0].type === "pet" ? "#pets" : "#wings";
-		box.replaceChildren(el("div", { class: "featured reveal" },
-			el("div", {},
-				el("span", { class: "eyebrow" }, coll.tag || "Collection"),
-				el("h2", {}, coll.name),
-				el("p", {}, coll.description),
-				el("div", { style: "display:flex;flex-wrap:wrap;gap:14px;align-items:center" },
-					el("a", { class: "btn btn-primary magnetic", href: anchor }, "Shop the collection"),
-					from < 1e9 ? el("span", { class: "kind" }, "from ", el("b", { style: "color:#fff" }, coins(from)), " coins") : null)),
-			art));
-		observeReveals(box);
+		const all = store.cosmetics.items || [];
+		const live = (i) => i.inStore && priceOf(i.id);
+		const wearable = (i) => (i.type === "wings" && i.files && i.files.mesh && i.files.texture) || (i.type === "cape" && i.files && i.files.gif)
+			|| (i.type === "wear" && i.files && i.files.mesh && i.files.texture) || i.type === "aura" || (i.type === "emote" && i.files && i.files.anim)
+			|| i.type === "shield" || i.type === "pet";
+		// shields and pets aren't worn by the 3D player: a featured collection of them turns on its own (the item art)
+		const onTurntable = (i) => i.type === "shield" || i.type === "pet";
+		let coll = (store.cosmetics.collections || []).find((c) => c.id === store.cosmetics.featured);
+		let items = coll ? all.filter((i) => i.collection === coll.id && live(i) && wearable(i)) : [];
+		if (items.length < 2) {
+			// the featured collection is over: the collection of the newest item in the Store instead
+			const newest = all.filter((i) => live(i) && wearable(i)).pop();
+			coll = newest ? (store.cosmetics.collections || []).find((c) => c.id === newest.collection) || coll : coll;
+			items = coll ? all.filter((i) => i.collection === coll.id && live(i) && wearable(i)) : [];
+		}
+		// newest first, at most eight
+		let shown = (items.length ? items : all.filter((i) => live(i) && wearable(i))).slice(-8).reverse();
+		// all on the turntable, or all on the player - a mixed list keeps only what the player can wear
+		if (!shown.every(onTurntable)) shown = shown.filter((i) => !onTurntable(i));
+		if (!shown.length) { box.hidden = true; return; }
+		const flat = shown.every(onTurntable);
+		const kindOf = (i) => i.type === "shield" ? "Shield" : i.type === "pet" ? "Pet" : i.type === "cape" ? "Cloak" : i.type === "wear" ? wearGroup(i) : i.type === "aura" ? "Aura" : i.type === "emote" ? "Emote" : "Wings";
+		const stage = el("div", { class: "feat-stage" });
+		const pic = el("div", { class: "feat-pic" });
+		stage.append(pic, el("span", { class: "hint feat-hint" }, "Drag to turn"));
+		const name = el("h2", { class: "feat-name" });
+		const kind = el("span", { class: "feat-kind" });
+		const desc = el("p", { class: "feat-desc" });
+		const price = el("span", { class: "feat-price" });
+		const tryBtn = el("button", { class: "btn", type: "button" }, "Try on");
+		const buyBtn = el("button", { class: "btn btn-red feat-buy", type: "button" }, "Buy");
+		const rail = el("div", { class: "feat-rail", role: "listbox", "aria-label": "Items in this collection" });
+		let current = 0, auto = 0, touched = false;
+		const stop = () => { touched = true; clearInterval(auto); };
+		const show = async (k, user) => {
+			if (user) stop();
+			current = k;
+			const it = shown[k];
+			const p = priceOf(it.id);
+			rail.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-selected", String(j === k)));
+			name.textContent = it.name;
+			kind.replaceChildren(it.isNew ? el("b", { class: "new-chip" }, "NEW") : "", kindOf(it));
+			desc.textContent = it.description || "";
+			price.replaceChildren(owns(it.id) ? "Owned" : p ? el("span", {}, el("i", { class: "coin-dot" }), " ", coins(p.price), p.full ? el("s", {}, " " + coins(p.full)) : null) : "");
+			buyBtn.textContent = owns(it.id) ? "Owned" : "Buy";
+			buyBtn.disabled = owns(it.id);
+			if (featViewer) {
+				stage.classList.add("swap");
+				await new Promise((r) => setTimeout(r, 200));
+				if (current !== k) return;
+				if (featViewer.turnTo) featViewer.turnTo(it.type === "cape" || it.type === "wings" ? Math.PI : 0.3);
+				if (it.type === "emote" || it.type === "aura") { await featViewer.setItems([]); await featViewer.setItem(it); if (it.type === "emote") featViewer.restartEmote(); }
+				else await featViewer.setItems([it]);
+				if (current === k) stage.classList.remove("swap");
+			} else {
+				pic.replaceChildren(cosmeticArt(it, 14, true));
+			}
+		};
+		shown.forEach((it, k) => {
+			const p = priceOf(it.id);
+			const b = el("button", { type: "button", role: "option", "aria-selected": "false" },
+				el("span", { class: "feat-thumb" }, cosmeticArt(it, 4)),
+				el("span", { class: "feat-rail-text" }, el("b", {}, it.isNew ? el("i", { class: "new-chip" }, "NEW") : null, it.name), el("small", {}, p ? coins(p.price) : kindOf(it))));
+			b.addEventListener("click", () => show(k, true));
+			rail.append(b);
+		});
+		tryBtn.addEventListener("click", () => openItem(shown[current]));
+		buyBtn.addEventListener("click", () => {
+			const it = shown[current];
+			if (!store.token) return openSignIn(() => openItem(it));
+			openItem(it);
+		});
+		const anchor = (t) => t === "shield" ? "#shields" : t === "pet" ? "#pets" : t === "cape" ? "#capes" : t === "aura" ? "#auras" : t === "emote" ? "#emotes" : t === "wear" ? "#wear" : "#wings";
+		box.replaceChildren(el("div", { class: "feat" },
+			stage,
+			el("div", { class: "feat-info" },
+				el("span", { class: "eyebrow" }, coll ? (coll.tag || "Featured collection") : "New in the Store"),
+				el("p", { class: "feat-coll" }, coll ? coll.name : "Newest"),
+				el("div", { class: "feat-now" }, name, kind),
+				desc,
+				el("div", { class: "feat-buyrow" }, price, el("div", { class: "feat-btns" }, tryBtn, buyBtn)),
+				rail,
+				el("a", { class: "feat-all", href: anchor(shown[0].type) }, "Shop the whole collection →"))));
+		show(0);
+		if (flat) {
+			if (!matchMedia("(prefers-reduced-motion: reduce)").matches && shown.length > 1) {
+				pic.addEventListener("pointerdown", stop);
+				auto = setInterval(() => { if (!document.hidden && !touched) show((current + 1) % shown.length); }, 4500);
+			}
+			return;
+		}
+		// The 3D player: loaded when the Store is open anyway (skin3d is already warming up), the item art until then.
+		(async () => {
+			try {
+				const c = document.createElement("canvas");
+				if (!(c.getContext("webgl2") || c.getContext("webgl"))) return;
+				await window.velo.loadSkin3d();
+				const meta = await window.velo.skinMeta(store.uuid || store.username || DEMO_SKIN);
+				if (!meta || !meta.hasSkin) return;
+				pic.replaceChildren();
+				featViewer = await window.velo.player3d(pic, { skin: window.velo.skinUrl(meta.uuid), slim: meta.slim, item: null,
+					fileUrl: window.velo.fileUrl, emoteAnim: window.velo.emoteAnim, emoteAnchor: window.velo.emoteAnchor,
+					emotePose: window.velo.emotePose, emoteGlyph: window.velo.emoteGlyph, auraUrl: (id, layer) => `/assets/auras/${id.replace(/^aura_/, "")}${layer ? "-" + layer : ""}.webp` });
+				stage.classList.add("is3d");
+				pic.addEventListener("pointerdown", stop);
+				new IntersectionObserver((es) => featViewer && featViewer.pause && featViewer.pause(!es.some((e) => e.isIntersecting))).observe(stage);
+				await show(current);
+				if (!touched && !matchMedia("(prefers-reduced-motion: reduce)").matches && shown.length > 1) auto = setInterval(() => { if (!document.hidden) show((current + 1) % shown.length); }, 4500);
+			} catch (e) { /* keeps the item art */ }
+		})();
 	}
 
 	function dailyCountdown() {
@@ -730,14 +875,30 @@
 	}
 
 	// Tabs follow the section you're looking at.
-	const tabs = $$("#store-tabs a");
+	const tabs = [...$$("#store-tabs a")];
+	const tabBar = $("#store-tabs");
+	const edge = () => {
+		tabBar.classList.toggle("overflows", tabBar.scrollWidth > tabBar.clientWidth + 1);
+		tabBar.classList.toggle("at-end", tabBar.scrollLeft + tabBar.clientWidth >= tabBar.scrollWidth - 2);
+	};
+	tabBar.addEventListener("scroll", edge, { passive: true });
+	addEventListener("resize", edge);
+	new MutationObserver(edge).observe(tabBar, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+	edge();
 	const spy = new IntersectionObserver((entries) => {
 		for (const e of entries) {
 			if (!e.isIntersecting) continue;
 			tabs.forEach((t) => t.classList.toggle("on", t.getAttribute("href") === "#" + e.target.id));
+			// keep the active tab visible when the bar scrolls (only the bar moves, never the page)
+			const on = tabs.find((t) => t.classList.contains("on"));
+			if (on && tabBar.scrollWidth > tabBar.clientWidth) {
+				const left = on.offsetLeft - tabBar.offsetLeft, right = left + on.offsetWidth;
+				if (left < tabBar.scrollLeft || right > tabBar.scrollLeft + tabBar.clientWidth) tabBar.scrollTo({ left: left - 24, behavior: "smooth" });
+			}
 		}
 	}, { rootMargin: "-30% 0px -60% 0px" });
 	$$(".store-section").forEach((s) => spy.observe(s));
+	if (tabs[0]) tabs[0].classList.add("on");
 
 	ui.search.addEventListener("input", () => render());
 	ui.sort.addEventListener("change", () => render());

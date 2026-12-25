@@ -1,0 +1,664 @@
+//! `ui/PartyView`: who's in (heads, online status, the leader's crown), invites both ways, party chat, and the
+//! leader's tools - make someone else leader, remove a member, share your mod profile and launch together.
+
+use crate::app::app;
+use crate::screens::kit;
+use crate::screens::parts::{self, Item, Kind};
+use crate::shell::popover::Side;
+use crate::{data, widgets};
+use serde_json::Value;
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use velo_core::instance::Instance;
+use velo_net::social::Friend;
+use velo_ui::prelude::*;
+
+thread_local! {
+    /// The leader / member switches at the bottom of the sheet, folded away until asked for.
+    static TOOLS_OPEN: Cell<bool> = const { Cell::new(false) };
+}
+
+struct View {
+    root: NodeId,
+    feedback: NodeId,
+    /// Your own voice line ("In voice - 2 others - 38 ms"), kept across rebuilds and refreshed by the voice poll.
+    voice_status: NodeId,
+    /// The party as it is drawn: a heartbeat that changes nothing rebuilds nothing.
+    shown: RefCell<String>,
+    /// The "Invite" button of the current content, where the friends list drops down.
+    invite: Cell<Option<NodeId>>,
+}
+
+type Handle = Rc<View>;
+
+pub fn build(ui: &mut Ui) -> NodeId {
+    let root = ui.vbox(12.0, &[]);
+    let feedback = widgets::label(ui, "", &["settings-row-hint"]);
+    ui.set_wrap_text(feedback, true);
+    ui.set_shown(feedback, false);
+    ui.listen(feedback, Prop::Text, |ui, f| {
+        let any = !ui.get_text(f).is_empty();
+        ui.set_shown(f, any);
+    });
+    let voice_status = widgets::label(ui, &voice_status_text(), &["settings-row-hint"]);
+    ui.set_wrap_text(voice_status, true);
+    let view: Handle = Rc::new(View {
+        root,
+        feedback,
+        voice_status,
+        shown: RefCell::default(),
+        invite: Cell::new(None),
+    });
+    ui.set_data(root, view.clone());
+    let handle = std::sync::Mutex::new(ui.handle());
+    let listener = app().net.social.add_party_listener(move |_| {
+        handle.lock().unwrap_or_else(|e| e.into_inner()).run_later(move |ui| {
+            if let Some(view) = ui.data::<Handle>(root) {
+                let view = (*view).clone();
+                rebuild(ui, &view);
+            }
+        });
+    });
+    let alive = Arc::new(AtomicBool::new(true));
+    poll_voice(ui, root, alive.clone());
+    let seen = Cell::new(false);
+    ui.listen(root, Prop::Scene, move |ui, n| {
+        if ui.window_of(n).is_some() {
+            seen.set(true);
+        } else if seen.get() {
+            app().net.social.remove_party_listener(listener);
+            alive.store(false, Ordering::Relaxed);
+        }
+    });
+    rebuild(ui, &view);
+    root
+}
+
+/// Drops the friends list from the sheet's Invite button, so inviting is one click from anywhere.
+pub fn invite_now(ui: &mut Ui, party: NodeId) {
+    widgets::later(ui, 260.0, move |ui| {
+        let Some(view) = ui.data::<Handle>(party) else { return };
+        if let Some(button) = view.invite.get().filter(|b| ui.exists(*b)) {
+            invite_menu(ui, button);
+        }
+    });
+}
+
+/// The friends who can be invited, under `anchor`; one click invites (and starts the party first).
+pub fn invite_menu(ui: &mut Ui, anchor: NodeId) {
+    let social = app().net.social.clone();
+    let Some(state) = social.snapshot() else { return };
+    let taken: HashSet<String> = social
+        .party()
+        .map(|p| ["members", "invited"].iter().flat_map(|k| array(&p, k)).map(|m| str_of(&m, "uuid")).collect())
+        .unwrap_or_default();
+    let mut friends: Vec<&Friend> = state.friends.iter().filter(|f| !taken.contains(&f.uuid)).collect();
+    friends.sort_by_key(|f| (!f.online, f.username.to_lowercase()));
+    let mut items: Vec<Item> = friends
+        .into_iter()
+        .take(12)
+        .map(|f| {
+            let (uuid, name, social) = (f.uuid.clone(), f.username.clone(), social.clone());
+            let lead = widgets::head(ui, &f.uuid, &f.username, 20.0);
+            let item = Item::new(&f.username).lead(lead).on(move |ui| {
+                let (uuid, social, name) = (uuid.clone(), social.clone(), name.clone());
+                widgets::background(
+                    ui,
+                    move || {
+                        if social.party().is_none() {
+                            if let Some(error) = social.party_create() {
+                                return Some(error);
+                            }
+                        }
+                        social.party_invite(&uuid)
+                    },
+                    move |ui, error| parts::toast(ui, &error.unwrap_or_else(|| format!("Invited {name}"))),
+                );
+            });
+            if f.online { item } else { item.note("offline") }
+        })
+        .collect();
+    if items.is_empty() {
+        items.push(Item::new(if state.friends.is_empty() { "Add a friend first" } else { "Everyone is in already" }));
+    }
+    parts::menu(ui, anchor, Side::BelowRight, items);
+}
+
+fn str_of(v: &Value, key: &str) -> String {
+    v.get(key).and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+fn num(v: &Value, key: &str) -> i64 {
+    v.get(key).and_then(Value::as_i64).unwrap_or(0)
+}
+
+fn array(v: &Value, key: &str) -> Vec<Value> {
+    v.get(key).and_then(Value::as_array).cloned().unwrap_or_default()
+}
+
+fn rebuild(ui: &mut Ui, view: &Handle) {
+    if !ui.exists(view.root) {
+        return;
+    }
+    let social = app().net.social.clone();
+    let party = social.party();
+    let invites = social.party_invites();
+    let offline = social.session_token().is_none() && !social.is_demo();
+    let now = format!("{offline}|{party:?}|{invites:?}");
+    if view.shown.replace(now.clone()) == now {
+        return;
+    }
+    view.invite.set(None);
+    let mut kids: Vec<NodeId> = invites.iter().map(|i| invite_card(ui, view, i)).collect();
+    if offline {
+        kids.push(hint(ui, &format!("Sign in and connect to the Velo server to use parties. {}", social.status())));
+    } else if let Some(party) = &party {
+        kids.push(top_row(ui, view, party));
+        kids.push(members(ui, view, party));
+        kids.push(voice_card(ui, view));
+        kids.push(chat(ui, view, party));
+        kids.push(leader_tools(ui, view, party, social.is_party_leader()));
+    } else {
+        kids.push(empty_state(ui, view));
+    }
+    // the feedback line lives across rebuilds
+    if let Some(parent) = ui.parent(view.feedback) {
+        ui.remove(parent, view.feedback);
+    }
+    kids.push(view.feedback);
+    ui.rebuild(view.root, &kids);
+}
+
+fn invite_button(ui: &mut Ui, view: &Handle, text: &str) -> NodeId {
+    let button = parts::button_icon(ui, "plus", text, Kind::White, |_| {});
+    ui.set_min_width(button, USE_PREF_SIZE);
+    ui.on_action(button, move |ui, _| invite_menu(ui, button));
+    view.invite.set(Some(button));
+    button
+}
+
+/// Who is in, with Invite and Leave on the same line.
+fn top_row(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
+    let count = array(party, "members").len();
+    let title = widgets::label(ui, &format!("{count} of 8 players"), &["v-h3"]);
+    ui.set_min_width(title, 0.0);
+    let spacer = widgets::hspacer(ui);
+    let leave = widgets::button(ui, "Leave party", &["v-btn", "v-danger"]);
+    ui.set_min_width(leave, USE_PREF_SIZE);
+    let v = view.clone();
+    ui.on_action(leave, move |ui, _| act(ui, &v, |s| s.party_leave(), "You left the party".into()));
+    let invite = invite_button(ui, view, "Invite");
+    let row = ui.hbox(8.0, &[title, spacer, leave, invite]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    row
+}
+
+fn empty_state(ui: &mut Ui, view: &Handle) -> NodeId {
+    let invite = invite_button(ui, view, "Invite a friend");
+    let start = widgets::button(ui, "Start alone", &["v-btn", "v-ghost"]);
+    let v = view.clone();
+    ui.on_action(start, move |ui, _| act(ui, &v, |s| s.party_create(), "Party started".into()));
+    ui.hbox(8.0, &[invite, start])
+}
+
+fn invite_card(ui: &mut Ui, view: &Handle, invite: &Value) -> NodeId {
+    let from = str_of(invite, "fromName");
+    let title = widgets::label(ui, &format!("{from} invited you"), &["v-strong"]);
+    let members = num(invite, "members");
+    let sub = widgets::label(
+        ui,
+        &format!("{}'s party \u{b7} {members}{}", str_of(invite, "leaderName"), if members == 1 { " player" } else { " players" }),
+        &["settings-row-hint"],
+    );
+    let text = ui.vbox(2.0, &[title, sub]);
+    ui.set_min_width(text, 0.0);
+    let join = widgets::button(ui, "Join", &["v-btn", "v-btn-small", "v-primary"]);
+    let decline = widgets::button(ui, "Decline", &["v-btn", "v-btn-small"]);
+    for (button, yes) in [(join, true), (decline, false)] {
+        ui.set_min_width(button, USE_PREF_SIZE);
+        let (v, party) = (view.clone(), str_of(invite, "party"));
+        ui.on_action(button, move |ui, _| {
+            let party = party.clone();
+            let words = if yes { "You joined the party" } else { "Invite declined" };
+            act(ui, &v, move |s| s.party_respond(&party, yes), words.into());
+        });
+    }
+    let spacer = widgets::hspacer(ui);
+    let head = widgets::head(ui, &str_of(invite, "from"), &from, 34.0);
+    let row = ui.hbox(10.0, &[head, text, spacer, decline, join]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    ui.add_class(row, "py-block");
+    row
+}
+
+fn members(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
+    let social = app().net.social.clone();
+    let leader = social.is_party_leader();
+    let me = social.my_uuid().unwrap_or_default();
+    let list = ui.vbox(2.0, &[]);
+    for (key, invited) in [("members", false), ("invited", true)] {
+        for member in array(party, key) {
+            let row = member_row(ui, view, &member, leader, &me, invited);
+            ui.add(list, row);
+        }
+    }
+    list
+}
+
+fn member_row(ui: &mut Ui, view: &Handle, member: &Value, i_am_leader: bool, me: &str, invited: bool) -> NodeId {
+    let uuid = str_of(member, "uuid");
+    let name = str_of(member, "name");
+    let online = member.get("online").and_then(Value::as_bool).unwrap_or(false);
+    let is_leader = member.get("leader").and_then(Value::as_bool).unwrap_or(false);
+    let name_label = widgets::label(ui, &format!("{name}{}", if uuid == me { " (you)" } else { "" }), &["v-strong"]);
+    let mut activity = if invited {
+        "Invited".to_string()
+    } else if !online {
+        "Offline".to_string()
+    } else {
+        activity_text(member.get("activity").and_then(Value::as_str), member.get("detail").and_then(Value::as_str))
+    };
+    if is_leader {
+        activity = format!("Leader \u{b7} {activity}");
+    }
+    let sub = widgets::label(ui, &activity, &["v-small"]);
+    ui.set_min_width(sub, 0.0);
+    widgets::tooltip(ui, sub, &activity);
+    ui.set_min_width(name_label, 0.0);
+    ui.set_text_overrun(name_label, Overrun::Ellipsis);
+    let text = ui.vbox(1.0, &[name_label, sub]);
+    ui.set_min_width(text, 0.0);
+    ui.set_hgrow(text, Priority::Always);
+    let face = widgets::head(ui, &uuid, &name, 34.0);
+    let face = crate::shell::party_presence::head(ui, face, &uuid, 34.0);
+    let head = ui.stack(&[face]);
+    // room for the voice outline around the head, so nothing of it is cut off
+    widgets::fixed(ui, head, 38.0, 38.0);
+    let row = ui.hbox(10.0, &[head, text]);
+    ui.set_alignment(row, Pos::CenterLeft);
+    if i_am_leader && uuid != me {
+        if !invited {
+            let promote = icon_button(ui, "crown", "#FFC53D", &format!("Make {name} the party leader"));
+            let (v, uuid, name) = (view.clone(), uuid.clone(), name.clone());
+            ui.on_action(promote, move |ui, _| {
+                let uuid = uuid.clone();
+                act(ui, &v, move |s| s.party_transfer(&uuid), format!("{name} leads the party now"));
+            });
+            ui.add(row, promote);
+        }
+        let tip = if invited { format!("Cancel {name}'s invite") } else { format!("Remove {name} from the party") };
+        let kick = icon_button(ui, "close", "#FF8A8F", &tip);
+        let (v, uuid, name) = (view.clone(), uuid.clone(), name.clone());
+        ui.on_action(kick, move |ui, _| {
+            let uuid = uuid.clone();
+            let words = if invited { "Invite cancelled".to_string() } else { format!("{name} was removed") };
+            act(ui, &v, move |s| s.party_kick(&uuid), words);
+        });
+        ui.add(row, kick);
+    }
+    ui.set_padding(row, (3.0, 0.0, 3.0, 0.0));
+    ui.set_opacity(row, if invited { 0.6 } else { 1.0 });
+    row
+}
+
+/// While the party page is open: your own voice line (who talks is drawn by `shell::party_presence`).
+fn poll_voice(ui: &mut Ui, root: NodeId, alive: Arc<AtomicBool>) {
+    let handle = ui.handle();
+    let spawned = std::thread::Builder::new().name("party-voice-poll".into()).spawn(move || {
+        let mut last_status = String::new();
+        while alive.load(Ordering::Relaxed) {
+            let status = voice_status_text();
+            if status != last_status {
+                last_status = status.clone();
+                handle.run_later(move |ui| {
+                    let Some(view) = ui.data::<Handle>(root) else { return };
+                    if ui.exists(view.voice_status) {
+                        ui.set_text(view.voice_status, &status);
+                    }
+                });
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
+    if let Err(e) = spawned {
+        eprintln!("party voice poll: {e}");
+    }
+}
+
+fn voice_status_text() -> String {
+    crate::voice::engine().map(|e| e.status()).unwrap_or_else(|| "Voice chat isn't running".into())
+}
+
+/// Talking from the launcher (always 2D - you have no position): on/off, mute, deafen, microphone and speakers.
+fn voice_card(ui: &mut Ui, view: &Handle) -> NodeId {
+    let title = widgets::label(ui, "Voice chat", &["v-strong"]);
+    if let Some(parent) = ui.parent(view.voice_status) {
+        ui.remove(parent, view.voice_status);
+    }
+    let card = ui.vbox(8.0, &[title, view.voice_status]);
+    ui.add_class(card, "py-block");
+    let Some(engine) = crate::voice::engine() else {
+        return card;
+    };
+    let c = engine.config();
+    let toggles = ui.hbox(18.0, &[]);
+    for (text, on, which) in [("Voice", c.enabled, 0), ("Mute", c.muted, 1), ("Deafen", c.deafened, 2)] {
+        let check = ui.check_box(text);
+        ui.set_min_width(check, USE_PREF_SIZE);
+        ui.set_selected(check, on);
+        let e = engine.clone();
+        ui.on_action(check, move |ui, _| {
+            let on = ui.is_selected(check);
+            e.update(|c| match which {
+                0 => c.enabled = on,
+                1 => c.muted = on,
+                _ => c.deafened = on,
+            });
+        });
+        ui.add(toggles, check);
+    }
+    ui.add(card, toggles);
+    let devices = ui.hbox(10.0, &[]);
+    for input in [true, false] {
+        let label = widgets::label(ui, if input { "Microphone" } else { "Speakers" }, &["settings-row-hint"]);
+        let combo = ui.combo_box(&["System default"]);
+        ui.set_pref_width(combo, 230.0);
+        ui.set_min_width(combo, 0.0);
+        ui.set_max_width(combo, MAX);
+        let current = if input { c.input_device.clone() } else { c.output_device.clone() };
+        ui.set_combo_value(combo, current.as_deref().unwrap_or("System default"));
+        // listing devices can take a moment (ALSA): off the UI thread
+        widgets::background(
+            ui,
+            move || if input { crate::voice::input_devices() } else { crate::voice::output_devices() },
+            move |ui, names: Vec<String>| {
+                if !ui.exists(combo) {
+                    return;
+                }
+                let mut items: Vec<&str> = vec!["System default"];
+                items.extend(names.iter().map(String::as_str));
+                ui.set_items(combo, &items);
+                ui.set_combo_value(combo, current.as_deref().unwrap_or("System default"));
+            },
+        );
+        let e = engine.clone();
+        ui.on_action(combo, move |ui, _| {
+            let Some(v) = ui.combo_value(combo) else { return };
+            let pick = (&*v != "System default").then(|| v.to_string());
+            e.update(|c| {
+                if input {
+                    c.input_device = pick;
+                } else {
+                    c.output_device = pick;
+                }
+            });
+        });
+        let pair = ui.vbox(3.0, &[label, combo]);
+        ui.set_hgrow(pair, Priority::Always);
+        ui.add(devices, pair);
+    }
+    ui.add(card, devices);
+    widgets::tooltip(ui, title, "In the launcher you hear the whole party. Reports can include the last 60 seconds of party voice.");
+    card
+}
+
+/// A square icon-only button with a tooltip (row actions that must never be cut off).
+fn icon_button(ui: &mut Ui, icon: &str, color: &str, tip: &str) -> NodeId {
+    let button = ui.button("");
+    let glyph = icons::icon(ui, icon, 14.0, Rgba::web(color));
+    ui.set_graphic(button, Some(glyph));
+    ui.add_classes(button, &["v-ib"]);
+    ui.set_min_width(button, USE_PREF_SIZE);
+    widgets::tooltip(ui, button, tip);
+    button
+}
+
+/// The theme's accent lifted towards white, readable as text on the dark panels.
+fn accent_text() -> String {
+    let a = app().theme().accent_start;
+    let lift = |c: i32| (c + (255 - c) * 2 / 5).clamp(0, 255);
+    format!("#{:02X}{:02X}{:02X}", lift((a >> 16) & 0xFF), lift((a >> 8) & 0xFF), lift(a & 0xFF))
+}
+
+fn activity_text(kind: Option<&str>, detail: Option<&str>) -> String {
+    let Some(kind) = kind else { return "Online".into() };
+    match kind {
+        "launcher" => "In the launcher".into(),
+        "menu" => "In the menus".into(),
+        "server" => detail.map_or_else(|| "Playing online".into(), |d| format!("Playing on {d}")),
+        "singleplayer" => "In singleplayer".into(),
+        _ => detail.map_or_else(|| "Online".into(), str::to_string),
+    }
+}
+
+fn leader_tools(ui: &mut Ui, view: &Handle, party: &Value, leader: bool) -> NodeId {
+    let card = ui.vbox(8.0, &[]);
+    ui.add_class(card, "py-block");
+    let open = TOOLS_OPEN.with(Cell::get);
+    let heading = widgets::label(ui, if leader { "Leader tools" } else { "Party settings" }, &["v-strong"]);
+    let push = widgets::hspacer(ui);
+    let chevron = icons::icon_width(ui, if open { "chevron-up" } else { "chevron-down" }, 14.0, Rgba::web("#8A8486"), 2.2);
+    let head_row = ui.hbox(8.0, &[heading, push, chevron]);
+    ui.set_alignment(head_row, Pos::CenterLeft);
+    ui.set_cursor(head_row, Cursor::Hand);
+    let v = view.clone();
+    ui.on_mouse_clicked(head_row, move |ui, _| {
+        TOOLS_OPEN.with(|o| o.set(!o.get()));
+        v.shown.borrow_mut().clear();
+        let v = v.clone();
+        ui.run_later(move |ui| rebuild(ui, &v));
+    });
+    ui.add(card, head_row);
+    if !open {
+        return card;
+    }
+    let sync = party.get("sync").filter(|s| s.is_object()).cloned();
+    let settings = data::settings(&app().env);
+    let feedback = view.feedback;
+    if leader {
+        let share = ui.check_box("Everyone uses my mods");
+        ui.set_selected(share, sync.is_some());
+        let hint_text = sync.as_ref().map(|s| format!("Sharing \"{}\" ({} mods, {})", str_of(s, "profile"), array(s, "mods").len(), str_of(s, "mcVersion")));
+        let share_hint = widgets::label(ui, hint_text.as_deref().unwrap_or(""), &["settings-row-hint"]);
+        ui.set_wrap_text(share_hint, true);
+        ui.set_shown(share_hint, hint_text.is_some());
+        let v = view.clone();
+        ui.on_action(share, move |ui, _| {
+            if !ui.is_selected(share) {
+                act(ui, &v, |s| s.party_sync(None), "Stopped sharing your mods".into());
+                return;
+            }
+            let Some(profile) = app().current_profile() else {
+                ui.set_selected(share, false);
+                ui.set_text(feedback, "Pick a profile on Home first");
+                return;
+            };
+            ui.set_disable(share, true);
+            ui.set_text(feedback, "Preparing your mod list...");
+            build_sync(ui, &v, share, profile);
+        });
+        let together = ui.check_box("Launch together");
+        ui.set_selected(together, settings.party_launch_together);
+        ui.on_action(together, move |ui, _| {
+            let on = ui.is_selected(together);
+            data::update_settings(&app().env, |s| s.party_launch_together = on);
+        });
+        ui.add_all(card, &[share, share_hint, together]);
+    } else {
+        if let Some(s) = &sync {
+            let info = widgets::label(ui, &format!("Leader shares \"{}\"", str_of(s, "profile")), &["settings-row-hint"]);
+            ui.set_wrap_text(info, true);
+            ui.add(card, info);
+        }
+        let profile = app().current_profile();
+        if let Some(profile) = profile.filter(|p| app().net.mod_sync.is_synced(p)) {
+            let restore = widgets::button(ui, "Restore my own mods", &["glass-button"]);
+            let v = view.clone();
+            ui.on_action(restore, move |ui, _| {
+                ui.set_disable(restore, true);
+                restore_mods(ui, &v, profile.clone());
+            });
+            ui.add(card, restore);
+        }
+        let follow = ui.check_box("Launch when the leader launches");
+        ui.set_selected(follow, settings.party_follow_launches);
+        ui.on_action(follow, move |ui, _| {
+            let on = ui.is_selected(follow);
+            data::update_settings(&app().env, |s| s.party_follow_launches = on);
+        });
+        ui.add(card, follow);
+    }
+    card
+}
+
+/// Progress text from a worker thread into the feedback line.
+fn status_sink(ui: &mut Ui, label: NodeId) -> impl FnMut(String) + Send + 'static {
+    let mut handle = ui.handle();
+    move |text: String| handle.run_later(move |ui| ui.set_text(label, &text))
+}
+
+fn build_sync(ui: &mut Ui, view: &Handle, share: NodeId, profile: Instance) {
+    let sync = app().net.mod_sync.clone();
+    let status = status_sink(ui, view.feedback);
+    let name = data::name_of(&profile).to_string();
+    let v = view.clone();
+    widgets::background(
+        ui,
+        move || sync.build_sync(&profile, status).map_err(|e| e.to_string()),
+        move |ui, payload| {
+            ui.set_disable(share, false);
+            match payload {
+                Err(error) => {
+                    ui.set_selected(share, false);
+                    ui.set_text(v.feedback, &format!("Couldn't read your mods: {error}"));
+                }
+                Ok(payload) => act(ui, &v, move |s| s.party_sync(Some(payload)), format!("Shared \"{name}\" with the party")),
+            }
+        },
+    );
+}
+
+fn restore_mods(ui: &mut Ui, view: &Handle, profile: Instance) {
+    let sync = app().net.mod_sync.clone();
+    let status = status_sink(ui, view.feedback);
+    let v = view.clone();
+    widgets::background(
+        ui,
+        move || sync.restore(&profile, status).map_err(|e| e.to_string()),
+        move |ui, answer| match answer {
+            Ok(()) => {
+                ui.set_text(v.feedback, "Your mods are back");
+                rebuild(ui, &v);
+            }
+            Err(e) => ui.set_text(v.feedback, &format!("Restore failed: {e}")),
+        },
+    );
+}
+
+/// A slim message line with the send arrow inside it: the row, the field and the button.
+pub fn compose(ui: &mut Ui, draft: &str, prompt: &str) -> (NodeId, NodeId, NodeId) {
+    let input = ui.text_field(draft);
+    ui.set_prompt_text(input, prompt);
+    ui.set_hgrow(input, Priority::Always);
+    ui.set_min_width(input, 0.0);
+    let send = ui.button("");
+    let glyph = icons::icon(ui, "send", 14.0, Rgba::web("#f5f1f0"));
+    ui.set_graphic(send, Some(glyph));
+    ui.add_classes(send, &["v-ib", "fr-send"]);
+    widgets::tooltip(ui, send, "Send");
+    let row = ui.hbox(4.0, &[input, send]);
+    ui.add_class(row, "fr-compose");
+    ui.set_alignment(row, Pos::CenterLeft);
+    (row, input, send)
+}
+
+fn chat(ui: &mut Ui, view: &Handle, party: &Value) -> NodeId {
+    let list = ui.vbox(6.0, &[]);
+    ui.set_padding(list, (2.0, 6.0, 2.0, 0.0));
+    for line in array(party, "chat") {
+        let node = chat_line(ui, &line);
+        ui.add(list, node);
+    }
+    let scroll = kit::page_scroll(ui, list);
+    ui.set_pref_height(scroll, 96.0);
+    ui.set_max_height(scroll, 96.0);
+    ui.set_hbar_policy(scroll, ScrollPolicy::Never);
+    ui.set_vvalue(scroll, 1.0);
+    ui.run_later(move |ui| ui.set_vvalue(scroll, 1.0));
+    let (input_row, input, send) = compose(ui, "", "Message your party");
+    let feedback = view.feedback;
+    let send_now = move |ui: &mut Ui| {
+        let text = ui.get_text(input).trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        ui.clear_text(input);
+        let social = app().net.social.clone();
+        widgets::background(ui, move || social.party_chat(&text), move |ui, error| {
+            if let Some(error) = error {
+                ui.set_text(feedback, &error);
+            }
+        });
+    };
+    ui.on_action(send, move |ui, _| send_now(ui));
+    ui.on_action(input, move |ui, _| send_now(ui));
+    let column = ui.vbox(8.0, &[scroll, input_row]);
+    ui.add_class(column, "py-block");
+    column
+}
+
+fn chat_line(ui: &mut Ui, line: &Value) -> NodeId {
+    let kind = str_of(line, "kind");
+    let text = str_of(line, "text");
+    let when = chrono::DateTime::from_timestamp_millis(num(line, "time"))
+        .map(|t| t.with_timezone(&chrono::Local).format("%H:%M").to_string())
+        .unwrap_or_default();
+    if kind == "system" {
+        let system = ui.label(&format!("{when}  {text}"));
+        ui.set_style(system, "-fx-text-fill: #B4B9C6; -fx-font-style: italic;");
+        ui.set_wrap_text(system, true);
+        return system;
+    }
+    let name = str_of(line, "name");
+    let from = str_of(line, "from");
+    let mine = from == "me" || app().net.social.my_uuid().is_some_and(|me| me == from);
+    let who = ui.label(if mine { "You" } else { &name });
+    let name_color = if mine { accent_text() } else { "#F2EEEE".to_string() };
+    ui.set_style(who, &format!("-fx-font-weight: bold; -fx-text-fill: {name_color};"));
+    let body = ui.label(&text);
+    ui.set_wrap_text(body, true);
+    ui.set_min_width(body, 0.0);
+    ui.set_style(body, if kind == "waypoint" { "-fx-text-fill: #8fb8ff;" } else { "-fx-text-fill: #ECE8E8;" });
+    let time = widgets::label(ui, &when, &["settings-row-hint"]);
+    let head_line = ui.hbox(6.0, &[who, time]);
+    let text_box = ui.vbox(1.0, &[head_line, body]);
+    ui.set_min_width(text_box, 0.0);
+    ui.set_hgrow(text_box, Priority::Always);
+    let face = widgets::head(ui, &str_of(line, "from"), &name, 22.0);
+    let row = ui.hbox(8.0, &[face, text_box]);
+    ui.set_alignment(row, Pos::TopLeft);
+    row
+}
+
+fn act(ui: &mut Ui, view: &Handle, call: impl FnOnce(&std::sync::Arc<velo_net::social::LauncherSocial>) -> Option<String> + Send + 'static, success: String) {
+    ui.set_text(view.feedback, "...");
+    let social = app().net.social.clone();
+    let view = view.clone();
+    widgets::background(
+        ui,
+        move || call(&social),
+        move |ui, error| {
+            ui.set_text(view.feedback, &error.unwrap_or(success));
+            rebuild(ui, &view);
+        },
+    );
+}
+
+fn hint(ui: &mut Ui, text: &str) -> NodeId {
+    let label = widgets::label(ui, text, &["settings-row-hint"]);
+    ui.set_wrap_text(label, true);
+    label
+}

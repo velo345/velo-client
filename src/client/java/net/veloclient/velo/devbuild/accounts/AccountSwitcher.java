@@ -64,6 +64,17 @@ public final class AccountSwitcher {
 	private static volatile boolean switching;
 	private static boolean broken;
 
+	private static boolean openNext;
+
+	public static boolean available() {
+		return !broken;
+	}
+
+	/** Has the list open on the next title screen (the menu's account card, after leaving a world). */
+	public static void openOnTitle() {
+		openNext = true;
+	}
+
 	/** Opens / closes the account list (the Play Deck's account pill); false when there's no switcher here. */
 	public static boolean toggle() {
 		if (broken) {
@@ -71,6 +82,11 @@ public final class AccountSwitcher {
 		}
 		open = !open;
 		return true;
+	}
+
+	/** The list is over the title screen right now. */
+	public static boolean isOpen() {
+		return open && !broken;
 	}
 
 	private AccountSwitcher() {
@@ -81,7 +97,8 @@ public final class AccountSwitcher {
 			if (!(screen instanceof TitleScreen)) {
 				return;
 			}
-			open = false;
+			open = openNext;
+			openNext = false;
 			ScreenEvents.afterRender(screen).register((s, g, mouseX, mouseY, delta) -> {
 				if (broken) {
 					return;
@@ -183,8 +200,8 @@ public final class AccountSwitcher {
 		int h = 22;
 		int x = g.getScaledWindowWidth() - 8 - w;
 		int y = 8;
-		// The Play Deck has its own account pill (bottom left) and Rewind in its bar: no corner chips, the list opens
-		// above the pill instead
+		// The Play Deck has its own account pill (top right) and Rewind in its bar: no corner chips, the list opens
+		// under the pill instead
 		int[] deck = net.veloclient.velo.client.gui.title.TitleMenu.deckAccountAnchor;
 		if (deck != null) {
 			y = -10000;
@@ -228,11 +245,11 @@ public final class AccountSwitcher {
 		int lw = Math.max(170, w);
 		x = g.getScaledWindowWidth() - 8 - lw; // the list hangs from the right edge
 		if (deck != null) {
-			x = deck[0];
+			x = Math.max(8, Math.min(deck[0], g.getScaledWindowWidth() - lw - 8));
 		}
 		int rowH = 20;
 		int lh = Math.max(1, list.size()) * rowH + 18 + 8;
-		int ly = deck != null ? deck[1] - lh - 6 : y + h + (status != null ? 16 : 4);
+		int ly = deck != null ? deck[1] + 6 : y + h + (status != null ? 16 : 4);
 		int a = Math.round(255 * openAnim);
 		int shown = Math.round(lh * openAnim);
 		g.enableScissor(x, ly, x + lw, ly + shown);
@@ -296,6 +313,33 @@ public final class AccountSwitcher {
 	private static void openRewind() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		mc.setScreen(new net.veloclient.velo.devbuild.rewind.RewindLibraryScreen(mc.currentScreen));
+	}
+
+	/** The saved accounts other than the one playing, as {uuid, name}. */
+	public static List<String[]> others() {
+		String current = net.veloclient.velo.client.util.ClientCompat.sessionUuid();
+		List<String[]> out = new ArrayList<>();
+		for (Account a : accounts()) {
+			if (!a.uuid().replace("-", "").equalsIgnoreCase(current.replace("-", ""))) {
+				out.add(new String[] {a.uuid(), a.name()});
+			}
+		}
+		return out;
+	}
+
+	/** Switches right where you are (no title screen): the game's session is replaced at once. */
+	public static void switchNow(String uuid) {
+		for (Account a : accounts()) {
+			if (a.uuid().equals(uuid)) {
+				switchTo(a);
+				return;
+			}
+		}
+	}
+
+	/** What the last switch is doing or why it failed; null when all is well. */
+	public static String status() {
+		return status;
 	}
 
 	// ---- switching ----
@@ -495,14 +539,36 @@ public final class AccountSwitcher {
 		return URLEncoder.encode(s, StandardCharsets.UTF_8);
 	}
 }
-//?} else if <26.2 {
+//?} else if <1.21.11 {
 /*public final class AccountSwitcher {
+
+	public static boolean isOpen() {
+		return false;
+	}
 
 	private AccountSwitcher() {
 	}
 
+	public static boolean available() {
+		return false;
+	}
+
+	public static void openOnTitle() {
+	}
+
 	public static boolean toggle() {
 		return false;
+	}
+
+	public static java.util.List<String[]> others() {
+		return java.util.List.of();
+	}
+
+	public static void switchNow(String uuid) {
+	}
+
+	public static String status() {
+		return null;
 	}
 
 	public static void register() {
@@ -566,6 +632,17 @@ public final class AccountSwitcher {
 	private static volatile boolean switching;
 	private static boolean broken;
 
+	private static boolean openNext;
+
+	public static boolean available() {
+		return !broken;
+	}
+
+	/^* Has the list open on the next title screen (the menu's account card, after leaving a world). *^/
+	public static void openOnTitle() {
+		openNext = true;
+	}
+
 	/^* Opens / closes the account list (the Play Deck's account pill); false when there's no switcher here. *^/
 	public static boolean toggle() {
 		if (broken) {
@@ -573,6 +650,10 @@ public final class AccountSwitcher {
 		}
 		open = !open;
 		return true;
+	}
+
+	public static boolean isOpen() {
+		return open && !broken;
 	}
 
 	private AccountSwitcher() {
@@ -583,7 +664,8 @@ public final class AccountSwitcher {
 			if (!(screen instanceof TitleScreen)) {
 				return;
 			}
-			open = false;
+			open = openNext;
+			openNext = false;
 			ScreenEvents.afterRender(screen).register((s, g, mouseX, mouseY, delta) -> {
 				if (broken) {
 					return;
@@ -608,19 +690,19 @@ public final class AccountSwitcher {
 			// self test: the open list on the title screen, a screenshot, quit
 			int[] ticks = {0};
 			net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
-				if (client.gui.screen() == null) {
+				if (net.veloclient.velo.devbuild.rewind.RewindCompat.screen(client) == null) {
 					return; // still loading
 				}
 				ticks[0]++;
-				if (ticks[0] == 40 && !(client.gui.screen() instanceof TitleScreen)) {
-					LOG.info("Account switcher test: on {}, opening the title screen", client.gui.screen());
+				if (ticks[0] == 40 && !(net.veloclient.velo.devbuild.rewind.RewindCompat.screen(client) instanceof TitleScreen)) {
+					LOG.info("Account switcher test: on {}, opening the title screen", net.veloclient.velo.devbuild.rewind.RewindCompat.screen(client));
 					client.setScreen(new TitleScreen());
 				}
 				if (ticks[0] == 60) {
 					open = true;
 				}
 				if (ticks[0] == 90) {
-					net.minecraft.client.Screenshot.grab(client.gameDirectory, "account-switcher.png", client.gameRenderer.mainRenderTarget(), 1, m -> { });
+					net.minecraft.client.Screenshot.grab(client.gameDirectory, "account-switcher.png", net.veloclient.velo.devbuild.rewind.RewindCompat.renderTarget(client), 1, m -> { });
 				}
 				if (ticks[0] == 110) {
 					client.stop();
@@ -685,8 +767,8 @@ public final class AccountSwitcher {
 		int h = 22;
 		int x = g.guiWidth() - 8 - w;
 		int y = 8;
-		// The Play Deck has its own account pill (bottom left) and Rewind in its bar: no corner chips, the list opens
-		// above the pill instead
+		// The Play Deck has its own account pill (top right) and Rewind in its bar: no corner chips, the list opens
+		// under the pill instead
 		int[] deck = net.veloclient.velo.client.gui.title.TitleMenu.deckAccountAnchor;
 		if (deck != null) {
 			y = -10000;
@@ -730,11 +812,11 @@ public final class AccountSwitcher {
 		int lw = Math.max(170, w);
 		x = g.guiWidth() - 8 - lw; // the list hangs from the right edge
 		if (deck != null) {
-			x = deck[0];
+			x = Math.max(8, Math.min(deck[0], g.guiWidth() - lw - 8));
 		}
 		int rowH = 20;
 		int lh = Math.max(1, list.size()) * rowH + 18 + 8;
-		int ly = deck != null ? deck[1] - lh - 6 : y + h + (status != null ? 16 : 4);
+		int ly = deck != null ? deck[1] + 6 : y + h + (status != null ? 16 : 4);
 		int a = Math.round(255 * openAnim);
 		int shown = Math.round(lh * openAnim);
 		g.enableScissor(x, ly, x + lw, ly + shown);
@@ -797,7 +879,34 @@ public final class AccountSwitcher {
 
 	private static void openRewind() {
 		Minecraft mc = Minecraft.getInstance();
-		mc.setScreen(new net.veloclient.velo.devbuild.rewind.RewindLibraryScreen(mc.gui.screen()));
+		mc.setScreen(new net.veloclient.velo.devbuild.rewind.RewindLibraryScreen(net.veloclient.velo.devbuild.rewind.RewindCompat.screen(mc)));
+	}
+
+	/^* The saved accounts other than the one playing, as {uuid, name}. *^/
+	public static List<String[]> others() {
+		String current = net.veloclient.velo.client.util.ClientCompat.sessionUuid();
+		List<String[]> out = new ArrayList<>();
+		for (Account a : accounts()) {
+			if (!a.uuid().replace("-", "").equalsIgnoreCase(current.replace("-", ""))) {
+				out.add(new String[] {a.uuid(), a.name()});
+			}
+		}
+		return out;
+	}
+
+	/^* Switches right where you are (no title screen): the game's session is replaced at once. *^/
+	public static void switchNow(String uuid) {
+		for (Account a : accounts()) {
+			if (a.uuid().equals(uuid)) {
+				switchTo(a);
+				return;
+			}
+		}
+	}
+
+	/^* What the last switch is doing or why it failed; null when all is well. *^/
+	public static String status() {
+		return status;
 	}
 
 	// ---- switching ----

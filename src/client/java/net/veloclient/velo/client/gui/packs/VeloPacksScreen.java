@@ -82,11 +82,11 @@ public final class VeloPacksScreen extends VeloWindow {
 	private double dragY;
 
 	public VeloPacksScreen(Screen parent) {
-		super(Text.literal("Resource Packs"), 860, 500);
+		super(Text.literal("Mods & Packs"), 860, 500);
 		returnTo(parent);
 		this.model = PackBridge.newModel(() -> rebuild = true);
 		// Like vanilla's screen: look for packs added since the game started.
-		PackBridge.rescan(model);
+		rescanIfChanged();
 		try {
 			watcher = FileSystems.getDefault().newWatchService();
 			PackBridge.packDir().register(watcher, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_DELETE,
@@ -95,6 +95,37 @@ public final class VeloPacksScreen extends VeloWindow {
 			watcher = null;
 		}
 		PreviewModels.warmUp();
+	}
+
+	/** The pack folder as it was at the last look. */
+	private static long scanned;
+
+	/**
+	 * Looks for packs added since the last look. Looking opens every pack on the render thread (seconds with big ones),
+	 * so only when the folder changed: the game has already looked once at start.
+	 */
+	private void rescanIfChanged() {
+		long from = System.nanoTime();
+		long stamp = 0;
+		long newest = 0;
+		try (var files = java.nio.file.Files.list(PackBridge.packDir())) {
+			for (java.nio.file.Path file : files.toList()) {
+				java.io.File f = file.toFile();
+				stamp += f.getName().hashCode() * 31L + f.length() + f.lastModified();
+				newest = Math.max(newest, f.lastModified());
+			}
+			newest = Math.max(newest, PackBridge.packDir().toFile().lastModified());
+		} catch (Exception e) {
+			stamp = -1;
+		}
+		boolean changed = stamp == -1 || (scanned == 0 ? newest > java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime()
+				: stamp != scanned);
+		scanned = stamp;
+		if (changed) {
+			PackBridge.rescan(model);
+		}
+		net.veloclient.velo.VeloClient.LOGGER.info("[Velo] Resource packs opened in {} ms (rescan: {})",
+				(System.nanoTime() - from) / 1_000_000, changed);
 	}
 
 	/** Swaps vanilla's resource pack screen for this one (Settings > Velo screens can turn that off). */
@@ -283,21 +314,18 @@ public final class VeloPacksScreen extends VeloWindow {
 				VeloUi.inside(mouseX, mouseY, x, y, searchWidth(), 24));
 		VeloDraw.searchGlyph(context, x + 11, y + 12, 10, MenuKit.TEXT_3);
 		int bx = x + w;
-		bx -= 86;
-		hits.add(PackUi.button(context, bx, y + 3, 86, 18, "Reload", 0, true, mouseX, mouseY, this::applyAndReload));
-		bx -= 92;
-		hits.add(PackUi.button(context, bx, y + 3, 88, 18, "New pack", 0, true, mouseX, mouseY, this::promptNewPack));
-		bx -= 92;
-		hits.add(PackUi.button(context, bx, y + 3, 88, 18, "Open folder", 0, true, mouseX, mouseY,
-				() -> FileManagerOpener.open(PackBridge.packDir().toFile(), this::setStatus)));
-		bx -= 100;
+		bx = action(context, bx, y, "Reload", 0, mouseX, mouseY, this::applyAndReload);
+		bx = action(context, bx, y, "New pack", 0, mouseX, mouseY, this::promptNewPack);
+		bx = action(context, bx, y, "Open folder", 0, mouseX, mouseY,
+				() -> FileManagerOpener.open(PackBridge.packDir().toFile(), this::setStatus));
+		bx = action(context, bx, y, "Classic screen", 0, mouseX, mouseY, this::openVanilla);
 		// Modrinth's resource packs, installed straight into the folder this screen watches.
-		hits.add(PackUi.button(context, bx, y + 3, 96, 18, "Get packs", 1, true, mouseX, mouseY,
-				() -> this.client.setScreen(new PackLibraryScreen(this))));
+		action(context, bx, y, "Get packs", 1, mouseX, mouseY, () -> this.client.setScreen(new PackLibraryScreen(this)));
 
 		// Two lists + details.
 		int listTop = y + 34;
-		int listBottom = bottom - 28;
+		boolean showStatus = !status.isEmpty() && System.currentTimeMillis() - statusAt < 6000;
+		int listBottom = showStatus ? bottom - 14 : bottom;
 		int detailsW = w >= 640 ? Math.min(230, w / 4) : 0;
 		int gap = 12;
 		int listW = (w - detailsW - (detailsW > 0 ? gap : 0) - gap) / 2;
@@ -309,12 +337,16 @@ public final class VeloPacksScreen extends VeloWindow {
 			drawDetails(context, x + w - detailsW, listTop, detailsW, listBottom - listTop, mouseX, mouseY);
 		}
 
-		// Footer.
-		String hint = !status.isEmpty() && System.currentTimeMillis() - statusAt < 6000 ? status
-				: "Drag packs between the lists, or drop .zip files and folders onto this window to add them.";
-		MenuKit.text(context, this.textRenderer, MenuKit.ui(VeloUi.trim(hint, w - 200)), x, bottom - 13, MenuKit.TEXT_3);
-		hits.add(PackUi.button(context, x + w - 86, bottom - 19, 86, 19, "Done", 1, true, mouseX, mouseY, this::requestClose));
-		hits.add(PackUi.button(context, x + w - 178, bottom - 19, 86, 19, "Classic screen", 0, true, mouseX, mouseY, this::openVanilla));
+		if (showStatus) {
+			MenuKit.text(context, this.textRenderer, MenuKit.ui(VeloUi.trim(status, w)), x, bottom - 9, MenuKit.TEXT_3);
+		}
+	}
+
+	/** A toolbar button that ends at {@code right}, as wide as its words; returns where the next one ends. */
+	private int action(DrawContext context, int right, int y, String label, int tone, int mouseX, int mouseY, Runnable run) {
+		int width = VeloUi.pillWidth(label, tone) + 4;
+		hits.add(PackUi.button(context, right - width, y + 2, width, 20, label, tone, true, mouseX, mouseY, run));
+		return right - width - 6;
 	}
 
 	@Override
@@ -332,7 +364,7 @@ public final class VeloPacksScreen extends VeloWindow {
 	}
 
 	private void drawList(DrawContext context, int list, String title, List<Object> entries, int x, int y, int w, int h, int mouseX, int mouseY) {
-		PackUi.heading(context, title + "  " + entries.size(), x + 2, y);
+		PackUi.heading(context, title, x + 2, y);
 		int top = y + 12;
 		int height = h - 12;
 		listArea[list] = new int[] {x, top, w, height};
@@ -635,7 +667,12 @@ public final class VeloPacksScreen extends VeloWindow {
 		Path root = dir.toAbsolutePath().normalize();
 		try (InputStream in = Files.newInputStream(zip); ZipInputStream zin = new ZipInputStream(in)) {
 			ZipEntry zipEntry;
+			long total = 0;
+			int entries = 0;
 			while ((zipEntry = zin.getNextEntry()) != null) {
+				if (++entries > 100_000) {
+					throw new IOException("Too many files in this pack");
+				}
 				Path out = root.resolve(zipEntry.getName()).normalize();
 				if (!out.startsWith(root)) {
 					continue;
@@ -644,7 +681,17 @@ public final class VeloPacksScreen extends VeloWindow {
 					Files.createDirectories(out);
 				} else {
 					Files.createDirectories(out.getParent());
-					Files.copy(zin, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+					// counted while unpacking: the sizes a zip claims for itself can't be trusted
+					try (java.io.OutputStream target = Files.newOutputStream(out)) {
+						byte[] buffer = new byte[1 << 16];
+						for (int n; (n = zin.read(buffer)) > 0; ) {
+							total += n;
+							if (total > 2L << 30) {
+								throw new IOException("This pack unpacks to more than 2 GB");
+							}
+							target.write(buffer, 0, n);
+						}
+					}
 				}
 			}
 		}
@@ -924,4 +971,26 @@ public final class VeloPacksScreen extends VeloWindow {
 			watcher = null;
 		}
 	}
+
+	@Override
+	protected String[] headerTabs() {
+		return net.veloclient.velo.client.gui.window.PageTabs.CONTENT.labels();
+	}
+
+	@Override
+	protected int headerTab() {
+		return 1;
+	}
+
+	@Override
+	protected void selectHeaderTab(int index) {
+		if (index != 1) {
+			if (!finished) {
+				finished = true;
+				PackBridge.commit(model);   // like Done: a changed selection is saved and applied
+			}
+			net.veloclient.velo.client.gui.window.PageTabs.CONTENT.open(this, index);
+		}
+	}
+
 }

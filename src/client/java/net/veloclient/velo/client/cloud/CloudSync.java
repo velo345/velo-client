@@ -59,8 +59,22 @@ public final class CloudSync {
 	private static final Set<String> CONFIG_FILES = Set.of("theme.json", "custom-themes.json", "active-profile.json", "crosshair-equip.json",
 			"menu-key.json", "mode-presets.json", "quick-toggles.json", "command-keybinds.json", "waypoints.json", "waypoints-v2.json",
 			"loadouts.json", "loadout-active.txt", "screens.json", "velo-screens.json", "social-notifications.json", "redstone-mode.json", "storage-finder.json",
-			"velo-target-blocks.json", "terminator-kits.json", "cosmetics-aura.json", "cosmetics-cape.json", "cosmetics-wings.json",
-			"plus-badge.json", "name-style.json", "name-style-viewer.json", "currency.json");
+			"velo-target-blocks.json", "terminator-kits.json", "plus-badge.json", "name-style-viewer.json", "currency.json");
+	/**
+	 * What the signed-in account wears ({@code config/accounts/<uuid>/}), stored as {@code account/<name>} so it lands in
+	 * whichever account restores it - a backup belongs to one account anyway. Before, the backup carried the old global
+	 * {@code config/cosmetics-*.json} (pre-1.0 leftovers nobody reads), so the look never travelled.
+	 */
+	private static final Set<String> ACCOUNT_FILES = Set.of("cosmetics-cape.json", "cosmetics-wings.json", "cosmetics-aura.json",
+			"cosmetics-wear.json", "cosmetics-killfx.json", "cosmetics-emotes.json", "name-style.json", "loadout-active.txt", "pets.json", "cosmetics-shield.json");
+	private static final String ACCOUNT_PREFIX = "account/";
+	/**
+	 * Old-format backups (before per-account files) list these as {@code config/<name>}. They are the global leftovers,
+	 * often months older than what the account wears now, so a restore only fills an account file that doesn't exist
+	 * yet - it never overwrites newer per-account equips. Never collected any more.
+	 */
+	private static final Set<String> OLD_GLOBAL_ACCOUNT_FILES = Set.of("cosmetics-aura.json", "cosmetics-cape.json", "cosmetics-wings.json",
+			"name-style.json", "loadout-active.txt");
 	/** Whole folders under the Velo root that travel. */
 	private static final String[] FOLDERS = {"saved-profiles", "profiles", "crosshairs"};
 	private static final String KEYBINDS = "minecraft/keybinds.txt";
@@ -145,6 +159,12 @@ public final class CloudSync {
 				files.put("config/" + name, Files.readAllBytes(file));
 			}
 		}
+		for (String name : ACCOUNT_FILES) {
+			Path file = VeloPaths.accountConfig(name);
+			if (Files.isRegularFile(file) && Files.size(file) <= MAX_FILE_BYTES) {
+				files.put(ACCOUNT_PREFIX + name, Files.readAllBytes(file));
+			}
+		}
 		for (String folder : FOLDERS) {
 			Path dir = root.resolve(folder);
 			if (!Files.isDirectory(dir)) {
@@ -201,7 +221,11 @@ public final class CloudSync {
 			return true;
 		}
 		if (name.startsWith("config/")) {
-			return CONFIG_FILES.contains(name.substring("config/".length()));
+			String file = name.substring("config/".length());
+			return CONFIG_FILES.contains(file) || OLD_GLOBAL_ACCOUNT_FILES.contains(file);
+		}
+		if (name.startsWith(ACCOUNT_PREFIX)) {
+			return ACCOUNT_FILES.contains(name.substring(ACCOUNT_PREFIX.length()));
 		}
 		for (String folder : FOLDERS) {
 			if (name.startsWith(folder + "/")) {
@@ -331,7 +355,17 @@ public final class CloudSync {
 				continue;
 			}
 			Path target = root.resolve(file.getKey()).normalize();
-			if (!target.startsWith(root)) {
+			if (file.getKey().startsWith(ACCOUNT_PREFIX)) {
+				// this account's look (written at start-up, before the cosmetics read it)
+				target = VeloPaths.accountConfig(file.getKey().substring(ACCOUNT_PREFIX.length()));
+			} else if (file.getKey().startsWith("config/") && OLD_GLOBAL_ACCOUNT_FILES.contains(file.getKey().substring("config/".length()))) {
+				// An old-format backup's global cosmetics file: only fills an account that has none yet. It must never
+				// overwrite newer per-account equips (it can be months old), and the global file itself isn't read.
+				target = VeloPaths.accountConfig(file.getKey().substring("config/".length()));
+				if (Files.exists(target)) {
+					continue;
+				}
+			} else if (!target.startsWith(root)) {
 				continue;
 			}
 			Files.createDirectories(target.getParent());

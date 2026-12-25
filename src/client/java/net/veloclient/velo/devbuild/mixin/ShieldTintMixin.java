@@ -3,7 +3,7 @@ package net.veloclient.velo.devbuild.mixin;
 import net.veloclient.velo.devbuild.ShieldIndicatorModule;
 import net.veloclient.velo.devbuild.ShieldTint;
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=1.21.2 {
+//? if >=1.21.5 {
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * renderer never reads one, so it's free to carry ours); while that data is drawn the tint replaces the model's colour,
  * and the "ready" flash adds full-bright light and the enchantment glint.
  */
-//? if <1.21.2 {
+//? if <1.21.5 {
 /*@Mixin(net.minecraft.client.MinecraftClient.class)
 public abstract class ShieldTintMixin {
 }

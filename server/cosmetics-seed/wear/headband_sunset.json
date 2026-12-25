@@ -1,0 +1,13 @@
+{
+ "slot": "headband",
+ "name": "Sunset Skyline",
+ "price": 900,
+ "accent": "#f6924c",
+ "description": "A smooth sunset skyline round your head: a glowing sun, drifting clouds, birds and windows lighting up.",
+ "bone": "head",
+ "mirror": null,
+ "tint": false,
+ "frames": 40,
+ "frametime": 100,
+ "smooth": true
+}

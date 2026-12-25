@@ -222,19 +222,88 @@ public final class PetModel {
 		}
 	}
 
+	private float perchInner = Float.NaN;
+	private boolean perchMeasured;
+
+	/**
+	 * How close to your head the pet sits on your shoulder (reel pixels from your middle): the innermost corner of its
+	 * held perch pose at head height, beside the head. NaN if it has no perch. Measured once.
+	 */
+	synchronized float perchInner() {
+		if (perchMeasured) {
+			return perchInner;
+		}
+		perchMeasured = true;
+		Clip clip = clips.get("perch");
+		if (clip == null) {
+			return perchInner;
+		}
+		PetPose pose = new PetPose(this);
+		float[] calm = clip.calm();
+		pose.sample(this, clip, calm != null ? calm[0] : clip.frames - 1);
+		org.joml.Matrix4f root = new org.joml.Matrix4f().translationRotateScale(pose.rootP[0], pose.rootP[1], pose.rootP[2],
+				pose.rootQ[0], pose.rootQ[1], pose.rootQ[2], pose.rootQ[3], pose.rootS[0], pose.rootS[1], pose.rootS[2]);
+		org.joml.Matrix4f[] chain = new org.joml.Matrix4f[nodes.length];
+		boolean[] shown = new boolean[nodes.length];
+		org.joml.Matrix4f world = new org.joml.Matrix4f();
+		org.joml.Vector3f v = new org.joml.Vector3f();
+		float inner = Float.MAX_VALUE;
+		for (int i = 0; i < nodes.length; i++) {
+			Node node = nodes[i];
+			chain[i] = new org.joml.Matrix4f().translationRotateScale(pose.p[i * 3], pose.p[i * 3 + 1], pose.p[i * 3 + 2],
+					pose.q[i * 4], pose.q[i * 4 + 1], pose.q[i * 4 + 2], pose.q[i * 4 + 3], pose.s[i * 3], pose.s[i * 3 + 1], pose.s[i * 3 + 2]);
+			if (node.parent >= 0) {
+				chain[node.parent].mul(chain[i], chain[i]);
+			}
+			shown[i] = pose.v[i] > .5f && (node.parent < 0 || shown[node.parent]);
+			if (node.type != BOX || !shown[i]) {
+				continue;
+			}
+			root.mul(chain[i], world);
+			for (int k = 0; k + 2 < node.pos.length; k += 3) {
+				world.transformPosition(node.pos[k], node.pos[k + 1], node.pos[k + 2], v);
+				// beside the head (8 px wide and deep, plus the hat layer), between the shoulder and the top of the head
+				if (Math.abs(v.z) < 4.5f && v.y > 24f && v.y < 33f) {
+					inner = Math.min(inner, v.x);
+				}
+			}
+		}
+		if (inner != Float.MAX_VALUE) {
+			perchInner = inner;
+		}
+		return perchInner;
+	}
+
 	public boolean flies() {
 		return !"walk".equals(kind);
 	}
 
 	private static final Map<String, PetModel> CACHE = new HashMap<>();
 
-	/** The bundled pet {@code id}, loaded once; null if it isn't there or won't parse. */
+	/** Pets still downloading: id -> when it was last looked for (asked every frame, looked for once a second). */
+	private static final Map<String, Long> WAITING = new HashMap<>();
+
+	/**
+	 * The pet {@code id}, loaded once; null if it isn't there or won't parse - and while its model is still coming from the
+	 * Velo server (RemoteAssets; asked again later, so the pet shows up once it's here).
+	 */
 	public static synchronized PetModel load(String id) {
 		if (CACHE.containsKey(id)) {
 			return CACHE.get(id);
 		}
+		Long waited = WAITING.get(id);
+		if (waited != null && System.currentTimeMillis() - waited < 1000) {
+			return null;
+		}
+		String path = "pets/" + id + ".json.gz";
+		InputStream opened = net.veloclient.velo.client.cosmetics.RemoteAssets.open(path);
+		if (opened == null && net.veloclient.velo.client.cosmetics.RemoteAssets.remote(path)) {
+			WAITING.put(id, System.currentTimeMillis());
+			return null;
+		}
+		WAITING.remove(id);
 		PetModel model = null;
-		try (InputStream raw = PetModel.class.getResourceAsStream("/assets/velo-client/pets/" + id + ".json.gz")) {
+		try (InputStream raw = opened) {
 			if (raw != null) {
 				try (var reader = new InputStreamReader(new GZIPInputStream(raw), StandardCharsets.UTF_8)) {
 					model = new PetModel(JsonParser.parseReader(reader).getAsJsonObject());

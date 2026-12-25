@@ -1,0 +1,74 @@
+0 input 0bfd1b9c
+0 TEMPLATE Cloak texture | Classic (64 x 32) cloak in the standard layout - ready to use, elytra included. | true
+0 defaults 1 4 bg ff2c2c2d
+0 normalize 64x32 0bfd1b9c
+0 convert0 256x128 07f1a70c
+0 convert1 128x64 6373233e
+0 convert2 192x96 4cdbaad9
+0 convert3 64x32 725a0d00
+1 input c6a2d5f7
+1 COMBINED Cloak + elytra texture | HD 2x (128 x 64) cloak with its own elytra texture below - ready to use. | true
+1 defaults 1 16 bg ff102030
+1 normalize 128x128 c6a2d5f7
+1 convert0 256x128 70bdc151
+1 convert1 128x64 5145bd19
+1 convert2 192x96 48f6f230
+1 convert3 64x32 d2a3b8ab
+2 input 0c4476b3
+2 OPTIFINE OptiFine cloak | An OptiFine-style cloak (46 x 22) - it will be fitted into the standard layout. | true
+2 defaults 0 4 bg ff2c2c2b
+2 normalize 64x32 515040e7
+2 convert0 256x128 a237453b
+2 convert1 128x64 2d1d2dc6
+2 convert2 192x96 7d93c8fe
+2 convert3 64x32 7b454fe6
+3 input bf694e68
+3 REGION Cloak texture | A cropped cloak texture (22 x 17) - it will be fitted into the standard layout. | true
+3 defaults 0 4 bg ff2c2c2c
+3 normalize 64x32 8e0b51fe
+3 convert0 256x128 e6953870
+3 convert1 128x64 19604199
+3 convert2 192x96 7a016f0d
+3 convert3 64x32 6e384c72
+4 input 928b7a24
+4 IMAGE Picture | It has a cloak's 2:1 shape, but its layout isn't a cloak's - pick how it should sit on your cloak. | false
+4 defaults 0 16 bg ff2c2c2c
+4 normalize 192x96 4abaaa16
+4 convert0 256x128 69d6791f
+4 convert1 128x64 50fc9810
+4 convert2 192x96 49307561
+4 convert3 64x32 78f2fdf5
+5 input c30b2500
+5 IMAGE Picture | Not a cloak texture - pick how it should sit on your cloak. | false
+5 defaults 1 16 bg fff0f0f0
+5 normalize 320x160 b73aa2e1
+5 convert0 256x128 92bb44e9
+5 convert1 128x64 ccf09385
+5 convert2 192x96 dbc88076
+5 convert3 64x32 1a314588
+6 input 97bcdbaf
+6 IMAGE Tiny picture | 16 x 16 is too small to be a cloak texture - it will be scaled up. | true
+6 defaults 1 4 bg ff2c2c2d
+6 normalize 64x32 ce7c9aa4
+6 convert0 256x128 6640b71c
+6 convert1 128x64 9087b96b
+6 convert2 192x96 bfb5410b
+6 convert3 64x32 e8ff0660
+7 input d1e87315
+7 TEMPLATE Cloak texture | HD 10x (640 x 320) cloak in the standard layout - ready to use, elytra included. | false
+7 defaults 1 16 bg ff2c2c2c
+7 normalize 640x320 d1e87315
+7 convert0 256x128 3730e1a3
+7 convert1 128x64 77df7f9c
+7 convert2 192x96 dc2cc170
+7 convert3 64x32 2e227ac9
+8 input 51236e46
+8 IMAGE Picture | Not a cloak texture - pick how it should sit on your cloak. | true
+8 defaults 1 16 bg fff0f0f0
+8 normalize 128x64 33ee8f70
+8 convert0 256x128 7569277d
+8 convert1 128x64 d7e80cf4
+8 convert2 192x96 58db5f88
+8 convert3 64x32 5bbb8d57
+pick [0, 2, 4] [60, 130, 80]
+max 128 128 128

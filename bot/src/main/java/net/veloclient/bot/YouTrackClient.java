@@ -24,28 +24,38 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** The few YouTrack REST calls the forum sync needs (project VELO on youtrack.velo-client.com, token from bot.env). */
+/**
+ * The few YouTrack REST calls the forum sync needs (youtrack.velo-client.com, token from bot.env): bugs go to project
+ * VELO, suggestions / feature requests to IDEA (YOUTRACK_IDEA_PROJECT).
+ */
 final class YouTrackClient {
 
 	private final String base;
 	private final String token;
 	private final String project;
+	private final String ideas;
 	private final String assignee;
+	/** Where bugs went before BUG (2026-12-10): its issues are still followed. */
+	private final String legacy = System.getenv().getOrDefault("YOUTRACK_LEGACY_PROJECT", "VELO");
 	private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build();
-	private volatile String projectId;
+	private final Map<String, String> projectIds = new ConcurrentHashMap<>();
 	private final Map<String, String> tags = new ConcurrentHashMap<>();
+	/** The only tags left (cleanup 2026-12-10, same list as the server): the rest is already a field or an attachment. */
+	private static final java.util.Set<String> KEPT_TAGS = java.util.Set.of("discord", "vulkan", "release-blocker");
 
-	YouTrackClient(String base, String token, String project, String assignee) {
+	YouTrackClient(String base, String token, String project, String ideas, String assignee) {
 		this.base = base.replaceAll("/+$", "");
 		this.token = token;
 		this.project = project;
+		this.ideas = ideas;
 		this.assignee = assignee;
 	}
 
 	record Comment(String id, String text, long created, boolean limited, List<String[]> files, String author) {
 	}
 
-	record Status(String state, boolean resolved, List<Comment> comments, String summary) {
+	/** {@code id}: the issue's readable id now - it changes when the issue moved to another project (VELO-12 -> IDEA-3). */
+	record Status(String state, boolean resolved, List<Comment> comments, String summary, String id) {
 	}
 
 	static JsonObject enumField(String name, String value) {
@@ -81,13 +91,23 @@ final class YouTrackClient {
 	String create(String summary, String description, List<JsonObject> fields, List<String> tagNames) throws IOException {
 		JsonObject body = new JsonObject();
 		JsonObject p = new JsonObject();
-		p.addProperty("id", projectId());
+		String type = null;
+		for (JsonObject f : fields) {
+			if ("Type".equals(f.get("name").getAsString()) && f.has("value") && f.get("value").isJsonObject()) {
+				type = f.getAsJsonObject("value").get("name").getAsString();
+			}
+		}
+		String target = "Suggestion".equals(type) || "Feature Request".equals(type) ? ideas : project;
+		p.addProperty("id", projectId(target));
+		fields = YouTrackSchema.fieldsTo(target, fields);
 		body.add("project", p);
 		body.addProperty("summary", summary.length() > 250 ? summary.substring(0, 250) : summary);
 		body.addProperty("description", description);
 		JsonArray arr = new JsonArray();
 		fields.forEach(arr::add);
-		arr.add(assigneeField());
+		if (!"IDEA".equals(target)) {
+			arr.add(assigneeField()); // suggestions have no Assignee field
+		}
 		body.add("customFields", arr);
 		JsonObject created;
 		try {
@@ -100,7 +120,9 @@ final class YouTrackClient {
 					safe.add(f);
 				}
 			}
-			safe.add(assigneeField());
+			if (!"IDEA".equals(target)) {
+				safe.add(assigneeField());
+			}
 			body.add("customFields", safe);
 			created = call("POST", "issues?fields=idReadable", body).getAsJsonObject();
 		}
@@ -123,6 +145,7 @@ final class YouTrackClient {
 	}
 
 	void setFields(String issue, List<JsonObject> fields) throws IOException {
+		fields = YouTrackSchema.fieldsTo(YouTrackSchema.projectOf(issue), fields);
 		JsonObject body = new JsonObject();
 		JsonArray arr = new JsonArray();
 		fields.forEach(arr::add);
@@ -132,6 +155,9 @@ final class YouTrackClient {
 
 	/** Adds a tag, creating it (shared, in the "origin" blue) the first time a forum tag shows up. */
 	void tag(String issue, String name) {
+		if (!KEPT_TAGS.contains(name)) {
+			return;
+		}
 		try {
 			String id = tags.get(name);
 			if (id == null) {
@@ -196,7 +222,7 @@ final class YouTrackClient {
 	}
 
 	Status status(String issue) throws IOException {
-		JsonObject o = call("GET", "issues/" + issue + "?fields=summary,resolved,customFields(name,value(name)),"
+		JsonObject o = call("GET", "issues/" + issue + "?fields=idReadable,summary,resolved,customFields(name,value(name)),"
 				+ "comments(id,text,created,deleted,author(login),attachments(name,url),visibility($type,permittedGroups(name),permittedUsers(login)))", null).getAsJsonObject();
 		String state = "New";
 		for (JsonElement f : o.getAsJsonArray("customFields")) {
@@ -231,8 +257,11 @@ final class YouTrackClient {
 				comments.add(new Comment(comment.get("id").getAsString(), text, comment.get("created").getAsLong(), limited, files, author));
 			}
 		}
+		state = YouTrackSchema.stateFrom(YouTrackSchema.projectOf(o.has("idReadable") && !o.get("idReadable").isJsonNull()
+				? o.get("idReadable").getAsString() : issue), state);
 		return new Status(state, o.has("resolved") && !o.get("resolved").isJsonNull(), comments,
-				o.has("summary") && !o.get("summary").isJsonNull() ? o.get("summary").getAsString() : "");
+				o.has("summary") && !o.get("summary").isJsonNull() ? o.get("summary").getAsString() : "",
+				o.has("idReadable") && !o.get("idReadable").isJsonNull() ? o.get("idReadable").getAsString() : issue);
 	}
 
 	/** File names already attached to an issue. */
@@ -247,7 +276,8 @@ final class YouTrackClient {
 	/** Issues (readable ids) changed since {@code since} (ms) among those with the tag. */
 	java.util.Set<String> changedSince(String tag, long since) throws IOException {
 		java.util.Set<String> out = new java.util.HashSet<>();
-		String q = URLEncoder.encode("project: " + project + " tag: " + tag, StandardCharsets.UTF_8);
+		String projects = String.join(", ", new java.util.LinkedHashSet<>(List.of(project, ideas, legacy)));
+		String q = URLEncoder.encode("project: " + projects + " tag: " + tag, StandardCharsets.UTF_8);
 		for (JsonElement i : call("GET", "issues?fields=idReadable,updated&$top=2000&query=" + q, null).getAsJsonArray()) {
 			JsonObject o = i.getAsJsonObject();
 			if (o.has("updated") && !o.get("updated").isJsonNull() && o.get("updated").getAsLong() >= since) {
@@ -315,18 +345,23 @@ final class YouTrackClient {
 		}
 	}
 
-	private String projectId() throws IOException {
-		if (projectId == null) {
+	private String projectId(String shortName) throws IOException {
+		String id = projectIds.get(shortName);
+		if (id == null) {
 			for (JsonElement p : call("GET", "admin/projects?fields=id,shortName&$top=100", null).getAsJsonArray()) {
-				if (project.equals(p.getAsJsonObject().get("shortName").getAsString())) {
-					projectId = p.getAsJsonObject().get("id").getAsString();
+				if (shortName.equals(p.getAsJsonObject().get("shortName").getAsString())) {
+					id = p.getAsJsonObject().get("id").getAsString();
 				}
 			}
-			if (projectId == null) {
-				throw new IOException("project " + project + " not found");
+			if (id == null) {
+				if (!shortName.equals(project)) {
+					return projectId(project); // no suggestions project: everything in one
+				}
+				throw new IOException("project " + shortName + " not found");
 			}
+			projectIds.put(shortName, id);
 		}
-		return projectId;
+		return id;
 	}
 
 	private JsonElement call(String method, String path, JsonObject body) throws IOException {

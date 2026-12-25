@@ -17,6 +17,11 @@ public final class VeloAnim {
 		return current + (target - current) * t;
 	}
 
+	/** The text colour for a solid fill: dark on a pale one, white otherwise (never white on white). */
+	public static int inkOn(int fill) {
+		return ((fill >> 16 & 0xFF) * 3 + (fill >> 8 & 0xFF) * 6 + (fill & 0xFF)) / 10 > 160 ? 0xFF141416 : 0xFFFFFFFF;
+	}
+
 	public static int lerpArgb(int a, int b, float t) {
 		t = Math.max(0f, Math.min(1f, t));
 		int aa = (a >>> 24) & 0xFF, ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;

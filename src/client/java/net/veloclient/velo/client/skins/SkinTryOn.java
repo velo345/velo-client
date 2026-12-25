@@ -38,6 +38,15 @@ public final class SkinTryOn {
 		equippedSlim = slimArms;
 	}
 
+	/** What was equipped from the Locker this session (null: your real skin). */
+	public static Identifier equippedTexture() {
+		return equipped;
+	}
+
+	public static boolean equippedSlim() {
+		return equippedSlim;
+	}
+
 	/** The texture to wear instead of your real skin, or null. */
 	public static Identifier texture() {
 		Identifier trying = texture;

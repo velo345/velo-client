@@ -1,0 +1,13 @@
+2026-11-30 baseline before the engine agent's pass (gate/ui/run.sh, pixdiff on the screens corpus)
+geometry: screens 16 scenes/648 nodes, 2 nodes differ; sweep 38/5479, 0 differ; s150 14 nodes differ
+pixdiff (clearly different %, outside text %): topbar_760 2.57/1.66, topbar_1200 1.82/1.05, forms_420 1.58/0.41,
+ dialog_form 0.73/0.26, forms_720 1.01/0.24, settings_560 2.13/0.21, text 2.81/0.00, buttons 2.67/0.02, nav 0.54/0
+
+2026-11-30 end of the engine agent's pass (numbers, all with the reference launcher jar 1.6.2.2)
+geometry gate: screens 18 scenes/840 nodes 0 differ; sweep 38/5479 0 differ; requests 63 nodes, 5 differ (all 2 px: HBox/Spinner/ComboBox x)
+scene3d.sh: 41 scenes (engine: Phong lights, tangent-space shading, mips, MSAA, depth), worst 0.004 % of pixels off by > 24/255
+skin3d.sh: 12 renders of the real PlayerSkin3DView, worst 1.09 % (HD cloak region), typical 0.1-0.3 %
+wings3d.sh: 41 renders of Wings3D (every pair), worst 1.08 %; wingrigs.sh: 1,861,439 numbers bit-identical
+effects.sh: 5,980,474 numbers (every aura + kill effect draw call) bit-identical; aurafx.sh: 73 stills, worst 2.7 % (code-rain font)
+christmas.sh: ChristmasScene bit-identical at 4 sizes (11 MB of pixels)
+pixels.sh / backdrop.sh / interpolators.sh: identical / identical / 0

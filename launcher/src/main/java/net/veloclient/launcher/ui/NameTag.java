@@ -28,13 +28,9 @@ public final class NameTag {
 		return plus && PlusBadgeSetting.show() ? "plus" : "velo";
 	}
 
-	/** The badge picture, {@code height} px tall (width follows its shape: Velo 1:1, Velo+ 1.5:1, OG 2:1). */
+	/** The badge picture, {@code height} px tall (width follows its shape: Velo+ 1.5:1, the rest 1:1). */
 	public static ImageView badgeImage(String badge, double height) {
-		double ratio = switch (badge) {
-			case "og" -> 2;
-			case "plus" -> 1.5;
-			default -> 1;
-		};
+		double ratio = badge.equals("plus") ? 1.5 : 1;
 		ImageView view = new ImageView(UiImages.resource("/net/veloclient/launcher/images/badges/" + badge + ".png",
 				Math.round(height * ratio * 2), Math.round(height * 2)));
 		view.setFitHeight(height);
