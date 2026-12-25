@@ -7,11 +7,9 @@ import java.util.regex.Pattern;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.item.ItemStack;
-import net.veloclient.velo.client.gui.title.MenuKit;
-import net.veloclient.velo.client.gui.widget.VeloDraw;
+import net.minecraft.text.Text;
 import net.veloclient.velo.client.modules.qol.ChatShortcutsModule;
 import net.veloclient.velo.client.modules.qol.ChatTabsModule;
-import net.veloclient.velo.client.theme.ThemeManager;
 import net.veloclient.velo.client.util.Keys;
 
 /**
@@ -161,7 +159,8 @@ public final class ChatBar {
 		}
 		int y = screenHeight - 28;
 		MinecraftClient client = MinecraftClient.getInstance();
-		int accent = ThemeManager.active().accentStart() | 0xFF000000;
+		// The same see-through black as vanilla's chat box, so the row reads as part of it.
+		int back = client.options.getTextBackgroundColor(Integer.MIN_VALUE);
 		int x = 2;
 		if (tabs != null) {
 			String[] names = {"All", "Private", "Party", "Team", tabs.name(0), tabs.name(1)};
@@ -171,14 +170,14 @@ public final class ChatBar {
 				}
 				int which = i;
 				String label = unread[i] > 0 ? names[i] + " " + unread[i] : names[i];
-				x = chip(context, client, label, x, y, tab == i, mouseX, mouseY, accent, () -> {
+				x = chip(context, client, label, x, y, tab == i, mouseX, mouseY, back, () -> {
 					tab = which;
 					unread[which] = 0;
 					rebuild();
 				});
 			}
 			if (tabs.search()) {
-				x = chip(context, client, searching ? "Searching - type, Enter ends" : "Search", x, y, searching, mouseX, mouseY, accent, () -> {
+				x = chip(context, client, searching ? "Searching - type, Enter ends" : "Search", x, y, searching, mouseX, mouseY, back, () -> {
 					searching = !searching;
 					query = "";
 					typed = "";
@@ -194,17 +193,17 @@ public final class ChatBar {
 					continue;
 				}
 				boolean hovered = mouseX >= x && mouseX < x + HEIGHT && mouseY >= y && mouseY < y + HEIGHT;
-				VeloDraw.fillRounded(context, x, y, HEIGHT, HEIGHT, 3, hovered ? accent : 0x90101014);
+				context.fill(x, y, x + HEIGHT, y + HEIGHT, hovered ? 0xC0404040 : back);
 				context.getMatrices().pushMatrix();
 				context.getMatrices().translate((float) (x + 1), (float) (y + 1));
 				context.getMatrices().scale(0.625f, 0.625f);
 				context.drawItemWithoutEntity(new ItemStack(shortcuts.icon(i)), 0, 0);
 				context.getMatrices().popMatrix();
 				if (hovered) {
-					int w = client.textRenderer.getWidth(MenuKit.ui(command)) + 8;
+					int w = client.textRenderer.getWidth(command) + 8;
 					int left = Math.min(x, screenWidth - w - 2);
-					VeloDraw.fillRounded(context, left, y - 15, w, 13, 4, 0xE0101014);
-					MenuKit.text(context, client.textRenderer, MenuKit.ui(command), left + 4, y - 12, 0xFFFFFFFF);
+					context.fill(left, y - 14, left + w, y - 2, 0xE0000000);
+					context.drawTextWithShadow(client.textRenderer, Text.literal(command), left + 4, y - 12, 0xFFFFFFFF);
 				}
 				hits.add(new Hit(x, y, HEIGHT, () -> run(command)));
 				x += HEIGHT + 2;
@@ -213,12 +212,16 @@ public final class ChatBar {
 	}
 
 	private static int chip(DrawContext context, MinecraftClient client, String label, int x, int y, boolean active,
-			int mouseX, int mouseY, int accent, Runnable action) {
-		var text = MenuKit.ui(label);
+			int mouseX, int mouseY, int back, Runnable action) {
+		Text text = Text.literal(label);
 		int w = client.textRenderer.getWidth(text) + 8;
 		boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + HEIGHT;
-		VeloDraw.fillRounded(context, x, y, w, HEIGHT, 3, active ? accent : hovered ? 0xC02A2A32 : 0x90101014);
-		MenuKit.text(context, client.textRenderer, text, x + 4, y + 3, active ? MenuKit.onAccent() : 0xFFE0E0E6);
+		context.fill(x, y, x + w, y + HEIGHT, back);
+		context.drawTextWithShadow(client.textRenderer, text, x + 4, y + 2,
+				active || hovered ? 0xFFFFFFFF : 0xFFA0A0A0);
+		if (active) {
+			context.fill(x, y + HEIGHT - 1, x + w, y + HEIGHT, 0xFFFFFFFF);
+		}
 		hits.add(new Hit(x, y, w, action));
 		return x + w + 1;
 	}
