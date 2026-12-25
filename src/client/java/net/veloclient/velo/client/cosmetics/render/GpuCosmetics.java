@@ -738,7 +738,6 @@ public final class GpuCosmetics {
 			pipeline = net.veloclient.velo.client.compat.PipelineCompat.base(net.veloclient.velo.client.compat.RenderPipelinesMc.ENTITY_CUTOUT_CULL)
 					.withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "pipeline/cosmetic_cutout"))
 					.withVertexShader(net.minecraft.resources.Identifier.fromNamespaceAndPath("velo-client", "core/cosmetic_rp"))
-					.withShaderDefine("ALPHA_CUTOUT", 0.1f)
 					.withShaderDefine("PER_FACE_LIGHTING")
 					.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.SAMPLER1)
 					.withCull(false)

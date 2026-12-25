@@ -57,6 +57,18 @@ final class StudioTest {
 		}
 	}
 
+	private static long painting;
+	private static long longest;
+	private static int frames;
+	private static long since;
+
+	/** How long one frame of the editor took. */
+	static void painted(long nanos) {
+		painting += nanos;
+		longest = Math.max(longest, nanos);
+		frames++;
+	}
+
 	private static void log(String s) throws java.io.IOException {
 		Files.writeString(Path.of(DIR, "log"), s + "\n", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
 	}
@@ -77,6 +89,16 @@ final class StudioTest {
 			case "wait" -> wait = Integer.parseInt(a[1]);
 			case "done" -> "time " + Studio.time + " " + Studio.message + " | " + StudioPass.problem + " | " + StudioExport.state + " " + StudioExport.message
 					+ " " + StudioExport.framesDone() + "/" + StudioExport.framesTotal() + " " + StudioExport.output;
+			case "bench" -> { // starts counting, "bench end" says how fast the editor was
+				long now = System.nanoTime();
+				String out = a.length < 2 ? "" : String.format(java.util.Locale.ROOT, "%.0f fps, editor %.2f ms, longest %.1f ms", frames * 1e9 / (now - since),
+						painting / 1e6 / Math.max(1, frames), longest / 1e6);
+				painting = 0;
+				longest = 0;
+				frames = 0;
+				since = now;
+				yield out;
+			}
 			case "new" -> {
 				Studio.newProject();
 				yield Studio.project.name;
@@ -136,7 +158,7 @@ final class StudioTest {
 			case "cut" -> {
 				Item i = item(a[1]);
 				if (i.cut == null) {
-					i.cut = new net.veloclient.velo.devbuild.rewind.studio.Cut();
+					i.cut = net.veloclient.velo.devbuild.rewind.studio.Cut.fresh();
 				}
 				i.cut.on = true;
 				switch (a[2]) {

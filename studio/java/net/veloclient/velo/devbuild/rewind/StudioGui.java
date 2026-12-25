@@ -1098,6 +1098,13 @@ final class StudioGui {
 		});
 	}
 
+	/** After a mistake in the middle of a frame: nothing half done stays. */
+	void recover() {
+		payload = null;
+		ui.recover();
+		c.dispose();
+	}
+
 	void dispose() {
 		thumbs.dispose();
 		library.dispose();

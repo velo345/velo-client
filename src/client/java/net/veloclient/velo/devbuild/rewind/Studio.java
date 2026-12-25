@@ -87,6 +87,25 @@ public final class Studio {
 		return recording.resolveSibling(recording.getFileName() + ".vstudio.json");
 	}
 
+	private static final java.util.Set<String> FAILED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/** The studio's parts run inside the game's own frame: a mistake in one is written down once and never ends the game. */
+	static void guard(String part, Runnable run) {
+		try {
+			run.run();
+		} catch (RuntimeException | LinkageError | StackOverflowError e) {
+			failed(part, e);
+		}
+	}
+
+	static void failed(String part, Throwable e) {
+		StackTraceElement at = e.getStackTrace().length == 0 ? null : e.getStackTrace()[0];
+		if (FAILED.add(part + e.getClass() + at)) {
+			LOG.error("Rewind Studio: {} failed", part, e);
+			say("Something went wrong (" + part + "): " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+		}
+	}
+
 	static void say(String text) {
 		message = text == null ? "" : text;
 		messageAt = System.currentTimeMillis();
@@ -398,8 +417,14 @@ public final class Studio {
 		*///?}
 	}
 
+	/** Where a file of the project is now; never null, a lost one is a path that doesn't exist. */
 	static Path media(String media) {
-		Path f = Path.of(media);
+		Path f;
+		try {
+			f = Path.of(media == null ? "missing-file" : media);
+		} catch (java.nio.file.InvalidPathException e) {
+			return Path.of("missing-file");
+		}
 		if (!Files.exists(f) && f.getFileName() != null) {
 			Path near = RewindLibraryScreen.folder().resolve(f.getFileName().toString());
 			if (Files.exists(near)) {
@@ -544,6 +569,10 @@ public final class Studio {
 
 	/** Every frame after the world and before the GUI, also on the title screen. */
 	static void beforeGui() {
+		guard("playing", Studio::frame);
+	}
+
+	private static void frame() {
 		net.veloclient.velo.client.clips.FrameCapture.poll();
 		long now = System.nanoTime();
 		double dt = Math.min(0.1, (now - lastFrame) / 1e9);
@@ -728,6 +757,10 @@ public final class Studio {
 
 	/** After the world was drawn, while its depth is still there. */
 	public static void afterWorld() {
+		guard("depth", Studio::depth);
+	}
+
+	private static void depth() {
 		StudioPass.geo = null;
 		if (project == null || !StudioWorld.here()) {
 			return;
@@ -1298,7 +1331,7 @@ public final class Studio {
 		m.name = n.contains(".") ? n.substring(0, n.lastIndexOf('.')) : n;
 		m.muted = true;
 		if (to.cut == null) {
-			to.cut = new net.veloclient.velo.devbuild.rewind.studio.Cut();
+			to.cut = net.veloclient.velo.devbuild.rewind.studio.Cut.fresh();
 		}
 		to.cut.on = true;
 		to.cut.back = net.veloclient.velo.devbuild.rewind.studio.Cut.MEDIA;

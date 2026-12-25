@@ -139,6 +139,26 @@ final class Ui {
 		lastY = my;
 	}
 
+	/** Something went wrong in the middle of a frame: lets go of everything and starts the next one clean. */
+	void recover() {
+		popups.clear();
+		late.clear();
+		covers = new ArrayList<>();
+		next = new ArrayList<>();
+		level = 0;
+		active = null;
+		focus = null;
+		focusSeen = false;
+		tip = null;
+		java.util.Arrays.fill(down, false);
+		java.util.Arrays.fill(pressed, false);
+		java.util.Arrays.fill(released, false);
+		doubled = false;
+		wheel = 0;
+		keys.clear();
+		typed.setLength(0);
+	}
+
 	/** From here to {@link #raise}(-1) things lie over the rest. */
 	void raise(int by) {
 		level += by;

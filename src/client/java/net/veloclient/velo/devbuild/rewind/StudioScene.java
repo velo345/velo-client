@@ -36,6 +36,10 @@ public final class StudioScene {
 
 	/** Before the world's entities are looked at: the scene's own things stand where they belong at this moment. */
 	static void before() {
+		Studio.guard("scene", StudioScene::stand);
+	}
+
+	private static void stand() {
 		MinecraftClient client = MinecraftClient.getInstance();
 		Scene scene = Studio.project == null || !StudioWorld.here() ? null : Studio.scene();
 		if (scene == null) {
@@ -320,10 +324,14 @@ public final class StudioScene {
 		//?} else {
 		/*var own = (net.minecraft.client.renderer.entity.state.EntityRenderState) state;
 		*///?}
+		Studio.guard("scene objects", () -> draw(queue, at, own.x, own.y, own.z));
+	}
+
+	private static void draw(Object queue, org.joml.Matrix4fc at, double x, double y, double z) {
 		if (!StudioCut.replaces()) { // without the world there is no build either
-			StudioBuilds.draw(queue, at, own.x, own.y, own.z);
+			StudioBuilds.draw(queue, at, x, y, z);
 		}
-		StudioType.draw(queue, at, own.x, own.y, own.z);
+		StudioType.draw(queue, at, x, y, z);
 	}
 
 	//? if <26.1 {
@@ -369,7 +377,11 @@ public final class StudioScene {
 			return;
 		}
 		boolean player = model instanceof net.minecraft.client.render.entity.model.PlayerEntityModel;
-		StudioActors.pose(own.getRootPart(), state, m, main, player ? b -> bend((net.minecraft.client.render.entity.model.BipedEntityModel<?>) model, b) : null);
+		try {
+			StudioActors.pose(own.getRootPart(), state, m, main, player ? b -> bend((net.minecraft.client.render.entity.model.BipedEntityModel<?>) model, b) : null);
+		} catch (RuntimeException e) {
+			Studio.failed("pose", e);
+		}
 	}
 
 	private static boolean bend(net.minecraft.client.render.entity.model.BipedEntityModel<?> model, double[] b) {
@@ -442,7 +454,11 @@ public final class StudioScene {
 			return;
 		}
 		boolean player = model instanceof net.minecraft.client.model.player.PlayerModel;
-		StudioActors.pose(own.root(), state, m, main, player ? b -> bend((net.minecraft.client.model.HumanoidModel<?>) model, b) : null);
+		try {
+			StudioActors.pose(own.root(), state, m, main, player ? b -> bend((net.minecraft.client.model.HumanoidModel<?>) model, b) : null);
+		} catch (RuntimeException e) {
+			Studio.failed("pose", e);
+		}
 	}
 
 	private static boolean bend(net.minecraft.client.model.HumanoidModel<?> model, double[] b) {

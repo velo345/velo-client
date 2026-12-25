@@ -115,7 +115,7 @@ final class GuiHome {
 			Path pic = null;
 			for (Item i : p.main()) {
 				if (i.media != null && i.kind != Kind.AUDIO) {
-					pic = i.kind == Kind.REWIND ? GuiThumbs.poster(Path.of(i.media)) : Path.of(i.media);
+					pic = i.kind == Kind.REWIND ? GuiThumbs.poster(Studio.media(i.media)) : Studio.media(i.media);
 					break;
 				}
 			}
@@ -370,7 +370,7 @@ final class GuiHome {
 						if (Files.exists(own)) {
 							StudioProject p = StudioProject.load(own);
 							for (Item i : p.items) {
-								if (i.media != null && Path.of(i.media).getFileName().equals(card.file.getFileName())) {
+								if (i.media != null && Studio.media(i.media).getFileName().equals(card.file.getFileName())) {
 									i.media = to.toString();
 								}
 							}

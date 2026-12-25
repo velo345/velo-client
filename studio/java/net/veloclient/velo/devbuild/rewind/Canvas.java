@@ -142,7 +142,7 @@ abstract class Canvas {
 			return;
 		}
 		if (page == null) {
-			page = pages.get(pages.size() - 1);
+			page = pages.isEmpty() ? add() : pages.get(pages.size() - 1);
 		}
 		float[] a = java.util.Arrays.copyOf(xy, n * 8);
 		float[] b = java.util.Arrays.copyOf(uv, n * 8);
@@ -238,7 +238,7 @@ abstract class Canvas {
 		}
 		w = Math.max(1, Math.min(PAGE - 8, w));
 		h = Math.max(1, Math.min(PAGE - 8, h));
-		Page p = pages.get(pages.size() - 1);
+		Page p = pages.isEmpty() ? add() : pages.get(pages.size() - 1);
 		if (p.x + w + 2 > PAGE) {
 			p.x = 1;
 			p.y += p.row + 1;

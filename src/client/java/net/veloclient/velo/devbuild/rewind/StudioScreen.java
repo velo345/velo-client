@@ -119,6 +119,7 @@ public final class StudioScreen extends Screen {
 	private static boolean staying;
 	private static Screen parent;
 	private static boolean leaving;
+	private static int failures;
 
 	public StudioScreen() {
 		super(Text.literal("Rewind Studio"));
@@ -228,11 +229,22 @@ public final class StudioScreen extends Screen {
 		float k = 1f / ClientCompat.guiScale();
 		context.getMatrices().pushMatrix();
 		context.getMatrices().scale(k, k);
+		long from = System.nanoTime();
 		try {
-			g.frame(ClientCompat.framebufferWidth(), ClientCompat.framebufferHeight(), System.nanoTime() / 1e9);
+			g.frame(ClientCompat.framebufferWidth(), ClientCompat.framebufferHeight(), from / 1e9);
+			failures = 0;
+		} catch (RuntimeException | LinkageError | StackOverflowError e) {
+			// never the whole game: start the window over, and close it when that doesn't help
+			Studio.failed("editor", e);
+			g.recover();
+			if (++failures > 30) {
+				Studio.LOG.error("Rewind Studio: the editor keeps failing, closing it");
+				leaving = true;
+			}
 		} finally {
 			context.getMatrices().popMatrix();
 			paint.g = null;
+			StudioTest.painted(System.nanoTime() - from);
 		}
 		if (leaving) {
 			leaving = false;
