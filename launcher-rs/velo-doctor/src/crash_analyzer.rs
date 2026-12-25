@@ -54,6 +54,8 @@ const CLASS_TWEAKER_NAMESPACE: &str = r"(?s)Failed to read classTweaker file fro
 const MIXIN_CONFIG_CLASH: &str = r"Non-unique Mixin config name (\S+) used by the mods ([a-z0-9_\-]+) and ([a-z0-9_\-]+)";
 const FABRIC_CLASH: &str = r"- Mod '(.+?)' \(([a-z0-9_\-]+)\) \S+ is incompatible with (.+?) of mod '(.+?)' \(([a-z0-9_\-]+)\), yet a conflicting version is present";
 const OBFUSCATED_MC: &str = r"NoClassDefFoundError: net[/.]minecraft[/.]class_\d+|NoSuchMethodError: .*net[/.]minecraft[/.]class_\d+";
+const MISSING_IN_VANILLA: &str = r"java\.lang\.NoSuch(?:Method|Field)Error: [^\n]*(?:net\.minecraft\.|class_\d+)[^\n]*\r?\n\s*at (?:knot//)?net\.minecraft\.";
+const MC_IN_FILE: &str = r"(?:^|[^0-9.])(1\.(?:1[4-9]|2[0-9])(?:\.[0-9]+)?)(?:[^0-9]|$)";
 const RAN_LOADER: &str = r"with Fabric Loader (\d[\w.+\-]*)";
 const VERSION_NUMBER: &str = r"\d+(?:\.\d+)*(?:[-+][\w.]+)?";
 const LOG_NOISE: &str = r"^\[[\d:.]+\] \[[^\]]*/(?:WARN|INFO|DEBUG|TRACE)\]";
@@ -324,6 +326,7 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
     if culprit.is_none() {
         culprit = stack_culprit(&trace, &by_package, snapshot);
     }
+    let outdated = mixins_for_other_minecraft(snapshot, &trace);
     // VELO-269: Hydrogen's dynamic resolution ("resolution scaling engaged, world drawn at 1805x1015") leaves the depth
     // texture at window size and the next render pass refuses the pair. The stack shows whoever drew next (Gnetum's
     // hand wrapper, vanilla), and Dynamic FPS got blamed and turned off for nothing.
@@ -373,6 +376,16 @@ pub fn analyze(ctx: &Context, snapshot: &Snapshot, crash: Option<&str>, log: Opt
             "Iris couldn't run the selected shader pack - it may not support this Minecraft version or your graphics card.",
             fixes,
         ));
+    } else if !outdated.is_empty() {
+        for (m, version) in &outdated {
+            let name = m.display_name();
+            issues.push(crash_issue(
+                format!("culprit-oldmc:{}", s(&m.id)),
+                format!("{name} is made for Minecraft {version}"),
+                format!("It changes Minecraft's own code and calls something that no longer exists in {mc}. Update it, or turn it off."),
+                vec![update(m, true), rules::off(m)],
+            ));
+        }
     } else if let Some(culprit) = &culprit {
         let name = culprit.display_name();
         if is_velo(culprit) {
@@ -476,6 +489,30 @@ fn mixin_config_clash(snapshot: &Snapshot, text: &str, issues: &mut Vec<Issue>) 
         format!("Both bring their own copy of {config}, so the game can't start. Keep one of them."),
         fixes,
     ));
+}
+
+/// Minecraft's own class misses one of Minecraft's own methods or fields: a mixin built for another version put the call
+/// there, and the stack only shows who happened to use that class (BUG-261: "Old Potions" for 1.20.6 on 1.21.11 broke
+/// every potion icon, and Velo's shulker preview got the blame). The jar's name says which version it is for.
+fn mixins_for_other_minecraft(snapshot: &Snapshot, trace: &str) -> Vec<(Arc<ModInfo>, String)> {
+    if !re!(MISSING_IN_VANILLA).is_match(trace) {
+        return Vec::new();
+    }
+    let mc = snapshot.instance.mc_version.as_deref().unwrap_or("");
+    let line = |v: &str| v.split('.').take(2).collect::<Vec<_>>().join(".");
+    snapshot
+        .enabled_mods()
+        .filter(|m| !m.mixin_configs.is_empty() && !managed_id(m.id.as_deref()) && !is_velo(m))
+        .filter_map(|m| {
+            let file = m.file.file_name()?.to_string_lossy().into_owned();
+            let own = m.version.as_deref().unwrap_or("");
+            // the mod's own version can look like Minecraft's (Fabric Language Kotlin 1.14.4)
+            let versions: Vec<&str> = re!(MC_IN_FILE).captures_iter(&file).filter_map(|c| c.get(1)).map(|v| v.as_str()).collect();
+            let first = versions.iter().find(|v| !own.starts_with(**v))?;
+            let fits = versions.iter().any(|v| line(v) == line(mc)) || !mc.is_empty() && file.contains(mc);
+            (!fits).then(|| (m.clone(), first.to_string()))
+        })
+        .collect()
 }
 
 fn made_for_obfuscated_minecraft(snapshot: &Snapshot, trace: &str) -> bool {

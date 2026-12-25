@@ -290,3 +290,30 @@ Mixins in Stacktrace:\n\
     assert!(d.issues.iter().all(|i| i.id != "culprit-velo"), "{:?}", d.issues.iter().map(|i| &i.id).collect::<Vec<_>>());
     assert_eq!(labels(&d, "culprit:betterblockentities"), ["Update BBE", "Turn BBE off"]);
 }
+
+/// BUG-261: "Old Potions" for 1.20.6 on 1.21.11 breaks every potion icon; Velo's shulker preview only drew the first one.
+#[test]
+fn a_mixin_for_another_minecraft_is_named_instead_of_velo() {
+    let (ctx, instance) = setup("oldpotions", "1.21.11", &[]);
+    let dir = ctx.env.mods_dir("p");
+    for (file, id, title, version) in [
+        ("Old Potions-fabric-1.20.6-2.6.jar", "oldpotions", "Old Potions", "2.6"),
+        ("fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar", "kotlin", "Kotlin", "1.14.4+kotlin.2.5.0"),
+        ("BadOptimizations-3.0.1-1.21.10-11.jar", "badoptimizations", "BadOptimizations", "3.0.1"),
+        ("krypton-0.2.10.jar", "krypton", "Krypton", "0.2.10"),
+    ] {
+        jar(&dir.join(file), json!({"schemaVersion": 1, "id": id, "name": title, "version": version, "mixins": [format!("{id}.mixins.json")]}));
+    }
+    jar(&dir.join("velo-client-1.21.11.jar"), json!({"schemaVersion": 1, "id": "velo-client", "name": "Velo Client", "version": "1.6.3"}));
+    let crash = "---- Minecraft Crash Report ----\nDescription: Rendering screen\n\n\
+java.lang.NoSuchMethodError: 'java.lang.Object net.minecraft.class_1799.method_57825(net.minecraft.class_9331, java.lang.Object)'\n\
+\tat knot//net.minecraft.class_1812.method_7886(class_1812.java:522)\n\
+\tat knot//net.minecraft.class_1799.method_7958(class_1799.java:988)\n\
+\tat knot//net.minecraft.class_332.method_51427(class_332.java:495)\n\
+\tat knot//net.veloclient.velo.client.modules.qol.ShulkerPreview.drawItem(ShulkerPreview.java:397)\n\
+\tat knot//net.minecraft.client.main.Main.main(Main.java:250)\n";
+    let d = after_crash(&ctx, &instance, Some(crash), None, 1).unwrap();
+    let ids: Vec<&str> = d.issues.iter().map(|i| i.id.as_str()).filter(|i| i.starts_with("culprit")).collect();
+    assert_eq!(ids, ["culprit-oldmc:oldpotions"]);
+    assert_eq!(labels(&d, "culprit-oldmc:oldpotions"), ["Update Old Potions", "Turn Old Potions off"]);
+}
