@@ -338,6 +338,16 @@ final class StudioTest {
 				item.clip.view = "Path";
 				yield java.util.Arrays.toString(v);
 			}
+			case "view" -> { // like cam, but only the free viewer goes there
+				Studio.camera = false;
+				double[] c = StudioWorld.camera();
+				double yaw = Math.toRadians(c[3]);
+				double r = Double.parseDouble(a[1]), up = Double.parseDouble(a[2]), far = Double.parseDouble(a[3]);
+				StudioWorld.moveViewer(c[0] - Math.cos(yaw) * r - Math.sin(yaw) * far, c[1] + up, c[2] - Math.sin(yaw) * r + Math.cos(yaw) * far,
+						c[3] + Double.parseDouble(a[4]), Double.parseDouble(a[5]));
+				Studio.touch();
+				yield "";
+			}
 			case "actor" -> { // type or player:name, right, up, away
 				var g = StudioScreen.gui();
 				boolean player = a[1].startsWith("player:");

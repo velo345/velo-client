@@ -26,6 +26,7 @@ final class GuiPreview {
 	private final StudioGui gui;
 	private final Ui ui;
 	private final Canvas c;
+	private final GuiPath path;
 	/** The frame on the window. */
 	private double fx;
 	private double fy;
@@ -50,6 +51,7 @@ final class GuiPreview {
 		this.gui = gui;
 		ui = gui.ui;
 		c = gui.c;
+		path = new GuiPath(gui, this);
 	}
 
 	boolean flying() {
@@ -512,12 +514,12 @@ final class GuiPreview {
 
 	// ---- the scene ----
 
-	private double[] on(double[] p) {
+	double[] on(double[] p) {
 		return p == null ? null : on(p[0], p[1], p[2]);
 	}
 
 	/** A place in the world on the window: x, y, how far; null behind the camera. */
-	private double[] on(double x, double y, double z) {
+	double[] on(double x, double y, double z) {
 		double[] q = StudioWorld.project(x, y, z);
 		return q == null ? null : new double[] {px(q[0]), py(q[1]), q[2]};
 	}
@@ -582,7 +584,7 @@ final class GuiPreview {
 			handles(t, i);
 		}
 		if (!animate) {
-			path(i);
+			path.draw(i);
 			markers(t);
 		}
 		// what is under the mouse
@@ -845,51 +847,14 @@ final class GuiPreview {
 		return Math.hypot(ui.mx - a[0] - dx * k, ui.my - a[1] - dy * k) < by;
 	}
 
-	/** The way the camera takes, when the preview isn't looking through it. */
-	private void path(Item i) {
-		if (Studio.camera || i.clip.tracks.get("cam_x") == null || i.clip.tracks.get("cam_x").keys.size() < 1) {
-			return;
+	/** The mouse on the level floor through a place. */
+	double[] floor(double[] at, double mx, double my) {
+		double[] r = ray(mx, my);
+		if (r == null || Math.abs(r[4]) < 1e-4) {
+			return null;
 		}
-		Target t = StudioGui.tracks(i);
-		List<Double> times = t.times("cam_x");
-		double a = times.get(0);
-		double b = times.get(times.size() - 1);
-		int n = (int) Math.min(240, Math.max(1, (b - a) * 10));
-		double[] last = null;
-		for (int k = 0; k <= n; k++) {
-			double s = a + (b - a) * k / n;
-			double[] p = on(t.get(t.param("cam_x"), s), t.get(t.param("cam_y"), s), t.get(t.param("cam_z"), s));
-			if (p != null && last != null) {
-				c.line(last[0], last[1], p[0], p[1], 2, 0xE0FFC857);
-			}
-			last = p;
-		}
-		int k = 1;
-		for (double s : times) {
-			double[] w = {t.get(t.param("cam_x"), s), t.get(t.param("cam_y"), s), t.get(t.param("cam_z"), s)};
-			double[] p = on(w);
-			if (p != null) {
-				double yaw = Math.toRadians(t.get(t.param("cam_yaw"), s));
-				double pitch = Math.toRadians(t.get(t.param("cam_pitch"), s));
-				double[] q = on(w[0] - Math.sin(yaw) * Math.cos(pitch), w[1] - Math.sin(pitch), w[2] + Math.cos(yaw) * Math.cos(pitch));
-				if (q != null) {
-					c.line(p[0], p[1], q[0], q[1], 1.4, 0xB0FFFFFF);
-				}
-				boolean hot = ui.over(p[0] - 7, p[1] - 7, 14, 14);
-				c.circle(p[0], p[1], hot ? 8 : 7, Ui.KEY);
-				c.middle(String.valueOf(k), p[0], p[1], 8, Canvas.Face.BOLD, 0xFF101014);
-				if (ui.click("cam " + k, p[0] - 7, p[1] - 7, 14, 14)) {
-					Studio.seek(t.toProject(s));
-					gui.thing = "camera";
-				}
-			}
-			k++;
-		}
-		double s = t.now();
-		double[] p = on(t.get(t.param("cam_x"), s), t.get(t.param("cam_y"), s), t.get(t.param("cam_z"), s));
-		if (p != null) {
-			c.icon("camera", p[0], p[1] - 14, 13, 0xFFFFFFFF);
-		}
+		double k = (at[1] - r[1]) / r[4];
+		return k <= 0 ? null : new double[] {r[0] + r[3] * k, at[1], r[2] + r[5] * k};
 	}
 
 	// ---- limbs ----
@@ -1012,7 +977,7 @@ final class GuiPreview {
 	}
 
 	/** The mouse on the plane through a place that faces the camera. */
-	private double[] across(double[] at, double mx, double my) {
+	double[] across(double[] at, double mx, double my) {
 		double[] r = ray(mx, my);
 		double[] f = ray(fx + fw / 2, fy + fh / 2);
 		if (r == null || f == null) {
