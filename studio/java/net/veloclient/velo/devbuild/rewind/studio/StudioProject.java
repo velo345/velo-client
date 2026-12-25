@@ -141,6 +141,8 @@ public final class StudioProject {
 	/** The user's own transitions, looks, text styles, poses. */
 	public List<Transition> transitions = new ArrayList<>();
 	public Map<String, Map<String, Double>> looks = new TreeMap<>();
+	/** Outlines of one's own for cut-outs. */
+	public Map<String, Map<String, Double>> outlines = new TreeMap<>();
 	public Map<Integer, Boolean> laneMuted = new TreeMap<>();
 	public Map<Integer, Boolean> laneHidden = new TreeMap<>();
 	/** The thumbnail maker's picture: the moment it was taken from. */

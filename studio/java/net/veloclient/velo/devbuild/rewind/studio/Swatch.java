@@ -18,6 +18,71 @@ public final class Swatch {
 	private Swatch() {
 	}
 
+	/** Somebody blocky with a cut-out's outline, glow and shadow. */
+	public static BufferedImage outline(java.util.Map<String, Double> style, int w, int h) {
+		BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = img.createGraphics();
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+		g.setPaint(new GradientPaint(0, 0, new Color(0x3B4656), 0, h, new Color(0x262D38)));
+		g.fillRect(0, 0, w, h);
+		double u = h / 40.0;
+		double x = w / 2.0 - 5 * u;
+		double y = 7 * u;
+		double[][] parts = {{1, 0, 8, 8, 0xC08A66}, {1, 0, 8, 2.5, 0x4A3020}, {1, 8, 8, 11, 0x2FA7A0}, {-3, 8, 4, 10, 0xC08A66}, {9, 8, 4, 10, 0xC08A66}, {1, 19, 4, 11, 0x3E4A9E}, {5, 19, 4, 11, 0x37428E}};
+		java.awt.geom.Area who = new java.awt.geom.Area();
+		for (double[] p : parts) {
+			who.add(new java.awt.geom.Area(new java.awt.geom.Rectangle2D.Double(x + p[0] * u, y + p[1] * u, p[2] * u, p[3] * u)));
+		}
+		double k = h / 270.0;
+		java.util.function.ToDoubleFunction<String> v = id -> style.getOrDefault(id, Cut.param(id).def());
+		double line = v.applyAsDouble("line") * k * 1.25;
+		double ring = v.applyAsDouble("ring") * k;
+		if (v.applyAsDouble("shadow") > 0) {
+			var at = java.awt.geom.AffineTransform.getTranslateInstance(v.applyAsDouble("shadow_x") * k * 0.6, v.applyAsDouble("shadow_y") * k * 0.6);
+			halo(g, at.createTransformedShape(who), (int) v.applyAsDouble("shadow_color"), v.applyAsDouble("shadow"), line + ring, v.applyAsDouble("shadow_blur") * k * 0.7);
+		}
+		if (v.applyAsDouble("glow") > 0) {
+			halo(g, who, (int) v.applyAsDouble("glow_color"), Math.min(1, v.applyAsDouble("glow")), line + ring, v.applyAsDouble("glow_size") * k * 0.5);
+		}
+		if (ring > 0) {
+			g.setColor(new Color((int) v.applyAsDouble("ring_color")));
+			g.setStroke(round((line + ring) * 2));
+			g.draw(who);
+		}
+		if (line > 0) {
+			double a = Math.toRadians(v.applyAsDouble("line_angle"));
+			float dx = (float) (Math.cos(a) * h / 2);
+			float dy = (float) (Math.sin(a) * h / 2);
+			g.setPaint(new GradientPaint(w / 2f - dx, h / 2f - dy, new Color((int) v.applyAsDouble("line_color")), w / 2f + dx, h / 2f + dy, new Color((int) v.applyAsDouble("line_color2"))));
+			g.setStroke(round(line * 2));
+			g.draw(who);
+		}
+		for (double[] p : parts) {
+			g.setColor(new Color((int) p[4]));
+			g.fill(new java.awt.geom.Rectangle2D.Double(x + p[0] * u, y + p[1] * u, p[2] * u, p[3] * u));
+		}
+		g.setColor(new Color(0xF4F4FF));
+		g.fill(new java.awt.geom.Rectangle2D.Double(x + 2 * u, y + 4 * u, 2 * u, u));
+		g.fill(new java.awt.geom.Rectangle2D.Double(x + 6 * u, y + 4 * u, 2 * u, u));
+		g.dispose();
+		return img;
+	}
+
+	private static java.awt.BasicStroke round(double w) {
+		return new java.awt.BasicStroke((float) w, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND);
+	}
+
+	private static void halo(Graphics2D g, java.awt.Shape s, int rgb, double strength, double from, double size) {
+		int steps = 10;
+		for (int i = 0; i < steps; i++) {
+			g.setColor(new Color(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, (int) (255 * Math.min(1, strength) * (size < 1 ? 1 : 0.22))));
+			g.setStroke(round((from + size * (steps - i) / steps) * 2 + 0.1));
+			g.draw(s);
+		}
+		g.fill(s);
+	}
+
 	private static synchronized float[] scene(int i) {
 		if (scenes == null) {
 			scenes = new float[][] {paint(true), paint(false)};

@@ -66,12 +66,15 @@ public final class Cut {
 			Param.num("edge", "Grow / shrink", "Edge", -6, 6, 0.1, 0, "px"),
 			Param.num("feather", "Softness", "Edge", 0, 20, 0.1, 0, "px"));
 
+	/** What a new cut-out gets: the plain white line that nearly every thumbnail has. */
+	public static final String SIMPLE = "Simple white";
 	private static final Map<String, Param> BY_ID = new LinkedHashMap<>();
 	private static final Map<String, Map<String, Double>> STYLES = new LinkedHashMap<>();
 	private static final List<String> STYLED = List.of("Outline", "Glow", "Shadow");
 
 	static {
 		PARAMS.forEach(p -> BY_ID.put(p.id(), p));
+		style(SIMPLE, "line", 9);
 		style("None");
 		style("Sticker", "line", 12, "shadow", 0.45);
 		style("Thick white", "line", 22);
@@ -102,8 +105,37 @@ public final class Cut {
 		STYLES.put(name, m);
 	}
 
+	/** The outline, glow and shadow as they are at {@code t}, to keep as a style of one's own. */
+	public Map<String, Double> styled(double t) {
+		Map<String, Double> m = new LinkedHashMap<>();
+		for (Param p : PARAMS) {
+			if (STYLED.contains(p.group()) && Math.abs(values.get(p, t) - p.def()) > 1e-6) {
+				m.put(p.id(), values.get(p, t));
+			}
+		}
+		return m;
+	}
+
+	/** Whether these values are that style. */
+	public boolean is(Map<String, Double> style) {
+		for (Param p : PARAMS) {
+			if (STYLED.contains(p.group()) && (values.animated(p.id()) || Math.abs(values.get(p, 0) - style.getOrDefault(p.id(), p.def())) > 1e-6)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public static Param param(String id) {
 		return BY_ID.get(id);
+	}
+
+	/** A new one as most want it: switched on, with a plain white line. */
+	public static Cut fresh() {
+		Cut c = new Cut();
+		c.on = true;
+		c.style(STYLES.get(SIMPLE));
+		return c;
 	}
 
 	/** Ready-made outlines, glows and shadows. */
@@ -124,14 +156,7 @@ public final class Cut {
 	/** The style these values are, or "Custom". */
 	public String style() {
 		for (var s : STYLES.entrySet()) {
-			boolean same = true;
-			for (Param p : PARAMS) {
-				if (STYLED.contains(p.group())) {
-					double want = s.getValue().getOrDefault(p.id(), p.def());
-					same &= !values.animated(p.id()) && Math.abs(values.get(p, 0) - want) < 1e-6;
-				}
-			}
-			if (same) {
+			if (is(s.getValue())) {
 				return s.getKey();
 			}
 		}

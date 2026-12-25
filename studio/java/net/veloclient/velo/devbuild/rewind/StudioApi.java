@@ -620,7 +620,7 @@ final class StudioApi {
 			throw new Problem(400, "only recordings can be cut out");
 		}
 		if (i.cut == null) {
-			i.cut = new Cut();
+			i.cut = Cut.fresh();
 		}
 		return i;
 	}

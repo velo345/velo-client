@@ -789,8 +789,8 @@ final class GuiInspector {
 		Cut cut = i.cut;
 		r.toggle("Cut out", cut != null && cut.on, v -> {
 			if (i.cut == null) {
-				i.cut = new Cut();
-				i.cut.style(Cut.styles().get("Sticker"));
+				i.cut = Cut.fresh();
+				i.clip.hideNames = true;
 			}
 			i.cut.on = v;
 		});
@@ -833,8 +833,8 @@ final class GuiInspector {
 			background(i);
 		}
 		r.gap(4);
-		r.choice("Style", cut.style(), new ArrayList<>(Cut.styles().keySet()), v -> cut.style(Cut.styles().get(v)));
 		Target t = StudioGui.cutOut(i);
+		r.outlines(cut, t);
 		List<Param> l = Cut.PARAMS.stream().filter(p -> switch (p.group()) {
 			case "Color" -> cut.back == Cut.COLOR;
 			case "Background" -> cut.back != Cut.GREEN && cut.back != Cut.BLUE && cut.back != Cut.CLEAR;

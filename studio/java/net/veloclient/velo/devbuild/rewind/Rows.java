@@ -1,10 +1,13 @@
 package net.veloclient.velo.devbuild.rewind;
 
+import net.veloclient.velo.devbuild.rewind.studio.Cut;
 import net.veloclient.velo.devbuild.rewind.studio.Ease;
 import net.veloclient.velo.devbuild.rewind.studio.Param;
+import net.veloclient.velo.devbuild.rewind.studio.Swatch;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -265,6 +268,75 @@ final class Rows {
 			open.run();
 		}
 		y += ROW;
+	}
+
+	private static final int[] QUICK = {0xFFFFFF, 0x000000, 0xFFE11A, 0xFF8A1A, 0xFF2A2A, 0xFF4FD8, 0x8A3BFF, 0x2A8CFF, 0x2FE0FF, 0x3AFF5A};
+
+	/** Outlines to pick from, one's own first, and the usual colors. */
+	void outlines(Cut cut, Target t) {
+		head("Outline");
+		Map<String, Map<String, Double>> own = Studio.project.outlines;
+		Map<String, Map<String, Double>> all = new LinkedHashMap<>(own);
+		Cut.styles().forEach(all::putIfAbsent);
+		int cols = 4;
+		double each = (w - (cols - 1) * 5) / cols;
+		double high = each * 0.86;
+		int k = 0;
+		boolean known = false;
+		for (var e : all.entrySet()) {
+			String n = e.getKey();
+			double tx = x + k % cols * (each + 5);
+			double ty = y + k / cols * (high + 17);
+			k++;
+			boolean on = cut.is(e.getValue());
+			known |= on;
+			if (!c.visible(tx, ty, each, high + 14)) {
+				continue;
+			}
+			boolean over = ui.over(tx, ty, each, high + 14);
+			int pw = (int) Math.max(1, c.px(each));
+			int ph = (int) Math.max(1, c.px(high));
+			c.small("outline " + n + e.getValue().hashCode(), tx, ty, each, high, () -> Swatch.outline(e.getValue(), pw, ph), 0xFFFFFFFF);
+			c.outline(tx, ty, each, high, 4, on ? 1.5 : c.pixel(), on ? ui.accent : over ? 0x80FFFFFF : 0x18FFFFFF);
+			c.middle(c.fit(n, each, 7.5, Canvas.Face.TEXT), tx + each / 2, ty + high + 7, 7.5, Canvas.Face.TEXT, on || over ? Ui.TEXT : Ui.DIM);
+			if (ui.click(path + "/outline " + n, tx, ty, each, high + 14)) {
+				cut.style(e.getValue());
+				ui.changed = true;
+			}
+			if (own.containsKey(n) && ui.rightClick(tx, ty, each, high + 14)) {
+				ui.menu(ui.mx, ui.my, List.of(Ui.Entry.of("trash", "Delete", () -> {
+					own.remove(n);
+					ui.changed = true;
+				})));
+			}
+		}
+		y += (k + cols - 1) / cols * (high + 17) + 2;
+		double dot = (w - (QUICK.length - 1) * 4) / QUICK.length;
+		double high2 = Math.min(dot, 16);
+		for (int i = 0; i < QUICK.length; i++) {
+			double qx = x + i * (dot + 4);
+			int rgb = QUICK[i];
+			boolean on = (int) t.get(Cut.param("line_color"), t.now()) == rgb && (int) t.get(Cut.param("line_color2"), t.now()) == rgb;
+			c.round(qx, y, dot, high2, 4, rgb | 0xFF000000);
+			c.outline(qx, y, dot, high2, 4, on ? 1.5 : c.pixel(), on ? ui.accent : ui.over(qx, y, dot, high2) ? 0xAAFFFFFF : Ui.EDGE);
+			if (ui.click(path + "/quick " + i, qx, y, dot, high2)) {
+				t.set(Cut.param("line_color"), rgb);
+				t.set(Cut.param("line_color2"), rgb);
+				if (t.get(Cut.param("line"), t.now()) < 0.5) {
+					t.set(Cut.param("line"), 9);
+				}
+				ui.changed = true;
+			}
+		}
+		y += high2 + 7;
+		if (!known && button("save", "Keep as my outline", false, true)) {
+			int n = 1;
+			while (own.containsKey("Mine " + n)) {
+				n++;
+			}
+			own.put("Mine " + n, cut.styled(t.now()));
+			ui.changed = true;
+		}
 	}
 
 	void toggle(String label, boolean on, Consumer<Boolean> to) {
