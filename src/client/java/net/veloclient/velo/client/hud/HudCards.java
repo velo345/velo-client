@@ -157,9 +157,10 @@ public final class HudCards {
 			one(context, leader, x, y, tickDelta);
 			return;
 		}
-		boolean column = leader.position().cardColumn();
-		int w = width(leader);
-		int h = height(leader);
+		card(context, members, leader.position().cardColumn(), x, y, width(leader), height(leader), tickDelta);
+	}
+
+	private static void card(DrawContext context, List<HudModule> members, boolean column, int x, int y, int w, int h, float tickDelta) {
 		HudLook.panel(context, x, y, w, h);
 		HudLook.enterCard();
 		try {
@@ -181,6 +182,29 @@ public final class HudCards {
 		} finally {
 			HudLook.leaveCard();
 		}
+	}
+
+	/** Unscaled size of the card {@link #join} would make. */
+	public static int[] joinedSize(HudModule target, HudModule moving, boolean column) {
+		boolean direction = members(target).size() > 1 ? target.position().cardColumn() : column;
+		List<HudModule> all = new ArrayList<>(members(target));
+		all.addAll(members(moving));
+		int w = 0;
+		int h = 0;
+		for (HudModule m : all) {
+			w = direction ? Math.max(w, wide(m)) : w + wide(m) + (w > 0 ? GAP : 0);
+			h = direction ? h + tall(m) + (h > 0 ? GAP : 0) : Math.max(h, tall(m));
+		}
+		return new int[] {w, h};
+	}
+
+	/** Draws the card {@link #join} would make, unscaled at x/y, without changing anything. */
+	public static void preview(DrawContext context, HudModule target, HudModule moving, boolean column, boolean before, int x, int y, float tickDelta) {
+		boolean direction = members(target).size() > 1 ? target.position().cardColumn() : column;
+		List<HudModule> all = new ArrayList<>(members(target));
+		all.addAll(before ? 0 : all.size(), members(moving));
+		int[] size = joinedSize(target, moving, column);
+		card(context, all, direction, x, y, size[0], size[1], tickDelta);
 	}
 
 	/** Puts {@code moving} (alone or with its card) onto {@code target}'s card, before or after what is there. */

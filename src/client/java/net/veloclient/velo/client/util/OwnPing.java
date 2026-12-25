@@ -13,6 +13,14 @@ public final class OwnPing {
 	private static double smoothed = -1;
 	private static long lastResult;
 
+	/** The last answers as they came, for the Ping HUD's live graph. */
+	public static final int SAMPLES = 48;
+	public static final long LIVE_INTERVAL_MS = 500;
+	private static final float[] HISTORY = new float[SAMPLES];
+	private static int head;
+	private static int count;
+	private static long liveUntil;
+
 	private OwnPing() {
 	}
 
@@ -28,9 +36,23 @@ public final class OwnPing {
 		return (int) Math.round(smoothed);
 	}
 
+	/** Called by the live graph while it shows: measure four times as often (F3's chart does it every tick). */
+	public static void wantLive() {
+		liveUntil = System.currentTimeMillis() + 1000;
+	}
+
+	/** The answer {@code back} samples ago (0 = newest), or -1. */
+	public static float sample(int back) {
+		return back < 0 || back >= count ? -1 : HISTORY[Math.floorMod(head - 1 - back, SAMPLES)];
+	}
+
+	public static long sampledAt() {
+		return lastResult;
+	}
+
 	private static void tick() {
 		long now = System.currentTimeMillis();
-		if (now - lastSent < INTERVAL_MS || ClientCompat.isSingleplayer()) {
+		if (now - lastSent < (now < liveUntil ? LIVE_INTERVAL_MS : INTERVAL_MS) || ClientCompat.isSingleplayer()) {
 			return;
 		}
 		lastSent = now;
@@ -66,10 +88,14 @@ public final class OwnPing {
 		boolean stale = System.currentTimeMillis() - lastResult > 10_000;
 		smoothed = smoothed < 0 || stale ? rtt : smoothed * 0.6 + rtt * 0.4;
 		lastResult = System.currentTimeMillis();
+		HISTORY[head] = rtt;
+		head = (head + 1) % SAMPLES;
+		count = Math.min(SAMPLES, count + 1);
 	}
 
 	/** Forget the last server's ping (on disconnect / joining another). */
 	public static void reset() {
 		smoothed = -1;
+		count = 0;
 	}
 }

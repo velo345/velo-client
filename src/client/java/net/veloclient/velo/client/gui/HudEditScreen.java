@@ -225,6 +225,31 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 		return new boolean[] {column, column ? fy < 0 : fx < 0};
 	}
 
+	/** The two elements already as the one card the drop makes, exactly where it will sit. */
+	private void mergePreview(DrawContext context, HudModule target, int mouseX, int mouseY, float delta, int accent) {
+		boolean[] side = dropSide(target, mouseX, mouseY);
+		int[] size = HudCards.joinedSize(target, dragging, side[0]);
+		float scale = target.position().scale();
+		int w = Math.round(size[0] * scale);
+		int h = Math.round(size[1] * scale);
+		int x = target.position().resolveX(this.width, w);
+		int y = target.position().resolveY(this.height, h);
+		float pulse = 0.5f + 0.5f * (float) Math.sin(System.nanoTime() / 1.8e8);
+		VeloDraw.fillRounded(context, x - 4, y - 4, w + 8, h + 8, 8, VeloUi.withAlpha(accent, 0x20 + Math.round(0x20 * pulse)));
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(x, y);
+		context.getMatrices().scale(scale, scale);
+		HudCards.preview(context, target, dragging, side[0], side[1], 0, 0, delta);
+		context.getMatrices().popMatrix();
+		VeloDraw.strokeRounded(context, x - 4, y - 4, w + 8, h + 8, 8, accent);
+		Text hint = MenuKit.uiBold("Release to merge");
+		int cw = this.textRenderer.getWidth(hint) + 14;
+		int cx = Math.max(2, Math.min(this.width - cw - 2, x + (w - cw) / 2));
+		int cy = y - 23 < 36 ? y + h + 8 : y - 23;
+		VeloDraw.fillRounded(context, cx, cy, cw, 15, 5, accent);
+		MenuKit.text(context, this.textRenderer, hint, cx + 7, cy + 4, MenuKit.onAccent());
+	}
+
 	private final List<net.veloclient.velo.client.gui.widget.VeloUi.Hit> toolbarHits = new ArrayList<>();
 	private final java.util.Map<HudModule, Float> hoverAnim = new java.util.HashMap<>();
 
@@ -260,11 +285,15 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 
 		HudModule labelled = null;
 		int[] labelBox = null;
+		HudModule target = dropTarget(mouseX, mouseY);
 		for (HudModule hud : enabledHudModules()) {
 			int w = scaledWidth(hud);
 			int h = scaledHeight(hud);
 			int x = hud.position().resolveX(screenWidth, w);
 			int y = hud.position().resolveY(screenHeight, h);
+			if (target != null && (hud == target || hud == dragging)) {
+				continue;   // shown merged, below
+			}
 			HudManager.renderScaled(context, hud, screenWidth, screenHeight, delta);
 
 			boolean active = hud == dragging || hud == resizing;
@@ -300,23 +329,11 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 				VeloDraw.fillCircle(context, handleX + HANDLE_SIZE / 2f, handleY + HANDLE_SIZE / 2f, handleHovered ? 2.5f : 2f, 0xFFFFFFFF);
 			}
 		}
-		HudModule target = dropTarget(mouseX, mouseY);
 		if (target != null) {
-			int w = scaledWidth(target);
-			int h = scaledHeight(target);
-			int x = target.position().resolveX(screenWidth, w);
-			int y = target.position().resolveY(screenHeight, h);
-			boolean[] side = dropSide(target, mouseX, mouseY);
-			VeloDraw.strokeRounded(context, x - 3, y - 3, w + 6, h + 6, 5, accent);
-			// the insertion line where it will sit on the card
-			if (side[0]) {
-				VeloDraw.fillRounded(context, x - 3, side[1] ? y - 5 : y + h + 3, w + 6, 2, 1, accent);
-			} else {
-				VeloDraw.fillRounded(context, side[1] ? x - 5 : x + w + 3, y - 3, 2, h + 6, 1, accent);
-			}
+			mergePreview(context, target, mouseX, mouseY, delta, accent);
 		}
 		// Name and size of the one you're on, in a chip above it (below it at the very top).
-		if (labelled != null) {
+		if (labelled != null && target == null) {
 			Text name = MenuKit.uiBold(HudCards.isCard(labelled) ? "Card - right-click takes one out" : labelled.displayName());
 			Text size = MenuKit.mono(Math.round(labelled.position().scale() * 100) + "%");
 			int cw = this.textRenderer.getWidth(name) + this.textRenderer.getWidth(size) + 22;

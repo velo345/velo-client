@@ -73,37 +73,48 @@ public final class LiveFpsCard {
 		right(context, renderer, MenuKit.small(String.format(Locale.ROOT, "%.1f ms", last)), x + WIDTH - 7, y + 15,
 				flash > 0 ? 0xFFFF6572 : 0xFF8E919C);
 
-		graph(context, x + 5, y + 27, WIDTH - 10, HEIGHT - 32, now);
+		float phase = (now % (FrameSampler.SLOT_MS * 1_000_000L)) / (FrameSampler.SLOT_MS * 1e6f);
+		graph(context, x + 5, y + 27, WIDTH - 10, HEIGHT - 32, FrameSampler.SLOTS, phase, shownTop, FrameSampler::slotMs,
+				FrameSampler::spike);
 		context.getMatrices().popMatrix();
 	}
 
-	private static void right(DrawContext context, TextRenderer renderer, Text text, int right, int y, int color) {
+	static void right(DrawContext context, TextRenderer renderer, Text text, int right, int y, int color) {
 		MenuKit.text(context, renderer, text, right - MenuKit.width(renderer, text), y, color);
 	}
 
+	/** A value of the graph, {@code back} steps before the newest one; negative: nothing there yet. */
+	interface Series {
+		float at(int back);
+	}
+
+	interface Spikes {
+		boolean test(float value);
+	}
+
 	/** Drawn in screen pixels, so the line stays thin and the scrolling smooth at any GUI scale. */
-	private static void graph(DrawContext context, int x, int y, int w, int h, long now) {
+	static void graph(DrawContext context, int x, int y, int w, int h, int slots, float phase, float top, Series series,
+			Spikes spikes) {
 		int scale = Math.max(1, ClientCompat.guiScale());
 		int pw = w * scale, ph = h * scale;
-		float step = pw / (float) (FrameSampler.SLOTS - 2);
-		float phase = (now % (FrameSampler.SLOT_MS * 1_000_000L)) / (FrameSampler.SLOT_MS * 1e6f);
+		float step = pw / (float) (slots - 2);
 		int thick = Math.max(2, scale - 1);
-		float unit = 1f / scale;
 
 		context.getMatrices().pushMatrix();
 		context.getMatrices().translate(x, y);
-		context.getMatrices().scale(unit, unit);
+		context.getMatrices().scale(1f / scale, 1f / scale);
 		int previousY = -1;
 		int previousX = 0;
-		int headY = ph - thick;
-		for (int i = 0; i < FrameSampler.SLOTS; i++) {
-			int back = FrameSampler.SLOTS - 1 - i;
-			float ms = FrameSampler.slotMs(back);
+		for (int i = 0; i < slots; i++) {
+			float value = series.at(slots - 1 - i);
+			if (value < 0) {
+				continue;
+			}
 			int px = Math.round((i - phase) * step);
-			int py = ph - thick - Math.round(Math.min(1f, ms / shownTop) * (ph - thick));
+			int py = ph - thick - Math.round(Math.min(1f, value / top) * (ph - thick));
 			int from = Math.max(0, previousX), to = Math.min(pw, px);
 			if (previousY >= 0 && to > from) {
-				boolean spike = FrameSampler.spike(ms);
+				boolean spike = spikes.test(value);
 				int color = spike ? 0xFFFF4D5E : 0xFFEDEEF2;
 				int middle = (from + to) / 2;
 				// flat, up or down, flat: a connected line from one slot to the next
@@ -114,15 +125,7 @@ public final class LiveFpsCard {
 			}
 			previousY = py;
 			previousX = px;
-			headY = py;
 		}
 		context.getMatrices().popMatrix();
-
-		// the live end: a dot with a breathing halo
-		float breathe = 0.5f + 0.5f * (float) Math.sin(now / 1.6e8);
-		float cx = x + w - 1, cy = y + (headY + thick / 2f) * unit;
-		float halo = 2.5f + 1.5f * breathe;
-		VeloDraw.fillRounded(context, cx - halo, cy - halo, halo * 2, halo * 2, halo, 0x40FF3B4E);
-		VeloDraw.fillRounded(context, cx - 1.5f, cy - 1.5f, 3, 3, 1.5f, 0xFFFF3B4E);
 	}
 }
