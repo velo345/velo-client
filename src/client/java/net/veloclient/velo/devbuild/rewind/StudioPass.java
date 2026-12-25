@@ -270,6 +270,7 @@ final class StudioPass {
 	private static final Picture[] IN_DA = new Picture[MIXES + 1];
 	private static final Picture[] IN_DB = new Picture[MIXES + 1];
 	private static Picture depthValues;
+	private static Picture glassValues;
 	private static final Picture[] CUT_VALUES = new Picture[5];
 	/** The world's frame and how far every pixel is from the edge of those who are cut out. */
 	private static final Picture FRAME = new Picture();
@@ -327,6 +328,8 @@ final class StudioPass {
 			slot("studio_light_" + i + "_d", () -> live(DEPTH), false, null, i);
 			slot("studio_light_" + i + "_p", () -> LIGHT_VALUES[n], false, null, i);
 		}
+		glassValues = values();
+		slot("studio_glass_p", () -> glassValues, false, null, 0);
 		depthValues = values();
 		slot("studio_depth_0_p", () -> depthValues, false, null, 0);
 		slot("studio_depth_1_p", () -> depthValues, false, null, 0);
@@ -728,6 +731,23 @@ final class StudioPass {
 		color(v, 16, color);
 		MIX_VALUES[FIT].texture.upload();
 		run("studio_mix_" + FIT);
+	}
+
+	/** The same for the glass editor: round corners, and around it the frame itself, soft and dark. {@code radius} in window heights. */
+	static void glass(double x, double y, double w, double h, double radius, int accent, double light, double blur) {
+		NativeImage v = glassValues.texture.getImage();
+		frame(v);
+		put(v, 12, x);
+		put(v, 13, y);
+		put(v, 14, w);
+		put(v, 15, h);
+		color(v, 16, accent);
+		put(v, 17, light);
+		put(v, 18, 0.17);
+		put(v, 19, radius);
+		put(v, 20, blur);
+		glassValues.texture.upload();
+		run("studio_glass");
 	}
 }
 //?}

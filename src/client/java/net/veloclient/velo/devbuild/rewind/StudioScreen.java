@@ -103,6 +103,21 @@ public final class StudioScreen extends Screen {
 		}
 
 		@Override
+		public boolean glass() {
+			return net.veloclient.velo.client.gui.widget.VeloStyle.glass();
+		}
+
+		@Override
+		public int tint(int argb) {
+			return net.veloclient.velo.client.gui.glass.GlassPrefs.tint(argb);
+		}
+
+		@Override
+		public double radius(double base) {
+			return net.veloclient.velo.client.gui.glass.GlassPrefs.radius((float) base);
+		}
+
+		@Override
 		public int accent() {
 			return MenuKit.accent();
 		}

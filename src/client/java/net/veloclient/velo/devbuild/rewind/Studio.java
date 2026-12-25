@@ -58,6 +58,8 @@ public final class Studio {
 	static boolean camera = true;
 	/** Where the frame is shown in the window (x, y, w, h as 0..1); null = the whole window. */
 	static double[] view;
+	/** Round corners of the picture in heights of the window with the glass editor around it, below 0 = the plain one. */
+	static double viewRadius = -1;
 	static int viewColor = 0x0B0C10;
 	static String message = "";
 	static long messageAt;
@@ -69,6 +71,8 @@ public final class Studio {
 	private static double seekMs;
 	private static long seekEnd;
 	private static final Map<String, String> BROKEN = new HashMap<>();
+	/** How often a recording was started without ever getting into its world. */
+	private static final Map<String, Integer> TRIES = new HashMap<>();
 
 	private Studio() {
 	}
@@ -172,6 +176,7 @@ public final class Studio {
 		liveId = null;
 		view = null;
 		BROKEN.clear();
+		TRIES.clear();
 		HISTORY.clear();
 		HISTORY.add(p.json());
 		historyAt = 0;
@@ -437,6 +442,24 @@ public final class Studio {
 		return f;
 	}
 
+	/** Why the recording at the playhead can't be shown, or null. */
+	static String trouble() {
+		Item want = project == null ? null : wanted(project.shot(time));
+		return want == null ? null : BROKEN.get(want.media);
+	}
+
+	/** What to say about a recording whose world doesn't load: mostly it is from another version. */
+	private static String otherVersion(Path file) {
+		try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(file.toFile()); var in = zip.getInputStream(zip.getEntry("meta.json"))) {
+			String was = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject()
+					.get("minecraft").getAsString();
+			String is = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("");
+			return was.equals(is) ? "The recording couldn't be opened" : "Recorded in Minecraft " + was + ", it only plays there";
+		} catch (Exception e) {
+			return "The recording couldn't be opened";
+		}
+	}
+
 	/** Why an item can't be shown, or null. */
 	static String problem(Item i) {
 		if (i.media != null && BROKEN.containsKey(i.media)) {
@@ -499,18 +522,23 @@ public final class Studio {
 				RewindPlayer now = RewindPlayer.current();
 				boolean loading = now != null && now.file().equals(media(want.media)) && (!net.veloclient.velo.client.util.ClientCompat.inWorld() || mc.player == null);
 				if (!loading) {
+					if (TRIES.merge(want.media, 1, Integer::sum) > 3) {
+						BROKEN.put(want.media, otherVersion(media(want.media)));
+						return;
+					}
 					try {
 						activate(want, tick);
 					} catch (Exception e) {
 						LOG.warn("Rewind Studio: couldn't show {}", want.media, e);
 						String why = String.valueOf(e.getMessage());
 						BROKEN.put(want.media, why.contains("parse local") || why.contains("egistr") || why.contains("ecod")
-								? "Recorded with another Minecraft version" : "The recording couldn't be opened");
+								? otherVersion(media(want.media)) : "The recording couldn't be opened");
 					}
 				}
 			});
 			return false;
 		}
+		TRIES.remove(want.media);
 		p.edits.override = want.clip;
 		if (scrubbed) {
 			if (p.clipPosition() != tick) {
@@ -616,7 +644,10 @@ public final class Studio {
 					StudioExport.capture(2);
 				}
 			}
-			if (view != null) {
+			if (view != null && viewRadius >= 0) {
+				StudioPass.glass(view[0], view[1], view[2], view[3], viewRadius, net.veloclient.velo.client.gui.glass.GlassPrefs.accent(),
+						0.32 - 0.0018 * net.veloclient.velo.client.gui.glass.GlassPrefs.glass(), net.veloclient.velo.client.gui.glass.GlassPrefs.blur() / 70.0);
+			} else if (view != null) {
 				StudioPass.fit(view[0], view[1], view[2], view[3], viewColor);
 			} else if (StudioPass.fw < 0.999 || StudioPass.fh < 0.999) {
 				StudioPass.fit(StudioPass.fx, StudioPass.fy, StudioPass.fw, StudioPass.fh, 0);

@@ -143,7 +143,7 @@ final class GuiTimeline {
 		tx = x + HEAD;
 		tw = w - HEAD;
 		StudioProject p = Studio.project;
-		c.rect(x, y, w, h, Ui.PANEL);
+		ui.panel(x, y, w, h, Ui.PANEL);
 		tools();
 		double top = y + TOOLS;
 		if (fit) {
@@ -226,7 +226,7 @@ final class GuiTimeline {
 	// ---- tools ----
 
 	private void tools() {
-		c.rect(x, y, w, TOOLS, 0xFF17171B);
+		c.rect(x, y, w, TOOLS, Ui.TOOLS);
 		c.fine(x, y, w, c.pixel(), Ui.LINE);
 		int v = ui.segments("tl view", List.of("Clips", "Keyframes"), view, x + 6, y + 4, 124, 17);
 		if (v != view) {
@@ -304,7 +304,9 @@ final class GuiTimeline {
 	}
 
 	private void ruler(double top) {
-		c.rect(x, top, w, RULER, Ui.PANEL);
+		if (!ui.glass) {
+			c.rect(x, top, w, RULER, Ui.PANEL);
+		}
 		c.fine(x, top + RULER - c.pixel(), w, c.pixel(), Ui.LINE);
 		double[] steps = {1 / 30.0, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800};
 		double step = steps[steps.length - 1];
@@ -455,7 +457,7 @@ final class GuiTimeline {
 		for (Row r : rows) {
 			boolean main = r.lane == 0;
 			if (!r.empty) {
-				c.rect(tx, r.y, tw, r.h, main ? 0xFF1B1B20 : 0xFF17171B);
+				c.rect(tx, r.y, tw, r.h, main ? Ui.LANE_MAIN : Ui.LANE);
 			}
 			if (main && p.main().isEmpty()) {
 				c.outline(tx + 4, r.y + 3, tw - 8, r.h - 6, 5, Ui.LINE);
@@ -484,7 +486,7 @@ final class GuiTimeline {
 		drop(rows, body, bh);
 		for (Row r : rows) {
 			if (p.laneHidden.getOrDefault(r.lane, false) || p.laneMuted.getOrDefault(r.lane, false) && r.lane < 0) {
-				c.rect(tx, r.y, tw, r.h, 0x8017171B);
+				c.rect(tx, r.y, tw, r.h, Ui.LANE_OFF);
 			}
 		}
 		// empty space: a box to pick several, or away with the selection
@@ -526,7 +528,7 @@ final class GuiTimeline {
 
 	private void lane(Row r) {
 		StudioProject p = Studio.project;
-		c.rect(x, r.y, HEAD, r.h, 0xFF17171B);
+		c.rect(x, r.y, HEAD, r.h, Ui.TOOLS);
 		c.fine(x + HEAD - c.pixel(), r.y - 1, c.pixel(), r.h + 2, Ui.LINE);
 		if (r.empty) {
 			return;
@@ -563,7 +565,7 @@ final class GuiTimeline {
 		c.fade = was * (i.hidden ? 0.4 : 1) * (ghost ? 0.85 : 1);
 		double bx = cx + 0.5;
 		double bw = Math.max(2, cw - 1);
-		int fill = Ui.mix(0xFF16161A, col, on ? 0.42 : over ? 0.36 : 0.28);
+		int fill = Ui.mix(Ui.CLIP, col, on ? 0.42 : over ? 0.36 : 0.28);
 		c.round(bx, cy, bw, ch, 4, fill);
 		c.clip(bx, cy, bw, ch);
 		boolean pictures = i.kind == Kind.VIDEO || i.kind == Kind.IMAGE || i.kind == Kind.REWIND;
@@ -822,7 +824,7 @@ final class GuiTimeline {
 				double tw = c.width(s, 8, Canvas.Face.MONO) + 14;
 				double at = Math.max(x + 6, Math.min(x + w - tw - 6, ui.mx - tw / 2));
 				c.freeClip();
-				c.round(at, y - 24, tw, 17, 5, 0xF51A1A1F);
+				c.round(at, y - 24, tw, 17, 5, ui.glass ? Ui.POPUP : 0xF51A1A1F);
 				c.outline(at, y - 24, tw, 17, 5, Ui.EDGE);
 				c.middle(s, at + tw / 2, y - 12.5, 8, Canvas.Face.MONO, Ui.TEXT);
 				c.unclip();
@@ -861,7 +863,7 @@ final class GuiTimeline {
 		double by = y - bh - 7;
 		c.freeClip();
 		c.shadow(bx, by, bw, bh, 14, 0x90000000);
-		c.round(bx, by, bw, bh, 7, 0xF51A1A1F);
+		c.round(bx, by, bw, bh, 7, ui.glass ? Ui.POPUP : 0xF51A1A1F);
 		c.outline(bx, by, bw, bh, 7, Ui.EDGE);
 		double cy = by + 4 + ph + 8;
 		if (i.kind == Kind.AUDIO) {
@@ -1230,7 +1232,7 @@ final class GuiTimeline {
 		double base = body - s;
 		for (Map.Entry<Target, Double> e : heads.entrySet()) {
 			double hy = base + e.getValue();
-			c.rect(x, hy, w, row, 0xFF1A1A1F);
+			c.rect(x, hy, w, row, ui.glass ? Ui.LANE_MAIN : 0xFF1A1A1F);
 			c.text(c.fit(e.getKey().name, HEAD - 12, 8.5, Canvas.Face.BOLD), x + 8, hy + row / 2, 8.5, Canvas.Face.BOLD, Ui.TEXT);
 			Set<Long> seen = new HashSet<>();
 			for (String id : e.getKey().animated()) {

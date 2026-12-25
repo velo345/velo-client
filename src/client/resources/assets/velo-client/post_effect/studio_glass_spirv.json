@@ -1,0 +1,157 @@
+{
+    "targets": {
+        "near": {
+            "width": 480,
+            "height": 270
+        },
+        "b": {
+            "width": 240,
+            "height": 135
+        },
+        "c": {
+            "width": 120,
+            "height": 68
+        },
+        "d": {
+            "width": 60,
+            "height": 34
+        },
+        "e": {
+            "width": 120,
+            "height": 68
+        },
+        "soft": {
+            "width": 240,
+            "height": 135
+        },
+        "swap": {}
+    },
+    "passes": [
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "velo-client:post/velo_studio_soft_spirv",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "minecraft:main",
+                    "bilinear": true
+                }
+            ],
+            "output": "near"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "velo-client:post/velo_studio_soft_spirv",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "near",
+                    "bilinear": true
+                }
+            ],
+            "output": "b"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "velo-client:post/velo_studio_soft_spirv",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "b",
+                    "bilinear": true
+                }
+            ],
+            "output": "c"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "velo-client:post/velo_studio_soft_spirv",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "c",
+                    "bilinear": true
+                }
+            ],
+            "output": "d"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "velo-client:post/velo_studio_soft_spirv",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "d",
+                    "bilinear": true
+                }
+            ],
+            "output": "e"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "velo-client:post/velo_studio_soft_spirv",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "e",
+                    "bilinear": true
+                }
+            ],
+            "output": "soft"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "velo-client:post/velo_studio_glass_spirv",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "minecraft:main",
+                    "bilinear": true
+                },
+                {
+                    "sampler_name": "Near",
+                    "target": "near",
+                    "bilinear": true
+                },
+                {
+                    "sampler_name": "Soft",
+                    "target": "soft",
+                    "bilinear": true
+                },
+                {
+                    "sampler_name": "Params",
+                    "location": "velo-client:studio_glass_p",
+                    "width": 256,
+                    "height": 1,
+                    "bilinear": false
+                }
+            ],
+            "output": "swap"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "minecraft:post/blit",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "swap"
+                }
+            ],
+            "output": "minecraft:main",
+            "uniforms": {
+                "BlitConfig": [
+                    {
+                        "name": "ColorModulate",
+                        "type": "vec4",
+                        "value": [
+                            1.0,
+                            1.0,
+                            1.0,
+                            1.0
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

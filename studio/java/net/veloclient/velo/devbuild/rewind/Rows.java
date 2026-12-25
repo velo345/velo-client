@@ -233,7 +233,7 @@ final class Rows {
 	/** A drop-down of names. */
 	void choice(String id, String now, List<String> options, double x, double y, double w, double h, Consumer<String> to) {
 		boolean over = ui.over(x, y, w, h);
-		c.round(x, y, w, h, 4, over ? 0xFF18181D : Ui.FIELD);
+		c.round(x, y, w, h, 4, over ? Ui.FIELD_HOT : Ui.FIELD);
 		c.outline(x, y, w, h, 4, over ? Ui.EDGE : Ui.LINE);
 		c.text(c.fit(now, w - 20, 9, Canvas.Face.TEXT), x + 6, y + h / 2, 9, over ? Ui.TEXT : Ui.SOFT);
 		c.icon("down", x + w - 9, y + h / 2, 7, Ui.DIM);
@@ -261,7 +261,7 @@ final class Rows {
 		double vx = valueX();
 		double vw = valueW() + 18;
 		boolean over = ui.over(vx, y + 2, vw, ROW - 4);
-		c.round(vx, y + 2, vw, ROW - 4, 4, over ? 0xFF18181D : Ui.FIELD);
+		c.round(vx, y + 2, vw, ROW - 4, 4, over ? Ui.FIELD_HOT : Ui.FIELD);
 		c.text(c.fit(now, vw - 20, 8.5, Canvas.Face.TEXT), vx + 6, y + ROW / 2.0, 8.5, Ui.TEXT);
 		c.icon("down", vx + vw - 9, y + ROW / 2.0, 7, Ui.DIM);
 		if (ui.click(path + "/" + label, vx, y + 2, vw, ROW - 4)) {

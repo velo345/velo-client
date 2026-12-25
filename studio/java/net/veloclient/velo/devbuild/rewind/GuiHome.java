@@ -140,7 +140,12 @@ final class GuiHome {
 
 	void draw(double x, double y, double w, double h) {
 		c.rect(x, y, w, h, Ui.BG);
-		c.down(x, y, w, 150, Ui.alpha(ui.accent, 0.09), 0x00000000);
+		if (ui.glass) {
+			// soft light for the glass to lie on
+			c.gradient(x, y, w, h, Ui.alpha(ui.accent, 0.2), Ui.alpha(ui.accent, 0.04), Ui.alpha(ui.accent, 0.12), Ui.alpha(ui.accent, 0.02));
+		} else {
+			c.down(x, y, w, 150, Ui.alpha(ui.accent, 0.09), 0x00000000);
+		}
 		double pad = Math.max(24, (w - 1180) / 2);
 		if (ui.icon("home back", "back", x + pad - 6, y + 22, 24, false, true, "Back to the game menu") && gui.leave != null) {
 			gui.leave.run();
@@ -222,6 +227,9 @@ final class GuiHome {
 		boolean over = ui.over(x, y, w, h);
 		double k = ui.soft("card " + q.file, over);
 		c.round(x, y, w, h, 8, Ui.mix(Ui.RAISED, Ui.HOVER, k));
+		if (ui.glass) {
+			c.outline(x, y, w, h, 8, c.pixel(), Ui.mix(0x1CFFFFFF, 0x50FFFFFF, k));
+		}
 		boolean shown = false;
 		if (q.picture != null && (!q.picture.getFileName().toString().endsWith(".png") || Files.exists(q.picture))) {
 			GuiThumbs.Pic p = gui.thumbs.get(q.picture, tab == 2 ? 1 : 0);

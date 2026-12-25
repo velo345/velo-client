@@ -70,12 +70,19 @@ final class GuiPreview {
 		fx = Math.round((x + (w - fw) / 2) / c.pixel()) * c.pixel();
 		fy = Math.round((y + pad + (ah - fh) / 2) / c.pixel()) * c.pixel();
 		Studio.view = new double[] {fx / c.w, fy / c.h, fw / c.w, fh / c.h};
-		int back = full ? 0xFF000000 : Ui.BG;
-		c.rect(x, y, w, fy - y, back);
-		c.rect(x, fy + fh, w, y + h - fy - fh, back);
-		c.rect(x, fy, fx - x, fh, back);
-		c.rect(fx + fw, fy, x + w - fx - fw, fh, back);
-		if (!full) {
+		boolean glass = ui.glass && !full;
+		double r = Math.min(8, ui.round);
+		Studio.viewRadius = glass ? r / c.h : -1;
+		if (glass) {
+			c.outline(fx, fy, fw, fh, r, c.pixel(), 0x30FFFFFF);
+		} else {
+			int back = full ? 0xFF000000 : Ui.BG;
+			c.rect(x, y, w, fy - y, back);
+			c.rect(x, fy + fh, w, y + h - fy - fh, back);
+			c.rect(x, fy, fx - x, fh, back);
+			c.rect(fx + fw, fy, x + w - fx - fw, fh, back);
+		}
+		if (!full && !glass) {
 			c.outline(fx - 1, fy - 1, fw + 2, fh + 2, 1, 1, Ui.LINE);
 		}
 		if (Studio.playing) {
@@ -97,7 +104,11 @@ final class GuiPreview {
 					flat();
 				}
 			}
-			if (Studio.waiting) {
+			String trouble = Studio.trouble();
+			if (trouble != null) {
+				c.icon("rewind", fx + fw / 2, fy + fh / 2 - 16, 24, Ui.DIM);
+				c.middle(trouble, fx + fw / 2, fy + fh / 2 + 10, 11, Canvas.Face.BOLD, Ui.TEXT);
+			} else if (Studio.waiting) {
 				loading();
 			}
 			if (freed && fly != null && !full) {
@@ -994,8 +1005,14 @@ final class GuiPreview {
 	// ---- below the picture ----
 
 	private void transport(double x, double y, double w) {
-		c.rect(x, y, w, BAR, 0xFF111114);
-		c.fine(x, y, w, c.pixel(), Ui.LINE);
+		if (ui.glass) {
+			ui.panel(x + 6, y, w - 12, BAR, Ui.BAR);
+			x += 4;
+			w -= 8;
+		} else {
+			c.rect(x, y, w, BAR, Ui.BAR);
+			c.fine(x, y, w, c.pixel(), Ui.LINE);
+		}
 		double cy = y + BAR / 2;
 		double mid = x + w / 2;
 		if (ui.icon("tp start", "start", mid - 66, cy - 9, 18, false, true, "To the start (Home)")) {

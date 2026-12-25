@@ -15,25 +15,112 @@ import java.util.Map;
  */
 final class Ui {
 
-	static final int BG = 0xFF0D0D10;
-	static final int PANEL = 0xFF141417;
-	static final int RAISED = 0xFF1C1C21;
-	static final int HOVER = 0xFF26262C;
-	static final int FIELD = 0xFF0F0F12;
-	static final int LINE = 0x17FFFFFF;
-	static final int EDGE = 0x24FFFFFF;
 	static final int TEXT = 0xFFEDE6E6;
-	static final int SOFT = 0xFFB3A8A9;
-	static final int DIM = 0xFF8E8384;
 	static final int KEY = 0xFFFFC857;
 	static final int BAD = 0xFFFF6B6B;
 	static final int GOOD = 0xFF6BE39A;
+
+	// the rest depends on the style the client is in: see theme()
+	static int BG;
+	static int PANEL;
+	static int RAISED;
+	static int HOVER;
+	static int FIELD;
+	static int FIELD_HOT;
+	static int LINE;
+	static int EDGE;
+	static int SOFT;
+	static int DIM;
+	/** The top bar and the one with the play button. */
+	static int BAR;
+	/** Menus, tips and dialogs. */
+	static int POPUP;
+	static int TIP;
+	static int TRACK;
+	static int VEIL;
+	static int TOOLS;
+	static int LANE;
+	static int LANE_MAIN;
+	static int LANE_OFF;
+	/** What a clip's colour is mixed into. */
+	static int CLIP;
+
+	/** The client's Glass style: the panels are translucent cards over the soft picture. */
+	boolean glass;
+	/** Round corners of the glass cards. */
+	double round = 9;
+
+	private void theme() {
+		glass = host.glass();
+		round = Math.min(15, host.radius(9));
+		if (glass) {
+			BG = 0xFF0B0B0E;
+			PANEL = host.tint(0x500C0C11);
+			BAR = host.tint(0x420C0C11);
+			RAISED = 0x17FFFFFF;
+			HOVER = 0x2BFFFFFF;
+			FIELD = 0x47000000;
+			FIELD_HOT = 0x2E000000;
+			LINE = 0x14FFFFFF;
+			EDGE = 0x2EFFFFFF;
+			SOFT = 0xFFCDC6C8;
+			DIM = 0xFFA39B9E;
+			POPUP = 0xF0141418;
+			TIP = 0xF026262D;
+			TRACK = 0x33FFFFFF;
+			VEIL = 0x73000000;
+			TOOLS = 0;
+			LANE = 0x0BFFFFFF;
+			LANE_MAIN = 0x17FFFFFF;
+			LANE_OFF = 0x73101014;
+			CLIP = 0xA6101014;
+		} else {
+			BG = 0xFF0D0D10;
+			PANEL = 0xFF141417;
+			BAR = 0xFF111114;
+			RAISED = 0xFF1C1C21;
+			HOVER = 0xFF26262C;
+			FIELD = 0xFF0F0F12;
+			FIELD_HOT = 0xFF18181D;
+			LINE = 0x17FFFFFF;
+			EDGE = 0x24FFFFFF;
+			SOFT = 0xFFB3A8A9;
+			DIM = 0xFF8E8384;
+			POPUP = 0xFF1A1A1F;
+			TIP = 0xFF2A2A31;
+			TRACK = 0xFF2E2E35;
+			VEIL = 0x99000000;
+			TOOLS = 0xFF17171B;
+			LANE = 0xFF17171B;
+			LANE_MAIN = 0xFF1B1B20;
+			LANE_OFF = 0x8017171B;
+			CLIP = 0xFF16161A;
+		}
+	}
+
+	/** The background of a part of the editor: a flat rectangle, or a card of glass with light on its upper edge. */
+	void panel(double x, double y, double w, double h, int color) {
+		if (!glass) {
+			c.rect(x, y, w, h, color);
+			return;
+		}
+		c.round(x, y, w, h, round, color);
+		c.outline(x, y, w, h, round, c.pixel(), 0x24FFFFFF);
+		c.fine(x + round, y, w - round * 2, c.pixel(), 0x38FFFFFF);
+	}
 
 	/** What the window offers. */
 	interface Host {
 		String paste();
 
 		void copy(String text);
+
+		boolean glass();
+
+		/** A glass colour as dark as the user wants glass. */
+		int tint(int argb);
+
+		double radius(double base);
 
 		int accent();
 
@@ -81,6 +168,7 @@ final class Ui {
 	Ui(Canvas c, Host host) {
 		this.c = c;
 		this.host = host;
+		theme();
 	}
 
 	// ---- layers: what is on top gets the mouse ----
@@ -101,6 +189,7 @@ final class Ui {
 		level = 0;
 		wheelUsed = false;
 		tip = null;
+		theme();
 		accent = host.accent() | 0xFF000000;
 		onAccent = host.onAccent() | 0xFF000000;
 		for (int i = 0; i < 3; i++) {
@@ -285,7 +374,7 @@ final class Ui {
 		}
 		c.layer();
 		c.shadow(x, y, tw, th, 8, 0x66000000);
-		c.round(x, y, tw, th, 5, 0xFF2A2A31);
+		c.round(x, y, tw, th, 5, TIP);
 		c.outline(x, y, tw, th, 5, EDGE);
 		for (int i = 0; i < lines.size(); i++) {
 			c.text(lines.get(i), x + 7, y + 9.5 + i * 12, 8.5, TEXT);
@@ -359,7 +448,7 @@ final class Ui {
 		double w = 22;
 		double h = 12;
 		double y = cy - h / 2;
-		c.round(x, y, w, h, 6, mix(0xFF2E2E35, accent, k));
+		c.round(x, y, w, h, 6, mix(TRACK, accent, k));
 		c.circle(x + 6 + (w - 12) * k, cy, 4.2, mix(0xFFB9B2B3, onAccent, k));
 		return click(id, x - 2, y - 2, w + 4, h + 4);
 	}
@@ -743,7 +832,7 @@ final class Ui {
 		boolean hold = hold(id, x, y, w, h);
 		boolean over = over(x, y, w, h);
 		double k = soft(id, over || hold);
-		c.round(x, y, w, h, 4, mix(FIELD, 0xFF18181D, k));
+		c.round(x, y, w, h, 4, mix(FIELD, FIELD_HOT, k));
 		if (fill >= 0) {
 			double fw = Math.max(0, Math.min(1, fill)) * (w - 2);
 			c.clip(x + 1, y + 1, fw, h - 2);
@@ -772,7 +861,7 @@ final class Ui {
 		boolean hold = hold(id, x - 4, cy - 7, w + 8, 14);
 		double k = soft(id, hold || over(x - 4, cy - 7, w + 8, 14));
 		v = Math.max(0, Math.min(1, v));
-		c.round(x, cy - 1.5, w, 3, 1.5, 0xFF2E2E35);
+		c.round(x, cy - 1.5, w, 3, 1.5, TRACK);
 		c.round(x, cy - 1.5, Math.max(3, w * v), 3, 1.5, alpha(accent, 0.85));
 		c.circle(x + w * v, cy, 3.6 + k, accent);
 		return hold ? Math.max(0, Math.min(1, (mx - x) / w)) : Double.NaN;
@@ -915,7 +1004,7 @@ final class Ui {
 			level = at;
 			c.layer();
 			if (p.modal) {
-				c.rect(0, 0, c.w, c.h, 0x99000000);
+				c.rect(0, 0, c.w, c.h, VEIL);
 			}
 			cover(0, 0, c.w, c.h);
 			if (!p.modal) {
@@ -928,7 +1017,7 @@ final class Ui {
 				continue;
 			}
 			c.shadow(p.x, p.y, p.w, p.h, 16, 0x8C000000);
-			c.round(p.x, p.y, p.w, p.h, 7, 0xFF1A1A1F);
+			c.round(p.x, p.y, p.w, p.h, 7, POPUP);
 			c.outline(p.x, p.y, p.w, p.h, 7, EDGE);
 			if (p.quick && at == popups.size() && keys.contains(Keys.ESCAPE)) {
 				// a list to pick from: one press is enough, also while typing
@@ -979,7 +1068,7 @@ final class Ui {
 				x = Math.max(4, Math.min(c.w - w - 4, x));
 				y = Math.max(4, Math.min(c.h - h - 4, y));
 				c.shadow(x, y, w, h, 16, 0x8C000000);
-				c.round(x, y, w, h, 7, 0xFF1A1A1F);
+				c.round(x, y, w, h, 7, POPUP);
 				c.outline(x, y, w, h, 7, EDGE);
 				if (search) {
 					ui.type("menu find", "");

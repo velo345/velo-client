@@ -155,18 +155,22 @@ final class StudioGui {
 		bottom = Math.max(110, Math.min(h * 0.62, bottom));
 		double mid = h - TOP - bottom;
 		boolean busy = StudioExport.active();
-		preview.draw(left, TOP, w - left - right, mid, false);
-		c.rect(0, TOP, left, mid, Ui.PANEL);
-		c.clip(0, TOP, left, mid);
-		library.draw(0, TOP, left, mid);
+		// glass: cards with some air around them
+		double gap = ui.glass ? 6 : 0;
+		preview.draw(left, TOP, w - left - right, mid - gap, false);
+		ui.panel(gap, TOP, left - gap, mid - gap, Ui.PANEL);
+		c.clip(gap, TOP, left - gap, mid - gap);
+		library.draw(gap, TOP, left - gap, mid - gap);
 		c.unclip();
-		c.rect(w - right, TOP, right, mid, Ui.PANEL);
-		c.clip(w - right, TOP, right, mid);
-		inspector.draw(w - right, TOP, right, mid);
+		ui.panel(w - right, TOP, right - gap, mid - gap, Ui.PANEL);
+		c.clip(w - right, TOP, right - gap, mid - gap);
+		inspector.draw(w - right, TOP, right - gap, mid - gap);
 		c.unclip();
-		timeline.draw(0, h - bottom, w, bottom);
-		c.fine(left - c.pixel(), TOP, c.pixel(), mid, Ui.EDGE);
-		c.fine(w - right, TOP, c.pixel(), mid, Ui.EDGE);
+		timeline.draw(gap, h - bottom, w - gap * 2, bottom - gap);
+		if (!ui.glass) {
+			c.fine(left - c.pixel(), TOP, c.pixel(), mid, Ui.EDGE);
+			c.fine(w - right, TOP, c.pixel(), mid, Ui.EDGE);
+		}
 		top(w);
 		GuiVoice.overlay(this);
 		split(0, left - 3, TOP, 6, mid);
@@ -246,8 +250,10 @@ final class StudioGui {
 
 	private void top(double w) {
 		StudioProject p = Studio.project;
-		c.rect(0, 0, w, TOP, 0xFF101013);
-		c.fine(0, TOP - c.pixel(), w, c.pixel(), Ui.EDGE);
+		if (!ui.glass) {
+			c.rect(0, 0, w, TOP, 0xFF101013);
+			c.fine(0, TOP - c.pixel(), w, c.pixel(), Ui.EDGE);
+		}
 		if (ui.icon("top back", "back", 7, 6, 20, false, true, "Projects and recordings")) {
 			Studio.close();
 			selected.clear();
@@ -363,7 +369,7 @@ final class StudioGui {
 		double y = TOP + 10 - (1 - k) * 8;
 		c.fade = k;
 		c.shadow((c.w - w) / 2, y, w, 24, 14, 0x90000000);
-		c.round((c.w - w) / 2, y, w, 24, 7, 0xF61C1C21);
+		c.round((c.w - w) / 2, y, w, 24, 7, ui.glass ? Ui.POPUP : 0xF61C1C21);
 		c.outline((c.w - w) / 2, y, w, 24, 7, Ui.EDGE);
 		c.middle(s, c.w / 2, y + 12, 10, Canvas.Face.TEXT, Ui.TEXT);
 		c.fade = 1;
@@ -1083,7 +1089,7 @@ final class StudioGui {
 			@Override
 			void draw(Ui u) {
 				c.shadow(x, y, w, h, 24, 0xA0000000);
-				c.round(x, y, w, h, 10, 0xFF18181C);
+				c.round(x, y, w, h, 10, ui.glass ? Ui.POPUP : 0xFF18181C);
 				c.outline(x, y, w, h, 10, Ui.EDGE);
 				c.text("Shortcuts", x + 16, y + 20, 13, Canvas.Face.TITLE, Ui.TEXT);
 				if (u.icon("help close", "close", x + w - 28, y + 10, 18, false, true, null)) {

@@ -338,6 +338,10 @@ final class StudioTest {
 				item.clip.view = "Path";
 				yield java.util.Arrays.toString(v);
 			}
+			case "style" -> {
+				net.veloclient.velo.client.gui.glass.MenuTheme.tourOverride(a[1]);
+				yield "";
+			}
 			case "view" -> { // like cam, but only the free viewer goes there
 				Studio.camera = false;
 				double[] c = StudioWorld.camera();
