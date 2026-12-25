@@ -157,7 +157,7 @@ public final class ChatBar {
 		} else if (input.startsWith("/")) {
 			return; // the command suggestions sit here
 		}
-		int y = screenHeight - 28;
+		int y = screenHeight - 14 - HEIGHT;
 		MinecraftClient client = MinecraftClient.getInstance();
 		// The same see-through black as vanilla's chat box, so the row reads as part of it.
 		int back = client.options.getTextBackgroundColor(Integer.MIN_VALUE);
@@ -177,12 +177,19 @@ public final class ChatBar {
 				});
 			}
 			if (tabs.search()) {
-				x = chip(context, client, searching ? "Searching - type, Enter ends" : "Search", x, y, searching, mouseX, mouseY, back, () -> {
+				x += 6;
+				Text label = Text.literal(searching ? "Searching - type, Enter ends" : "Search");
+				int w = client.textRenderer.getWidth(label) + 8;
+				boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + HEIGHT;
+				context.drawTextWithShadow(client.textRenderer, label, x + 4, y + 3,
+						searching || hovered ? 0xFFFFFFFF : 0xFFA0A0A0);
+				hits.add(new Hit(x, y, w, () -> {
 					searching = !searching;
 					query = "";
 					typed = "";
 					rebuild();
-				});
+				}));
+				x += w;
 			}
 		}
 		if (shortcuts != null && !searching) {
@@ -216,12 +223,13 @@ public final class ChatBar {
 		Text text = Text.literal(label);
 		int w = client.textRenderer.getWidth(text) + 8;
 		boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + HEIGHT;
-		context.fill(x, y, x + w, y + HEIGHT, back);
-		context.drawTextWithShadow(client.textRenderer, text, x + 4, y + 2,
+		// Folder tabs: the picked one stands taller and runs into the chat box, the others sit back.
+		int top = active ? y : y + 2;
+		int fill = active ? back : hovered ? 0x70202020 : 0x50000000;
+		context.fill(x + 1, top, x + w - 1, top + 1, active ? 0xFFFFFFFF : fill);
+		context.fill(x, top + 1, x + w, y + HEIGHT, fill);
+		context.drawTextWithShadow(client.textRenderer, text, x + 4, top + 2,
 				active || hovered ? 0xFFFFFFFF : 0xFFA0A0A0);
-		if (active) {
-			context.fill(x, y + HEIGHT - 1, x + w, y + HEIGHT, 0xFFFFFFFF);
-		}
 		hits.add(new Hit(x, y, w, action));
 		return x + w + 1;
 	}
