@@ -120,7 +120,7 @@ final class StudioBlocks {
 		world.playSoundClient(x, y, z, g.getPlaceSound(), net.minecraft.sound.SoundCategory.BLOCKS, (g.getVolume() + 1) / 2, g.getPitch() * 0.8f, false);
 		//?} else if <26.4 {
 		/*var g = s.getSoundType();
-		world.playLocalSound(x, y, z, g.getPlaceSound(), net.minecraft.sounds.SoundSource.BLOCKS, (g.getVolume() + 1) / 2, g.getPitch() * 0.8f, false);
+		world.playLocalSound(x, y, z, g.getPlaceSound(), net.minecraft.sounds.SoundSource.BLOCKS, (g.getVolume() + 1) / 2, g. getPitch() * 0.8f, false);
 		*///?} else {
 		/*var g = s.getSounds(world);
 		g.placeSound().ifPresent(p -> world.playLocalSound(x, y, z, p.value(), net.minecraft.sounds.SoundSource.BLOCKS, (g.volume() + 1) / 2, g.pitch() * 0.8f, false));
