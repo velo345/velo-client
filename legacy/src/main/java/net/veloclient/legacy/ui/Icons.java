@@ -28,11 +28,20 @@ public final class Icons {
 
 	/** A module's own icon (falls back to the default icon). */
 	public static void module(String id, float x, float y, float size, int color) {
+		if (SOURCES.get(id) != null) {
+			draw(id, x, y, size, color);   // an installed mod's own picture
+			return;
+		}
 		String path = "/assets/velo-client/textures/icon/module/" + id + ".png";
 		if (source(path) == null) {
 			path = "/assets/velo-client/textures/icon/module/default.png";
 		}
 		draw(path, x, y, size, color);
+	}
+
+	/** A picture from outside this jar (an installed mod's icon), shown by {@link #module} for that id. */
+	public static void register(String id, InputStream in) throws java.io.IOException {
+		SOURCES.put(id, ImageIO.read(in));
 	}
 
 	/** Any PNG from the jar at an exact pixel size. */

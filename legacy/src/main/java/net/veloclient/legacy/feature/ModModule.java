@@ -54,6 +54,13 @@ public final class ModModule extends LegacyModule {
 				if (dir.equals(file.getParent()) && file.getFileName().toString().endsWith(".jar")
 						&& !managed.contains(file.getFileName().toString())) {
 					out.add(new ModModule(id, c.getMetadata().getName(), c.getMetadata().getDescription(), file, id));
+					c.getMetadata().getIconPath(64).flatMap(c::findPath).ifPresent(icon -> {
+						try (var in = Files.newInputStream(icon)) {
+							net.veloclient.legacy.ui.Icons.register("mod:" + id, in);
+						} catch (Exception e) {
+							// the default icon then
+						}
+					});
 				}
 			}
 		}
@@ -71,6 +78,7 @@ public final class ModModule extends LegacyModule {
 						out.add(new ModModule(id, json.has("name") ? json.get("name").getAsString() : id,
 								json.has("description") ? json.get("description").getAsString() : "",
 								file.resolveSibling(name.substring(0, name.length() - ".disabled".length())), null));
+						icon(zip, json, "mod:" + id);
 					} catch (Exception e) {
 						// not a mod this loader could start
 					}
@@ -81,6 +89,19 @@ public final class ModModule extends LegacyModule {
 		}
 		out.sort(java.util.Comparator.comparing(m -> m.name.toLowerCase(java.util.Locale.ROOT)));
 		return mods = List.copyOf(out);
+	}
+
+	/** The icon of a switched-off mod, straight from its jar: "icon" is a path or a size-to-path object. */
+	private static void icon(ZipFile zip, JsonObject json, String id) {
+		try {
+			var icon = json.get("icon");
+			String path = icon.isJsonPrimitive() ? icon.getAsString() : icon.getAsJsonObject().entrySet().iterator().next().getValue().getAsString();
+			try (var in = zip.getInputStream(zip.getEntry(path))) {
+				net.veloclient.legacy.ui.Icons.register(id, in);
+			}
+		} catch (Exception e) {
+			// no icon: the default one
+		}
 	}
 
 	/** The jars the launcher installs itself (the renderer and speed mods): part of Velo, not the player's to switch. */
