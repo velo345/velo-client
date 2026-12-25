@@ -140,11 +140,15 @@ public final class Scene {
 				Param.color("side_color", "Side color", "3D", 0x4A5A78),
 				Param.toggle("face_camera", "Always face the camera", "3D", false),
 				Param.toggle("cast", "Cast shadows", "Light", true),
+				Param.num("shade", "Shadow strength", "Light", 0, 1, 0.01, 0.5, "%"),
+				Param.num("glow_light", "Glow on the world", "Light", 0, 4, 0.05, 1, "x"),
+				Param.num("reach", "Glow reach", "Light", 0.1, 6, 0.05, 1, "x"),
 				Param.num("light", "Lights the area", "Light", 0, 15, 1, 0, ""),
 				Param.pct("shining", "Shines itself", "Light", 0),
 				Param.pct("opacity", "Opacity", "Look", 1)));
 		for (Param p : TypeStyle.PARAMS) {
-			if (!p.id().equals("size")) {
+			// (the flat shadow is for texts on the picture: this one casts a real one)
+			if (!p.id().equals("size") && !p.id().startsWith("shadow")) {
 				l.add(p);
 			}
 		}
@@ -154,7 +158,9 @@ public final class Scene {
 	public static final List<Param> LIGHT = place(false,
 			Param.num("light", "Brightness", "Light", 0, 15, 1, 15, ""),
 			Param.pct("halo", "Visible glow", "Light", 0),
-			Param.color("color", "Glow color", "Light", 0xFFD9A0),
+			Param.num("strength", "Colored light", "Light", 0, 4, 0.05, 1, "x"),
+			Param.color("color", "Light color", "Light", 0xFFD9A0),
+			Param.num("reach", "Light reach", "Light", 0.5, 64, 0.5, 10, ""),
 			Param.num("size", "Glow size", "Light", 0.1, 16, 0.1, 2, ""));
 
 	public List<Thing> things() {

@@ -622,6 +622,9 @@ public final class Studio {
 		StudioProject.Shot s = project.shot(t);
 		Item live = wanted(s);
 		boolean there = live != null && live.id.equals(liveId) && !waiting && !BROKEN.containsKey(live.media);
+		if (there) {
+			StudioType.lights();
+		}
 		if (there && !StudioExport.active()) {
 			still(live, t);
 		}
@@ -708,6 +711,9 @@ public final class Studio {
 	}
 
 	private static boolean deep(Item i, double t) {
+		if (StudioType.lit()) {
+			return true;
+		}
 		StudioProject.Shot s = project.shot(t);
 		if (s.transition()) {
 			return s.b().trans.look.deep();

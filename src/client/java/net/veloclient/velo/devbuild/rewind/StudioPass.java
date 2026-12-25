@@ -25,6 +25,8 @@ final class StudioPass {
 	private static final int MIXES = 7;
 	private static final int FIT = 7;
 	private static final int LOOKS = 4;
+	/** How many lights and texts of one frame can light the world. */
+	static final int LIGHTS = 8;
 	private static final int PARAMS = 128;
 
 	//? if >=26.3 {
@@ -42,6 +44,9 @@ final class StudioPass {
 	private static final Slot[] SLOT_B = new Slot[MIXES + 1];
 	private static final Picture[] MIX_VALUES = new Picture[MIXES + 1];
 	private static final Picture[] LOOK_VALUES = new Picture[LOOKS];
+	private static final Picture[] LIGHT_VALUES = new Picture[LIGHTS];
+	private static final Picture[] IN_SHAPE = new Picture[LIGHTS];
+	private static int lightAt;
 	private static Picture nothing;
 	private static int mixAt;
 	private static int lookAt;
@@ -306,6 +311,13 @@ final class StudioPass {
 			LOOK_VALUES[i] = values();
 			slot("studio_look_" + i + "_p", () -> LOOK_VALUES[n], false, null, i);
 		}
+		for (int i = 0; i < LIGHTS; i++) {
+			int n = i;
+			LIGHT_VALUES[i] = values();
+			slot("studio_light_" + i + "_s", () -> live(IN_SHAPE[n]), true, null, i);
+			slot("studio_light_" + i + "_d", () -> live(DEPTH), false, null, i);
+			slot("studio_light_" + i + "_p", () -> LIGHT_VALUES[n], false, null, i);
+		}
 		depthValues = values();
 		slot("studio_depth_0_p", () -> depthValues, false, null, 0);
 		nothing = none;
@@ -348,6 +360,7 @@ final class StudioPass {
 		}
 		mixAt = 0;
 		lookAt = 0;
+		lightAt = 0;
 		used = false;
 		ready();
 		return true;
@@ -600,6 +613,32 @@ final class StudioPass {
 		}
 		LOOK_VALUES[i].texture.upload();
 		run("studio_look_" + i);
+	}
+
+	/**
+	 * Lights this frame's world and lays a text's shadow on it. {@code values}: as the shader wants them, from 0, with the
+	 * colour as a number at 8; the kept depth has to be this frame's.
+	 */
+	static void light(Picture shape, double[] values) {
+		if (geo == null || lightAt >= LIGHTS) {
+			return;
+		}
+		int i = lightAt++;
+		IN_SHAPE[i] = shape;
+		NativeImage v = LIGHT_VALUES[i].texture.getImage();
+		for (int k = 0; k < values.length; k++) {
+			if (k != 8) {
+				put(v, k, values[k]);
+			}
+		}
+		color(v, 8, (int) values[8]);
+		if (shape != null) {
+			put(v, 33, shape.width / (double) shape.texW);
+			put(v, 34, shape.height / (double) shape.texH);
+		}
+		geometry(v, 72, geo);
+		LIGHT_VALUES[i].texture.upload();
+		run("studio_light_" + i);
 	}
 
 	/** Shows the finished frame inside a part of the window (0..1) on a plain colour. */

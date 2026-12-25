@@ -57,7 +57,7 @@ final class StudioDraw {
 		*///?}
 	}
 
-	/** Keeps a picture for the world under a name; the id it is drawn with. */
+	/** Keeps a picture for the world under a name; the id it is drawn with. It may fill only a part of its texture: {@link #kept}. */
 	static String picture(String key, BufferedImage image) {
 		StudioPass.Picture p = PICTURES.get(key);
 		if (p == null) {
@@ -65,12 +65,16 @@ final class StudioDraw {
 			PICTURES.put(key, p);
 			Identifier id = Identifier.of("velo-client", "textures/effect/velo_studio_world_" + made++ + ".png");
 			IDS.put(key, id);
-			p.put(plain(image), false);
+			p.put(plain(image), true);
 			StudioPass.gui(id, p);
 		} else {
-			p.put(plain(image), false);
+			p.put(plain(image), true);
 		}
 		return IDS.get(key).toString();
+	}
+
+	static StudioPass.Picture kept(String key) {
+		return PICTURES.get(key);
 	}
 
 	static void free(String key) {

@@ -24,6 +24,11 @@ public final class StudioScene {
 	private static int nextId = Integer.MIN_VALUE / 2 + 70_000;
 	private static final float[] BENDS = new float[net.veloclient.velo.client.emotes.EmoteLibrary.POSE_FLOATS];
 
+	/** Stands at the camera, unseen: what isn't anybody's (texts, builds, lights) is drawn along with it. */
+	private static Entity anchor;
+	private static final UUID ANCHOR = new UUID(0x76656C6FL, 0x73747564L);
+	private static final Object HERE = new Object();
+
 	private StudioScene() {
 	}
 
@@ -38,6 +43,9 @@ public final class StudioScene {
 			return;
 		}
 		double t = Studio.sceneTime();
+		anchor(client, scene);
+		StudioBuilds.update(scene, t);
+		StudioType.update(scene, t);
 		for (var it = EXTRAS.entrySet().iterator(); it.hasNext(); ) {
 			var e = it.next();
 			Scene.Actor a = scene.actors.get(e.getKey());
@@ -64,7 +72,40 @@ public final class StudioScene {
 		}
 	}
 
+	private static void anchor(MinecraftClient client, Scene scene) {
+		if (anchor != null && !alive(client, anchor)) {
+			anchor = null;
+		}
+		double[] c = scene.builds.isEmpty() && scene.texts.isEmpty() && scene.lights.isEmpty() ? null : StudioWorld.camera();
+		if (c == null) {
+			if (anchor != null) {
+				remove(client, anchor);
+				anchor = null;
+			}
+			return;
+		}
+		if (anchor == null) {
+			Scene.Actor a = new Scene.Actor();
+			a.type = "minecraft:interaction";
+			a.uuid = ANCHOR.toString();
+			anchor = create(client, a);
+		}
+		if (anchor != null) {
+			stand(anchor, c[0], c[1], c[2], 0);
+		}
+	}
+
+	static boolean anchor(Entity e) {
+		return e == anchor;
+	}
+
 	static void clear() {
+		if (anchor != null) {
+			remove(MinecraftClient.getInstance(), anchor);
+			anchor = null;
+		}
+		StudioBuilds.clear();
+		StudioType.clear();
 		if (!EXTRAS.isEmpty()) {
 			for (Entity e : EXTRAS.values()) {
 				remove(MinecraftClient.getInstance(), e);
@@ -206,21 +247,28 @@ public final class StudioScene {
 
 	/** Has to be drawn even if the game thinks it is out of the picture: it may be elsewhere, bigger or stretched. */
 	public static boolean shows(Entity e) {
-		return Studio.project != null && StudioActors.find(StudioWorld.uuid(e).toString()) != null && !hides(e);
+		return Studio.project != null && e == anchor && e != null || Studio.project != null && StudioActors.find(StudioWorld.uuid(e).toString()) != null && !hides(e);
 	}
 
 	/** An entity (or the anchor) is in the queue: what the studio adds to it goes in as well. */
 	public static void after(Object renderer, Object state, org.joml.Matrix4fc at, Object queue) {
-		if (Studio.project == null) {
+		if (Studio.project == null || !(state instanceof StudioState s) || s.velo$studio() != HERE) {
 			return;
 		}
+		//? if <26.1 {
+		var own = (net.minecraft.client.render.entity.state.EntityRenderState) state;
+		//?} else {
+		/*var own = (net.minecraft.client.renderer.entity.state.EntityRenderState) state;
+		*///?}
+		StudioBuilds.draw(queue, at, own.x, own.y, own.z);
+		StudioType.draw(queue, at, own.x, own.y, own.z);
 	}
 
 	//? if <26.1 {
 	public static void extracted(Entity e, net.minecraft.client.render.entity.state.EntityRenderState s, float partial) {
 		StudioActors.Posed p = Studio.project == null || !StudioWorld.here() ? null : StudioActors.of(StudioWorld.uuid(e).toString());
 		if ((Object) s instanceof StudioState keep) {
-			keep.velo$studio(p);
+			keep.velo$studio(e == anchor ? HERE : p);
 		}
 		if (p == null) {
 			return;
@@ -294,7 +342,7 @@ public final class StudioScene {
 	/*public static void extracted(Entity e, net.minecraft.client.renderer.entity.state.EntityRenderState s, float partial) {
 		StudioActors.Posed p = Studio.project == null || !StudioWorld.here() ? null : StudioActors.of(StudioWorld.uuid(e).toString());
 		if ((Object) s instanceof StudioState keep) {
-			keep.velo$studio(p);
+			keep.velo$studio(e == anchor ? HERE : p);
 		}
 		if (p == null) {
 			return;
@@ -406,7 +454,7 @@ public final class StudioScene {
 
 	/** What is wrong with a build or still going on, or null. */
 	static String state(Scene.Build b) {
-		return null;
+		return StudioBuilds.message(b);
 	}
 
 	/** Schematic files in the usual folders. */

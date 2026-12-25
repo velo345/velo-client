@@ -61,6 +61,23 @@ final class StudioMesh {
 		}
 	}
 
+	/** The same way up for all of it: decides how the game shades it. */
+	void normal(double x, double y, double z) {
+		for (int i = 0; i < corners; i++) {
+			int k = i * SIZE;
+			data[k + 5] = (float) x;
+			data[k + 6] = (float) y;
+			data[k + 7] = (float) z;
+		}
+	}
+
+	/** Makes all of it see-through. */
+	void fade(double alpha) {
+		for (int i = 0; i < corners; i++) {
+			colors[i] = (int) Math.round((colors[i] >>> 24) * Math.max(0, Math.min(1, alpha))) << 24 | colors[i] & 0xFFFFFF;
+		}
+	}
+
 	void each(Out out) {
 		for (int i = 0; i < corners; i++) {
 			int k = i * SIZE;

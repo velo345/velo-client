@@ -360,6 +360,17 @@ public final class TypeRaster {
 	 */
 	public static Result draw(TypeStyle s, Anim a, StudioProject.InOut in, StudioProject.InOut out, double t, double length, double project, double em,
 			int maxW, int maxH) {
+		return draw(s, a, in, out, t, length, project, em, maxW, maxH, ALL);
+	}
+
+	public static final int ALL = 0;
+	/** Without its flat shadow and glow: a text in the world has real ones. */
+	public static final int FACE = 1;
+	/** Nothing but the glow. */
+	public static final int GLOW = 2;
+
+	public static Result draw(TypeStyle s, Anim a, StudioProject.InOut in, StudioProject.InOut out, double t, double length, double project, double em,
+			int maxW, int maxH, int part) {
 		String shown = s.shown(a, t, length, project);
 		Layout l = layout(s, a, t, shown);
 		if (l.glyphs.isEmpty() || em < 1) {
@@ -387,7 +398,7 @@ public final class TypeRaster {
 			Rectangle2D b = shapes[i].getBounds2D();
 			all = b.isEmpty() ? all : all == null ? b : all.createUnion(b);
 		}
-		double box = v(a, "box", t);
+		double box = part == GLOW ? 0 : v(a, "box", t);
 		if (box > 0.003) {
 			double pad = v(a, "box_pad", t) * em;
 			Rectangle2D r = new Rectangle2D.Double(-l.width * em / 2 - pad * 1.3, -l.height * em / 2 - pad, l.width * em + pad * 2.6, l.height * em + pad * 2);
@@ -398,11 +409,11 @@ public final class TypeRaster {
 		}
 		double o1 = v(a, "outline", t) * em;
 		double o2 = v(a, "outline2", t) * em;
-		double shadow = v(a, "shadow", t);
+		double shadow = part == ALL ? v(a, "shadow", t) : 0;
 		double soft = v(a, "shadow_soft", t) * em * 0.35;
 		double sx = v(a, "shadow_x", t) * em;
 		double sy = v(a, "shadow_y", t) * em;
-		double glow = v(a, "glow", t);
+		double glow = part == FACE ? 0 : v(a, "glow", t);
 		double glowR = v(a, "glow_size", t) * em * 0.9;
 		double pad = 3 + o1 + o2 + Math.max(shadow > 0 ? soft * 2 + Math.max(Math.abs(sx), Math.abs(sy)) : 0, glow > 0 ? glowR * 2 : 0) + blur * em * 0.5;
 		double x0 = Math.max(all.getMinX() - pad, -maxW / 2.0);
@@ -431,6 +442,10 @@ public final class TypeRaster {
 			int c = (int) v(a, "glow_color", t);
 			soft(g, w, h, x0, y0, shapes, alpha, grow, c, Math.min(1, glow), glowR, 0, 0, 2);
 			soft(g, w, h, x0, y0, shapes, alpha, grow, c, Math.min(1, glow), glowR * 0.35, 0, 0, 2);
+		}
+		if (part == GLOW) {
+			g.dispose();
+			return new Result(img, x0 + w / 2.0, y0 + h / 2.0);
 		}
 		if (o2 > 0.05) {
 			outline(g, shapes, alpha, (o1 + o2) * 2, (int) v(a, "outline2_color", t));

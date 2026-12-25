@@ -28,7 +28,7 @@ final class StudioWorld {
 		}
 		var world = client.world;
 		for (Entity e : world.getEntities()) {
-			if (e != client.player) {
+			if (e != client.player && !StudioScene.anchor(e)) {
 				out.add(e);
 			}
 		}
@@ -239,6 +239,11 @@ final class StudioWorld {
 			}
 		}
 		return g;
+	}
+
+	/** Half the picture's height one block away. */
+	static double zoom() {
+		return eye() ? tan : 1;
 	}
 
 	/** Where the world ends for the depth buffer. */

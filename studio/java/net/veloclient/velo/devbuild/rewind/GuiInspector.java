@@ -613,7 +613,7 @@ final class GuiInspector {
 				r.all(StudioGui.thing(t, i), t.params(), "Place", "Light");
 				when(t);
 				r.gap(4);
-				r.note("Minecraft's light has 16 steps and no color. The visible glow has the color.");
+				r.note("Brightness is Minecraft's own light (0 to 15, no color). The colored light comes on top of it.");
 			});
 		}
 	}

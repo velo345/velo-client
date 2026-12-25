@@ -286,6 +286,36 @@ final class StudioTest {
 				who.props.base.put("yaw", cam[3] + 180);
 				yield who.name;
 			}
+			case "scene" -> { // text words_with_underscores | light | build file, right, up, away
+				var g = StudioScreen.gui();
+				switch (a[1]) {
+					case "text" -> {
+						g.library.addType(null);
+						((net.veloclient.velo.devbuild.rewind.studio.Scene.Type3D) g.picked()).text.text = a[2].replace('_', ' ');
+					}
+					case "light" -> g.library.add("light", new double[3]);
+					default -> g.library.build(java.nio.file.Path.of(a[2]));
+				}
+				var who = g.picked();
+				double[] cam = StudioWorld.camera();
+				double yaw = Math.toRadians(cam[3]);
+				double right = Double.parseDouble(a[3]);
+				double far = Double.parseDouble(a[5]);
+				double x = cam[0] - Math.cos(yaw) * right - Math.sin(yaw) * far;
+				double y = cam[1] + Double.parseDouble(a[4]);
+				double z = cam[2] - Math.sin(yaw) * right + Math.cos(yaw) * far;
+				boolean build = a[1].equals("build");
+				who.props.base.put("x", build ? Math.floor(x) : x);
+				who.props.base.put("y", build ? Math.floor(y) : y);
+				who.props.base.put("z", build ? Math.floor(z) : z);
+				if (a[1].equals("text")) {
+					who.props.base.put("yaw", cam[3] + 180);
+				}
+				yield who.name + " " + who.id;
+			}
+			case "state" -> { // what the picked build says
+				yield StudioScreen.gui().picked() instanceof net.veloclient.velo.devbuild.rewind.studio.Scene.Build b ? StudioScene.state(b) : "-";
+			}
 			case "pose" -> { // the preset's name
 				String name = String.join(" ", java.util.Arrays.copyOfRange(a, 1, a.length));
 				var who = (net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) StudioScreen.gui().picked();
