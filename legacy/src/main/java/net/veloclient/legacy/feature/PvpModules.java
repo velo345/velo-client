@@ -210,19 +210,21 @@ public final class PvpModules {
 	static int[] iconCount(Minecraft mc, ItemStack icon, int n, boolean warn, int x, int y, boolean background) {
 		String t = String.valueOf(n);
 		int tw = HudKit.width(mc, t);
-		int pad = background && HudKit.hasBackground() ? 2 : 0;
-		int w = 20 + tw + (background && HudKit.hasBackground() ? 6 : 0) + pad;
-		int h = 18;
-		if (background && HudKit.hasBackground()) {
+		boolean plate = background && HudKit.hasBackground();
+		// the same room left of the icon, right of the number, above and below
+		int pad = plate ? 5 : 0;
+		int w = 19 + tw + pad * 2;
+		int h = plate ? 20 : 18;
+		if (plate) {
 			HudKit.panel(x, y, w, h);
 		}
 		x += pad;
 		GlStateManager.pushMatrix();
 		Lighting.turnOnGui();
-		mc.getItemRenderer().renderGuiItem(icon, x + 1, y + 1);
+		mc.getItemRenderer().renderGuiItem(icon, x, y + (h - 16) / 2);
 		Lighting.turnOff();
 		GlStateManager.popMatrix();
-		HudKit.text(mc, t, x + 19, y + 5, warn ? 0xFFFF5A5A : 0xFFFFFFFF);
+		HudKit.text(mc, t, x + 19, y + (h - 7) / 2f, warn ? 0xFFFF5A5A : 0xFFFFFFFF);
 		return new int[] {w, h};
 	}
 

@@ -31,9 +31,11 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 	private static final int GAP = 3;
 	private final HudPosition position = new HudPosition(0.02f, 0.53f);
 
-	private static final List<String> STYLES = List.of("Boxes", "Glass", "Outline", "Minecraft");
+	private static final List<String> STYLES = List.of("Keycaps", "Boxes", "Glass", "Outline", "Minecraft");
 
-	private String style = "Glass";
+	private String style = "Keycaps";
+	/** Room between the Keycaps case and its keys. */
+	private static final int CASE = 4;
 	private boolean showLabels = true;
 	private boolean showExtendedKeys = true;
 	private static final int DEFAULT_PRESSED = 0xFFFF4444;
@@ -72,6 +74,11 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 	@Override
 	public void render(DrawContext context, int x, int y, float tickDelta) {
 		GameOptions options = MinecraftClient.getInstance().options;
+		if (keycaps()) {
+			keyCase(context, x, y, width(), height());
+			x += CASE;
+			y += CASE;
+		}
 		int wasdWidth = 3 * (KEY_SIZE + GAP) - GAP;
 		int mid = x + (wasdWidth - KEY_SIZE) / 2;
 		int row2 = y + KEY_SIZE + GAP;
@@ -126,6 +133,10 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 	}
 
 	private void drawKeyShape(DrawContext context, int x, int y, int kw, int kh, boolean pressed) {
+		if (keycaps()) {
+			keycap(context, x, y, kw, kh, pressed);
+			return;
+		}
 		int r6 = Math.min(6, kh / 2), r5 = Math.min(5, kh / 2), r3 = Math.min(3, kh / 2);
 		// with a HUD Style background, the keys take its look (glass with real blur, or solid)
 		if (!pressed && (style.equals("Glass") || style.equals("Boxes") || style.equals("HUD Style")) && net.veloclient.velo.client.hud.HudLook.hasBackground()
@@ -171,6 +182,16 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 		int kw = keyW[i], kh = keyH[i];
 		MinecraftClient client = MinecraftClient.getInstance();
 		boolean pressed = net.veloclient.velo.client.util.Keys.pressed(binding);
+		if (keycaps()) {
+			// the legend sits on the cap's top face and goes down with it
+			y += pressed ? 3 : 1;
+			kh -= 5;
+			if (binding == client.options.jumpKey && kw > 2 * KEY_SIZE) {
+				int w = Math.min(20, kw / 3);
+				context.fill(x + (kw - w) / 2, y + kh / 2, x + (kw + w) / 2, y + kh / 2 + 1, 0xFFE8E8EE);
+				return;
+			}
+		}
 		int textColor = style.equals("Minecraft") && pressed ? 0xFF3F3F3F : 0xFFFFFFFF;
 		boolean hudFont = net.veloclient.velo.client.hud.HudLook.on() && !style.equals("Minecraft");
 		String font = hudFont ? net.veloclient.velo.client.hud.HudLook.font() : "";
@@ -195,7 +216,7 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 			// measured now, inside the HUD's font scope (the cached width came from wherever the label was first made -
 			// another font's metrics put the W off centre)
 			float w = net.veloclient.velo.client.hud.HudLook.exactWidth((net.minecraft.text.Text) styledLabels[i]);
-			float s = Math.min(w > kw - 4 ? (kw - 4) / (float) w : 1f, kh < 14 ? (kh - 2) / 9f : 1f);
+			float s = Math.min(w > kw - 4 ? (kw - 4) / (float) w : 1f, kh < 14 && !keycaps() ? (kh - 2) / 9f : 1f);
 			context.getMatrices().pushMatrix();
 			// TTF advances have no trailing gap (unlike Minecraft's font): centre the full width, not snapped to pixels.
 			context.getMatrices().translate(x + (kw - w * s) / 2f, centred(y, kh, GLYPH_HEIGHT, s));
@@ -205,7 +226,7 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 			return;
 		}
 		int textWidth = (int) labelWidths[i];
-		float scale = Math.min(textWidth > kw - 4 ? (kw - 4) / (float) textWidth : 1f, kh < 14 ? (kh - 2) / 9f : 1f);
+		float scale = Math.min(textWidth > kw - 4 ? (kw - 4) / (float) textWidth : 1f, kh < 14 && !keycaps() ? (kh - 2) / 9f : 1f);
 		if (scale == 1f) {
 			context.drawTextWithShadow(client.textRenderer, labels[i], (int) centred(x, kw, textWidth - 1, 1f), (int) centred(y, kh, GLYPH_HEIGHT, 1f), textColor);
 			return;
@@ -243,13 +264,50 @@ public final class KeystrokesModule extends AbstractModule implements HudModule,
 		};
 	}
 
+	private boolean keycaps() {
+		return "Keycaps".equals(style);
+	}
+
+	/** The dark case the keycaps sit in. */
+	private static void keyCase(DrawContext context, int x, int y, int w, int h) {
+		VeloDraw.fillRounded(context, x, y + 2, w, h, 6, 0x55000000);
+		VeloDraw.fillRounded(context, x, y, w, h, 6, 0xEE101116);
+		VeloDraw.strokeRounded(context, x, y, w, h, 6, 0x30FFFFFF);
+	}
+
+	/** A real-looking keycap: side walls, a top face with a lit edge and a front lip that shrinks as it goes down. */
+	private void keycap(DrawContext context, int x, int y, int kw, int kh, boolean pressed) {
+		int off = pressed ? 2 : 0;
+		int accent = net.veloclient.velo.client.hud.HudLook.own(pressedColor, DEFAULT_PRESSED, net.veloclient.velo.client.hud.HudLook.accent()) | 0xFF000000;
+		if (pressed) {
+			VeloDraw.fillRounded(context, x - 1, y + off - 1, kw + 2, kh - off + 2, 5, accent & 0x00FFFFFF | 0x66000000);
+		}
+		VeloDraw.fillRounded(context, x, y + off, kw, kh - off, 4, 0xFF1C1D24);
+		VeloDraw.fillRounded(context, x + 2, y + 1 + off, kw - 4, kh - 5, 3, pressed ? mix(accent, 0xFFFFFF, 0.3f) : 0xFF5C5F6D);
+		VeloDraw.fillRounded(context, x + 2f, y + 1.75f + off, kw - 4f, kh - 5.75f, 3f, pressed ? mix(accent, 0x000000, 0.12f)
+				: idleColor != DEFAULT_IDLE ? idleColor | 0xFF000000 : 0xFF393B46);
+	}
+
+	private static int mix(int color, int with, float t) {
+		int out = 0xFF000000;
+		for (int shift = 0; shift <= 16; shift += 8) {
+			int a = color >> shift & 0xFF, b = with >> shift & 0xFF;
+			out |= Math.round(a + (b - a) * t) << shift;
+		}
+		return out;
+	}
+
 	@Override
 	public int width() {
-		return 3 * (KEY_SIZE + GAP) - GAP;
+		return 3 * (KEY_SIZE + GAP) - GAP + (keycaps() ? 2 * CASE : 0);
 	}
 
 	@Override
 	public int height() {
+		return keysHeight() + (keycaps() ? 2 * CASE : 0);
+	}
+
+	private int keysHeight() {
 		int h = 2 * (KEY_SIZE + GAP) - GAP;
 		if (showExtendedKeys && wideSpace()) {
 			return h + (showSneakSprint ? KEY_SIZE + GAP : 0) + GAP + (int) spaceHeight;

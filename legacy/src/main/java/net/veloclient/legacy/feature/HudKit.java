@@ -267,4 +267,74 @@ public final class HudKit {
 			framed(x, y, w, h, r, s.background.is("Solid") ? SOLID : GLASS, 0x24FFFFFF);
 		}
 	}
+
+	/** The dark case the keycaps sit in. */
+	public static void keyCase(float x, float y, float w, float h) {
+		Gfx.round(x, y + 1.5f, w, h, 6f, 0x55000000);
+		Gfx.round(x, y, w, h, 6f, 0xEE101116);
+		Gfx.stroke(x, y, w, h, 6f, 0.75f, 0x30FFFFFF);
+	}
+
+	/** A real-looking keycap: side walls, a top face with a lit edge and a front lip that shrinks as it goes down. */
+	public static void keycap(float x, float y, float w, float h, boolean down) {
+		float off = down ? 2f : 0f;
+		int accent = accent();
+		if (down) {
+			Gfx.round(x - 1.5f, y + off - 1.5f, w + 3f, h - off + 3f, 5.5f, accent & 0x00FFFFFF | 0x55000000);
+		}
+		Gfx.round(x, y + off, w, h - off, 4f, 0xFF1C1D24);
+		float fx = x + 2f, fy = y + 1f + off, fw = w - 4f, fh = h - 5f;
+		Gfx.round(fx, fy, fw, fh, 3f, down ? mix(accent, 0xFFFFFFFF, 0.3f) : 0xFF5C5F6D);
+		Gfx.round(fx, fy + 0.75f, fw, fh - 0.75f, 3f, down ? mix(accent, 0xFF000000, 0.12f) : 0xFF393B46);
+	}
+
+	private static int mix(int a, int b, float t) {
+		return 0xFF000000 | Gfx.lerp(a, b, t) & 0xFFFFFF;
+	}
+
+	/** A mouse seen from above, 34 x 52: two buttons that light up, a ridged wheel, two thumb buttons. */
+	public static void mouse(float x, float y, boolean left, boolean right, boolean middle) {
+		float w = 34, h = 52, cx = x + w / 2, split = y + 25;
+		int accent = accent();
+		Gfx.round(x, y + 2, w, h, 17f, 16f, 0x60000000);
+		Gfx.round(x - 1.5f, y + 22, 4f, 7.5f, 1.5f, 0xFF4A4D59);
+		Gfx.round(x - 1.5f, y + 31, 4f, 7.5f, 1.5f, 0xFF4A4D59);
+		Gfx.round(x, y, w, h, 17f, 16f, 0xFF1C1D24);
+		Gfx.round(x + 1, y + 1, w - 2, h - 2, 16f, 15f, 0xFF52555F);
+		Gfx.round(x + 1, y + 1.75f, w - 2, h - 2.75f, 16f, 15f, 0xFF30323C);
+		if (left) {
+			button(x + 1, y + 1, cx, split, -1, mix(accent, 0xFF000000, 0.12f));
+		}
+		if (right) {
+			button(x + w - 1, y + 1, cx, split, 1, mix(accent, 0xFF000000, 0.12f));
+		}
+		Gfx.rect(cx - 0.5f, y + 1, 1, split - y - 1, 0xFF15161B);
+		Gfx.rect(x + 1, split, w - 2, 1, 0xFF15161B);
+		Gfx.round(cx - 3.5f, y + 5, 7, 14, 3.5f, 0xFF0E0F13);
+		Gfx.round(cx - 2f, y + 6.5f, 4, 11, 2f, middle ? accent : 0xFF9598A4);
+		for (int i = 0; i < 3; i++) {
+			Gfx.rect(cx - 2f, y + 9 + i * 3, 4, 0.75f, 0xFF4A4D59);
+		}
+		Gfx.round(cx - 5, y + h - 9, 10, 2, 1f, accent);
+	}
+
+	/** One lit mouse button: the quarter of the shell's top on the given side. */
+	private static void button(float edge, float top, float cx, float split, int side, int color) {
+		float r = 16f, ox = edge - side * r, oy = top + r, inner = cx + side * 0.5f;
+		Gfx.hold();
+		try {
+			float px = ox, py = top;
+			for (int i = 1; i <= 10; i++) {
+				double a = i * Math.PI / 20;
+				float nx = ox + side * (float) Math.sin(a) * r, ny = oy - (float) Math.cos(a) * r;
+				Gfx.heldTriangle(inner, split, px, py, nx, ny, color);
+				px = nx;
+				py = ny;
+			}
+			Gfx.heldTriangle(inner, split, px, py, edge, split, color);
+			Gfx.heldTriangle(inner, split, inner, top, ox, top, color);
+		} finally {
+			Gfx.release();
+		}
+	}
 }

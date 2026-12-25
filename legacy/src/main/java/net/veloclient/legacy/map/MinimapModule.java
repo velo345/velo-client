@@ -124,12 +124,9 @@ public final class MinimapModule extends LegacyModule {
 		int s = (int) Math.round(size.value);
 		float half = s / 2f, cx = x + half, cy = y + half;
 		boolean round = shape.is("Round");
-		if (round) {
-			Gfx.round(x, y, s, s, half, 0xD0101014);
-		} else {
-			Gfx.round(x, y, s, s, 5f, 0xD0101014);
-		}
-		float inner = half - 2f;
+		float corner = round ? half : 5f;
+		Gfx.round(x, y, s, s, corner, 0xFF0E0F14);
+		float inner = half - 1.5f;
 		float scale = inner / (float) range.value;
 		float partial = WaypointView.partial;
 		double px = mc.player.lastX + (mc.player.x - mc.player.lastX) * partial;
@@ -140,6 +137,7 @@ public final class MinimapModule extends LegacyModule {
 		if (texture != null && shown != null && shown == MapEngine.data()) {
 			terrain(cx, cy, inner, scale, cos, sin, round, px, pz);
 		}
+		Gfx.stroke(x, y, s, s, corner, 2f, 0xFF0E0F14);
 		if (WaypointsModule.showOnMinimap()) {
 			List<Waypoint> list = Waypoints.here();
 			Gfx.hold();
@@ -148,13 +146,14 @@ public final class MinimapModule extends LegacyModule {
 					Waypoint w = list.get(i);
 					float dx = (float) (w.blockX() + 0.5 - px) * scale, dz = (float) (w.blockZ() + 0.5 - pz) * scale;
 					float sx = dx * cos - dz * sin, sy = dx * sin + dz * cos;
-					float limit = inner - 4f;
+					float limit = inner - 3f;
 					float reach = round ? (float) Math.sqrt(sx * sx + sy * sy) : Math.max(Math.abs(sx), Math.abs(sy));
 					float r = 3f;
 					if (reach > limit) {
-						sx *= limit / reach;
-						sy *= limit / reach;
-						r = 2f;
+						// out of range: a small dot on the rim, clear of the letters and the terrain
+						sx *= (half - 1f) / reach;
+						sy *= (half - 1f) / reach;
+						r = 1.8f;
 					}
 					WaypointView.marker(cx + sx, cy + sy, r, w);
 				}
@@ -163,7 +162,7 @@ public final class MinimapModule extends LegacyModule {
 			}
 		}
 		if (compass.value) {
-			compassLetters(mc, cx, cy, inner - 4f, cos, sin, round);
+			compassLetters(mc, cx, cy, inner - 7f, cos, sin, round);
 		}
 		if (arrow.value) {
 			float angle = (float) (rotate.value ? -Math.PI / 2 : Math.toRadians(yaw + 90));
@@ -188,8 +187,10 @@ public final class MinimapModule extends LegacyModule {
 				coordsText = coordinates.value ? bx + ", " + by + ", " + bz + (facing.value ? "  " + d.charAt(0) : "") : d;
 			}
 			int w = HudKit.width(mc, coordsText);
-			HudKit.text(mc, coordsText, x + (s - w) / 2, y + s + 3, 0xFFFFFFFF);
-			height += 12;
+			int tx = x + (s - w) / 2;
+			HudKit.panel(tx - 6, y + s + 3, w + 12, 14);
+			HudKit.text(mc, coordsText, tx, y + s + 6, 0xFFFFFFFF);
+			height += 17;
 		}
 		GlStateManager.color4f(1f, 1f, 1f, 1f);
 		return new int[] {s, height};
@@ -239,9 +240,11 @@ public final class MinimapModule extends LegacyModule {
 			float sx = ux[i] * cos - uz[i] * sin, sy = ux[i] * sin + uz[i] * cos;
 			float f = round ? r : r / Math.max(Math.abs(sx), Math.abs(sy));
 			float lx = cx + sx * f, ly = cy + sy * f;
-			Gfx.round(lx - 5f, ly - 5f, 10f, 10f, 5f, 0xC0101014);
 			int w = HudKit.width(mc, letters[i]);
-			HudKit.text(mc, letters[i], Math.round(lx - w / 2f), Math.round(ly - 4f), i == 0 ? 0xFFFF4747 : 0xFFE4E4E8);
+			int tx = Math.round(lx - w / 2f), ty = Math.round(ly - 4f);
+			// a shadow instead of a dot behind each letter: the terrain stays in one piece
+			HudKit.text(mc, letters[i], tx + 1, ty + 1, 0xB0000000);
+			HudKit.text(mc, letters[i], tx, ty, i == 0 ? 0xFFFF4747 : 0xFFFFFFFF);
 		}
 	}
 }

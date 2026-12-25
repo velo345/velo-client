@@ -60,15 +60,17 @@ public final class ArrowCounterModule extends AbstractModule implements HudModul
 		if (showBackground || net.veloclient.velo.client.hud.HudLook.hasBackground()) {
 			net.veloclient.velo.client.hud.HudLook.box(context, x, y, width(), 22, 6);
 		}
-		context.drawItemWithoutEntity(icon, x + 4, y + 3);
 		String label = String.valueOf(count);
 		int color = count == 0 ? 0xFFFF5555 : count < 16 ? 0xFFFFC53D : 0xFFFFFFFF;
-		net.veloclient.velo.client.hud.HudLook.draw(context, label, x + 24 + (width() - 28 - net.veloclient.velo.client.hud.HudLook.measure(label)) / 2, y + 7, color);
+		// icon and number centred as one group, so both sides of the plate keep the same room
+		int left = x + (width() - 19 - net.veloclient.velo.client.hud.HudLook.measure(label)) / 2;
+		context.drawItemWithoutEntity(icon, left, y + 3);
+		net.veloclient.velo.client.hud.HudLook.draw(context, label, left + 19, y + 7, color);
 	}
 
 	@Override
 	public int width() {
-		return 48;
+		return 42;
 	}
 
 	@Override

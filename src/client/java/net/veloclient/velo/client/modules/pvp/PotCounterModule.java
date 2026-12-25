@@ -70,16 +70,17 @@ public final class PotCounterModule extends AbstractModule implements HudModule,
 		if (showBackground || net.veloclient.velo.client.hud.HudLook.hasBackground()) {
 			net.veloclient.velo.client.hud.HudLook.box(context, x, y, width(), 22, 6);
 		}
-		context.drawItemWithoutEntity(icon, x + 4, y + 3);
 		String label = String.valueOf(count);
 		int color = count == 0 ? 0xFFFF5555 : count < warnBelow ? 0xFFFFC53D : 0xFF6FE39A;
-		int textWidth = net.veloclient.velo.client.hud.HudLook.measure(label);
-		net.veloclient.velo.client.hud.HudLook.draw(context, label, x + 24 + (width() - 28 - textWidth) / 2, y + 7, color);
+		// icon and number centred as one group, so both sides of the plate keep the same room
+		int left = x + (width() - 19 - net.veloclient.velo.client.hud.HudLook.measure(label)) / 2;
+		context.drawItemWithoutEntity(icon, left, y + 3);
+		net.veloclient.velo.client.hud.HudLook.draw(context, label, left + 19, y + 7, color);
 	}
 
 	@Override
 	public int width() {
-		return 44;
+		return 42;
 	}
 
 	@Override
