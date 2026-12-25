@@ -7,6 +7,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import net.veloclient.velo.devbuild.rewind.studio.Effects;
+import net.veloclient.velo.devbuild.rewind.studio.Model;
+import net.veloclient.velo.devbuild.rewind.studio.ModelFiles;
 import net.veloclient.velo.devbuild.rewind.studio.Anim;
 import net.veloclient.velo.devbuild.rewind.studio.BuildPlan;
 import net.veloclient.velo.devbuild.rewind.studio.Captions;
@@ -81,7 +84,7 @@ final class StudioApi {
 			## Rewind Studio: the video editor (/studio)
 
 			Everything the in-game editor can do: a timeline with recordings, videos, pictures, sounds, texts and color
-			filters; cameras, actors, builds, 3D text and lights inside a recording; voiceover and subtitles; export and
+			filters; cameras, actors, builds, 3D text, 3D models, effects and lights inside a recording; voiceover and subtitles; export and
 			thumbnails. Prefer this over the older `/edits` calls for anything new.
 
 			- **All times are seconds of the project** (the timeline), never ticks.
@@ -95,7 +98,7 @@ final class StudioApi {
 			| Call | Body / query | Returns |
 			|---|---|---|
 			| GET /studio | | is a project open, its clips, playhead, `ready`, voice job, export |
-			| GET /studio/list | `what=` params, transitions, looks, designs, fonts, values, moves, layouts, eases, poses, entities, types, gear, builds, cutouts, subtitles, voices, projects, recordings; `find=`; for params `of=` | names to use in the calls below |
+			| GET /studio/list | `what=` params, transitions, looks, designs, fonts, values, moves, layouts, eases, poses, entities, types, gear, builds, lights, effects (with their layers), models, cutouts, subtitles, voices, projects, recordings; `find=`; for params `of=` | names to use in the calls below |
 			| POST /studio/open | `{"new": true, "name"}` or `{"recording": file}` or `{"project": file}`, optional `width height fps` | the state |
 			| POST /studio/close | | |
 			| GET /studio/item | `item=` and optional `thing=` | the raw JSON, plus `values` with keyframes in project seconds, `things`, subtitle `lines` |
@@ -134,7 +137,10 @@ final class StudioApi {
 			- `recorded`: `"uuid"` of somebody who was recorded (`what=entities`), to pose, hide, resize or color them
 			- `build`: `"file"` schematic (.schem, .litematic, .nbt), `order`, `move`, `ease`, `reverse`, `sound`, `turn` 0..3, `at`, `seconds` it takes to build (0 = just stands there)
 			- `text`: `text`, `design`, `font`, `in`, `out`; glows light up the world
-			- `light`: color, brightness and range in its `values`
+			- `light`: `preset` (`what=lights`), `picture` (projected, or shown on an Area light); color, strength, reach, shape, pattern, movement in `values`
+			- `model`: `file` (.glb .gltf .bbmodel .obj), `animation`, `animation2` with `mix` in `values`; `speed`, `start`, `end`, `tint`, `opacity`. 409 = still reading, send it again.
+			- `effect`: `preset` (`what=effects`), `picture` as the particle. Its layers are things of their own (`layerOf`) and can be changed one by one.
+			- `light`, `model`, `effect` take `follow`: "camera", somebody's name or uuid, or another thing; `x y z` are then right (-x), up, in front. null lets go.
 			- All: `name`, `hidden`, `from`, `to`, `values`, `keys`. `change` with a `thing` alters it, `copy` with `count dx dz` makes a crowd, `remove` deletes.
 			Then `POST /studio/apply {"item", "thing", "motion": "Walk", "at": 2, "seconds": 4}` or `"pose"`. Mobs have other poses than players (`what=poses`).
 
@@ -639,14 +645,23 @@ final class StudioApi {
 			});
 			case "GET /studio/item" -> json(game(() -> describe(q)));
 			case "POST /studio/open" -> open(b);
-			case "POST /studio/close" -> json(game(() -> {
-				if (StudioScreen.showing()) {
-					StudioScreen.gui().leave.run();
-				} else {
-					Studio.close();
+			case "POST /studio/close" -> {
+				JsonElement ok = game(() -> {
+					if (StudioScreen.showing()) {
+						StudioScreen.gui().leave.run();
+					} else {
+						Studio.close();
+					}
+					return done();
+				});
+				// Leaving the world drops everything the game was asked to do meanwhile, also the next call: wait for it here
+				// without asking the game.
+				for (int i = 0; i < 100 && (RewindPlayer.current() != null || StudioWorld.here()); i++) {
+					Thread.sleep(50);
 				}
-				return done();
-			}));
+				Thread.sleep(100);
+				yield json(ok);
+			}
 			case "POST /studio/add" -> add(b);
 			case "POST /studio/set" -> set(b);
 			case "POST /studio/patch" -> change(() -> patch(b));
@@ -749,7 +764,7 @@ final class StudioApi {
 	private static JsonObject brief(Scene.Thing t) {
 		JsonObject o = new JsonObject();
 		o.addProperty("id", t.id);
-		o.addProperty("type", t instanceof Scene.Actor ? "actor" : t instanceof Scene.Build ? "build" : t instanceof Scene.Type3D ? "text" : "light");
+		o.addProperty("type", t instanceof Scene.Actor ? "actor" : t instanceof Scene.Build ? "build" : t instanceof Scene.Type3D ? "text" : t instanceof Scene.Model ? "model" : t instanceof Scene.Fx ? "effect" : "light");
 		o.addProperty("name", t.name);
 		if (t instanceof Scene.Actor a) {
 			o.addProperty("recorded", !a.extra());
@@ -765,6 +780,29 @@ final class StudioApi {
 			}
 		} else if (t instanceof Scene.Type3D d) {
 			o.addProperty("text", d.text.text);
+		} else if (t instanceof Scene.Model m) {
+			o.addProperty("file", m.file);
+			o.addProperty("animation", m.clip);
+			if (m.clip2 != null) {
+				o.addProperty("animation2", m.clip2);
+			}
+			Model now = StudioModels.model(m.file);
+			if (now != null) {
+				o.add("animations", GSON.toJsonTree(now.clips.stream().map(c -> Map.of("name", c.name, "seconds", c.length)).toList()));
+				o.add("size", GSON.toJsonTree(StudioModels.size(now)));
+				o.addProperty("faces", now.faces);
+			}
+			if (StudioModels.message(m.file) != null) {
+				o.addProperty("state", StudioModels.message(m.file));
+			}
+		} else if (t instanceof Scene.Fx f) {
+			o.addProperty("preset", f.preset);
+			if (f.part) {
+				o.addProperty("layerOf", f.follow);
+			}
+		}
+		if (t.follow != null && !(t instanceof Scene.Fx f && f.part)) {
+			o.addProperty("follow", t.follow);
 		}
 		if (t.hidden) {
 			o.addProperty("hidden", true);
@@ -850,7 +888,7 @@ final class StudioApi {
 	}
 
 	private static final List<String> LISTS = List.of("params", "transitions", "looks", "designs", "fonts", "values", "moves", "layouts", "eases", "poses", "entities", "types",
-			"gear", "builds", "cutouts", "subtitles", "voices", "projects", "recordings");
+			"gear", "builds", "lights", "effects", "models", "cutouts", "subtitles", "voices", "projects", "recordings");
 
 	private static JsonElement list(Map<String, String> q) {
 		String what = q.getOrDefault("what", "");
@@ -876,6 +914,8 @@ final class StudioApi {
 				all.put("props of build", Scene.BUILD);
 				all.put("props of text", Scene.TEXT);
 				all.put("props of light", Scene.LIGHT);
+				all.put("props of model", Scene.MODEL);
+				all.put("props of effect", Scene.FX);
 				String of = q.get("of");
 				if (of == null) {
 					o.add("of", GSON.toJsonTree(all.keySet()));
@@ -898,6 +938,13 @@ final class StudioApi {
 				TypeStyle.designs().forEach(d -> group(g, d.group(), d.name()));
 				o.add("designs", GSON.toJsonTree(g));
 			}
+			case "lights" -> o.add("lights", GSON.toJsonTree(Lamps.presets().stream().map(Lamps.Preset::name).toList()));
+			case "effects" -> {
+				Map<String, Object> l = new LinkedHashMap<>();
+				Effects.presets().forEach(p -> l.put(p.name(), p.layers().stream().map(Effects.Layer::name).toList()));
+				o.add("effects", GSON.toJsonTree(l));
+			}
+			case "models" -> o.add("endings", GSON.toJsonTree(ModelFiles.ENDINGS));
 			case "fonts" -> o.add("fonts", GSON.toJsonTree(TypeRaster.fonts()));
 			case "values" -> o.add("values", GSON.toJsonTree(TypeStyle.VALUES));
 			case "moves" -> o.add("moves", StudioProject.GSON.toJsonTree(Items.moves()));
@@ -1142,6 +1189,8 @@ final class StudioApi {
 					case Scene.Actor a -> s.getAsJsonObject("actors").getAsJsonObject(a.uuid);
 					case Scene.Build x -> byId(s.getAsJsonArray("builds"), t.id);
 					case Scene.Type3D x -> byId(s.getAsJsonArray("texts"), t.id);
+					case Scene.Model x -> byId(s.getAsJsonArray("models"), t.id);
+					case Scene.Fx x -> byId(s.getAsJsonArray("fx"), t.id);
 					default -> byId(s.getAsJsonArray("lights"), t.id);
 				};
 			}
@@ -1752,7 +1801,44 @@ final class StudioApi {
 				s.lights.add(x);
 				t = x;
 			}
-			default -> throw new Problem(400, "type is one of actor, recorded, build, text, light");
+			case "effect" -> {
+				Effects.Preset p = Effects.preset(str(b, "preset", "Fire"));
+				if (p == null) {
+					throw new Problem(404, "no such effect: " + str(b, "preset") + " - GET /studio/list?what=effects");
+				}
+				Scene.Fx x = StudioEffects.create(s, p, new double[3], Studio.sceneTime(i, num(b, "from", Studio.time)));
+				x.props.base.remove("x");
+				place(x, b);
+				StudioEffects.land(s, x, Studio.sceneTime());
+				t = x;
+			}
+			case "model" -> {
+				Path f = Path.of(str(b, "file"));
+				if (!Files.isRegularFile(f)) {
+					throw new Problem(404, "no such file: " + f);
+				}
+				if (!ModelFiles.ENDINGS.contains(ModelFiles.ending(f))) {
+					throw new Problem(400, "3D models are " + String.join(", ", ModelFiles.ENDINGS) + " files");
+				}
+				String file = f.toAbsolutePath().toString();
+				Model m = StudioModels.model(file);
+				if (m == null) {
+					if (StudioModels.failed(file)) {
+						throw new Problem(400, f.getFileName() + ": " + StudioModels.message(file));
+					}
+					throw new Problem(409, "the model is being read - send the same call again in a second");
+				}
+				Scene.Model x = StudioModels.create(s, f, m, new double[3]);
+				x.props.base.remove("x");
+				try {
+					place(x, b);
+				} catch (Problem e) {
+					s.models.remove(x);
+					throw e;
+				}
+				t = x;
+			}
+			default -> throw new Problem(400, "type is one of actor, recorded, build, text, light, model, effect");
 		}
 		return t;
 	}
@@ -1778,23 +1864,32 @@ final class StudioApi {
 		} else {
 			double[] hit = StudioWorld.hit(x, c[1] + 1, z, x, c[1] - 60, z);
 			y = hit == null ? c[1] - 1.6 : hit[1];
-			y += t instanceof Scene.Type3D ? 1.6 : t instanceof Scene.Light ? 2.5 : 0;
+			y += t instanceof Scene.Type3D ? 1.6 : t instanceof Scene.Light ? 2.5 : t instanceof Scene.Fx f ? StudioEffects.height(f.props) : 0;
 		}
 		boolean build = t instanceof Scene.Build;
 		for (var e : Map.of("x", x, "y", build ? y + 0.01 : y, "z", z).entrySet()) {
 			t.props.clear(e.getKey());
 			t.props.base.put(e.getKey(), build ? Math.floor(e.getValue()) : Math.round(e.getValue() * 1000) / 1000.0);
 		}
-		if (!build && !(t instanceof Scene.Light) && !change) {
+		if (!build && !(t instanceof Scene.Light || t instanceof Scene.Fx) && !change) {
 			// looks at the camera
 			t.props.base.put("yaw", (double) Math.round(Math.toDegrees(Math.atan2(x - c[0], -(z - c[2])))));
 		}
 	}
 
-	/** "camera", an entity's uuid or name, or null; x y z are then right (-x), up and in front of it. */
+	/** "camera", an entity's uuid or name, another thing's id or name, or null; x y z are then right (-x), up and in front of it. */
 	private static void follow(Scene.Thing t, JsonObject b) {
 		String who = has(b, "follow") ? str(b, "follow") : null;
-		if (who != null && !who.equals(StudioPlace.CAMERA)) {
+		String called = who;
+		Scene s = Studio.scene();
+		Scene.Thing other = who == null || s == null ? null
+				: s.things().stream().filter(o -> !(o instanceof Scene.Actor) && (o.id.equals(called) || o.name.equalsIgnoreCase(called))).findFirst().orElse(null);
+		if (other != null) {
+			if (StudioPlace.goesWith(other, t)) {
+				throw new Problem(400, "they would follow each other");
+			}
+			who = other.id;
+		} else if (who != null && !who.equals(StudioPlace.CAMERA)) {
 			String n = who;
 			who = StudioWorld.entities().stream().filter(e -> String.valueOf(StudioWorld.uuid(e)).equals(n) || StudioWorld.name(e).equalsIgnoreCase(n)).findFirst()
 					.map(e -> String.valueOf(StudioWorld.uuid(e))).orElseThrow(() -> new Problem(404, "nobody here is called " + n));
@@ -1837,6 +1932,22 @@ final class StudioApi {
 		}
 		if (t instanceof Scene.Light x) {
 			x.file = picture(b, "picture", x.file);
+		}
+		if (t instanceof Scene.Fx x) {
+			x.file = picture(b, "picture", x.file);
+			if (x.file != null && has(b, "picture")) {
+				x.props.base.put("sprite", (double) Effects.PICTURE);
+			}
+		}
+		if (t instanceof Scene.Model x) {
+			Model m = StudioModels.model(x.file);
+			List<String> names = m == null ? List.of() : m.clips.stream().map(c -> c.name).toList();
+			if (b.has("animation")) {
+				x.clip = has(b, "animation") ? one(str(b, "animation"), names, "animation") : null;
+			}
+			if (b.has("animation2")) {
+				x.clip2 = has(b, "animation2") ? one(str(b, "animation2"), names, "animation") : null;
+			}
 		}
 		if (t instanceof Scene.Actor a) {
 			a.baby = flag(b, "baby", a.baby);

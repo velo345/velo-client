@@ -67,11 +67,12 @@ final class StudioCamera {
 		return v != null ? v : RewindEdits.property(id).def();
 	}
 
-	// Smoothed target, by tick
-	private static double lastTick = Double.NaN;
-	private static UUID lastOf;
-	private static RewindEdits.Clip lastClip;
-	private static double[] soft;
+	// The smoothed target (x, y, z, yaw), where the target was then, and the recording's tick
+	private static double[] kept;
+	private static double[] keptAt;
+	private static double keptTick;
+	private static UUID keptOf;
+	private static boolean fresh;
 	private static double[] last;
 
 	/** Eye x, y, z, yaw, pitch or null for the free viewer. */
@@ -147,6 +148,72 @@ final class StudioCamera {
 		return v == null ? other : v;
 	}
 
+	/**
+	 * Follows a target softly. Only ticks count, and it moves evenly between two looks at it, so the frame rate makes no
+	 * difference; a held world is looked at without being remembered.
+	 */
+	private static double[] soften(UUID of, double[] at, double tick, double lag, boolean keep) {
+		double passed = tick - keptTick;
+		double[] out = at.clone();
+		if (kept != null && of.equals(keptOf) && passed >= -1e-6 && passed <= 6) {
+			double k = Math.exp(-Math.max(0, passed) / Math.max(0.05, lag));
+			for (int i = 0; i < 4; i++) {
+				double now = i == 3 ? kept[3] + turn(kept[3], at[3]) : at[i];
+				double was = i == 3 ? now - turn(keptAt[3], at[3]) : keptAt[i];
+				double behind = passed > 1e-6 ? (now - was) / passed * lag : 0;
+				// (right after a jump: as if it had always moved like this)
+				out[i] = passed <= 1e-6 ? kept[i] : fresh && i < 3 ? now - behind : now - behind + (kept[i] - was + behind) * k;
+			}
+			if (passed > 1e-6 && keep) {
+				fresh = false;
+			}
+		} else if (keep) {
+			fresh = false;
+		}
+		if (keep) {
+			kept = out.clone();
+			keptAt = at.clone();
+			keptTick = tick;
+			keptOf = of;
+		}
+		return out;
+	}
+
+	private static double turn(double from, double to) {
+		return ((to - from) % 360 + 540) % 360 - 180;
+	}
+
+	/** The world jumped: nothing to follow on from. */
+	static void jumped() {
+		kept = null;
+	}
+
+	/** While the world walks to a moment: the end of the tick it is in, so the camera arrives as if it had played. */
+	static void walked(RewindPlayer p) {
+		if (Studio.project == null || !StudioWorld.here()) {
+			return;
+		}
+		RewindEdits.Clip c = p.edits.clip();
+		UUID of = target(c);
+		Entity e = of == null ? null : StudioWorld.find(of);
+		if (e == null) {
+			return;
+		}
+		boolean first = kept == null;
+		double[] at = StudioWorld.pos(e, 1);
+		soften(of, new double[] {at[0], at[1] + Math.min(1.6, StudioWorld.height(e) * 0.7), at[2], yaw(e, 1)}, p.position() + 1.0,
+				4 * value(c, "view_smooth", p.clipPosition()), true);
+		fresh = first;
+	}
+
+	private static double yaw(Entity e, float partial) {
+		if (StudioWorld.living(e)) {
+			return StudioWorld.look(e, partial)[0];
+		}
+		double[] v = StudioWorld.velocity(e);
+		return v[0] * v[0] + v[2] * v[2] > 1e-4 ? Math.toDegrees(Math.atan2(-v[0], v[2])) : kept != null ? kept[3] : 0;
+	}
+
 	private static double[] with(RewindEdits.Clip c, String view, double tick, float partial) {
 		UUID of = target(c);
 		Entity e = StudioWorld.find(of);
@@ -159,27 +226,10 @@ final class StudioCamera {
 			return new double[] {at[0], at[1] + StudioWorld.eye(e), at[2], look[0], Math.max(-90, Math.min(90, look[1]))};
 		}
 		at[1] += Math.min(1.6, StudioWorld.height(e) * 0.7);
-		double yaw;
-		if (StudioWorld.living(e)) {
-			yaw = look[0];
-		} else {
-			double[] v = StudioWorld.velocity(e);
-			yaw = v[0] * v[0] + v[2] * v[2] > 1e-4 ? Math.toDegrees(Math.atan2(-v[0], v[2])) : soft != null ? soft[3] : 0;
-		}
-		// it follows softly: how far it catches up only depends on the ticks that passed
-		double passed = tick - lastTick;
-		if (soft == null || !of.equals(lastOf) || lastClip != c || Double.isNaN(passed) || passed < 0 || passed > 6) {
-			soft = new double[] {at[0], at[1], at[2], yaw};
-		} else {
-			double k = 1 - Math.exp(-passed / Math.max(0.05, 4 * value(c, "view_smooth", tick)));
-			for (int i = 0; i < 3; i++) {
-				soft[i] += (at[i] - soft[i]) * k;
-			}
-			soft[3] += (((yaw - soft[3]) % 360 + 540) % 360 - 180) * k;
-		}
-		lastTick = tick;
-		lastOf = of;
-		lastClip = c;
+		double yaw = yaw(e, partial);
+		RewindPlayer p = RewindPlayer.current();
+		// where everybody is drawn: the last tick's place to this one's, a held world shows the end of its tick
+		double[] soft = soften(of, new double[] {at[0], at[1], at[2], yaw}, p.position() + (double) partial, 4 * value(c, "view_smooth", tick), !p.paused());
 		double x = soft[0];
 		double y = soft[1] + value(c, "view_aim", tick);
 		double z = soft[2];

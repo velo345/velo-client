@@ -375,7 +375,12 @@ final class StudioTest {
 						((net.veloclient.velo.devbuild.rewind.studio.Scene.Type3D) g.picked()).text.text = a[2].replace('_', ' ');
 					}
 					case "light" -> g.library.light(net.veloclient.velo.devbuild.rewind.studio.Lamps.preset(a[2].replace('_', ' ')), new double[3]);
+					case "fx" -> g.library.effect(net.veloclient.velo.devbuild.rewind.studio.Effects.preset(a[2].replace('_', ' ')), new double[3]);
+					case "model" -> g.library.model(java.nio.file.Path.of(a[2]), new double[3]);
 					default -> g.library.build(java.nio.file.Path.of(a[2]));
+				}
+				if (a.length < 6) {
+					yield ""; // models come a little later: use "put"
 				}
 				var who = g.picked();
 				double[] cam = StudioWorld.camera();
@@ -404,7 +409,39 @@ final class StudioTest {
 				}
 				yield StudioScreen.gui().picked().props.base;
 			}
+			case "here" -> { // right up away: moves the picked one there, looking at the camera
+				var who = StudioScreen.gui().picked();
+				double[] cam = StudioWorld.camera();
+				double yaw = Math.toRadians(cam[3]);
+				double right = Double.parseDouble(a[1]);
+				double far = Double.parseDouble(a[3]);
+				who.props.base.put("x", cam[0] - Math.cos(yaw) * right - Math.sin(yaw) * far);
+				who.props.base.put("y", cam[1] + Double.parseDouble(a[2]));
+				who.props.base.put("z", cam[2] - Math.sin(yaw) * right + Math.cos(yaw) * far);
+				who.props.base.put("yaw", cam[3] + 180);
+				if (who instanceof net.veloclient.velo.devbuild.rewind.studio.Scene.Fx f) {
+					StudioEffects.land(Studio.scene(), f, Studio.sceneTime());
+				}
+				yield who.name + " " + who.props.base;
+			}
+			case "clip" -> { // the picked model's animation, _ for spaces
+				var m = (net.veloclient.velo.devbuild.rewind.studio.Scene.Model) StudioScreen.gui().picked();
+				if (a.length > 1) {
+					m.clip = a[1].equals("none") ? null : a[1].replace('_', ' ');
+				}
+				if (a.length > 2) {
+					m.clip2 = a[2].replace('_', ' ');
+				}
+				var now = StudioModels.model(m.file);
+				yield StudioModels.message(m.file) + " " + (now == null ? "" : now.faces + " faces " + now.clips.stream().map(c -> c.name + " " + c.length).toList() + java.util.Arrays.toString(now.box));
+			}
+			case "particles" -> StudioEffects.count();
+			case "pick" -> StudioScreen.gui().thing = a[1];
 			case "file" -> {
+				if (StudioScreen.gui().picked() instanceof net.veloclient.velo.devbuild.rewind.studio.Scene.Fx f) {
+					f.file = a[1];
+					yield "";
+				}
 				((net.veloclient.velo.devbuild.rewind.studio.Scene.Light) StudioScreen.gui().picked()).file = a[1];
 				yield "";
 			}

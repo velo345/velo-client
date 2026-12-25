@@ -306,6 +306,8 @@ final class GuiPreview {
 		if (at != null) {
 			l.add(Ui.Entry.of("title", "3D text here", () -> place(at, "text")));
 			l.add(Ui.Entry.of("light", "Light here", () -> place(at, "light")));
+			l.add(Ui.Entry.of("model", "3D model here..", () -> place(at, "model")));
+			l.add(Ui.Entry.of("fx", "Effect here", () -> place(at, "effect")));
 			l.add(Ui.Entry.of("mob", "Mob or player here..", () -> place(at, "actor")));
 			l.add(Ui.Entry.of("cube", "Build here..", () -> place(at, "build")));
 		}
@@ -660,7 +662,7 @@ final class GuiPreview {
 		}
 		double now = Studio.sceneTime();
 		for (Scene.Thing t : s.things()) {
-			if (t == picked || t instanceof Scene.Actor a && !a.extra()) {
+			if (t == picked || t instanceof Scene.Actor a && !a.extra() || t instanceof Scene.Fx f && f.part) {
 				continue;
 			}
 			double[] p = on(place(t, now));
@@ -671,7 +673,7 @@ final class GuiPreview {
 			boolean hot = ui.over(p[0] - 9, p[1] - 9, 18, 18);
 			c.circle(p[0], p[1], hot ? 10 : 8.5, 0xD0141417);
 			c.ring(p[0], p[1], hot ? 10 : 8.5, 1.3, t.there(now) ? col : Ui.alpha(col, 0.4));
-			c.icon(t instanceof Scene.Build ? "cube" : t instanceof Scene.Type3D ? "title" : t instanceof Scene.Light ? "light" : "person", p[0], p[1], 9, col);
+			c.icon(GuiLibrary.icon(t), p[0], p[1], 9, col);
 			ui.tip(t.name, p[0] - 9, p[1] - 9, 18, 18);
 			if (ui.click("mark " + t.id, p[0] - 9, p[1] - 9, 18, 18)) {
 				gui.thing = t.id;
@@ -797,37 +799,23 @@ final class GuiPreview {
 		}
 		String turn = moved(t) ? "turn" : target.param("yaw") != null && (!lamp || kind != Lamps.POINT) ? "yaw" : null;
 		if (turn != null) {
-			double r = len * 0.72;
-			double[] last = null;
-			boolean hot = ui.held("3d turn");
-			List<double[]> ring = new ArrayList<>();
-			for (int k = 0; k <= 48; k++) {
-				double a = k * Math.PI / 24;
-				double[] p = on(at[0] + Math.cos(a) * r, at[1], at[2] + Math.sin(a) * r);
-				ring.add(p);
-				if (p != null && last != null && !hot && ui.active == null && near(last, p, 4) && ui.over(fx, fy, fw, fh)) {
-					hot = true;
+			boolean three = t instanceof Scene.Model || t instanceof Scene.Fx || t instanceof Scene.Type3D;
+			double[] l = three ? StudioPlace.leader(t) : null;
+			double[] x = {1, 0, 0};
+			double[] z = {0, 0, 1};
+			double[] up = {0, 1, 0};
+			ring("3d turn", target, turn, at, z, new double[] {-1, 0, 0}, len * 0.72, 0xE0FFC857);
+			if (three) {
+				double yaw = Math.toRadians(value(t, "yaw", now) + (l == null ? 0 : l[3]));
+				double pitch = Math.toRadians(value(t, "pitch", now) + (l == null ? 0 : l[4]));
+				double[] front = {-Math.sin(yaw), 0, Math.cos(yaw)};
+				x = new double[] {Math.cos(yaw), 0, Math.sin(yaw)};
+				ring("3d pitch", target, "pitch", at, up, front, len * 0.62, Ui.alpha(AXIS[0], 0.85));
+				double[] up2 = new double[3];
+				for (int k = 0; k < 3; k++) {
+					up2[k] = up[k] * Math.cos(pitch) + front[k] * Math.sin(pitch);
 				}
-				last = p;
-			}
-			if (hot && ui.hold("3d turn", ui.held("3d turn") ? -9 : ui.mx - 1, ui.my - 1, 2, 2)) {
-				double a0 = flat(at, ui.grabX, ui.grabY);
-				double a1 = flat(at, ui.mx, ui.my);
-				if (ui.moved && !Double.isNaN(a0) && !Double.isNaN(a1)) {
-					double by = ((a1 - a0) % 360 + 540) % 360 - 180;
-					double v = from.get(turn) + by;
-					v = ui.shift ? Math.round(v / 15) * 15 : v;
-					target.set(target.param(turn), round(v, 10));
-					ui.changed = true;
-					gui.hint = Math.round(v) + "°";
-				}
-			}
-			for (int k = 1; k < ring.size(); k++) {
-				double[] a = ring.get(k - 1);
-				double[] b = ring.get(k);
-				if (a != null && b != null) {
-					c.line(a[0], a[1], b[0], b[1], hot ? 2.4 : 1.4, hot ? 0xFFFFFFFF : 0xE0FFC857);
-				}
+				ring("3d roll", target, "roll", at, up2, x, len * 0.52, Ui.alpha(AXIS[2], 0.85));
 			}
 		}
 		// size
@@ -937,17 +925,80 @@ final class GuiPreview {
 		}
 	}
 
-	/** The compass angle (Minecraft's yaw) at which the mouse is around a place, on its floor. */
-	private double flat(double[] at, double mx, double my) {
+	/** A circle to turn something with: the value grows from {@code a} towards {@code b}. */
+	private void ring(String id, Target target, String prop, double[] at, double[] a, double[] b, double r, int col) {
+		Param p = target.param(prop);
+		if (p == null) {
+			return;
+		}
+		boolean hot = ui.held(id);
+		List<double[]> all = new ArrayList<>();
+		double[] last = null;
+		for (int k = 0; k <= 48; k++) {
+			double g = k * Math.PI / 24;
+			double c1 = Math.cos(g) * r;
+			double s1 = Math.sin(g) * r;
+			double[] q = on(at[0] + a[0] * c1 + b[0] * s1, at[1] + a[1] * c1 + b[1] * s1, at[2] + a[2] * c1 + b[2] * s1);
+			all.add(q);
+			if (q != null && last != null && !hot && ui.active == null && near(last, q, 4) && ui.over(fx, fy, fw, fh)) {
+				hot = true;
+			}
+			last = q;
+		}
+		if (hot && ui.hold(id, ui.held(id) ? -9 : ui.mx - 1, ui.my - 1, 2, 2)) {
+			if (ui.moved && !turned) {
+				turned = true;
+				round = 0;
+				before = around(at, a, b, ui.grabX, ui.grabY);
+				axes = new double[][] {a, b};
+			}
+			if (turned) {
+				double now = around(at, axes[0], axes[1], ui.mx, ui.my);
+				if (!Double.isNaN(now) && !Double.isNaN(before)) {
+					round += ((now - before) % 360 + 540) % 360 - 180;
+				}
+				before = Double.isNaN(now) ? before : now;
+				double v = from.get(prop) + round;
+				v = p.clamp(ui.shift ? Math.round(v / 15) * 15 : v);
+				target.set(p, round(v, 10));
+				ui.changed = true;
+				gui.hint = Math.round(v) + "°";
+			}
+		} else if (!ui.held("3d turn") && !ui.held("3d pitch") && !ui.held("3d roll")) {
+			turned = false;
+		}
+		for (int k = 1; k < all.size(); k++) {
+			double[] m = all.get(k - 1);
+			double[] n = all.get(k);
+			if (m != null && n != null) {
+				c.line(m[0], m[1], n[0], n[1], hot ? 2.4 : 1.4, hot ? 0xFFFFFFFF : col);
+			}
+		}
+	}
+
+	private boolean turned;
+	private double round;
+	private double before;
+	private double[][] axes;
+
+	/** The angle at which the mouse is on the circle through a and b around a place. */
+	private double around(double[] at, double[] a, double[] b, double mx, double my) {
 		double[] r = ray(mx, my);
-		if (r == null || Math.abs(r[4]) < 1e-4) {
+		if (r == null) {
 			return Double.NaN;
 		}
-		double k = (at[1] - r[1]) / r[4];
+		double nx = a[1] * b[2] - a[2] * b[1];
+		double ny = a[2] * b[0] - a[0] * b[2];
+		double nz = a[0] * b[1] - a[1] * b[0];
+		double d = nx * r[3] + ny * r[4] + nz * r[5];
+		double k = Math.abs(d) < 0.02 ? -1 : (nx * (at[0] - r[0]) + ny * (at[1] - r[1]) + nz * (at[2] - r[2])) / d;
 		if (k <= 0) {
 			return Double.NaN;
 		}
-		return Math.toDegrees(Math.atan2(-(r[0] + r[3] * k - at[0]), r[2] + r[5] * k - at[2]));
+		double x = r[0] + r[3] * k - at[0];
+		double y = r[1] + r[4] * k - at[1];
+		double z = r[2] + r[5] * k - at[2];
+		return Math.toDegrees(Math.atan2(x * b[0] + y * b[1] + z * b[2], x * a[0] + y * a[1] + z * a[2]));
 	}
 
 	private boolean near(double[] a, double[] b, double by) {

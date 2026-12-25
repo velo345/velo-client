@@ -597,7 +597,7 @@ public final class StudioExport {
 		p.setSpeed(1);
 		stood++;
 		double waited = (System.nanoTime() - since) / 1e9;
-		if (stood < 3 || jumped && waited < 0.9 || !terrain() && waited < 8 || (!StudioBuilds.ready() || !StudioPictures.ready()) && waited < 20) {
+		if (stood < 3 || jumped && waited < 0.9 || !terrain() && waited < 8 || (!StudioBuilds.ready() || !StudioPictures.ready() || !StudioModels.ready()) && waited < 20) {
 			virtualMs += 1; // (a whole tick may pass: the world is frozen)
 			return false;
 		}

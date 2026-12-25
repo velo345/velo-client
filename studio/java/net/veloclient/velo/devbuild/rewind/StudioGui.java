@@ -1,6 +1,7 @@
 package net.veloclient.velo.devbuild.rewind;
 
 import net.veloclient.velo.client.util.Keys;
+import net.veloclient.velo.devbuild.rewind.studio.ModelFiles;
 import net.veloclient.velo.devbuild.rewind.studio.Anim;
 import net.veloclient.velo.devbuild.rewind.studio.Items;
 import net.veloclient.velo.devbuild.rewind.studio.Look;
@@ -278,7 +279,7 @@ final class StudioGui {
 		ui.tip(Studio.saved() ? "Everything is saved" : "Saving..", ax + 42, 9, 14, 14);
 		String[] icons = {"cut", "cube", "person", "palette"};
 		String[] names = {"Edit", "Scene", "Animate", "Color"};
-		String[] tips = {"Cut clips, add texts, sound, transitions (1)", "Camera, builds, 3D texts, lights, players (2)", "Pose and animate every player and mob (3)",
+		String[] tips = {"Cut clips, add texts, sound, transitions (1)", "Camera, builds, 3D models, texts, lights, effects, players (2)", "Pose and animate every player and mob (3)",
 				"Color, shading and filters (4)"};
 		double tw = 74;
 		double tx = w / 2 - tw * 2;
@@ -909,6 +910,10 @@ final class StudioGui {
 			if (f.toString().endsWith(".vstudio.json")) {
 				Studio.openProject(f);
 				return;
+			}
+			if (ModelFiles.ENDINGS.contains(ModelFiles.ending(f))) {
+				library.model(f, null);
+				continue;
 			}
 			library.remember(f);
 			add(f, -1, main && Studio.kindOf(f) != Kind.IMAGE);

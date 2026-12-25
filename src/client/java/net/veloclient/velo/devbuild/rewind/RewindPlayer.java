@@ -631,8 +631,23 @@ final class RewindPlayer {
 	}
 
 	// Plays {@code n} recorded ticks (stops at a segment end; the next segment needs a fresh join).
+	// Light that came with chunks waits for its turn; a block that changes meanwhile would be lit by what was there before.
+	static void light() {
+		var world = MinecraftClient.getInstance().world;
+		if (world == null) {
+			return;
+		}
+		boolean[] done = {false};
+		world.enqueueChunkUpdate(() -> done[0] = true);
+		for (int i = 0; i < 100_000 && !done[0]; i++) {
+			world.runQueuedChunkUpdates();
+		}
+		world.getLightingProvider().doLightUpdates();
+	}
+
 	private void advance(int n) {
 		try {
+			light();
 			while (n > 0) {
 				RewindReader.Frame f = frames.next();
 				if (f == null) {
@@ -654,6 +669,7 @@ final class RewindPlayer {
 				if (f.type() == RewindWriter.F_TICK) {
 					tick++;
 					n--;
+					light();
 				} else if (f.type() == RewindWriter.F_PACKET) {
 					play(f.body());
 				}
@@ -724,6 +740,7 @@ final class RewindPlayer {
 		int run = Math.min(12, target - from);
 		if (tick < target - run || tick > target) {
 			seek(target - run);
+			StudioCamera.jumped();
 		}
 		MinecraftClient mc = MinecraftClient.getInstance();
 		boolean was = paused;
@@ -732,6 +749,7 @@ final class RewindPlayer {
 		seeking = true;
 		try {
 			for (int i = 0; i < 40 && tick < target; i++) {
+				StudioCamera.walked(this);
 				advance(1);
 				if (mc.world != null && mc.player != null) {
 					mc.world.tickEntities();
@@ -742,6 +760,11 @@ final class RewindPlayer {
 			ended = false;
 			paused = was;
 			applyRate();
+			// The camera eases its eye height and sprint view over several ticks; be there at once, or the same moment looks
+			// a little different every time.
+			for (int i = 0; i < 20 && mc.world != null && mc.player != null; i++) {
+				mc.gameRenderer.tick();
+			}
 		}
 	}
 
@@ -1642,8 +1665,23 @@ final class RewindPlayer {
 	}
 
 	// Plays {@code n} recorded ticks (stops at a segment end; the next segment needs a fresh join).
+	// Light that came with chunks waits for its turn; a block that changes meanwhile would be lit by what was there before.
+	static void light() {
+		var world = Minecraft.getInstance().level;
+		if (world == null) {
+			return;
+		}
+		boolean[] done = {false};
+		world.queueLightUpdate(() -> done[0] = true);
+		for (int i = 0; i < 100_000 && !done[0]; i++) {
+			world.pollLightUpdates();
+		}
+		world.getLightEngine().runLightUpdates();
+	}
+
 	private void advance(int n) {
 		try {
+			light();
 			while (n > 0) {
 				RewindReader.Frame f = frames.next();
 				if (f == null) {
@@ -1665,6 +1703,7 @@ final class RewindPlayer {
 				if (f.type() == RewindWriter.F_TICK) {
 					tick++;
 					n--;
+					light();
 				} else if (f.type() == RewindWriter.F_PACKET) {
 					play(f.body());
 				}
@@ -1735,6 +1774,7 @@ final class RewindPlayer {
 		int run = Math.min(12, target - from);
 		if (tick < target - run || tick > target) {
 			seek(target - run);
+			StudioCamera.jumped();
 		}
 		Minecraft mc = Minecraft.getInstance();
 		boolean was = paused;
@@ -1743,6 +1783,7 @@ final class RewindPlayer {
 		seeking = true;
 		try {
 			for (int i = 0; i < 40 && tick < target; i++) {
+				StudioCamera.walked(this);
 				advance(1);
 				if (mc.level != null && mc.player != null) {
 					mc.level.tickEntities();
@@ -1753,6 +1794,11 @@ final class RewindPlayer {
 			ended = false;
 			paused = was;
 			applyRate();
+			// The camera eases its eye height and sprint view over several ticks; be there at once, or the same moment looks
+			// a little different every time.
+			for (int i = 0; i < 20 && mc.level != null && mc.player != null; i++) {
+				RewindCompat.camera(mc).tick();
+			}
 		}
 	}
 

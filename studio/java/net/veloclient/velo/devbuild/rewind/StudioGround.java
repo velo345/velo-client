@@ -13,6 +13,8 @@ final class StudioGround {
 
 	private static final Map<Long, Spot> SPOTS = new HashMap<>();
 	private static Object world;
+	/** Whether a block was set since somebody last looked. */
+	static boolean changed;
 
 	private StudioGround() {
 	}
@@ -65,6 +67,7 @@ final class StudioGround {
 		s.ours = state;
 		if (now != state) {
 			StudioBlocks.set(x, y, z, state);
+			changed = true;
 		}
 		return true;
 	}
@@ -82,6 +85,7 @@ final class StudioGround {
 		SPOTS.remove(k);
 		if (StudioBlocks.at(x(k), y(k), z(k)) == s.ours) {
 			StudioBlocks.set(x(k), y(k), z(k), s.was);
+			changed = true;
 		}
 	}
 

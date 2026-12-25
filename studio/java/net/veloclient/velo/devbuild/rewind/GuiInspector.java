@@ -1,5 +1,7 @@
 package net.veloclient.velo.devbuild.rewind;
 
+import net.veloclient.velo.devbuild.rewind.studio.Effects;
+import net.veloclient.velo.devbuild.rewind.studio.Model;
 import net.veloclient.velo.devbuild.rewind.studio.Anim;
 import net.veloclient.velo.devbuild.rewind.studio.BuildPlan;
 import net.veloclient.velo.devbuild.rewind.studio.Cut;
@@ -664,9 +666,90 @@ final class GuiInspector {
 				r.gap(3);
 				actor(a, i);
 			});
+		} else if (t instanceof Scene.Model m) {
+			header("model", col, t.name, t.id, n -> t.name = n);
+			body("model " + t.id, () -> model(m, i));
+		} else if (t instanceof Scene.Fx f) {
+			header("fx", col, t.name, t.id, n -> t.name = n);
+			body("fx " + t.id, () -> effect(f, i));
 		} else {
 			header("light", col, t.name, t.id, n -> t.name = n);
 			body("light", () -> light((Scene.Light) t, i));
+		}
+	}
+
+	private void model(Scene.Model m, Item i) {
+		Model now = StudioModels.model(m.file);
+		r.pick("File", m.file == null ? "Choose" : Path.of(m.file).getFileName().toString(), () -> StudioWorld.pick("3D model (.glb .gltf .bbmodel .obj)", false, f -> {
+			m.file = f.get(0).toAbsolutePath().toString();
+			ui.changed = true;
+		}));
+		String say = StudioModels.message(m.file);
+		if (say != null) {
+			r.note(say);
+		}
+		if (now != null && !now.clips.isEmpty()) {
+			List<String> clips = new ArrayList<>(List.of("None"));
+			now.clips.forEach(k -> clips.add(k.name));
+			r.choice("Animation", m.clip == null ? "None" : m.clip, clips, n -> m.clip = n.equals("None") ? null : n);
+			if (now.clips.size() > 1 || m.clip2 != null) {
+				r.choice("Second one", m.clip2 == null ? "None" : m.clip2, clips, n -> m.clip2 = n.equals("None") ? null : n);
+			}
+		}
+		follow(m);
+		boolean moves = now != null && !now.clips.isEmpty();
+		r.all(StudioGui.thing(m, i), m.params().stream().filter(p -> (moves || !p.group().equals("Animation")) && (m.clip2 != null || !p.id().equals("mix"))).toList(), "Place", "Animation", "Look");
+		when(m);
+		if (now != null) {
+			double[] size = StudioModels.size(now);
+			double k = StudioPlace.value(m, "scale", Studio.sceneTime());
+			r.note(String.format(java.util.Locale.ROOT, "%.1f x %.1f x %.1f blocks, %,d faces", size[0] * k, size[1] * k, size[2] * k, now.faces));
+		}
+	}
+
+	private void effect(Scene.Fx f, Item i) {
+		Scene s = gui.scene(false);
+		Scene.Thing whole = f.part ? StudioPlace.thing(f) : null;
+		if (whole != null) {
+			if (r.button("fx", "Back to " + whole.name, false, true)) {
+				gui.thing = whole.id;
+			}
+		} else {
+			r.choice("Preset", f.preset == null ? "Choose" : f.preset, Effects.presets().stream().map(Effects.Preset::name).toList(), n -> {
+				StudioEffects.apply(gui.scene(true), f, Effects.preset(n));
+				StudioEffects.land(gui.scene(true), f, Studio.sceneTime());
+			});
+			follow(f);
+		}
+		List<Param> shown = Effects.shown(f.params(), f.props, Studio.sceneTime(), f.follow != null && whole == null);
+		r.all(StudioGui.thing(f, i), shown.stream().filter(p -> !p.group().equals("Light")).toList(), "Particles", "Look");
+		if (Math.round(StudioPlace.value(f, "sprite", Studio.sceneTime())) == Effects.PICTURE) {
+			r.pick("Picture", f.file == null ? "Choose" : Path.of(f.file).getFileName().toString(), () -> StudioWorld.pick("Picture", false, l -> {
+				f.file = l.get(0).toString();
+				ui.changed = true;
+			}));
+			if (StudioPictures.failed(f.file)) {
+				r.note("This picture can't be read.");
+			}
+		}
+		r.all(StudioGui.thing(f, i), shown.stream().filter(p -> p.group().equals("Light")).toList(), "Light");
+		if (whole == null) {
+			if (r.group("Layers", true, false, null)) {
+				for (Scene.Fx p : s.parts(f)) {
+					r.pick(p.name, p.hidden ? "Hidden" : "Change", () -> gui.thing = p.id);
+				}
+				if (r.buttons("plus", "Add a layer") == 0) {
+					List<Ui.Entry> l = new ArrayList<>();
+					for (Effects.Preset p : Effects.presets()) {
+						l.add(Ui.Entry.of("fx", p.name(), () -> {
+							gui.thing = StudioEffects.layer(gui.scene(true), f, p.layers().get(0)).id;
+							ui.changed = true;
+						}));
+					}
+					ui.menu(ui.mx, ui.my, l);
+				}
+			}
+			when(f);
 		}
 	}
 
@@ -712,10 +795,11 @@ final class GuiInspector {
 		if (StudioPlace.CAMERA.equals(t.follow)) {
 			now = "Camera";
 		} else if (t.follow != null) {
-			now = "Gone";
+			Scene.Thing o = StudioPlace.thing(t);
+			now = o != null && !(o instanceof Scene.Actor) ? o.name : "Gone";
 			Scene.Actor a = gui.scene(false).actors.get(t.follow);
 			try {
-				var e = StudioWorld.find(UUID.fromString(t.follow));
+				var e = o != null ? null : StudioWorld.find(UUID.fromString(t.follow));
 				now = a != null ? a.name : e != null ? StudioWorld.name(e) : now;
 			} catch (IllegalArgumentException e) {
 				t.follow = null;
@@ -725,6 +809,13 @@ final class GuiInspector {
 			List<Ui.Entry> l = new ArrayList<>();
 			l.add(Ui.Entry.pick("Nobody", t.follow == null, () -> follow(t, null)));
 			l.add(Ui.Entry.pick("Camera", StudioPlace.CAMERA.equals(t.follow), () -> follow(t, StudioPlace.CAMERA)));
+			List<Scene.Thing> things = gui.scene(false).things().stream().filter(o -> !(o instanceof Scene.Actor) && !(o instanceof Scene.Fx f && f.part) && !StudioPlace.goesWith(o, t)).toList();
+			if (!things.isEmpty()) {
+				l.add(Ui.Entry.gap());
+				for (Scene.Thing o : things) {
+					l.add(Ui.Entry.pick(o.name, o.id.equals(t.follow), () -> follow(t, o.id)));
+				}
+			}
 			l.add(Ui.Entry.gap());
 			for (Object[] p : gui.library.near(24)) {
 				l.add(Ui.Entry.pick((String) p[0], p[2].equals(t.follow), () -> follow(t, (String) p[2])));

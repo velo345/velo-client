@@ -337,7 +337,7 @@ public final class Studio {
 		if (i != null && !playing && !StudioExport.active() && RewindApply.previewTick >= 0) {
 			return (p.clipStart(i.clip) + RewindApply.previewTick) / 20;
 		}
-		return (p.position() + (p.paused() ? 0 : partial())) / 20.0;
+		return (p.position() + partial()) / 20.0;
 	}
 
 	/** Where a second of the project is in the recording under it, or -1. */
@@ -370,6 +370,17 @@ public final class Studio {
 
 	static double clipOf(Item i, double t) {
 		return ClipTime.of(i).tick(t - i.start) / 20;
+	}
+
+	/** How far a held world is into its tick, or -1 when that isn't the studio's business. */
+	public static float heldPartial() {
+		Item i = project == null ? null : live();
+		RewindPlayer p = RewindPlayer.current();
+		if (i == null || p == null) {
+			return -1;
+		}
+		double tick = StudioExport.active() && RewindApply.previewTick >= 0 ? RewindApply.previewTick : ClipTime.of(i).tick(time - i.start);
+		return (float) Math.max(0, Math.min(0.999, tick - p.clipPosition()));
 	}
 
 	static float partial() {

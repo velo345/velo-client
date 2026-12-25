@@ -35,6 +35,7 @@
 		"StudioPoseMixin",
 		"StudioScreenMixin",
 		"StudioStateMixin",
+		"StudioTickMixin",
 		"TurboGlOutlineSkipMixin",
 		"TurboGlVignetteMixin"
 	],

@@ -47,7 +47,7 @@ final class StudioPictures {
 						g.dispose();
 						i = o;
 					}
-					n.image = i;
+					n.image = StudioDraw.plain(i);
 				} catch (Throwable e) {
 					n.failed = true;
 				}
@@ -57,7 +57,7 @@ final class StudioPictures {
 		}
 		k.used = frame;
 		if (k.image != null) {
-			StudioDraw.picture(key, k.image);
+			StudioDraw.texture(key, k.image, false);
 			k.image = null;
 			k.there = true;
 		}

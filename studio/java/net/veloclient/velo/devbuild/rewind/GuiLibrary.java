@@ -1,5 +1,7 @@
 package net.veloclient.velo.devbuild.rewind;
 
+import net.veloclient.velo.devbuild.rewind.studio.Effects;
+import net.veloclient.velo.devbuild.rewind.studio.ModelFiles;
 import net.veloclient.velo.devbuild.rewind.studio.Anim;
 import net.veloclient.velo.devbuild.rewind.studio.Lamps;
 import net.veloclient.velo.devbuild.rewind.studio.Look;
@@ -630,10 +632,13 @@ final class GuiLibrary {
 		}
 		Item item = gui.sceneItem();
 		double top = y + 28;
-		String[] add = {"cube", "Build", "title", "3D text", "person", "Actor", "light", "Light"};
-		double each = (w - 16 - 12) / 4;
-		for (int i = 0; i < 4; i++) {
-			double bx = x + 8 + i * (each + 4);
+		String[] add = {"cube", "Build", "title", "3D text", "person", "Actor", "light", "Light", "model", "3D model", "fx", "Effect"};
+		double each = (w - 16 - 8) / 3;
+		for (int i = 0; i < 6; i++) {
+			double bx = x + 8 + i % 3 * (each + 4);
+			if (i == 3) {
+				top += 39;
+			}
 			boolean over = ui.over(bx, top, each, 35);
 			c.round(bx, top, each, 35, 5, over ? Ui.HOVER : Ui.RAISED);
 			c.icon(add[i * 2], bx + each / 2, top + 13, 13, over ? ui.accent : Ui.SOFT);
@@ -644,7 +649,9 @@ final class GuiLibrary {
 					case 0 -> addBuild(ui.mx, ui.my);
 					case 1 -> addType(null);
 					case 2 -> addActor(ui.mx, ui.my);
-					default -> addLight(ui.mx, ui.my);
+					case 3 -> addLight(ui.mx, ui.my);
+					case 4 -> addModel();
+					default -> addEffect(ui.mx, ui.my);
 				}
 			}
 		}
@@ -653,7 +660,8 @@ final class GuiLibrary {
 		double left = y + h - top;
 		List<Object[]> people = people();
 		Scene s = gui.scene(false);
-		int things = s == null ? 0 : s.builds.size() + s.texts.size() + s.lights.size();
+		List<Scene.Thing> added = s == null ? List.of() : s.things().stream().filter(t -> !(t instanceof Scene.Actor) && fits(t.name) && (!(t instanceof Scene.Fx f && f.part) || open(f))).toList();
+		int things = added.size();
 		double total = 26 + 20 + things * 24 + 20 + people.size() * 24 + 10;
 		double off = ui.scroll("lib scene", x, top, w, left, total);
 		c.clip(x, top, w, left);
@@ -666,15 +674,12 @@ final class GuiLibrary {
 		if (things > 0) {
 			c.text("Added", x + 10, ry + 8, 8, Canvas.Face.BOLD, Ui.DIM);
 			ry += 18;
-			List<Scene.Thing> l = new ArrayList<>(s.builds);
-			l.addAll(s.texts);
-			l.addAll(s.lights);
-			for (Scene.Thing t : l) {
-				if (!fits(t.name)) {
+			for (Scene.Thing t : added) {
+				if (!c.visible(x, ry, w, 24)) {
+					ry += 24;
 					continue;
 				}
-				String icon = t instanceof Scene.Build ? "cube" : t instanceof Scene.Type3D ? "title" : "light";
-				if (line("pick " + t.id, icon, color(t), t.name, "", t.id.equals(gui.thing), ry, t.hidden)) {
+				if (line("pick " + t.id, icon(t), color(t), (t instanceof Scene.Fx f && f.part ? "    " : "") + t.name, "", t.id.equals(gui.thing), ry, t.hidden)) {
 					gui.thing = t.id;
 					gui.select(null);
 				}
@@ -689,8 +694,24 @@ final class GuiLibrary {
 		ui.bars();
 	}
 
+	/** Whether the effect it belongs to (or one of its parts) is picked. */
+	private boolean open(Scene.Fx part) {
+		return part.follow != null && (part.id.equals(gui.thing) || part.follow.equals(gui.thing) || gui.picked() instanceof Scene.Fx f && f.part && part.follow.equals(f.follow));
+	}
+
+	static String icon(Scene.Thing t) {
+		return switch (t) {
+			case Scene.Build b -> "cube";
+			case Scene.Type3D b -> "title";
+			case Scene.Light b -> "light";
+			case Scene.Model b -> "model";
+			case Scene.Fx b -> "fx";
+			default -> "person";
+		};
+	}
+
 	static int color(Scene.Thing t) {
-		return t instanceof Scene.Build ? 0xFF7BD88F : t instanceof Scene.Type3D ? 0xFFF0B45B : t instanceof Scene.Light ? 0xFFFFE27A : 0xFF7FB4FF;
+		return t instanceof Scene.Model ? 0xFF6FE0D0 : t instanceof Scene.Fx ? 0xFFFF8FB4 : t instanceof Scene.Build ? 0xFF7BD88F : t instanceof Scene.Type3D ? 0xFFF0B45B : t instanceof Scene.Light ? 0xFFFFE27A : 0xFF7FB4FF;
 	}
 
 	/** Everybody there: name, type, id of the recording or null, the scene's own entry or null, distance. */
@@ -818,9 +839,52 @@ final class GuiLibrary {
 		switch (what) {
 			case "text" -> addType(null);
 			case "light" -> addLight(ui.mx, ui.my);
+			case "model" -> addModel();
+			case "effect" -> addEffect(ui.mx, ui.my);
 			case "actor" -> addActor(ui.mx, ui.my);
 			default -> addBuild(ui.mx, ui.my);
 		}
+	}
+
+	private void addModel() {
+		double[] at = spot();
+		StudioWorld.pick("3D model (.glb .gltf .bbmodel .obj)", false, l -> l.forEach(f -> model(f, at)));
+	}
+
+	/** {@code at} null = what the camera looks at. */
+	void model(Path f, double[] at) {
+		if (gui.sceneItem() == null) {
+			Studio.say("3D models stand in a recording's world - put the playhead over one");
+			return;
+		}
+		if (!ModelFiles.ENDINGS.contains(ModelFiles.ending(f))) {
+			Studio.say("3D models are " + String.join(", ", ModelFiles.ENDINGS) + " files");
+			return;
+		}
+		double[] to = at == null ? spot() : at;
+		String file = f.toAbsolutePath().toString();
+		StudioModels.open(file, m -> {
+			if (m == null) {
+				Studio.say(f.getFileName() + ": " + StudioModels.message(file));
+			} else if (gui.sceneItem() != null) {
+				gui.go(StudioGui.SCENE);
+				picked(StudioModels.create(gui.scene(true), f, m, to));
+				Studio.commit();
+			}
+		});
+	}
+
+	private void addEffect(double mx, double my) {
+		double[] at = spot();
+		List<Ui.Entry> l = new ArrayList<>();
+		for (Effects.Preset p : Effects.presets()) {
+			l.add(Ui.Entry.of("fx", p.name(), () -> effect(p, at)));
+		}
+		ui.menu(mx, my, l);
+	}
+
+	void effect(Effects.Preset p, double[] at) {
+		picked(StudioEffects.create(gui.scene(true), p, at, Studio.sceneTime()));
 	}
 
 	private void addLight(double mx, double my) {

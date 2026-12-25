@@ -49,8 +49,15 @@ public final class StudioScene {
 		double t = Studio.sceneTime();
 		anchor(client, scene);
 		StudioPictures.tick();
+		RewindPlayer.light(); // chunks that just came bring their light along: it would wipe what our blocks give
+		StudioGround.changed = false;
 		StudioBuilds.update(scene, t);
+		StudioModels.update(scene, t);
+		StudioEffects.update(scene, t);
 		StudioType.update(scene, t);
+		if (StudioGround.changed) {
+			RewindPlayer.light();
+		}
 		for (var it = EXTRAS.entrySet().iterator(); it.hasNext(); ) {
 			var e = it.next();
 			Scene.Actor a = scene.actors.get(e.getKey());
@@ -81,7 +88,7 @@ public final class StudioScene {
 		if (anchor != null && !alive(client, anchor)) {
 			anchor = null;
 		}
-		double[] c = scene.builds.isEmpty() && scene.texts.isEmpty() && scene.lights.isEmpty() ? null : StudioWorld.camera();
+		double[] c = scene.builds.isEmpty() && scene.texts.isEmpty() && scene.lights.isEmpty() && scene.models.isEmpty() && scene.fx.isEmpty() ? null : StudioWorld.camera();
 		if (c == null) {
 			if (anchor != null) {
 				remove(client, anchor);
@@ -111,6 +118,8 @@ public final class StudioScene {
 		}
 		StudioBuilds.clear();
 		StudioType.clear();
+		StudioModels.clear();
+		StudioEffects.clear();
 		StudioPictures.clear();
 		if (!EXTRAS.isEmpty()) {
 			for (Entity e : EXTRAS.values()) {
@@ -330,10 +339,14 @@ public final class StudioScene {
 	}
 
 	private static void draw(Object queue, org.joml.Matrix4fc at, double x, double y, double z) {
+		StudioDraw.begin();
 		if (!StudioCut.replaces()) { // without the world there is no build either
 			StudioBuilds.draw(queue, at, x, y, z);
 		}
+		StudioModels.draw(queue, at, x, y, z);
 		StudioType.draw(queue, at, x, y, z);
+		StudioEffects.draw(queue, at, x, y, z);
+		StudioDraw.flush(queue);
 	}
 
 	//? if <26.1 {

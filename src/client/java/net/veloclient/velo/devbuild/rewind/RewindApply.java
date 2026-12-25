@@ -28,7 +28,7 @@ public final class RewindApply {
 		if (previewTick >= 0) {
 			return previewTick;
 		}
-		return p.clipPosition() + (p.paused() ? 0 : partial);
+		return p.clipPosition() + (p.paused() && Studio.project == null ? 0 : partial);
 	}
 
 	private static boolean cameraDriven(RewindPlayer p) {
@@ -49,6 +49,7 @@ public final class RewindApply {
 		RewindPlayer p = RewindPlayer.current();
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (p != null && mc.player != null && Studio.project != null) {
+			partial = Studio.partial(); // (a held world's too; the camera is asked with the clock's)
 			double[] v = StudioCamera.view(p, tickNow(p, partial), partial);
 			if (v != null) {
 				syncViewer(mc, v);
@@ -681,7 +682,7 @@ public final class RewindApply {
 		if (previewTick >= 0) {
 			return previewTick;
 		}
-		return p.clipPosition() + (p.paused() ? 0 : partial);
+		return p.clipPosition() + (p.paused() && Studio.project == null ? 0 : partial);
 	}
 
 	private static boolean cameraDriven(RewindPlayer p) {
@@ -702,6 +703,7 @@ public final class RewindApply {
 		RewindPlayer p = RewindPlayer.current();
 		Minecraft mc = Minecraft.getInstance();
 		if (p != null && mc.player != null && Studio.project != null) {
+			partial = Studio.partial(); // (a held world's too; the camera is asked with the clock's)
 			double[] v = StudioCamera.view(p, tickNow(p, partial), partial);
 			if (v != null) {
 				syncViewer(mc, v);

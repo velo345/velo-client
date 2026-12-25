@@ -46,6 +46,12 @@ final class StudioWorld {
 		return null;
 	}
 
+	/** x, y, z, yaw, pitch of what stands somewhere, for things that follow it. */
+	static double[] standing(Entity e) {
+		double[] p = pos(e, Studio.partial());
+		return new double[] {p[0], p[1], p[2], bodyYaw(e, Studio.partial()), 0};
+	}
+
 	/** The feet, between two ticks. */
 	static double[] pos(Entity e, float partial) {
 		//? if <26.1 {

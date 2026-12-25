@@ -115,13 +115,24 @@ final class StudioType {
 				lit |= k.shown && (glows(x, t) > 0.001 || v(x, "cast", t) > 0.5);
 			}
 		}
-		for (Scene.Light l : scene.lights) {
+		for (Scene.Light l : shining(scene)) {
 			lit |= l.there(t) && v(l, "strength", t) > 0;
 			if (l.file != null && l.there(t)) {
 				StudioPictures.world(l.file);
 			}
 		}
 		lamps(scene, t);
+	}
+
+	/** The lamps and the light that effects give off. */
+	private static List<Scene.Light> shining(Scene scene) {
+		List<Scene.Light> more = StudioEffects.lights();
+		if (more.isEmpty()) {
+			return scene.lights;
+		}
+		List<Scene.Light> all = new ArrayList<>(scene.lights);
+		all.addAll(more);
+		return all;
 	}
 
 	/** Whether this moment has anything that lights or shades the world: its depth is needed. */
@@ -345,6 +356,7 @@ final class StudioType {
 			double body = l.there(now) && v(l, "kind", now) < 3.5 ? v(l, "body", now) : 0;
 			double[] p = body <= 0.003 ? null : StudioPlace.at(l, now);
 			if (p != null) {
+				StudioModels.far(at, p[0] - ax, p[1] - ay, p[2] - az);
 				body(queue, at, l, p, Lamps.now(l.props, now, l.id.hashCode()), body, p[0] - ax, p[1] - ay, p[2] - az);
 			}
 		}
@@ -367,6 +379,7 @@ final class StudioType {
 
 	private static void text(Object queue, Matrix4fc at, Scene.Type3D x, Kept k, double ax, double ay, double az) {
 		Matrix4f m = new Matrix4f(at).translate((float) (k.x - ax), (float) (k.y - ay), (float) (k.z - az)).mul(turned(k)).scale((float) k.scale);
+		StudioModels.far(at, k.x - ax, k.y - ay, k.z - az);
 		double shining = v(x, "shining", now);
 		int around = StudioDraw.light(k.x, k.y, k.z);
 		int block = around >> 4 & 15;
@@ -471,7 +484,7 @@ final class StudioType {
 		}
 		List<double[]> lamps = new ArrayList<>();
 		Map<double[], Scene.Light> of = new HashMap<>();
-		for (Scene.Light l : scene.lights) {
+		for (Scene.Light l : shining(scene)) {
 			double[] light = l.there(now) ? Lamps.now(l.props, now, l.id.hashCode()) : null;
 			double[] p = light == null || light[1] < 0.002 ? null : StudioPlace.at(l, now);
 			if (p != null) {
@@ -627,7 +640,7 @@ final class StudioType {
 	private static void lamps(Scene scene, double t) {
 		Map<Long, int[]> want = new HashMap<>();
 		boolean pack = IrisPack.inUse();
-		for (Scene.Light l : scene.lights) {
+		for (Scene.Light l : shining(scene)) {
 			if (l.there(t)) {
 				double[] p = StudioPlace.at(l, t);
 				if (p == null) {

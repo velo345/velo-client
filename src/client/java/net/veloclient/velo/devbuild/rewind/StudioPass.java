@@ -180,10 +180,16 @@ final class StudioPass {
 	private static final class Slot extends net.minecraft.client.texture.AbstractTexture {
 		private final Supplier<Picture> now;
 		private final boolean smooth;
+		private final boolean repeat;
 
 		Slot(Supplier<Picture> now, boolean smooth) {
+			this(now, smooth, false);
+		}
+
+		Slot(Supplier<Picture> now, boolean smooth, boolean repeat) {
 			this.now = now;
 			this.smooth = smooth;
+			this.repeat = repeat;
 		}
 
 		@Override
@@ -200,8 +206,9 @@ final class StudioPass {
 
 		@Override
 		public net.minecraft.client.gl.GpuSampler getSampler() {
-			return com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().get(smooth ? com.mojang.blaze3d.textures.FilterMode.LINEAR
-					: com.mojang.blaze3d.textures.FilterMode.NEAREST);
+			var filter = smooth ? com.mojang.blaze3d.textures.FilterMode.LINEAR : com.mojang.blaze3d.textures.FilterMode.NEAREST;
+			var all = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache();
+			return repeat ? all.getRepeated(filter) : all.get(filter);
 		}
 
 		@Override
@@ -212,10 +219,16 @@ final class StudioPass {
 	/*private static final class Slot extends net.minecraft.client.renderer.texture.AbstractTexture {
 		private final Supplier<Picture> now;
 		private final boolean smooth;
+		private final boolean repeat;
 
 		Slot(Supplier<Picture> now, boolean smooth) {
+			this(now, smooth, false);
+		}
+
+		Slot(Supplier<Picture> now, boolean smooth, boolean repeat) {
 			this.now = now;
 			this.smooth = smooth;
+			this.repeat = repeat;
 		}
 
 		@Override
@@ -232,8 +245,9 @@ final class StudioPass {
 
 		@Override
 		public com.mojang.blaze3d.textures.GpuSampler getSampler() {
-			return com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(smooth ? com.mojang.blaze3d.textures.FilterMode.LINEAR
-					: com.mojang.blaze3d.textures.FilterMode.NEAREST);
+			var filter = smooth ? com.mojang.blaze3d.textures.FilterMode.LINEAR : com.mojang.blaze3d.textures.FilterMode.NEAREST;
+			var all = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache();
+			return repeat ? all.getRepeat(filter) : all.getClampToEdge(filter);
 		}
 
 		@Override
@@ -244,10 +258,16 @@ final class StudioPass {
 	/*private static final class Slot implements net.minecraft.client.renderer.texture.TextureHandle {
 		private final Supplier<Picture> now;
 		private final boolean smooth;
+		private final boolean repeat;
 
 		Slot(Supplier<Picture> now, boolean smooth) {
+			this(now, smooth, false);
+		}
+
+		Slot(Supplier<Picture> now, boolean smooth, boolean repeat) {
 			this.now = now;
 			this.smooth = smooth;
+			this.repeat = repeat;
 		}
 
 		@Override
@@ -258,8 +278,9 @@ final class StudioPass {
 
 		@Override
 		public com.mojang.renderpearl.api.textures.GpuSampler sampler() {
-			return com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(smooth ? com.mojang.renderpearl.api.textures.FilterMode.LINEAR
-					: com.mojang.renderpearl.api.textures.FilterMode.NEAREST);
+			var filter = smooth ? com.mojang.renderpearl.api.textures.FilterMode.LINEAR : com.mojang.renderpearl.api.textures.FilterMode.NEAREST;
+			var all = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache();
+			return repeat ? all.getRepeat(filter) : all.getClampToEdge(filter);
 		}
 	}
 	*///?}
@@ -297,6 +318,11 @@ final class StudioPass {
 	/** A picture the GUI can draw under this name. */
 	static void gui(Identifier id, Picture p) {
 		MinecraftClient.getInstance().getTextureManager().registerTexture(id, new Slot(() -> p, true));
+	}
+
+	/** One for a model: repeated where its faces go past the edge. */
+	static void world(Identifier id, Picture p, boolean smooth) {
+		MinecraftClient.getInstance().getTextureManager().registerTexture(id, new Slot(() -> p, smooth, true));
 	}
 
 	private static void ready() {

@@ -89,6 +89,34 @@ public final class Scene {
 		}
 	}
 
+	/** A 3D model out of a file, with its animations. */
+	public static final class Model extends Thing {
+		public String file;
+		/** The animation it plays, null = none, and one it can blend into. */
+		public String clip;
+		public String clip2;
+
+		@Override
+		public List<Param> params() {
+			return MODEL;
+		}
+	}
+
+	/** Particles, see {@link Effects}. */
+	public static final class Fx extends Thing {
+		/** The ready-made one it came from. */
+		public String preset;
+		/** The particles' own picture. */
+		public String file;
+		/** Belongs to the one it follows: shares its size and times, and goes when that one goes. */
+		public boolean part;
+
+		@Override
+		public List<Param> params() {
+			return FX;
+		}
+	}
+
 	/** Where gear goes, and what it is called. */
 	public static final Map<String, String> SLOTS = new LinkedHashMap<>();
 
@@ -115,9 +143,21 @@ public final class Scene {
 			case Build b -> builds.add(b);
 			case Type3D d -> texts.add(d);
 			case Light l -> lights.add(l);
+			case Model m -> models.add(m);
+			case Fx f -> {
+				fx.add(f);
+				for (Fx p : parts(t)) {
+					((Fx) copy(p, 0, 0)).follow = f.id;
+				}
+			}
 			default -> throw new IllegalArgumentException();
 		}
 		return n;
+	}
+
+	/** What belongs to an effect. */
+	public List<Fx> parts(Thing t) {
+		return fx.stream().filter(f -> f.part && t.id.equals(f.follow)).toList();
 	}
 
 	private static void shift(Anim a, String id, double by) {
@@ -131,6 +171,8 @@ public final class Scene {
 	public List<Build> builds = new ArrayList<>();
 	public List<Type3D> texts = new ArrayList<>();
 	public List<Light> lights = new ArrayList<>();
+	public List<Model> models = new ArrayList<>();
+	public List<Fx> fx = new ArrayList<>();
 
 	private static final double FAR = 3e7;
 
@@ -203,11 +245,28 @@ public final class Scene {
 
 	public static final List<Param> LIGHT = place(false, Lamps.PARAMS.toArray(new Param[0]));
 
+	public static final List<String> ENDS = List.of("Repeat", "Stay at the end", "Back and forth");
+	public static final List<String> MIDDLES = List.of("Feet", "Middle", "As in the file");
+
+	public static final List<Param> MODEL = place(true,
+			Param.choice("middle", "Turns around", "Place", 0, MIDDLES),
+			Param.num("speed", "Speed", "Animation", -8, 8, 0.05, 1, "x"),
+			Param.num("start", "Starts at", "Animation", 0, 600, 0.05, 0, "s"),
+			Param.choice("end", "At the end", "Animation", 0, ENDS),
+			Param.pct("mix", "Blend to the second", "Animation", 0),
+			Param.color("tint", "Tint", "Look", 0xFFFFFF),
+			Param.pct("opacity", "Opacity", "Look", 1),
+			Param.pct("shining", "Shines itself", "Look", 0));
+
+	public static final List<Param> FX = place(true, Effects.PARAMS.toArray(new Param[0]));
+
 	public List<Thing> things() {
 		List<Thing> out = new ArrayList<>(actors.values());
 		out.addAll(builds);
 		out.addAll(texts);
 		out.addAll(lights);
+		out.addAll(models);
+		out.addAll(fx);
 		return out;
 	}
 
@@ -225,9 +284,12 @@ public final class Scene {
 		builds.remove(t);
 		texts.remove(t);
 		lights.remove(t);
+		models.remove(t);
+		fx.removeAll(parts(t));
+		fx.remove(t);
 	}
 
 	public boolean empty() {
-		return actors.isEmpty() && builds.isEmpty() && texts.isEmpty() && lights.isEmpty();
+		return actors.isEmpty() && builds.isEmpty() && texts.isEmpty() && lights.isEmpty() && models.isEmpty() && fx.isEmpty();
 	}
 }
