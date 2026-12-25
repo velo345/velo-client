@@ -188,7 +188,7 @@ public final class FontBench {
 			if (ticks == 100 + SECONDS * 20 + 20) {
 				net.veloclient.velo.VeloClient.LOGGER.info("PHASE end");
 			}
-			*///?} else if >=1.21.11 && <26.1 {
+			*///?} else if >=1.21.10 && <26.1 {
 			if (client.player == null || client.world == null) {
 				return;
 			}
@@ -231,7 +231,7 @@ public final class FontBench {
 
 	private static int line;
 
-	//? if >=1.21.11 && <26.1 {
+	//? if >=1.21.10 && <26.1 {
 	private static net.minecraft.text.MutableText message(int n) {
 		var c = net.minecraft.text.Text.empty();
 		String name = nameOf(n % NAMES.length);

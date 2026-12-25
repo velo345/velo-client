@@ -45,7 +45,9 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			"VeloShadersGlobalsMixin");
 	/** GPU entities on 1.21.10 (2026-12-03). */
 	private static final Set<String> PORTED_1_21_10 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityHeldMeshMixin",
-			"TurboEntityPhasesAccessor", "TurboEntityTargetAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin");
+			"TurboEntityPhasesAccessor", "TurboEntityTargetAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin",
+			// 2026-12-25: the 1.21.11 Turbo CPU paths
+			"TurboFarmItemTickMixin", "TurboFarmLightMixin", "TurboPacketHandleInvoker", "TurboPacketPacingMixin", "TurboPacketLightPacingMixin", "TurboFontPrepareMixin", "TurboFontWidthMixin", "TurboEntityNameMemoMixin", "TurboEntityNameTagMixin", "TurboEntityDisplayCullMixin", "TurboFontStringMixin");
 	/** GPU entities on 26.1 (2026-12-02) and GPU block displays (2026-12-03): its mixins count as Vulkan-era there. */
 	private static final Set<String> PORTED_26_1 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityHeldMeshMixin",
 			"TurboEntityTypeAccessor", "TurboEntitySetupAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin",

@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 1 to 8 ms); the rest waits for the next frame, in order. Anything left waiting 50 ms is drained in full, so chunks,
  * teleports and keep-alives are never held back noticeably. The integrated server's own processor is untouched.
  */
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 @Mixin(net.minecraft.network.PacketApplyBatcher.class)
 public abstract class TurboPacketPacingMixin {
 

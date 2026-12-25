@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.veloclient.velo.client.modules.performance.FontStringMemo;
@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * the prepared-text memo ({@code FontPrepareMemo}) recognises it (see
  * {@link net.veloclient.velo.client.modules.performance.FontStringMemo}). 1.21.11 and 26.1+ (VeloMixinPlugin).
  */
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 @Mixin(net.minecraft.client.gui.DrawContext.class)
 public abstract class TurboFontStringMixin {
 

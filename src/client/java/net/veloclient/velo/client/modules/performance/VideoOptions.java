@@ -87,7 +87,7 @@ final class VideoOptions {
 	 * good); elsewhere this reports "Default" and ignores changes.
 	 */
 	static java.util.List<String> graphicsBackends() {
-		//? if >=1.21.11 && <26.1 {
+		//? if >=1.21.10 && <26.1 {
 		return java.util.List.of("Vulkan (auto)", "OpenGL");
 		//?} else {
 		/*return java.util.List.of("Default", "OpenGL", "Vulkan");
@@ -95,7 +95,7 @@ final class VideoOptions {
 	}
 
 	static String graphicsBackend() {
-		//? if >=1.21.11 && <26.1 {
+		//? if >=1.21.10 && <26.1 {
 		return net.veloclient.velo.client.util.RendererChoice.openGlChosen() ? "OpenGL" : "Vulkan (auto)";
 		//?} else if <26.2 {
 		/*return "Default";
@@ -109,7 +109,7 @@ final class VideoOptions {
 	}
 
 	static void setGraphicsBackend(String label) {
-		//? if >=1.21.11 && <26.1 {
+		//? if >=1.21.10 && <26.1 {
 		if (!label.equals(graphicsBackend())) {
 			net.veloclient.velo.client.util.RendererChoice.choose(label.equals("OpenGL"));
 		}
@@ -124,7 +124,7 @@ final class VideoOptions {
 	}
 
 	static boolean hasGraphicsBackendChoice() {
-		//? if >=1.21.11 && <26.1 {
+		//? if >=1.21.10 && <26.1 {
 		return net.veloclient.velo.client.util.RendererChoice.available();
 		//?} else if <26.2 {
 		/*return false;

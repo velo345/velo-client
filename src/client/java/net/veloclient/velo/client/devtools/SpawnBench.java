@@ -191,7 +191,7 @@ public final class SpawnBench {
 					net.veloclient.velo.VeloClient.LOGGER.info("Velo spawn bench: {} entities in the world", count);
 				});
 			}
-			*///?} else if >=1.21.11 && <26.1 {
+			*///?} else if >=1.21.10 && <26.1 {
 			// 1.21.11 (Yarn): the same driver without the 26.2-only screens - still camera, screenshots, the replica, records
 			var player = client.player;
 			if (player == null) {
@@ -310,7 +310,7 @@ public final class SpawnBench {
 	/*private static void run(net.minecraft.server.MinecraftServer server, String command) {
 		server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command);
 	}
-	*///?} else if >=1.21.11 && <26.1 {
+	*///?} else if >=1.21.10 && <26.1 {
 	private static void run(net.minecraft.server.MinecraftServer server, String command) {
 		server.getCommandManager().parseAndExecute(server.getCommandSource().withSilent(), command);
 	}

@@ -375,7 +375,7 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 
 	static final String TEXTURE_PATH = "textures/cosmetics/aura/atlas.png";
 
-	//? if >=1.21.11 && <26.1 {
+	//? if >=1.21.10 && <26.1 {
 	private static final java.util.Map<float[], int[]> GPU_COLORS = new java.util.WeakHashMap<>();
 	private static final java.util.Map<Integer, int[]> IN_ORDER = new java.util.HashMap<>();
 

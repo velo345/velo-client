@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * sections are occluded; a particle whose section it culled is skipped as if it were off screen.
  * Only with Sodium on 26.2+ (VeloMixinPlugin), switchable via PerformanceBoostModule.turboParticleCull.
  */
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 @Mixin(value = net.minecraft.client.particle.BillboardParticleRenderer.class, priority = 1500)
 public abstract class TurboSodiumParticleCullMixin {
 

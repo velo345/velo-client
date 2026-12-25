@@ -27,7 +27,7 @@ public final class FontPrepareMemo {
 	private FontPrepareMemo() {
 	}
 
-	//? if >=1.21.11 && <26.1 {
+	//? if >=1.21.10 && <26.1 {
 	private static final int SIZE = 4096;
 	private static final Object[] TEXT = new Object[SIZE];
 	private static final Object[] FONT = new Object[SIZE];

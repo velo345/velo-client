@@ -594,7 +594,7 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 					net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)) {
 				return false;
 			}
-			*///?} else if >=1.21.11 && <26.1 {
+			*///?} else if >=1.21.10 && <26.1 {
 			if (!GpuCosmetics.recordDynamic(java.util.List.of(wearer, "glow", h, model), colors, lit, half.vertexCount(), geometry[h], 6, 0, 3,
 					GLOW_UV, 0, 0, colors, 0xFFFFFFFF, (net.minecraft.client.render.RenderLayer) type, (Matrix4f) pose, 0xF000F0,
 					net.minecraft.client.render.OverlayTexture.DEFAULT_UV)) {
