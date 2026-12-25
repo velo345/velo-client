@@ -7,6 +7,19 @@ import net.minecraft.util.math.BlockPos;
 
 /** Blocks for the studio's builds: only on this client, never sent anywhere. */
 final class StudioBlocks {
+	private static boolean loaded(net.minecraft.client.world.ClientWorld w, int x, int z) {
+		//? if <26.1 {
+		return w.getChunkManager().isChunkLoaded(x, z);
+		//?} else {
+		/*return w.getChunkSource().hasChunk(x, z);
+		*///?}
+	}
+
+	private static net.minecraft.client.world.ClientWorld level() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		return client.world;
+	}
+
 
 	/** Tell the renderer, nothing else: no neighbours, no drops. */
 	private static final int QUIET = 2 | 16 | 32;
@@ -16,7 +29,7 @@ final class StudioBlocks {
 
 	/** The loaded world, to notice another one. */
 	static Object world() {
-		return StudioWorld.here() ? MinecraftClient.getInstance().world : null;
+		return StudioWorld.here() ? level() : null;
 	}
 
 	/** A block from its written form (minecraft:oak_stairs[facing=east]), turned clockwise that many times; null = unknown. */
@@ -50,15 +63,15 @@ final class StudioBlocks {
 
 	/** What is there now; null where nothing is loaded. */
 	static Object at(int x, int y, int z) {
-		var world = MinecraftClient.getInstance().world;
-		if (world == null || !world.getChunkManager().isChunkLoaded(x >> 4, z >> 4)) {
+		var world = level();
+		if (world == null || !loaded(world, x >> 4, z >> 4)) {
 			return null;
 		}
 		return world.getBlockState(new BlockPos(x, y, z));
 	}
 
 	static void set(int x, int y, int z, Object state) {
-		var world = MinecraftClient.getInstance().world;
+		var world = level();
 		//? if <26.1 {
 		world.setBlockState(new BlockPos(x, y, z), (BlockState) state, QUIET, 0);
 		//?} else {
@@ -68,7 +81,7 @@ final class StudioBlocks {
 
 	/** A block on its way. {@code m}: where its corner is, seen from the camera; x, y, z: whose light it gets. */
 	static void moving(Object queue, org.joml.Matrix4f m, Object state, int x, int y, int z, int seed) {
-		var world = MinecraftClient.getInstance().world;
+		var world = level();
 		BlockPos pos = new BlockPos(x, y, z);
 		//? if <26.1 {
 		var s = new net.minecraft.client.render.block.MovingBlockRenderState();
@@ -100,7 +113,7 @@ final class StudioBlocks {
 
 	/** The sound of placing it. */
 	static void sound(Object state, double x, double y, double z) {
-		var world = MinecraftClient.getInstance().world;
+		var world = level();
 		BlockState s = (BlockState) state;
 		//? if <26.1 {
 		var g = s.getSoundGroup();
