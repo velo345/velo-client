@@ -76,28 +76,29 @@ val dev: SourceSet = sourceSets.create("dev") {
 	compileClasspath += sourceSets["main"].output + sourceSets["client"].output + sourceSets["client"].compileClasspath
 	runtimeClasspath += sourceSets["main"].output + sourceSets["client"].output + sourceSets["client"].runtimeClasspath
 }
-// Velo's own Vulkan renderer: vulkan/ for 1.21.11 (every build, on by default there), vulkan/java261 for 26.1 (26.1's
-// pluggable GpuBackend, dev builds only). Outside src/ on purpose: Stonecutter never rewrites it, and no other version
+// Velo's own Vulkan renderer: vulkan/java for 1.21.11, vulkan/java261 for 26.1 (26.1's pluggable GpuBackend), both in
+// every build and on by default there; vulkan/shared is the part both use. Outside src/ on purpose: Stonecutter never rewrites it, and no other version
 // compiles it.
 val veloVulkan = sc.current.version == "1.21.11" || sc.current.version == "26.1"
-val vulkanShips = sc.current.version == "1.21.11" || veloVulkan && veloDev
+val vulkanShips = veloVulkan
 if (veloVulkan) {
 	val vk261 = sc.current.version == "26.1"
-	val vkSet = if (vk261) dev else sourceSets["client"]
+	val vkSet = sourceSets["client"]
+	vkSet.java.srcDir(rootProject.file("vulkan/shared"))
 	vkSet.java.srcDir(rootProject.file(if (vk261) "vulkan/java261" else "vulkan/java"))
 	vkSet.resources.srcDir(rootProject.file(if (vk261) "vulkan/resources261" else "vulkan/resources"))
 	// exactly the LWJGL the game ships (3.3.3 on 1.21.11, 3.4.1 on 26.1)
 	val lwjgl = if (vk261) "3.4.1" else "3.3.3"
 	dependencies {
 		for (module in listOf("lwjgl-vulkan", "lwjgl-shaderc", "lwjgl-vma")) {
-			(if (vk261) "devImplementation" else "clientImplementation")("org.lwjgl:$module:$lwjgl")
+			"clientImplementation"("org.lwjgl:$module:$lwjgl")
 			if (vulkanShips) {
 				"include"("org.lwjgl:$module:$lwjgl")
 			}
 		}
 		for (module in listOf("lwjgl-shaderc", "lwjgl-vma")) {
 			for (platform in listOf("natives-linux", "natives-windows")) {
-				(if (vk261) "devRuntimeOnly" else "clientRuntimeOnly")("org.lwjgl:$module:$lwjgl:$platform")
+				"clientRuntimeOnly"("org.lwjgl:$module:$lwjgl:$platform")
 				if (vulkanShips) {
 					"include"("org.lwjgl:$module:$lwjgl:$platform")
 				}

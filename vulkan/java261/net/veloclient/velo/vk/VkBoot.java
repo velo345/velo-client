@@ -13,6 +13,7 @@ import com.mojang.blaze3d.systems.BackendCreationException;
 import com.mojang.blaze3d.systems.GpuBackend;
 import com.mojang.blaze3d.shaders.ShaderSource;
 import net.veloclient.velo.client.util.ParkedGame;
+import net.veloclient.velo.vk.boot.VkModScan;
 import net.veloclient.velo.vk.core.VkCore;
 import net.veloclient.velo.vk.mc.VkGpuDevice;
 import org.lwjgl.glfw.GLFW;
@@ -78,10 +79,21 @@ public final class VkBoot {
 			if (os.contains("mac")) {
 				return no("not on macOS");
 			}
-			for (String mod : new String[] {"iris", "vulkanmod", "canvas"}) {
-				if (FabricLoader.getInstance().isModLoaded(mod)) {
-					return no(mod + " is installed");
-				}
+			// a mod that calls OpenGL itself would end the game under Vulkan; Essential has only been checked on 1.21.11
+			VkModScan.Blocker blocker = VkModScan.blocker(FabricLoader.getInstance().getConfigDir().resolve("velo-vulkan-mods.properties"),
+					new VkModScan.Rules() {
+						@Override
+						public VkModScan.Blocker first(FabricLoader loader) {
+							return loader.isModLoaded("essential") ? new VkModScan.Blocker("essential", "Essential is installed") : null;
+						}
+
+						@Override
+						public boolean patched(java.nio.file.Path classFile) {
+							return classFile.toString().endsWith("me/decce/gnetum/GpuTimer.class");
+						}
+					});
+			if (blocker != null) {
+				return no(blocker.why());
 			}
 			if (!Boolean.getBoolean("velo.vulkan.ignoreMarker") && Files.exists(marker())
 					&& Files.readString(marker()).equals(build())) {
