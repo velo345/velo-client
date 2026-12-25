@@ -90,7 +90,7 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 	/** The longest duration seen for each running effect - a ring is full right after the effect was (re)applied. */
 	private final java.util.Map<Object, Integer> longest = new java.util.HashMap<>();
 
-	/** One round cell per effect: its icon, a ring in the effect's colour that empties clockwise, the time below. */
+	/** One round cell per effect: its icon, a ring in the effect's colour that empties clockwise, the time and level below. */
 	private void renderRings(DrawContext context, int x, int y, java.util.Collection<StatusEffectInstance> effects) {
 		longest.keySet().removeIf(key -> effects.stream().noneMatch(e -> type(e).equals(key)));
 		int cellX = x;
@@ -104,7 +104,7 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 			String time = duration < 0 ? "∞" : formatDuration(duration);
 			// Level as vanilla writes it, a Roman numeral, on the line under the ring.
 			String level = roman(effect.getAmplifier() + 1).trim();
-			int cell = cellWidth(level, time);
+			int cell = cellWidth(time);
 			int ringX = cellX + (cell - CELL) / 2;
 			float cx = ringX + CELL / 2f;
 			float cy = y + CELL / 2f;
@@ -116,19 +116,19 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 			VeloDraw.strokeArc(context, cx, cy, CELL / 2f - 2f, 2f, 0, 360, 0x30FFFFFF);
 			VeloDraw.strokeArc(context, cx, cy, CELL / 2f - 2f, 2f, 360f * (1f - progress), 360f * progress, color);
 			drawIcon(context, effect, ringX + (CELL - 16) / 2, y + (CELL - 16) / 2, 16);
-			int textX = cellX + (cell - lineWidth(level, time)) / 2;
+			net.veloclient.velo.client.hud.HudLook.draw(context, time, cellX + (cell - net.veloclient.velo.client.hud.HudLook.measure(time)) / 2,
+					y + CELL + 1, ending ? 0xFFFF6B73 : 0xFFFFFFFF);
+			// The level gets its own line under the time, so the times of all effects stay in one row.
 			if (!level.isEmpty()) {
-				drawNumeral(context, level, textX, y + CELL + 1, 0xFFC8C8D0);
-				textX += numeralWidth(level) + 3;
+				drawNumeral(context, level, cellX + (cell - numeralWidth(level)) / 2, y + CELL + 11, 0xFFFFFFFF);
 			}
-			net.veloclient.velo.client.hud.HudLook.draw(context, time, textX, y + CELL + 1, ending ? 0xFFFF6B73 : 0xFFFFFFFF);
 			cellX += cell + 4;
 		}
 	}
 
-	private static int lineWidth(String level, String time) {
-		int width = net.veloclient.velo.client.hud.HudLook.measure(time);
-		return level.isEmpty() ? width : width + numeralWidth(level) + 3;
+	/** A cell is as wide as its ring, or wider when the time below needs it. */
+	private static int cellWidth(String time) {
+		return Math.max(CELL, net.veloclient.velo.client.hud.HudLook.measure(time));
 	}
 
 	private static boolean isRoman(String level) {
@@ -171,11 +171,6 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 		}
 		VeloDraw.line(context, x, top, left, top, stroke, color);
 		VeloDraw.line(context, x, bottom, left, bottom, stroke, color);
-	}
-
-	/** A cell is as wide as its ring, or wider when the text below needs it. */
-	private static int cellWidth(String level, String time) {
-		return Math.max(CELL, lineWidth(level, time));
 	}
 
 	//? if <26.1 {
@@ -232,7 +227,7 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 			int total = -4;
 			for (StatusEffectInstance effect : client.player.getStatusEffects()) {
 				int duration = effect.getDuration();
-				total += cellWidth(roman(effect.getAmplifier() + 1).trim(), duration < 0 ? "∞" : formatDuration(duration)) + 4;
+				total += cellWidth(duration < 0 ? "∞" : formatDuration(duration)) + 4;
 			}
 			return total;
 		}
@@ -262,7 +257,7 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 		MinecraftClient client = MinecraftClient.getInstance();
 		int count = client.player != null ? client.player.getStatusEffects().size() : 0;
 		if (style.equals("Ring")) {
-			return CELL + 11;
+			return CELL + 20;
 		}
 		int row = style.equals("Compact") ? 20 : ROW_HEIGHT + 2;
 		return Math.max(1, count) * row + (net.veloclient.velo.client.hud.HudLook.hasBackground() ? 10 : 0);
