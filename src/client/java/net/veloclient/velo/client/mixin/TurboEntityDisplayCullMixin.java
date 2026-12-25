@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import org.spongepowered.asm.mixin.injection.At;
 import net.veloclient.velo.client.modules.performance.DisplayCulling;
@@ -16,7 +16,7 @@ import net.veloclient.velo.client.modules.performance.DisplayCulling;
  * seen aren't drawn (see {@link net.veloclient.velo.client.modules.performance.DisplayCulling}). Only ever turns a
  * "draw" into "skip" for displays vanilla wouldn't have tested at all. 26.2+ (VeloMixinPlugin).
  */
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 @Mixin(net.minecraft.client.render.entity.EntityRenderer.class)
 public abstract class TurboEntityDisplayCullMixin {
 

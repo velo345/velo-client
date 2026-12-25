@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * the second-biggest part of the chunk-load hitches while moving. Now at least one per frame, then more until a quarter
  * of a frame is used (1 ms minimum). With 1000+ waiting (teleport, join) it works through all of them like vanilla.
  */
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 @Mixin(net.minecraft.client.world.ClientWorld.class)
 public abstract class TurboPacketLightPacingMixin {
 

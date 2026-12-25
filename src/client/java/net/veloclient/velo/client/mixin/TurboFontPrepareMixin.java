@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.veloclient.velo.client.modules.performance.FontPrepareMemo;
@@ -15,7 +15,7 @@ import net.veloclient.velo.client.modules.performance.FontPrepareMemo;
  * Velo Turbo: the same text object prepared again with the same arguments gets the glyph list built last time (see
  * {@link net.veloclient.velo.client.modules.performance.FontPrepareMemo}). 26.2+ (VeloMixinPlugin).
  */
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 @Mixin(net.minecraft.client.font.TextRenderer.class)
 public abstract class TurboFontPrepareMixin {
 

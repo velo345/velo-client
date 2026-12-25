@@ -375,7 +375,7 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 
 	static final String TEXTURE_PATH = "textures/cosmetics/aura/atlas.png";
 
-	//? if >=1.21.11 && <26.1 {
+	//? if >=1.21.10 && <26.1 {
 	private static final java.util.Map<float[], int[]> GPU_COLORS = new java.util.WeakHashMap<>();
 	private static final java.util.Map<Integer, int[]> IN_ORDER = new java.util.HashMap<>();
 
@@ -478,6 +478,10 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 				return; // uploaded when the particles are rebuilt, each frame only the matrix
 			}
 			//?}
+			if (CosmeticVertexWriter.writeParticles(consumer, geometry, geometry.length, entry.getPositionMatrix(),
+					net.minecraft.client.render.OverlayTexture.DEFAULT_UV, LIGHT)) {
+				return;
+			}
 			emit(geometry, entry.getPositionMatrix(), (x, y, z, color, u, v) -> consumer.vertex(x, y, z, color, u, v,
 					net.minecraft.client.render.OverlayTexture.DEFAULT_UV, LIGHT, 0, 1, 0));
 		});
@@ -511,8 +515,7 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 				}
 				LimbGeo geometry = limbGeometry(fx, side == 1, limbAngle, limbDistance, rgb, matrices.peek().getPositionMatrix(), !feet && slim ? 1.5f : 2f, detail);
 				if (geometry != null) {
-					queue.submitCustom(matrices, layer, (entry, consumer) -> emitLimb(geometry, entry.getPositionMatrix(), (x, y, z, color, u, v) -> consumer.vertex(x, y, z, color, u, v,
-							net.minecraft.client.render.OverlayTexture.DEFAULT_UV, LIGHT, 0, 1, 0)));
+					queue.submitCustom(matrices, layer, (entry, consumer) -> emitLimbTo(consumer, geometry, entry.getPositionMatrix()));
 				}
 				matrices.pop();
 			}
@@ -550,11 +553,19 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 			matrices.translate(left ? off : -off, 0, 0);
 			LimbGeo geometry = limbGeometry(fx, left, 0f, 0f, net.veloclient.velo.client.cosmetics.wear.WearTint.rgb(item.color()), matrices.peek().getPositionMatrix(), slim ? 1.5f : 2f, 0.6f);
 			if (geometry != null) {
-				queue.submitCustom(matrices, layer, (entry, consumer) -> emitLimb(geometry, entry.getPositionMatrix(), (x, y, z, color, u, v) -> consumer.vertex(x, y, z, color, u, v,
-						net.minecraft.client.render.OverlayTexture.DEFAULT_UV, LIGHT, 0, 1, 0)));
+				queue.submitCustom(matrices, layer, (entry, consumer) -> emitLimbTo(consumer, geometry, entry.getPositionMatrix()));
 			}
 			matrices.pop();
 		}
+	}
+
+	/** One limb effect into the builder: in one go where it takes it (Sodium), else vertex by vertex. */
+	private static void emitLimbTo(net.minecraft.client.render.VertexConsumer consumer, LimbGeo geometry, Matrix4f pose) {
+		if (CosmeticVertexWriter.writeParticles(consumer, geometry.data, geometry.size, pose, net.minecraft.client.render.OverlayTexture.DEFAULT_UV, LIGHT)) {
+			return;
+		}
+		emitLimb(geometry, pose, (x, y, z, color, u, v) -> consumer.vertex(x, y, z, color, u, v,
+				net.minecraft.client.render.OverlayTexture.DEFAULT_UV, LIGHT, 0, 1, 0));
 	}
 
 	/** Body space -> world directions at the feet: undoes the renderer's 1.501 offset, body turn and flip. */

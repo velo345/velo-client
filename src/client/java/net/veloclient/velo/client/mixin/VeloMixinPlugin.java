@@ -45,7 +45,9 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 			"VeloShadersGlobalsMixin");
 	/** GPU entities on 1.21.10 (2026-12-03). */
 	private static final Set<String> PORTED_1_21_10 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityHeldMeshMixin",
-			"TurboEntityPhasesAccessor", "TurboEntityTargetAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin");
+			"TurboEntityPhasesAccessor", "TurboEntityTargetAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin",
+			// 2026-12-25: the 1.21.11 Turbo CPU paths
+			"TurboFarmItemTickMixin", "TurboFarmLightMixin", "TurboPacketHandleInvoker", "TurboPacketPacingMixin", "TurboPacketLightPacingMixin", "TurboFontPrepareMixin", "TurboFontWidthMixin", "TurboEntityNameMemoMixin", "TurboEntityNameTagMixin", "TurboEntityDisplayCullMixin", "TurboFontStringMixin");
 	/** GPU entities on 26.1 (2026-12-02) and GPU block displays (2026-12-03): its mixins count as Vulkan-era there. */
 	private static final Set<String> PORTED_26_1 = Set.of("TurboEntityModelMeshMixin", "TurboEntityPartAccessor", "TurboEntityHeldDrawMixin", "TurboEntityHeldMeshMixin",
 			"TurboEntityTypeAccessor", "TurboEntitySetupAccessor", "TurboFontReloadMixin", "TurboEntityBlockDisplayMixin",
@@ -93,6 +95,11 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 		// Frame-wait log (macOS present experiment): measurement hooks that exist only in a run the launcher asked for
 		if (simpleName.startsWith("MacPresent")) {
 			return Boolean.getBoolean("velo.macPresentStats");
+		}
+		// frame times for the dev FPS bench, on every version
+		if (simpleName.equals("VulkanFrameProfileMixin")
+				&& (System.getProperty("velo.benchRecordTicks") != null || System.getProperty("velo.benchMove") != null)) {
+			return true;
 		}
 		// the Turbo rules below read "Vulkan era" - a mixin ported to 1.21.11 counts as that there
 		boolean hasVulkan = this.hasVulkan || mc1211 && PORTED_1_21_11.contains(simpleName) || mc261 && PORTED_26_1.contains(simpleName)

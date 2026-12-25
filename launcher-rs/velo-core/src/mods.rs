@@ -397,6 +397,9 @@ const NEEDS: [(&str, &str); 6] = [
 ];
 const CLASHES: [(&str, &str); 3] = [("cull-fewer-leaves", "moreculling"), ("sarcio", "zirconium"), ("gnetum", "vulkanmod")];
 const RETIRED: [(&str, &str); 2] = [("modmenu", "modmenu"), ("placeholder-api", "placeholder-api")];
+/// `(slug, game version)`: mods of ours that cost more than they save there. Gnetum on 1.21.11 halves the frame rate
+/// (measured 2026-12-25: 680 to 1250 FPS without it, the same picture) and keeps Velo's Vulkan renderer off.
+const SLOW_ON: [(&str, &str); 1] = [("gnetum", "1.21.11")];
 const FABRIC_API_PROJECT: &str = "P7dR8mSH";
 const PLACEHOLDER_API_PROJECT: &str = "eXts2L7r";
 pub(crate) const STATE_FILE: &str = "velo-performance-mods.json";
@@ -598,6 +601,15 @@ fn sync_performance_mods(env: &Env, id: &str, state: &mut State, mods_dir: &Path
             }
         }
     }
+    for (slug, mc) in SLOW_ON {
+        if version.id == mc {
+            // only the jar we put there ourselves: one the player added stays
+            if let Some(name) = state.installed.shift_remove(slug) {
+                remove_with_disabled(mods_dir, &name);
+                log::info(format!("Removed {name} - the game runs much faster without it on {mc}"));
+            }
+        }
+    }
     let mut present = mod_ids(mods_dir, true);
     let loading = mod_ids(mods_dir, false);
     for (slug, other) in CLASHES {
@@ -630,6 +642,7 @@ fn sync_performance_mods(env: &Env, id: &str, state: &mut State, mods_dir: &Path
             || state.seen.contains(*slug)
             || get(&CLASHES, slug).is_some_and(|c| present.contains(c))
             || *slug == "ixeris" && !ixeris_safe(version)
+            || get(&SLOW_ON, slug) == Some(version.id)
             || get(&ONLY_ON, slug).is_some_and(|os| os != crate::rules::os_name())
         {
             continue;

@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * it draws exactly the same, and any real change (rank, team, prefix) is a different component and shows at once.
  * Off with -Dvelo.nameMemo=false or Turbo off. 26.2+ (VeloMixinPlugin).
  */
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 @Mixin(net.minecraft.client.render.entity.EntityRenderer.class)
 public abstract class TurboEntityNameTagMixin {
 

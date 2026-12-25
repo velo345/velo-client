@@ -46,7 +46,7 @@ public final class VkModScan {
 	static final Set<String> GUARDED = Set.of("main/walksy/lib/core/mixin/core/render/toast/PresentMixin#_glBlitFrameBuffer");
 
 	/** Part of the cache keys: results remembered under older rules are searched again. */
-	private static final String RULES = "2:";
+	private static final String RULES = "3:";
 
 	private VkModScan() {
 	}
@@ -55,8 +55,26 @@ public final class VkModScan {
 	public record Blocker(String id, String why) {
 	}
 
+	/** What only one Minecraft version's renderer knows about particular mods. */
+	public interface Rules {
+		/** A mod that version keeps on OpenGL for, or null. */
+		default Blocker first(FabricLoader loader) {
+			return null;
+		}
+
+		/** A mod that was already judged by {@link #first}: not searched. */
+		default boolean judged(ModContainer mod) {
+			return false;
+		}
+
+		/** A class whose OpenGL calls a mixin of that version stops before they happen. */
+		default boolean patched(Path classFile) {
+			return false;
+		}
+	}
+
 	/** The mod that keeps this start on OpenGL, or null. */
-	public static Blocker blocker(Path cacheFile) {
+	public static Blocker blocker(Path cacheFile, Rules rules) {
 		FabricLoader loader = FabricLoader.getInstance();
 		for (ModContainer mod : loader.getAllMods()) {
 			String id = mod.getMetadata().getId();
@@ -64,16 +82,9 @@ public final class VkModScan {
 				return new Blocker(id, name(mod) + " is installed (needs OpenGL)");
 			}
 		}
-		if (EssentialSupport.IDS.stream().anyMatch(loader::isModLoaded)) {
-			String version = loader.getModContainer("velo-client").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("");
-			String why = EssentialSupport.blocker(loader.getGameDir(), version);
-			if (why != null) {
-				return new Blocker("essential", "Essential " + why);
-			}
-		}
-		String sodium = loader.getModContainer("sodium").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse(null);
-		if (sodium != null && !sodiumChecked(sodium)) {
-			return new Blocker("sodium", "Sodium " + sodium + " hasn't been checked with Velo's Vulkan (0.8.14 or a later 0.8 is needed)");
+		Blocker own = rules.first(loader);
+		if (own != null) {
+			return own;
 		}
 		Properties cache = new Properties();
 		try (Reader in = Files.newBufferedReader(cacheFile, StandardCharsets.UTF_8)) {
@@ -85,15 +96,15 @@ public final class VkModScan {
 		for (ModContainer mod : loader.getAllMods()) {
 			String id = mod.getMetadata().getId();
 			// libraries only call GL when a mod calls them, and that mod is searched; kotlin is large and draws nothing
-			// Essential and what it ships inside itself were judged above, by version
+			// whatever the version's own rules already judged is left out
 			if (CHECKED.contains(id) || id.startsWith("org_lwjgl") || id.startsWith("org_jetbrains") || id.equals("fabric-language-kotlin")
-					|| EssentialSupport.on() && EssentialSupport.IDS.contains(outermost(mod).getMetadata().getId())) {
+					|| rules.judged(mod)) {
 				continue;
 			}
 			String key = key(mod);
 			String hit = cache.getProperty(key);
 			if (hit == null) {
-				hit = search(mod);
+				hit = search(mod, rules);
 				cache.setProperty(key, hit);
 				changed = true;
 			}
@@ -114,18 +125,12 @@ public final class VkModScan {
 		return found;
 	}
 
-	/** 1.21.11's Sodium line is 0.8; the renderer drives its terrain through internals checked from 0.8.14 on. */
-	static boolean sodiumChecked(String version) {
-		java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(?:mc[\\d.]+-)?0\\.8\\.(\\d+)").matcher(version);
-		return m.find() && Integer.parseInt(m.group(1)) >= 14;
-	}
-
-	private static String name(ModContainer mod) {
+	static String name(ModContainer mod) {
 		return mod.getMetadata().getName() + " [" + mod.getMetadata().getId() + "]";
 	}
 
 	/** The mod whose jar this one came inside, or itself. */
-	private static ModContainer outermost(ModContainer mod) {
+	static ModContainer outermost(ModContainer mod) {
 		ModContainer outer = mod;
 		for (int i = 0; i < 8 && outer.getOrigin().getKind() == ModOrigin.Kind.NESTED; i++) {
 			Optional<ModContainer> parent = outer.getContainingMod();
@@ -154,11 +159,11 @@ public final class VkModScan {
 	}
 
 	/** The first GL call in the mod's classes, or "". */
-	private static String search(ModContainer mod) {
+	private static String search(ModContainer mod, Rules rules) {
 		for (Path root : mod.getRootPaths()) {
 			try (Stream<Path> files = Files.walk(root)) {
 				List<Path> classes = new ArrayList<>();
-				files.filter(f -> f.toString().endsWith(".class")).forEach(classes::add);
+				files.filter(f -> f.toString().endsWith(".class") && !rules.patched(f)).forEach(classes::add);
 				for (Path file : classes) {
 					String call = glCall(Files.readAllBytes(file));
 					if (call != null) {

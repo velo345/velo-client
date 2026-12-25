@@ -399,7 +399,7 @@ public final class AntiFarmLagModule extends AbstractModule implements Configura
 	}
 
 	private static int countItemsNearby(double radius) {
-		//? if >=1.21.11 && <26.1 {
+		//? if >=1.21.10 && <26.1 {
 		var client = net.minecraft.client.MinecraftClient.getInstance();
 		if (client.world == null || client.player == null) {
 			return 0;

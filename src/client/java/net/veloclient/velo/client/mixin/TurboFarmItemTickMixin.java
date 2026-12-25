@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 import net.veloclient.velo.client.modules.performance.AntiFarmLagModule;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * ticks between they stay where they are until the next step or the server's next position update. Near items, and
  * every item outside item farm mode, tick exactly like vanilla. The server side is never touched.
  */
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 @Mixin(net.minecraft.entity.ItemEntity.class)
 public abstract class TurboFarmItemTickMixin {
 

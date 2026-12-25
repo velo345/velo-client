@@ -106,6 +106,9 @@ public final class ParallelParticles {
 		}
 	};
 
+	private static Class<?> lastType;
+	private static boolean lastOwn;
+
 	private static String foreign(Class<?> c) {
 		var info = org.spongepowered.asm.mixin.transformer.ClassInfo.forName(c.getName().replace('.', '/'));
 		if (info == null) {
@@ -125,7 +128,16 @@ public final class ParallelParticles {
 
 	/** Note a particle for later instead of rendering it now; false = the caller renders it. */
 	public static boolean later(net.minecraft.client.particle.BillboardParticle particle) {
-		if (!usable() || !OWN.get(particle.getClass())) {
+		if (!usable()) {
+			return false;
+		}
+		Class<?> type = particle.getClass();
+		// particles of one kind come in runs, and ClassValue's lookup showed up in the render thread profile
+		if (type != lastType) {
+			lastOwn = OWN.get(type);
+			lastType = type;
+		}
+		if (!lastOwn) {
 			return false;
 		}
 		if (count == waiting.length) {

@@ -76,28 +76,29 @@ val dev: SourceSet = sourceSets.create("dev") {
 	compileClasspath += sourceSets["main"].output + sourceSets["client"].output + sourceSets["client"].compileClasspath
 	runtimeClasspath += sourceSets["main"].output + sourceSets["client"].output + sourceSets["client"].runtimeClasspath
 }
-// Velo's own Vulkan renderer: vulkan/ for 1.21.11 (every build, on by default there), vulkan/java261 for 26.1 (26.1's
-// pluggable GpuBackend, dev builds only). Outside src/ on purpose: Stonecutter never rewrites it, and no other version
+// Velo's own Vulkan renderer: vulkan/java for 1.21.11, vulkan/java261 for 26.1 (26.1's pluggable GpuBackend), both in
+// every build and on by default there; vulkan/shared is the part both use. Outside src/ on purpose: Stonecutter never rewrites it, and no other version
 // compiles it.
 val veloVulkan = sc.current.version == "1.21.11" || sc.current.version == "26.1"
-val vulkanShips = sc.current.version == "1.21.11" || veloVulkan && veloDev
+val vulkanShips = veloVulkan
 if (veloVulkan) {
 	val vk261 = sc.current.version == "26.1"
-	val vkSet = if (vk261) dev else sourceSets["client"]
+	val vkSet = sourceSets["client"]
+	vkSet.java.srcDir(rootProject.file("vulkan/shared"))
 	vkSet.java.srcDir(rootProject.file(if (vk261) "vulkan/java261" else "vulkan/java"))
 	vkSet.resources.srcDir(rootProject.file(if (vk261) "vulkan/resources261" else "vulkan/resources"))
 	// exactly the LWJGL the game ships (3.3.3 on 1.21.11, 3.4.1 on 26.1)
 	val lwjgl = if (vk261) "3.4.1" else "3.3.3"
 	dependencies {
 		for (module in listOf("lwjgl-vulkan", "lwjgl-shaderc", "lwjgl-vma")) {
-			(if (vk261) "devImplementation" else "clientImplementation")("org.lwjgl:$module:$lwjgl")
+			"clientImplementation"("org.lwjgl:$module:$lwjgl")
 			if (vulkanShips) {
 				"include"("org.lwjgl:$module:$lwjgl")
 			}
 		}
 		for (module in listOf("lwjgl-shaderc", "lwjgl-vma")) {
 			for (platform in listOf("natives-linux", "natives-windows")) {
-				(if (vk261) "devRuntimeOnly" else "clientRuntimeOnly")("org.lwjgl:$module:$lwjgl:$platform")
+				"clientRuntimeOnly"("org.lwjgl:$module:$lwjgl:$platform")
 				if (vulkanShips) {
 					"include"("org.lwjgl:$module:$lwjgl:$platform")
 				}
@@ -242,10 +243,6 @@ dependencies {
 		loomx.applyMojangMappings()
 	}
 	modImplementation("net.fabricmc:fabric-loader:${property("deps.fabric_loader")}")
-	// FPS benchmarks: -PbenchPackDir=<dir> -PbenchPackFor=<mc> runs the dev game with the launcher's performance mods (pack-<mc>.txt there, one Modrinth coordinate a line).
-	(findProperty("benchPackDir") as String?)?.takeIf { findProperty("benchPackFor") == sc.current.version }?.let { dir ->
-		file("$dir/pack-${sc.current.version}.txt").readLines().filter { it.isNotBlank() }.forEach { "modLocalRuntime"(it.trim()) }
-	}
 	modImplementation("net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
 	// Velo Browser: the Java side of CinemaMod's java-cef build (BSD, libs/jcef-cinemamod-<commit>.jar - must match the
 	// native bundle browser/CefRuntime downloads). Packed into the mod jar below; the natives come at first use.
@@ -563,5 +560,19 @@ tasks.named<Jar>("jar") {
 	// Concentus (party voice Opus) travels inside the Velo jar too.
 	from(zipTree(rootProject.file("libs/concentus-1.0.2.jar"))) {
 		exclude("META-INF/MANIFEST.MF")
+	}
+}
+
+// FPS benchmarks: -PbenchMods=<dir> -PbenchFor=<mc> adds `benchProd`, a production launch (release mappings, mods keep their
+// nested libraries) with this build, Fabric API and every jar in <dir>, as a player's instance would run it.
+(findProperty("benchMods") as String?)?.takeIf { findProperty("benchFor") == sc.current.version }?.let { dir ->
+	val benchApi = configurations.create("benchApi") { isTransitive = false }
+	dependencies.add("benchApi", "net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
+	tasks.register<net.fabricmc.loom.task.prod.ClientProductionRunTask>("benchProd") {
+		mods.from(fileTree(dir) { include("*.jar") }, benchApi, tasks.named(if (tasks.names.contains("remapJar")) "remapJar" else "jar"))
+		runDir.set(layout.projectDirectory.dir("run"))
+		jvmArgs.add("-Djava.awt.headless=false")
+		System.getenv("VELO_RUN_JVM_ARGS")?.trim()?.takeIf { it.isNotEmpty() }?.let { jvmArgs.addAll(it.split(" ")) }
+		System.getenv("VELO_RUN_ARGS")?.trim()?.takeIf { it.isNotEmpty() }?.let { programArgs.addAll(it.split(" ")) }
 	}
 }

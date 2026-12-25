@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import java.nio.ByteBuffer;
 *///?}
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;

@@ -66,7 +66,7 @@ public final class VkChoice {
 			return no("macos", "not on macOS");
 		}
 		Path config = FabricLoader.getInstance().getConfigDir();
-		VkModScan.Blocker mod = VkModScan.blocker(config.resolve("velo-vulkan-mods.properties"));
+		VkModScan.Blocker mod = VkModScan.blocker(config.resolve("velo-vulkan-mods.properties"), new VkRules());
 		if (mod != null) {
 			return no("mod:" + mod.id(), mod.why());
 		}

@@ -1,7 +1,7 @@
 package net.veloclient.velo.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.veloclient.velo.client.modules.performance.FontStringMemo;
@@ -16,7 +16,7 @@ import net.veloclient.velo.client.modules.performance.FontStringMemo;
  * {@link net.veloclient.velo.client.modules.performance.FontStringMemo}) - the F3 overlay measures every line twice
  * per frame. 1.21.11 and 26.1+ (VeloMixinPlugin).
  */
-//? if >=1.21.11 && <26.1 {
+//? if >=1.21.10 && <26.1 {
 @Mixin(net.minecraft.client.font.TextRenderer.class)
 public abstract class TurboFontWidthMixin {
 

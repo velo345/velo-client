@@ -42,7 +42,7 @@ public final class DisplayCulling {
 	private DisplayCulling() {
 	}
 
-	//? if >=1.21.11 && <26.1 {
+	//? if >=1.21.10 && <26.1 {
 	private static final org.joml.Vector3f CORNER = new org.joml.Vector3f();
 	private static final Object[] RADIUS_KEY = new Object[1024];
 	private static final float[] RADIUS_TEXT = new float[1024];
