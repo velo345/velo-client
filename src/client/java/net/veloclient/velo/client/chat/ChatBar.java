@@ -214,7 +214,7 @@ public final class ChatBar {
 		int w = client.textRenderer.getWidth(text) + 12;
 		boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + HEIGHT;
 		VeloDraw.fillRounded(context, x, y + 1, w, HEIGHT - 2, 5, active ? accent : hovered ? 0xC02A2A32 : 0x90101014);
-		MenuKit.text(context, client.textRenderer, text, x + 6, y + 4, active ? MenuKit.onAccent() : 0xFFE0E0E6);
+		MenuKit.text(context, client.textRenderer, text, x + 6, y + 5, active ? MenuKit.onAccent() : 0xFFE0E0E6);
 		hits.add(new Hit(x, y, w, action));
 		return x + w + 2;
 	}
