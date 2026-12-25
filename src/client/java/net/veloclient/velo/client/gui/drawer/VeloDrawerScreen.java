@@ -2594,10 +2594,10 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			glass[0] = p;
 		}
 		rect(c, x, y, w, h, 9f, VeloAnim.lerpArgb(0x14FFFFFF, 0x24FFFFFF, ht), a);
-		// the strip: a darker foot with the card's rounded bottom
-		int foot = VeloAnim.lerpArgb(0x24000000, 0x0AFFFFFF, st);
-		rect(c, x, stripY, w, CARD_STRIP, 9f, foot, a);
-		rect(c, x, stripY, w, 9f, 0f, foot, a);
+		// the strip: a lighter grey foot with the card's rounded bottom
+		clip(c, x, stripY, w, CARD_STRIP);
+		rect(c, x, stripY - 9f, w, CARD_STRIP + 9f, 9f, VeloAnim.lerpArgb(0x10FFFFFF, 0x20FFFFFF, st), a);
+		unclip(c);
 		spot(c, x, y, w, h, 9f, top, height, a, live);
 		// the glass: one circle growing out of the clicked point (and shrinking back into it)
 		float[] from = WIPE_FROM.getOrDefault(m.id(), new float[] {0.5f, 0.5f});
