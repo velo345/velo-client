@@ -556,7 +556,7 @@ pub fn native_overhead_mb(env: &Env, instance: Option<&Instance>) -> i64 {
 }
 
 pub fn jvm_args(plan: &Plan, java_feature: u32) -> Vec<String> {
-    let mut args = vec![format!("-Xmx{}m", plan.max_mb), format!("-Xms{}m", plan.min_mb), "-XX:MetaspaceSize=192m".to_string()];
+    let mut args = vec![format!("-Xmx{}m", plan.max_mb), format!("-Xms{}m", plan.min_mb), "-XX:MetaspaceSize=512m".to_string()];
     let mut add = |a: &str| args.push(a.to_string());
     if plan.gc == Gc::Zgc && java_feature >= 15 {
         add("-XX:+UseZGC");
@@ -590,6 +590,10 @@ pub fn jvm_args(plan: &Plan, java_feature: u32) -> Vec<String> {
             add("-XX:+UseStringDeduplication");
         }
         add("-XX:+ExplicitGCInvokesConcurrent");
+        // Looking for classes to unload stops the game in every marking cycle (a cycle a second on a tight heap): 5.9 ms on
+        // average and 17 ms at worst with Velo alone, 20-30 ms in big packs (BUG-197, BUG-198); 0.5 ms without it. The game
+        // hardly ever drops classes. A full metaspace would now mean a full collection, hence the 512 MB above.
+        add("-XX:-ClassUnloadingWithConcurrentMark");
     }
     args
 }
