@@ -20,7 +20,7 @@ public final class TitleKit {
 	/** Title and escape screen: unselected is plain smoked glass, only the selected or hovered thing is the logo's red. */
 	public static final int GLASS = 0x14161C;
 	public static final int RED_GLOW = 0xC4142E;
-	public static final int GLASS_EDGE = 0x55FF6674;
+	public static final int GLASS_EDGE = 0x1EFFFFFF;
 	private static final int RED = 0xFFEE243E;
 
 	/** True while a page is drawing cards straight onto the title's place: faint white fills become dark glass then. */
