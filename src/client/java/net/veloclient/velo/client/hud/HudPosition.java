@@ -142,8 +142,16 @@ public final class HudPosition {
 		card = null;
 	}
 
+	/**
+	 * The scale the element is drawn at. Font atlases are sampled without smoothing, so one GUI pixel has to cover a whole
+	 * number of screen pixels - at 90 % rows of every letter were simply dropped. The chosen size is kept, only drawn snapped.
+	 */
 	public float scale() {
-		return scale;
+		if (corner == Corner.ANCHORED) {
+			return scale; // chat and hotbar: a free size slider, Minecraft's own art
+		}
+		int gui = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
+		return Math.max(1, Math.round(gui * scale)) / (float) gui;
 	}
 
 	public void setScale(float scale) {

@@ -31,7 +31,7 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 
 	private static final int ICON_SIZE = 18;
 	private static final int ROW_HEIGHT = 20;
-	private static final List<String> STYLES = List.of("List", "Compact");
+	private static final List<String> STYLES = List.of("List", "Compact", "Ring");
 	private static final java.util.Map<Integer, String> DURATIONS = new java.util.HashMap<>();
 	private final HudPosition position = new HudPosition(0.02f, 0.24f);
 	private String style = "List";
@@ -53,6 +53,10 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 			return;
 		}
 		var effects = client.player.getStatusEffects();
+		if (style.equals("Ring")) {
+			renderRings(context, x, y, effects);
+			return;
+		}
 		boolean compact = style.equals("Compact");
 		int row = compact ? 20 : ROW_HEIGHT + 2;
 		int pad = net.veloclient.velo.client.hud.HudLook.hasBackground() ? 5 : 0;
@@ -64,17 +68,7 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 		int iconX = x + side;
 		for (StatusEffectInstance effect : effects) {
 			int iconY = rowY + (row - ICON_SIZE) / 2;
-			//? if <1.21.2 {
-			/*context.drawSprite(iconX, iconY, 0, ICON_SIZE, ICON_SIZE, net.minecraft.client.MinecraftClient.getInstance().getStatusEffectSpriteManager().getSprite(effect.getEffectType()));
-			*///?} else if <1.21.5 {
-			/*context.drawSpriteStretched(net.minecraft.client.render.RenderLayer::getGuiTextured, net.minecraft.client.MinecraftClient.getInstance().getStatusEffectSpriteManager().getSprite(effect.getEffectType()), iconX, iconY, ICON_SIZE, ICON_SIZE);
-			*///?} else if <26.1 {
-			context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, InGameHud.getEffectTexture(effect.getEffectType()), iconX, iconY, ICON_SIZE, ICON_SIZE);
-			//?} else if <26.2 {
-			/*context.blitSprite(RenderPipelines.GUI_TEXTURED, Gui.getMobEffectSprite(effect.getEffect()), iconX, iconY, ICON_SIZE, ICON_SIZE);
-			*///?} else {
-			/*context.blitSprite(RenderPipelines.GUI_TEXTURED, Hud.getMobEffectSprite(effect.getEffect()), iconX, iconY, ICON_SIZE, ICON_SIZE);
-			*///?}
+			drawIcon(context, effect, iconX, iconY, ICON_SIZE);
 			int duration = effect.getDuration();
 			String time = duration < 0 ? "∞" : formatDuration(duration);
 			// The last 10 seconds: the time turns red.
@@ -90,6 +84,66 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 			}
 			rowY += row;
 		}
+	}
+
+	private static final int CELL = 30;
+	/** The longest duration seen for each running effect - a ring is full right after the effect was (re)applied. */
+	private final java.util.Map<Object, Integer> longest = new java.util.HashMap<>();
+
+	/** One round cell per effect: its icon, a ring in the effect's colour that empties clockwise, the time below. */
+	private void renderRings(DrawContext context, int x, int y, java.util.Collection<StatusEffectInstance> effects) {
+		longest.keySet().removeIf(key -> effects.stream().noneMatch(e -> type(e).equals(key)));
+		int cellX = x;
+		for (StatusEffectInstance effect : effects) {
+			int duration = effect.getDuration();
+			float progress = 1f;
+			if (duration >= 0) {
+				int max = longest.merge(type(effect), Math.max(1, duration), Math::max);
+				progress = Math.min(1f, duration / (float) max);
+			}
+			float cx = cellX + CELL / 2f;
+			float cy = y + CELL / 2f;
+			int color = 0xFF000000 | type(effect).value().getColor();
+			boolean ending = duration >= 0 && duration < 200;
+			if (net.veloclient.velo.client.hud.HudLook.hasBackground()) {
+				VeloDraw.fillCircle(context, cx, cy, CELL / 2f, 0x800E0F14);
+			}
+			VeloDraw.strokeArc(context, cx, cy, CELL / 2f - 2f, 2f, 0, 360, 0x30FFFFFF);
+			VeloDraw.strokeArc(context, cx, cy, CELL / 2f - 2f, 2f, 360f * (1f - progress), 360f * progress, color);
+			drawIcon(context, effect, cellX + (CELL - 16) / 2, y + (CELL - 16) / 2, 16);
+			if (effect.getAmplifier() > 0) {
+				String level = String.valueOf(effect.getAmplifier() + 1);
+				net.veloclient.velo.client.hud.HudLook.draw(context, level, cellX + CELL - net.veloclient.velo.client.hud.HudLook.measure(level), y, 0xFFFFFFFF);
+			}
+			String time = duration < 0 ? "∞" : formatDuration(duration);
+			net.veloclient.velo.client.hud.HudLook.draw(context, time, cellX + (CELL - net.veloclient.velo.client.hud.HudLook.measure(time)) / 2,
+					y + CELL + 1, ending ? 0xFFFF6B73 : 0xFFFFFFFF);
+			cellX += CELL + 4;
+		}
+	}
+
+	//? if <26.1 {
+	private static net.minecraft.registry.entry.RegistryEntry<net.minecraft.entity.effect.StatusEffect> type(StatusEffectInstance effect) {
+		return effect.getEffectType();
+	}
+	//?} else {
+	/*private static net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> type(net.minecraft.world.effect.MobEffectInstance effect) {
+		return effect.getEffect();
+	}
+	*///?}
+
+	private static void drawIcon(DrawContext context, StatusEffectInstance effect, int iconX, int iconY, int size) {
+		//? if <1.21.2 {
+		/*context.drawSprite(iconX, iconY, 0, size, size, net.minecraft.client.MinecraftClient.getInstance().getStatusEffectSpriteManager().getSprite(effect.getEffectType()));
+		*///?} else if <1.21.5 {
+		/*context.drawSpriteStretched(net.minecraft.client.render.RenderLayer::getGuiTextured, net.minecraft.client.MinecraftClient.getInstance().getStatusEffectSpriteManager().getSprite(effect.getEffectType()), iconX, iconY, size, size);
+		*///?} else if <26.1 {
+		context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, InGameHud.getEffectTexture(effect.getEffectType()), iconX, iconY, size, size);
+		//?} else if <26.2 {
+		/*context.blitSprite(RenderPipelines.GUI_TEXTURED, Gui.getMobEffectSprite(effect.getEffect()), iconX, iconY, size, size);
+		*///?} else {
+		/*context.blitSprite(RenderPipelines.GUI_TEXTURED, Hud.getMobEffectSprite(effect.getEffect()), iconX, iconY, size, size);
+		*///?}
 	}
 
 	/** " II", " III"... after an effect's name (nothing for level 1). */
@@ -118,6 +172,10 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 		int pad = net.veloclient.velo.client.hud.HudLook.hasBackground() ? 16 : 0;
 		boolean compact = style.equals("Compact");
 		MinecraftClient client = MinecraftClient.getInstance();
+		if (style.equals("Ring")) {
+			int count = client.player != null ? client.player.getStatusEffects().size() : 0;
+			return Math.max(1, count) * (CELL + 4) - 4;
+		}
 		if (client.player == null || client.player.getStatusEffects().isEmpty()) {
 			return (compact ? 60 : 110) + pad;
 		}
@@ -143,6 +201,9 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 	public int height() {
 		MinecraftClient client = MinecraftClient.getInstance();
 		int count = client.player != null ? client.player.getStatusEffects().size() : 0;
+		if (style.equals("Ring")) {
+			return CELL + 11;
+		}
 		int row = style.equals("Compact") ? 20 : ROW_HEIGHT + 2;
 		return Math.max(1, count) * row + (net.veloclient.velo.client.hud.HudLook.hasBackground() ? 10 : 0);
 	}

@@ -276,6 +276,19 @@ public final class HudCards {
 	}
 
 	/** The member of {@code leader}'s card under a point (element coordinates, unscaled), or null. */
+	/** {x, y, width, height} of one member inside the card's unscaled box. */
+	public static int[] memberBox(HudModule leader, HudModule member) {
+		boolean column = leader.position().cardColumn();
+		int at = 0;
+		for (HudModule m : members(leader)) {
+			if (m == member) {
+				return column ? new int[] {0, at, width(leader), tall(m)} : new int[] {at, (height(leader) - tall(m)) / 2, wide(m), tall(m)};
+			}
+			at += (column ? tall(m) : wide(m)) + GAP;
+		}
+		return null;
+	}
+
 	public static HudModule memberAt(HudModule leader, double localX, double localY) {
 		boolean column = leader.position().cardColumn();
 		int at = 0;

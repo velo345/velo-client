@@ -563,6 +563,9 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new FrameTimeGraphModule());
 		ModuleRegistry.register(new MemoryMonitorModule());
 		ModuleRegistry.register(new GpuUtilizationModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.CpuUtilizationModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.NetworkTrafficModule(true));
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.NetworkTrafficModule(false));
 		ModuleRegistry.register(new ParticleLimiterModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.AntiFarmLagModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.performance.TntOptimizerModule());

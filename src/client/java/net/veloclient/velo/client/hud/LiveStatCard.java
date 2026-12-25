@@ -31,6 +31,19 @@ public final class LiveStatCard {
 	 * @param alarm   from here on the graph and the card's edge turn red
 	 */
 	public void draw(DrawContext context, int x, int y, float value, float alarm, String unit, String first, String second) {
+		draw(context, x, y, value, 100f, alarm, unit, first, second);
+	}
+
+	/** The same for a value that is no percentage: {@code floor} is the lowest top of the graph, a higher peak raises it. */
+	public void drawScaled(DrawContext context, int x, int y, float value, float floor, String unit, String first, String second) {
+		float peak = value;
+		for (int i = 0; i < samples; i++) {
+			peak = Math.max(peak, history[Math.floorMod(head - i, SLOTS)]);
+		}
+		draw(context, x, y, value, Math.max(floor, peak * 1.15f), Float.MAX_VALUE, unit, first, second);
+	}
+
+	private void draw(DrawContext context, int x, int y, float value, float ceiling, float alarm, String unit, String first, String second) {
 		TextRenderer renderer = MinecraftClient.getInstance().textRenderer;
 		long now = System.currentTimeMillis();
 		float dt = Math.min(0.1f, (now - drawnAt) / 1000f);
@@ -65,7 +78,7 @@ public final class LiveStatCard {
 		LiveFpsCard.right(context, renderer, HudLook.label(first), x + WIDTH - 7, y + 6, 0xFFB9BCC6);
 		LiveFpsCard.right(context, renderer, HudLook.label(second), x + WIDTH - 7, y + 15, 0xFF8E919C);
 		float phase = Math.min(1f, (now - sampledAt) / (float) SLOT_MS);
-		LiveFpsCard.graph(context, x + 5, y + 27, WIDTH - 10, HEIGHT - 32, SLOTS, phase, 100f,
+		LiveFpsCard.graph(context, x + 5, y + 27, WIDTH - 10, HEIGHT - 32, SLOTS, phase, ceiling,
 				back -> back < samples ? history[Math.floorMod(head - back, SLOTS)] : -1, v -> v >= alarm);
 		context.getMatrices().popMatrix();
 	}

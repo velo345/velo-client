@@ -250,6 +250,38 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 		MenuKit.text(context, this.textRenderer, hint, cx + 7, cy + 4, MenuKit.onAccent());
 	}
 
+	/** The member of a group a right-drag would pull out. */
+	private void outlineMember(DrawContext context, HudModule leader, int mouseX, int mouseY, int x, int y) {
+		float scale = leader.position().scale();
+		HudModule member = HudCards.memberAt(leader, (mouseX - x) / scale, (mouseY - y) / scale);
+		int[] box = member == null ? null : HudCards.memberBox(leader, member);
+		if (box != null) {
+			VeloDraw.strokeRounded(context, x + Math.round(box[0] * scale), y + Math.round(box[1] * scale),
+					Math.round(box[2] * scale), Math.round(box[3] * scale), 4, 0xC0FFFFFF);
+		}
+	}
+
+	/** Mouse wheel over an element or a group: one size step. */
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+		for (HudModule hud : enabledHudModules()) {
+			int w = scaledWidth(hud);
+			int h = scaledHeight(hud);
+			if (vertical != 0 && isInside((int) mouseX, (int) mouseY, hud.position().resolveX(this.width, w), hud.position().resolveY(this.height, h), w, h)) {
+				float step = 1f / Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
+				hud.position().setScale(hud.position().scale() + (vertical > 0 ? step : -step));
+				HudCards.sync(hud);
+				return true;
+			}
+		}
+		return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
+	}
+
+	/** Right button went down on a group member: released without a move it is set down beside the group. */
+	private HudModule pulled;
+	private int pulledX;
+	private int pulledY;
+
 	private final List<net.veloclient.velo.client.gui.widget.VeloUi.Hit> toolbarHits = new ArrayList<>();
 	private final java.util.Map<HudModule, Float> hoverAnim = new java.util.HashMap<>();
 
@@ -298,6 +330,9 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 
 			boolean active = hud == dragging || hud == resizing;
 			boolean hovered = active || isInside(mouseX, mouseY, x, y, w, h);
+			if (!active && hovered && HudCards.isCard(hud) && dragging == null) {
+				outlineMember(context, hud, mouseX, mouseY, x, y);
+			}
 			float t = VeloAnim.step(hoverAnim.getOrDefault(hud, 0f), hovered ? 1f : 0f, dt * 1.6f);
 			hoverAnim.put(hud, t);
 			// A quiet outline at rest; the accent and a faint fill on the one you're on.
@@ -334,7 +369,7 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 		}
 		// Name and size of the one you're on, in a chip above it (below it at the very top).
 		if (labelled != null && target == null) {
-			Text name = MenuKit.uiBold(HudCards.isCard(labelled) ? "Card - right-click takes one out" : labelled.displayName());
+			Text name = MenuKit.uiBold(HudCards.isCard(labelled) ? "Group - drag moves all, corner or wheel sizes all, right-drag pulls one out" : labelled.displayName());
 			Text size = MenuKit.mono(Math.round(labelled.position().scale() * 100) + "%");
 			int cw = this.textRenderer.getWidth(name) + this.textRenderer.getWidth(size) + 22;
 			int cx = Math.max(2, Math.min(screenWidth - cw - 2, labelBox[0] - 3));
@@ -471,8 +506,20 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 				float scale = hud.position().scale();
 				HudModule member = HudCards.memberAt(hud, (mouseX - x) / scale, (mouseY - y) / scale);
 				if (member != null) {
-					int newY = y + h + 6 < this.height - h ? y + h + 6 : y - h - 6;
-					HudCards.leave(member, this.width > w ? x / (float) (this.width - w) : 0f, Math.max(0, newY) / (float) Math.max(1, this.height - h));
+					// out of the group and straight onto the mouse, from exactly where it sat
+					int[] box = HudCards.memberBox(hud, member);
+					int left = x + Math.round(box[0] * scale);
+					int top = y + Math.round(box[1] * scale);
+					int mw = Math.round(box[2] * scale);
+					int mh = Math.round(box[3] * scale);
+					HudCards.leave(member, this.width > mw ? left / (float) (this.width - mw) : 0f,
+							this.height > mh ? top / (float) (this.height - mh) : 0f);
+					dragging = member;
+					pulled = member;
+					pulledX = mouseX;
+					pulledY = mouseY;
+					dragOffsetX = mouseX - left;
+					dragOffsetY = mouseY - top;
 				}
 				return true;
 			}
@@ -542,11 +589,19 @@ public final class HudEditScreen extends Screen implements net.veloclient.velo.c
 		if (dragging != null) {
 			// no snapping on release: it stays exactly where it was dropped (the 1% grid made it jump)
 			HudModule target = dropTarget((int) click.x(), (int) click.y());
-			if (target != null) {
+			if (pulled == dragging && Math.abs(click.x() - pulledX) < 4 && Math.abs(click.y() - pulledY) < 4) {
+				// a plain right-click: set it down below (or above) instead of letting it fall back into the group
+				int h = scaledHeight(dragging);
+				int top = dragging.position().resolveY(this.height, h);
+				int below = top + h * 2 + 6 < this.height ? top + h + 8 : top - h - 8;
+				dragging.position().set(dragging.position().resolveX(this.width, scaledWidth(dragging)) / (float) Math.max(1, this.width - scaledWidth(dragging)),
+						Math.max(0, below) / (float) Math.max(1, this.height - h));
+			} else if (target != null) {
 				boolean[] side = dropSide(target, (int) click.x(), (int) click.y());
 				HudCards.join(target, dragging, side[0], side[1]);
 			}
 			dragging = null;
+			pulled = null;
 			return true;
 		}
 		if (resizing != null) {

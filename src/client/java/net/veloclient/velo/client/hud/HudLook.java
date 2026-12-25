@@ -20,11 +20,11 @@ public final class HudLook {
 
 	private static final int PAD_X = 6;
 	private static final int PAD_Y = 4;
-	private static final int GLASS = 0xA00C0C10;
+	private static final int GLASS = 0x5A0C0C10;
 	private static final int SOLID = 0xF0141418;
 
 	/** The Velo plate: flat ink, no edge. The slanted accent only separates the members of a card. */
-	private static final int PLATE = 0xEA0E0F14;
+	private static final int PLATE = 0x8C0E0F14;
 	private static final int HAIRLINE = 0x18FFFFFF;
 
 	/** Members of a card draw no plate of their own: the card already has one. */

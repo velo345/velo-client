@@ -88,7 +88,10 @@ public final class ModulePreview {
 			return;
 		}
 		float scale = Math.min(1.5f, Math.min((w - 24) / (float) ew, (h - 24) / (float) eh));
-		scale = Math.max(0.4f, scale);
+		// whole screen pixels per GUI pixel (crisp letters), counted in the finer scale a dense Velo window draws at
+		int gui = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
+		int drawn = DenseGui.active() ? DenseGui.effectiveScale() : gui;
+		scale = Math.max(1, (int) Math.floor(drawn * scale)) / (float) drawn;
 		float ox = x + (w - ew * scale) / 2f;
 		float oy = y + (h - eh * scale) / 2f;
 		context.enableScissor(x, y, x + w, y + h);
@@ -97,7 +100,7 @@ public final class ModulePreview {
 			net.veloclient.velo.client.modules.qol.SmallCapsModule.setHudRenderActive(true);
 		}
 		net.veloclient.velo.client.gui.VeloFonts.beginHud();
-		float previous = net.veloclient.velo.client.gui.VeloFonts.setHudPoseScale(scale);
+		float previous = net.veloclient.velo.client.gui.VeloFonts.setHudPoseScale(scale * drawn / gui);
 		context.getMatrices().pushMatrix();
 		try {
 			context.getMatrices().translate(ox, oy);

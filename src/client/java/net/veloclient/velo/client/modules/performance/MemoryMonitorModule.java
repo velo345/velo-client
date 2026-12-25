@@ -30,8 +30,8 @@ public final class MemoryMonitorModule extends AbstractModule implements HudModu
 	private long lastAllocatedBytes = -1;
 	private long lastCollectionCount = -1;
 	private long allocationRateBytesPerSec;
-	private static final List<String> STYLES = List.of("Classic", "Live Graph");
-	private String style = "Classic";
+	private static final List<String> STYLES = List.of("Text", "Detailed", "Live Graph");
+	private String style = "Text";
 	private final net.veloclient.velo.client.hud.LiveStatCard card = new net.veloclient.velo.client.hud.LiveStatCard();
 
 	public MemoryMonitorModule() {
@@ -59,6 +59,11 @@ public final class MemoryMonitorModule extends AbstractModule implements HudModu
 			card.draw(context, x, y, used * 100f / max, 90f, "% RAM",
 					String.format(Locale.ROOT, "%.1f / %.1f GB", used / 1073741824.0, max / 1073741824.0),
 					toMb(allocationRateBytesPerSec) + " MB/s");
+			return;
+		}
+
+		if (style.equals("Text")) {
+			net.veloclient.velo.client.hud.HudLook.draw(context, "RAM: " + used * 100 / max + "%", x, y, 0xFFFFFFFF);
 			return;
 		}
 
@@ -100,12 +105,18 @@ public final class MemoryMonitorModule extends AbstractModule implements HudModu
 
 	@Override
 	public int width() {
-		return live() ? net.veloclient.velo.client.hud.LiveStatCard.WIDTH : 150;
+		if (live()) {
+			return net.veloclient.velo.client.hud.LiveStatCard.WIDTH;
+		}
+		return style.equals("Text") ? net.veloclient.velo.client.hud.HudLook.measure("RAM: 000%") : 150;
 	}
 
 	@Override
 	public int height() {
-		return live() ? net.veloclient.velo.client.hud.LiveStatCard.HEIGHT : 2 * (MinecraftClient.getInstance().textRenderer.fontHeight + 1);
+		if (live()) {
+			return net.veloclient.velo.client.hud.LiveStatCard.HEIGHT;
+		}
+		return (style.equals("Text") ? 1 : 2) * (MinecraftClient.getInstance().textRenderer.fontHeight + 1);
 	}
 
 	@Override
@@ -120,6 +131,6 @@ public final class MemoryMonitorModule extends AbstractModule implements HudModu
 	@Override
 	public List<net.veloclient.velo.module.ConfigField> configFields() {
 		return List.of(new net.veloclient.velo.module.ConfigField.ChoiceField("Style", STYLES, () -> style,
-				v -> style = STYLES.contains(v) ? v : "Classic"));
+				v -> style = STYLES.contains(v) ? v : "Text"));
 	}
 }
