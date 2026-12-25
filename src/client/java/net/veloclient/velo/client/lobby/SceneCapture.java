@@ -72,7 +72,7 @@ public final class SceneCapture {
 			}
 			if (spot != null) {
 				rate();
-			} else if (ticks % CHECK_EVERY == 0) {
+			} else if (ticks % CHECK_EVERY == 0 && Lobby.style() != 0) {
 				begin(client.player);
 			}
 		} catch (RuntimeException | LinkageError e) {
