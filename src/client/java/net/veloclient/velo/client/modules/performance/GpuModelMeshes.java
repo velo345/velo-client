@@ -313,6 +313,9 @@ public final class GpuModelMeshes {
 	// Vanilla's model writer for this submit (ModelFeatureRenderer.prepareModel) is skipped when this returns true.
 	@SuppressWarnings({"unchecked", "rawtypes"})
 	public static boolean record(net.minecraft.client.renderer.feature.ModelFeatureRenderer.Submit<?> submit) {
+		if (net.veloclient.velo.devbuild.rewind.StudioActors.posed(submit.state())) {
+			return false; // Rewind Studio bends and moves the parts of this one
+		}
 		if (!active() || submit.sheetedDecalPose() != null || offscreen() || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
 			return reject(0);
 		}
@@ -1613,6 +1616,9 @@ public final class GpuModelMeshes {
 	// Vanilla's model writer for this submit (ModelFeatureRenderer.prepareModel) is skipped when this returns true.
 	@SuppressWarnings({"unchecked", "rawtypes"})
 	public static boolean record(net.minecraft.client.renderer.feature.ModelFeatureRenderer.Submit<?> submit) {
+		if (net.veloclient.velo.devbuild.rewind.StudioActors.posed(submit.state())) {
+			return false; // Rewind Studio bends and moves the parts of this one
+		}
 		if (!active() || submit.sheetedDecalPose() != null || recording == null || prepDepth != 1 || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
 			return reject(0);
 		}
@@ -2945,6 +2951,9 @@ public final class GpuModelMeshes {
 	// Vanilla's model writer for this submit (ModelFeatureRenderer.prepareModel) is skipped when this returns true.
 	@SuppressWarnings({"unchecked", "rawtypes"})
 	public static boolean record(net.minecraft.client.renderer.feature.ModelFeatureRenderer.Submit<?> submit) {
+		if (net.veloclient.velo.devbuild.rewind.StudioActors.posed(submit.state())) {
+			return false; // Rewind Studio bends and moves the parts of this one
+		}
 		if (!active() || submit.sheetedDecalPose() != null || recording == null || prepDepth != 1 || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
 			return reject(0);
 		}
@@ -4190,6 +4199,9 @@ public final class GpuModelMeshes {
 	// true. Vanilla has posed the model (setAngles) already.
 	public static boolean record(net.minecraft.client.render.command.OrderedRenderCommandQueueImpl.ModelCommand<?> command,
 			net.minecraft.client.render.RenderLayer layer) {
+		if (net.veloclient.velo.devbuild.rewind.StudioActors.posed(command.state())) {
+			return false; // Rewind Studio bends and moves the parts of this one
+		}
 		// a block being mined: vanilla draws its crack over the model in the same walk - keep the model there too (no
 		// GPU base under a CPU-placed crack)
 		if (!active() || command.crumblingOverlay() != null || offscreen() || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
@@ -5413,6 +5425,9 @@ public final class GpuModelMeshes {
 	// true. Vanilla has posed the model (setupAnim) already.
 	public static boolean record(net.minecraft.client.renderer.SubmitNodeStorage.ModelSubmit<?> command,
 			net.minecraft.client.renderer.rendertype.RenderType layer) {
+		if (net.veloclient.velo.devbuild.rewind.StudioActors.posed(command.state())) {
+			return false; // Rewind Studio bends and moves the parts of this one
+		}
 		// a block being mined: vanilla draws its crack over the model in the same walk - keep the model there too (no
 		// GPU base under a CPU-placed crack)
 		if (!active() || command.crumblingOverlay() != null || offscreen() || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {

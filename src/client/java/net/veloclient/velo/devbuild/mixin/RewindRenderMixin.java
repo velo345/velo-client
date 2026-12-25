@@ -15,6 +15,8 @@ public abstract class RewindRenderMixin {
 			org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
 		if (!net.veloclient.velo.devbuild.rewind.RewindApply.renderEntity(entity)) {
 			cir.setReturnValue(false);
+		} else if (net.veloclient.velo.devbuild.rewind.StudioScene.shows(entity)) {
+			cir.setReturnValue(true);
 		}
 	}
 }
@@ -33,6 +35,8 @@ public abstract class RewindRenderMixin {
 			org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
 		if (!net.veloclient.velo.devbuild.rewind.RewindApply.renderEntity(entity)) {
 			cir.setReturnValue(false);
+		} else if (net.veloclient.velo.devbuild.rewind.StudioScene.shows(entity)) {
+			cir.setReturnValue(true);
 		}
 	}
 }

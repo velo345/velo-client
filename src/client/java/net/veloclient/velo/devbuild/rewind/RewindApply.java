@@ -45,6 +45,7 @@ public final class RewindApply {
 	// ---- asked by RewindCameraMixin every frame ----
 
 	public static double[] camera(float partial) {
+		StudioScene.before();
 		RewindPlayer p = RewindPlayer.current();
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (p != null && mc.player != null && Studio.project != null) {
@@ -346,7 +347,7 @@ public final class RewindApply {
 	// Hidden entities: drawn (outlined red) while editing, left out of the exported video. Name holograms of players
 	// whose names are hidden: never drawn.
 	public static boolean renderEntity(Entity e) {
-		if (StudioCamera.hides(e)) {
+		if (StudioCamera.hides(e) || StudioScene.hides(e)) {
 			return false;
 		}
 		if (!RewindPlayer.active()) {
@@ -531,6 +532,11 @@ public final class RewindApply {
 		}
 	}
 
+	// The skin behind a player's name or a picture, once it is there.
+	static Object skin(String source) {
+		return SKINS.computeIfAbsent(source, RewindApply::load);
+	}
+
 	// Status of a skin source for the panel: null = ready, else a short text.
 	static String skinStatus(String source) {
 		Object s = SKINS.get(source);
@@ -684,6 +690,7 @@ public final class RewindApply {
 	// ---- asked by RewindCameraMixin every frame ----
 
 	public static double[] camera(float partial) {
+		StudioScene.before();
 		RewindPlayer p = RewindPlayer.current();
 		Minecraft mc = Minecraft.getInstance();
 		if (p != null && mc.player != null && Studio.project != null) {
@@ -985,7 +992,7 @@ public final class RewindApply {
 	// Hidden entities: drawn (outlined red) while editing, left out of the exported video. Name holograms of players
 	// whose names are hidden: never drawn.
 	public static boolean renderEntity(Entity e) {
-		if (StudioCamera.hides(e)) {
+		if (StudioCamera.hides(e) || StudioScene.hides(e)) {
 			return false;
 		}
 		if (!RewindPlayer.active()) {
@@ -1180,6 +1187,11 @@ public final class RewindApply {
 				return;
 			}
 		}
+	}
+
+	// The skin behind a player's name or a picture, once it is there.
+	static Object skin(String source) {
+		return SKINS.computeIfAbsent(source, RewindApply::load);
 	}
 
 	// Status of a skin source for the panel: null = ready, else a short text.

@@ -255,6 +255,62 @@ final class StudioTest {
 				wait = 2;
 				yield "";
 			}
+			case "actor" -> { // type or player:name, right, up, away
+				var g = StudioScreen.gui();
+				boolean player = a[1].startsWith("player:");
+				g.library.actor(player ? "minecraft:player" : "minecraft:" + a[1], player ? a[1].substring(7) : null);
+				var who = g.picked();
+				double[] cam = StudioWorld.camera();
+				double yaw = Math.toRadians(cam[3]);
+				double right = Double.parseDouble(a[2]);
+				double far = Double.parseDouble(a[4]);
+				who.props.base.put("x", cam[0] - Math.cos(yaw) * right - Math.sin(yaw) * far);
+				who.props.base.put("y", cam[1] + Double.parseDouble(a[3]));
+				who.props.base.put("z", cam[2] - Math.sin(yaw) * right + Math.cos(yaw) * far);
+				who.props.base.put("yaw", cam[3] + 180);
+				yield who.name;
+			}
+			case "pose" -> { // the preset's name
+				String name = String.join(" ", java.util.Arrays.copyOfRange(a, 1, a.length));
+				var who = (net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) StudioScreen.gui().picked();
+				var parts = StudioScene.parts(who);
+				for (var p : net.veloclient.velo.devbuild.rewind.studio.Poses.presets(net.veloclient.velo.devbuild.rewind.studio.Poses.body(parts))) {
+					if (p.name().equalsIgnoreCase(name)) {
+						StudioScreen.gui().library.pose(who, p.values(), parts);
+						yield parts;
+					}
+				}
+				yield "no such pose for " + parts;
+			}
+			case "put" -> { // a value of the picked thing, "pose:" in front for a limb
+				var who = StudioScreen.gui().picked();
+				boolean limb = a[1].startsWith("pose:");
+				var to = limb ? ((net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) who).pose : who.props;
+				String id = limb ? a[1].substring(5) : a[1];
+				if (a.length > 3) {
+					to.key(id, Double.parseDouble(a[3]), Double.parseDouble(a[2]), "smooth");
+				} else {
+					to.base.put(id, Double.parseDouble(a[2]));
+				}
+				yield "";
+			}
+			case "joints" -> {
+				var who = (net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) StudioScreen.gui().picked();
+				var out = new StringBuilder();
+				for (Joint j : StudioScene.joints(who)) {
+					double[] m = j.middle();
+					double[] at = StudioWorld.project(m[0], m[1], m[2]);
+					out.append(j.part()).append(' ').append(at == null ? "-" : String.format(java.util.Locale.ROOT, "%.3f %.3f", at[0], at[1])).append(j.bends() ? " bends; " : "; ");
+				}
+				yield out;
+			}
+			case "presets" -> {
+				var out = new StringBuilder();
+				for (var p : net.veloclient.velo.devbuild.rewind.studio.Poses.presets(net.veloclient.velo.devbuild.rewind.studio.Poses.body(StudioScene.parts((net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) StudioScreen.gui().picked())))) {
+					out.append(p.name()).append(", ");
+				}
+				yield out;
+			}
 			case "quit" -> {
 				//? if <26.1 {
 				mc.scheduleStop();

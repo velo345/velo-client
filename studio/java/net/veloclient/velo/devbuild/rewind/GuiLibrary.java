@@ -1056,7 +1056,7 @@ final class GuiLibrary {
 	}
 
 	/** Sets a whole pose: as keyframes when the body is animated or Auto-key is on, else for the whole clip. */
-	private void pose(Scene.Actor a, Map<String, Double> values, Set<String> parts) {
+	void pose(Scene.Actor a, Map<String, Double> values, Set<String> parts) {
 		Map<String, Double> v = Poses.fit(values, parts);
 		double t = Studio.sceneTime();
 		boolean key = Target.auto || !a.pose.keys.isEmpty();
