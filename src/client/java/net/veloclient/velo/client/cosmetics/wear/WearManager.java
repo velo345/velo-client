@@ -148,7 +148,19 @@ public final class WearManager {
 		return item.map(WearManager::of);
 	}
 
+	// asked every frame for every worn item: one record per catalog entry, not one per call
+	private static final Map<String, Map.Entry<CosmeticsCatalog.Item, WearType>> BUILT = new java.util.concurrent.ConcurrentHashMap<>();
+
 	private static WearType of(CosmeticsCatalog.Item item) {
+		var built = BUILT.get(item.id());
+		if (built == null || built.getKey() != item) {
+			built = Map.entry(item, build(item));
+			BUILT.put(item.id(), built);
+		}
+		return built.getValue();
+	}
+
+	private static WearType build(CosmeticsCatalog.Item item) {
 		return new WearType(item.id().substring(ITEM_PREFIX.length()), item.name(), item.description(), item.slot(),
 				item.bone() == null ? "head" : item.bone(), item.mirrorBone(), item.price(), item.inStore(), item.accent(), item.collection(), item.files());
 	}
@@ -394,6 +406,11 @@ public final class WearManager {
 					Model built = new Model(mesh, mirrored, lod(mesh), lod(mirrored), lowLod(mesh), lowLod(mirrored));
 					synchronized (WearManager.class) {
 						MODELS.put(id, built);
+					}
+				} else {
+					// the files are still downloading: look again in half a second, not with a new thread every frame
+					synchronized (WearManager.class) {
+						FAILED.put(id, System.currentTimeMillis() - 29_500);
 					}
 				}
 			} catch (Exception e) {

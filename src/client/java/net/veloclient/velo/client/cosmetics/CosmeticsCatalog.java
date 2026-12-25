@@ -218,6 +218,11 @@ public final class CosmeticsCatalog {
 	/** Files known to be in the cache (content-addressed, so they never change). */
 	private static final java.util.Map<String, Path> HAVE = new java.util.concurrent.ConcurrentHashMap<>();
 
+	private record Missing(long checked, Path preview) {
+	}
+
+	private static final java.util.Map<String, Missing> MISSING = new java.util.concurrent.ConcurrentHashMap<>();
+
 	public static Path file(String sha256) {
 		Path file = file(sha256, false);
 		return isPreview(file) ? null : file;
@@ -232,6 +237,11 @@ public final class CosmeticsCatalog {
 		if (sha256 == null || !sha256.matches("[0-9a-f]{64}")) {
 			return null;
 		}
+		// missing files are asked for every frame as well: look at the disk twice a second, not every time
+		Missing last = MISSING.get(sha256);
+		if (last != null && System.currentTimeMillis() - last.checked() < 500) {
+			return allowPreview ? last.preview() : null;
+		}
 		Path path = cacheDir().resolve("files").resolve(sha256);
 		if (Files.exists(path)) {
 			HAVE.put(sha256, path);
@@ -242,8 +252,10 @@ public final class CosmeticsCatalog {
 		Long since = pending.get(sha256);
 		if (since != null && (since == 0L || System.currentTimeMillis() - since < RETRY_MILLIS) || VeloServerClient.serverBaseUrl() == null
 				|| previewAge >= 0 && previewAge < PREVIEW_MILLIS) {
+			MISSING.put(sha256, new Missing(System.currentTimeMillis(), previewAge >= 0 ? preview : null));
 			return allowPreview && previewAge >= 0 ? preview : null;
 		}
+		MISSING.put(sha256, new Missing(System.currentTimeMillis(), previewAge >= 0 ? preview : null));
 		pending.put(sha256, 0L);
 		IO.execute(() -> {
 			try {
@@ -270,6 +282,7 @@ public final class CosmeticsCatalog {
 					Files.deleteIfExists(preview);
 				}
 				pending.remove(sha256);
+				MISSING.remove(sha256);
 				version++;
 				// An owned server-only cape can be put in the library now.
 				net.veloclient.velo.client.store.StoreRestore.scheduleRestore();
@@ -287,11 +300,9 @@ public final class CosmeticsCatalog {
 	}
 
 	private static long previewAge(Path preview) {
-		try {
-			return System.currentTimeMillis() - Files.getLastModifiedTime(preview).toMillis();
-		} catch (java.io.IOException e) {
-			return -1;
-		}
+		// File.lastModified answers 0 for a missing file; Files.getLastModifiedTime throws (with a stack trace) every time
+		long modified = preview.toFile().lastModified();
+		return modified == 0 ? -1 : System.currentTimeMillis() - modified;
 	}
 
 	// ---- Parsing ----
