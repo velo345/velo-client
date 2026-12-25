@@ -606,30 +606,11 @@ public final class VeloDraw {
 	}
 
 	/**
-	 * A soft drop shadow around a rounded rectangle: {@code color} at the shape's edge fading to
-	 * nothing over {@code spread} units (three rings approximate a gaussian falloff). Drawn
-	 * before the shape itself; the inside is left untouched so translucent panels stay clean.
+	 * Draws nothing: the owner wants no soft shadows around any panel, popup or pill. Kept so the call sites stay
+	 * readable and one place decides.
 	 */
 	public static void shadow(DrawContext context, int x, int y, int width, int height, int radius, int spread,
 			int offsetY, int color) {
-		if (spread <= 0 || width <= 0 || height <= 0) {
-			return;
-		}
-		float fy = y + offsetY;
-		int segments = segmentsFor(radius + spread);
-		begin();
-		float[] insets = {0f, -spread * 0.3f, -spread * 0.62f, -spread};
-		float[] strength = {1f, 0.42f, 0.13f, 0f};
-		int n = 0;
-		for (int i = 0; i < 4; i++) {
-			n = ring(RINGS[i], x, fy, width, height, radius, true, insets[i], segments);
-		}
-		for (int i = 0; i < 3; i++) {
-			int a = scaleAlpha(color, strength[i]);
-			int b = scaleAlpha(color, strength[i + 1]);
-			strip(RINGS[i], RINGS[i + 1], n, fy, height, a, a, b, b);
-		}
-		submit(context);
 	}
 
 	/**
