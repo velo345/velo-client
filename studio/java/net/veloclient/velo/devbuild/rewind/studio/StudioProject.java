@@ -336,6 +336,9 @@ public final class StudioProject {
 		right.length = item.length - at;
 		right.props.shift(-at);
 		right.look.shift(-at);
+		if (right.cut != null) {
+			right.cut.values.shift(-at);
+		}
 		right.inAnim = new InOut();
 		item.outAnim = new InOut();
 		if (item.kind == Kind.REWIND) {
@@ -392,6 +395,9 @@ public final class StudioProject {
 			item.length -= by;
 			item.props.shift(-by);
 			item.look.shift(-by);
+			if (item.cut != null) {
+				item.cut.values.shift(-by);
+			}
 		} else {
 			double length = Math.max(0.05, to - item.start);
 			if (item.sourceLength > 0) {
@@ -419,6 +425,9 @@ public final class StudioProject {
 			item.clip.length -= by;
 			shiftTracks(item.clip, by);
 			item.look.shift(-time.seconds(by));
+			if (item.cut != null) {
+				item.cut.values.shift(-time.seconds(by));
+			}
 			item.props.shift(-time.seconds(by));
 		} else {
 			int length = (int) Math.round(at <= time.seconds() ? time.tick(at) : item.clip.length + (at - time.seconds()) * 20);
