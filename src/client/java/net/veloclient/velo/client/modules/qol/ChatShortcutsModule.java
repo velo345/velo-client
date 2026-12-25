@@ -17,12 +17,12 @@ public final class ChatShortcutsModule extends AbstractModule implements Configu
 	private static final List<String> ICONS = List.of("Compass", "Door", "Ender Pearl", "Ender Chest", "Paper", "Sword",
 			"Emerald", "Diamond", "Book", "Clock", "Chest", "Grass Block");
 	private static ChatShortcutsModule instance;
-	private final String[] commands = {"/spawn", "/home", "/tpa ", "/ec", "/msg ", ""};
+	private final String[] commands = {"", "", "", "", "", ""};
 	private final String[] icons = {"Compass", "Door", "Ender Pearl", "Ender Chest", "Paper", "Emerald"};
 
 	public ChatShortcutsModule() {
 		super("chat-shortcuts", "Chat Shortcuts",
-				"Icon buttons in chat that run your commands. A command ending in a space (or Shift-click) is only typed in.",
+				"Your own command buttons next to the chat tabs - add commands here. One ending in a space is only typed in.",
 				ModuleCategory.QOL, SafetyTag.ALWAYS_SAFE, true);
 		instance = this;
 	}

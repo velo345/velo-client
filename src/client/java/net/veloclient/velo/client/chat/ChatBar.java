@@ -15,12 +15,12 @@ import net.veloclient.velo.client.theme.ThemeManager;
 import net.veloclient.velo.client.util.Keys;
 
 /**
- * The row above the open chat box: chat tabs and the search button on the left, command shortcuts on the right. Holds
+ * The row above the open chat box: a compact group of chat tabs, search and command shortcuts, only as wide as its contents. Holds
  * which tab is picked (it stays picked when chat closes) and what is searched for (it doesn't).
  */
 public final class ChatBar {
 
-	private static final int HEIGHT = 16;
+	private static final int HEIGHT = 12;
 	private static final Pattern FORMATTING = Pattern.compile("§.");
 	private static final Pattern PRIVATE = Pattern.compile(
 			"^(from |to )\\S|whispers to you|^you whisper to |^\\[[^\\]]*(-> ?(me|you)|^\\[(me|you) ?->)[^\\]]*\\]|^\\[(me|you) ?->|^(msg|pm) (from|to) ");
@@ -159,7 +159,7 @@ public final class ChatBar {
 		} else if (input.startsWith("/")) {
 			return; // the command suggestions sit here
 		}
-		int y = screenHeight - 32;
+		int y = screenHeight - 28;
 		MinecraftClient client = MinecraftClient.getInstance();
 		int accent = ThemeManager.active().accentStart() | 0xFF000000;
 		int x = 2;
@@ -178,7 +178,7 @@ public final class ChatBar {
 				});
 			}
 			if (tabs.search()) {
-				chip(context, client, searching ? "Searching - type, Enter ends" : "Search", x, y, searching, mouseX, mouseY, accent, () -> {
+				x = chip(context, client, searching ? "Searching - type, Enter ends" : "Search", x, y, searching, mouseX, mouseY, accent, () -> {
 					searching = !searching;
 					query = "";
 					typed = "";
@@ -187,23 +187,27 @@ public final class ChatBar {
 			}
 		}
 		if (shortcuts != null && !searching) {
-			int right = screenWidth - 2;
-			for (int i = ChatShortcutsModule.SLOTS - 1; i >= 0; i--) {
+			x += 4;
+			for (int i = 0; i < ChatShortcutsModule.SLOTS; i++) {
 				String command = shortcuts.command(i);
 				if (command.isBlank()) {
 					continue;
 				}
-				right -= HEIGHT + 2;
-				boolean hovered = mouseX >= right && mouseX < right + HEIGHT && mouseY >= y && mouseY < y + HEIGHT;
-				VeloDraw.fillRounded(context, right, y, HEIGHT, HEIGHT, 4, hovered ? accent : 0x90101014);
-				context.drawItemWithoutEntity(new ItemStack(shortcuts.icon(i)), right, y);
+				boolean hovered = mouseX >= x && mouseX < x + HEIGHT && mouseY >= y && mouseY < y + HEIGHT;
+				VeloDraw.fillRounded(context, x, y, HEIGHT, HEIGHT, 3, hovered ? accent : 0x90101014);
+				context.getMatrices().pushMatrix();
+				context.getMatrices().translate((float) (x + 1), (float) (y + 1));
+				context.getMatrices().scale(0.625f, 0.625f);
+				context.drawItemWithoutEntity(new ItemStack(shortcuts.icon(i)), 0, 0);
+				context.getMatrices().popMatrix();
 				if (hovered) {
 					int w = client.textRenderer.getWidth(MenuKit.ui(command)) + 8;
-					int left = Math.min(right, screenWidth - w - 2);
+					int left = Math.min(x, screenWidth - w - 2);
 					VeloDraw.fillRounded(context, left, y - 15, w, 13, 4, 0xE0101014);
 					MenuKit.text(context, client.textRenderer, MenuKit.ui(command), left + 4, y - 12, 0xFFFFFFFF);
 				}
-				hits.add(new Hit(right, y, HEIGHT, () -> run(command)));
+				hits.add(new Hit(x, y, HEIGHT, () -> run(command)));
+				x += HEIGHT + 2;
 			}
 		}
 	}
@@ -211,12 +215,12 @@ public final class ChatBar {
 	private static int chip(DrawContext context, MinecraftClient client, String label, int x, int y, boolean active,
 			int mouseX, int mouseY, int accent, Runnable action) {
 		var text = MenuKit.ui(label);
-		int w = client.textRenderer.getWidth(text) + 12;
+		int w = client.textRenderer.getWidth(text) + 8;
 		boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + HEIGHT;
-		VeloDraw.fillRounded(context, x, y + 1, w, HEIGHT - 2, 5, active ? accent : hovered ? 0xC02A2A32 : 0x90101014);
-		MenuKit.text(context, client.textRenderer, text, x + 6, y + 5, active ? MenuKit.onAccent() : 0xFFE0E0E6);
+		VeloDraw.fillRounded(context, x, y, w, HEIGHT, 3, active ? accent : hovered ? 0xC02A2A32 : 0x90101014);
+		MenuKit.text(context, client.textRenderer, text, x + 4, y + 3, active ? MenuKit.onAccent() : 0xFFE0E0E6);
 		hits.add(new Hit(x, y, w, action));
-		return x + w + 2;
+		return x + w + 1;
 	}
 
 	/** Runs a shortcut, or only types it in when it still wants something (ends in a space) or Shift is held. */
