@@ -270,7 +270,7 @@ final class StudioGui {
 		String[] icons = {"cut", "cube", "person", "palette"};
 		String[] names = {"Edit", "Scene", "Animate", "Color"};
 		String[] tips = {"Cut clips, add texts, sound, transitions (1)", "Camera, builds, 3D texts, lights, players (2)", "Pose and animate every player and mob (3)",
-				"Colour, shading and filters (4)"};
+				"Color, shading and filters (4)"};
 		double tw = 74;
 		double tx = w / 2 - tw * 2;
 		c.round(tx - 2, 5, tw * 4 + 4, 22, 7, Ui.FIELD);
@@ -681,7 +681,7 @@ final class StudioGui {
 	void markerMenu(StudioProject.Marker m, double x, double y) {
 		List<Ui.Entry> l = new ArrayList<>();
 		l.add(Ui.Entry.of("flag", "Go to " + m.name, () -> Studio.seek(m.t)));
-		l.add(Ui.Entry.of("palette", "Colour", () -> ui.color(x, y, m.color, v -> {
+		l.add(Ui.Entry.of("palette", "Color", () -> ui.color(x, y, m.color, v -> {
 			m.color = v;
 			ui.changed = true;
 		})));
@@ -848,7 +848,7 @@ final class StudioGui {
 			}
 		}));
 		l.add(Ui.Entry.of("wand", "Look over the film", () -> dropAt(new LookPick("Look", Map.of()), at, false, 1)));
-		l.add(Ui.Entry.of("palette", "Coloured area", () -> dropAt(new ColorPick(), at, false, 1)));
+		l.add(Ui.Entry.of("palette", "Colored area", () -> dropAt(new ColorPick(), at, false, 1)));
 		l.add(Ui.Entry.of("flag", "Marker", () -> {
 			Studio.seek(at);
 			marker();
@@ -1014,8 +1014,6 @@ final class StudioGui {
 					part = null;
 				} else if (!selected.isEmpty() || cut != null) {
 					select(null);
-				} else {
-					leave.run();
 				}
 			} else if (timeline.key(k)) {
 				continue;

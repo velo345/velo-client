@@ -167,7 +167,7 @@ final class GuiInspector {
 			if (r.button("title", "Add a text", false, true)) {
 				gui.dropAt(TypeStyle.designs().get(0), Studio.time, false, 1);
 			}
-			if (r.button("palette", "Colour the whole film", false, true)) {
+			if (r.button("palette", "Color the whole film", false, true)) {
 				gui.go(StudioGui.COLOR);
 			}
 			if (r.button("photo", "Make a thumbnail", false, true)) {
@@ -261,7 +261,7 @@ final class GuiInspector {
 					case 0 -> body("clip " + i.kind, () -> {
 						time(i);
 						r.gap(4);
-						r.all(StudioGui.props(i), Items.params(i.kind), "Place", "Look", "Colour", "Speed");
+						r.all(StudioGui.props(i), Items.params(i.kind), "Place", "Look", "Color", "Speed");
 					});
 					case 1 -> body("moves", () -> moves(i));
 					default -> body("look", () -> look(StudioGui.look(i), i.look));
@@ -340,7 +340,7 @@ final class GuiInspector {
 	private void style(Target t, List<Param> params, TypeStyle s) {
 		r.choice("Constant movement", s.loop, TypeStyle.LOOPS, v -> s.loop = v);
 		r.gap(2);
-		r.all(t, params, "Text", "Colour", "Outline", "Glow");
+		r.all(t, params, "Text", "Color", "Outline", "Glow");
 	}
 
 	// ---- coming and going ----
@@ -505,7 +505,7 @@ final class GuiInspector {
 			StudioProject.Shot s = Studio.project.shot(Studio.time);
 			i = s == null ? null : s.mix() > 0.5 && s.b() != null ? s.b() : s.a();
 		}
-		header("palette", ui.accent, "Colour and filters", null);
+		header("palette", ui.accent, "Color and filters", null);
 		boolean picked = gui.item() != null && gui.item() == i;
 		int k = ui.segments("color where", List.of("Whole film", "This clip"), picked ? 1 : 0, x + 9, top, w - 18, 19);
 		top += 25;
@@ -614,7 +614,7 @@ final class GuiInspector {
 				r.all(StudioGui.thing(t, i), t.params(), "Place", "Light");
 				when(t);
 				r.gap(4);
-				r.note("Minecraft's light has 16 steps and no colour. The visible glow has the colour.");
+				r.note("Minecraft's light has 16 steps and no color. The visible glow has the color.");
 			});
 		}
 	}

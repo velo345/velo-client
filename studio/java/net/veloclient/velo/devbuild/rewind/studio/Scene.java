@@ -138,7 +138,7 @@ public final class Scene {
 	static {
 		List<Param> l = new ArrayList<>(place(true,
 				Param.num("depth", "Depth", "3D", 0, 2, 0.01, 0.22, "%"),
-				Param.color("side_color", "Side colour", "3D", 0x4A5A78),
+				Param.color("side_color", "Side color", "3D", 0x4A5A78),
 				Param.toggle("face_camera", "Always face the camera", "3D", false),
 				Param.toggle("cast", "Cast shadows", "Light", true),
 				Param.num("light", "Lights the area", "Light", 0, 15, 1, 0, ""),
@@ -155,7 +155,7 @@ public final class Scene {
 	public static final List<Param> LIGHT = place(false,
 			Param.num("light", "Brightness", "Light", 0, 15, 1, 15, ""),
 			Param.pct("halo", "Visible glow", "Light", 0),
-			Param.color("color", "Glow colour", "Light", 0xFFD9A0),
+			Param.color("color", "Glow color", "Light", 0xFFD9A0),
 			Param.num("size", "Glow size", "Light", 0.1, 16, 0.1, 2, ""));
 
 	public List<Thing> things() {

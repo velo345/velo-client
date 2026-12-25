@@ -209,7 +209,7 @@ final class GuiLibrary {
 			StudioGui.pickFiles(l -> l.forEach(this::remember));
 		}
 		if (!sound) {
-			int k = ui.segments("lib kind", List.of("All", "Replays", "Videos", "Images"), kind, x + 8, top, w - 16, 18);
+			int k = ui.segments("lib kind", List.of("All", "Rewinds", "Videos", "Images"), kind, x + 8, top, w - 16, 18);
 			if (k >= 0) {
 				kind = k;
 			}

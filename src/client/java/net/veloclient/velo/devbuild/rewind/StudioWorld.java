@@ -263,8 +263,8 @@ final class StudioWorld {
 	}
 
 	static void open(java.nio.file.Path f) {
-		java.io.File file = f.toFile();
-		net.minecraft.util.Util.getOperatingSystem().open(file);
+		net.veloclient.velo.client.gui.FileManagerOpener.open(f.toFile(), status -> {
+		});
 	}
 
 	private static volatile boolean picking;
@@ -275,6 +275,11 @@ final class StudioWorld {
 			return;
 		}
 		picking = true;
+		window(title, many, to);
+	}
+
+	//? if <26.3 {
+	private static void window(String title, boolean many, java.util.function.Consumer<List<java.nio.file.Path>> to) {
 		Thread t = new Thread(() -> {
 			try {
 				String s = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(title, "", null, null, many);
@@ -286,14 +291,49 @@ final class StudioWorld {
 					run(() -> to.accept(l));
 				}
 			} catch (Throwable e) {
-				Studio.LOG.warn("Rewind Studio: no file window", e);
-				Studio.say("Couldn't open a file window - drag the file into the game instead");
+				noWindow(e);
 			} finally {
 				picking = false;
 			}
 		}, "Velo Studio file window");
 		t.setDaemon(true);
 		t.start();
+	}
+	//?} else {
+	/*private static org.lwjgl.sdl.SDL_DialogFileCallback answer;
+
+	private static void window(String title, boolean many, java.util.function.Consumer<List<java.nio.file.Path>> to) {
+		try {
+			if (answer != null) {
+				answer.free();
+			}
+			answer = org.lwjgl.sdl.SDL_DialogFileCallback.create((data, files, filter) -> {
+				List<java.nio.file.Path> l = new ArrayList<>();
+				for (long at = files; files != 0; at += org.lwjgl.system.Pointer.POINTER_SIZE) {
+					long f = org.lwjgl.system.MemoryUtil.memGetAddress(at);
+					if (f == 0) {
+						break;
+					}
+					l.add(java.nio.file.Path.of(org.lwjgl.system.MemoryUtil.memUTF8(f)));
+				}
+				picking = false;
+				if (files == 0) {
+					noWindow(null);
+				} else if (!l.isEmpty()) {
+					run(() -> to.accept(l));
+				}
+			});
+			org.lwjgl.sdl.SDLDialog.SDL_ShowOpenFileDialog(answer, 0L, net.minecraft.client.Minecraft.getInstance().getWindow().handle(), null, (CharSequence) null, many);
+		} catch (Throwable e) {
+			picking = false;
+			noWindow(e);
+		}
+	}
+	*///?}
+
+	private static void noWindow(Throwable e) {
+		Studio.LOG.warn("Rewind Studio: no file window", e);
+		run(() -> Studio.say("Couldn't open a file window - drag the file into the game instead"));
 	}
 
 	static void run(Runnable r) {

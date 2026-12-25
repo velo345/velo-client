@@ -493,7 +493,7 @@ public final class RewindRecorder {
 			testTicks = 1000;
 		}
 		if (testTicks == 1050) {
-			mc.setScreen(new RewindLibraryScreen(null));
+			StudioScreen.show(null);
 		}
 		if (testTicks == 1100) {
 			shot(mc, "rewind-library.png");
@@ -1349,7 +1349,7 @@ public final class RewindRecorder {
 			testTicks = 1000;
 		}
 		if (testTicks == 1050) {
-			mc.setScreen(new RewindLibraryScreen(null));
+			StudioScreen.show(null);
 		}
 		if (testTicks == 1100) {
 			shot(mc, "rewind-library.png");

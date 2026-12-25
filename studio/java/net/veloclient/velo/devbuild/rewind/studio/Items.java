@@ -22,14 +22,14 @@ public final class Items {
 			Param.pct("opacity", "Opacity", "Look", 1),
 			Param.choice("blend", "Blend", "Look", 0, BLENDS),
 			Param.num("bright", "Brightness", "Look", 0, 3, 0.01, 1, "%"),
-			Param.num("sat", "Colour", "Look", 0, 3, 0.01, 1, "%"),
+			Param.num("sat", "Color", "Look", 0, 3, 0.01, 1, "%"),
 			Param.pct("radius", "Round corners", "Shape", 0),
 			Param.pct("crop_l", "Crop left", "Shape", 0),
 			Param.pct("crop_t", "Crop top", "Shape", 0),
 			Param.pct("crop_r", "Crop right", "Shape", 0),
 			Param.pct("crop_b", "Crop bottom", "Shape", 0),
 			Param.pct("key", "Green screen", "Green screen", 0),
-			Param.color("key_color", "Screen colour", "Green screen", 0x00FF00));
+			Param.color("key_color", "Screen color", "Green screen", 0x00FF00));
 
 	public static final List<Param> SOUND = List.of(
 			Param.num("volume", "Volume", "Sound", 0, 3, 0.01, 1, "%"),
@@ -47,9 +47,9 @@ public final class Items {
 			Param.toggle("duck", "Lower others while it plays", "Mix", false));
 
 	private static final Param SPEED = Param.num("speed", "Speed", "Speed", 0.1, 8, 0.05, 1, "x");
-	private static final Param COLOR = Param.color("color", "Colour", "Colour", 0x101218);
-	private static final Param COLOR2 = Param.color("color2", "Second colour", "Colour", 0x101218);
-	private static final Param COLOR_ANGLE = Param.angle("color_angle", "Direction", "Colour", 90);
+	private static final Param COLOR = Param.color("color", "Color", "Color", 0x101218);
+	private static final Param COLOR2 = Param.color("color2", "Second color", "Color", 0x101218);
+	private static final Param COLOR_ANGLE = Param.angle("color_angle", "Direction", "Color", 90);
 
 	private static final Map<StudioProject.Kind, List<Param>> BY_KIND = new java.util.EnumMap<>(StudioProject.Kind.class);
 

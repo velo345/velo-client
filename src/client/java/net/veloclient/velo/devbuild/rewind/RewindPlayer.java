@@ -487,7 +487,7 @@ final class RewindPlayer {
 	static void exit() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		close();
-		mc.disconnect(new RewindLibraryScreen(new TitleScreen()), false);
+		mc.disconnect(new StudioScreen(), false);
 	}
 
 	// ---- self test: -Dvelo.rewindPlayTest=<file>: open it from the title screen, watch, jump around, screenshot, quit ----
@@ -1498,7 +1498,7 @@ final class RewindPlayer {
 	static void exit() {
 		Minecraft mc = Minecraft.getInstance();
 		close();
-		mc.disconnect(new RewindLibraryScreen(new TitleScreen()), false);
+		mc.disconnect(new StudioScreen(), false);
 	}
 
 	// ---- self test: -Dvelo.rewindPlayTest=<file>: open it from the title screen, watch, jump around, screenshot, quit ----

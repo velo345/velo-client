@@ -312,7 +312,7 @@ public final class AccountSwitcher {
 
 	private static void openRewind() {
 		MinecraftClient mc = MinecraftClient.getInstance();
-		mc.setScreen(new net.veloclient.velo.devbuild.rewind.RewindLibraryScreen(mc.currentScreen));
+		net.veloclient.velo.devbuild.rewind.StudioScreen.show(mc.currentScreen);
 	}
 
 	/** The saved accounts other than the one playing, as {uuid, name}. */
@@ -879,7 +879,7 @@ public final class AccountSwitcher {
 
 	private static void openRewind() {
 		Minecraft mc = Minecraft.getInstance();
-		mc.setScreen(new net.veloclient.velo.devbuild.rewind.RewindLibraryScreen(net.veloclient.velo.devbuild.rewind.RewindCompat.screen(mc)));
+		net.veloclient.velo.devbuild.rewind.StudioScreen.show(net.veloclient.velo.devbuild.rewind.RewindCompat.screen(mc));
 	}
 
 	/^* The saved accounts other than the one playing, as {uuid, name}. *^/

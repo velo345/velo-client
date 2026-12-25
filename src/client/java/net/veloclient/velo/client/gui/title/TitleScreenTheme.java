@@ -101,7 +101,7 @@ public final class TitleScreenTheme {
 
 	/** Flashback's "Open Replays" / Replay Mod's "Replay Viewer" title-screen buttons - real verified labels, same source as {@link #RECORDING_SIDE_ICONS}. */
 	public static final List<ExtraIcon> TITLE_SIDE_ICONS = List.of(
-			new ExtraIcon("replay_editor", List.of("open replays", "replay viewer")));
+			new ExtraIcon("replay_editor", List.of("open replays", "replay viewer", "rewind studio")));
 
 	/**
 	 * Fallback for {@link #TITLE_SIDE_ICONS}, matched against the widget's

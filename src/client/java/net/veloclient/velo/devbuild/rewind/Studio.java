@@ -1227,7 +1227,7 @@ public final class Studio {
 	static Item addColor(double t, boolean onMain) {
 		Item i = new Item();
 		i.kind = Kind.COLOR;
-		i.name = "Colour";
+		i.name = "Color";
 		i.length = 3;
 		if (onMain) {
 			project.insertMain(i, t);

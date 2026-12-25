@@ -159,7 +159,7 @@ final class Ui {
 	}
 
 	boolean in(double x, double y, double w, double h) {
-		return mx >= x && my >= y && mx < x + w && my < y + h && c.clipped(mx, my) && !covered();
+		return mx >= x && my >= y && mx < x + w && my < y + h && !c.clipped(mx, my) && !covered();
 	}
 
 	/** Under the mouse, and nothing else is being dragged. */

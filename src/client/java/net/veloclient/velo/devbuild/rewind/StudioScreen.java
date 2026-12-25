@@ -118,6 +118,7 @@ public final class StudioScreen extends Screen {
 	/** The studio is what the player is in: other screens the replayed world wants to show stay away. */
 	private static boolean staying;
 	private static Screen parent;
+	private static boolean leaving;
 
 	public StudioScreen() {
 		super(Text.literal("Rewind Studio"));
@@ -140,7 +141,7 @@ public final class StudioScreen extends Screen {
 		if (gui == null) {
 			paint = new Paint();
 			gui = new StudioGui(paint, new Hands());
-			gui.leave = StudioScreen::leave;
+			gui.leave = () -> leaving = true;
 		}
 		return gui;
 	}
@@ -228,6 +229,62 @@ public final class StudioScreen extends Screen {
 			context.getMatrices().popMatrix();
 			paint.g = null;
 		}
+		if (leaving) {
+			leaving = false;
+			leave();
+			return;
+		}
+		poster(g);
+	}
+
+	private static Path pictured;
+	private static double calm;
+
+	/** A recording without a picture of its own gets one from the preview, once nothing lies over it. */
+	private static void poster(StudioGui g) {
+		var i = Studio.project == null || Studio.view == null ? null : Studio.project.main().stream()
+				.filter(m -> Studio.time >= m.start && Studio.time < m.end()).findFirst().orElse(null);
+		Path f = i == null || i.kind != net.veloclient.velo.devbuild.rewind.studio.StudioProject.Kind.REWIND ? null : Studio.media(i.media);
+		if (f == null || f.equals(pictured) || g.space != StudioGui.EDIT || g.selected != null || g.ui.popup() || Studio.waiting || Studio.loading(Studio.time) || StudioExport.busy()) {
+			calm = 0;
+			return;
+		}
+		double now = System.nanoTime() / 1e9;
+		if (calm == 0) {
+			calm = now;
+		}
+		if (now - calm < 1.5) {
+			return;
+		}
+		pictured = f;
+		Path to = GuiThumbs.poster(f);
+		if (java.nio.file.Files.exists(to)) {
+			return;
+		}
+		double[] v = Studio.view.clone();
+		net.veloclient.velo.client.clips.FrameCapture.grab((rgba, w, h) -> {
+			int x0 = (int) (v[0] * w), y0 = (int) (v[1] * h), pw = Math.max(1, (int) (v[2] * w)), ph = Math.max(1, (int) (v[3] * h));
+			var img = new BufferedImage(pw, ph, BufferedImage.TYPE_INT_RGB);
+			var px = rgba.duplicate().clear().order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer();
+			for (int y = 0; y < ph; y++) {
+				for (int x = 0; x < pw; x++) {
+					int c = px.get((h - 1 - Math.min(h - 1, y0 + y)) * w + Math.min(w - 1, x0 + x));
+					img.setRGB(x, y, (c & 0xFF) << 16 | c & 0xFF00 | c >> 16 & 0xFF);
+				}
+			}
+			net.veloclient.velo.client.clips.FrameCapture.release(rgba);
+			try {
+				java.nio.file.Files.createDirectories(to.getParent());
+				javax.imageio.ImageIO.write(img, "png", to.toFile());
+				StudioWorld.run(() -> {
+					if (gui != null) {
+						gui.thumbs.forget(to);
+					}
+				});
+			} catch (java.io.IOException e) {
+				Studio.LOG.warn("Rewind Studio: no picture of {}", f, e);
+			}
+		}, 540);
 	}
 
 	private static void at(double x, double y) {

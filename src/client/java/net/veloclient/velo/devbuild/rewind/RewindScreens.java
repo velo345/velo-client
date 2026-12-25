@@ -33,8 +33,8 @@ public final class RewindScreens {
 			}
 			int x = w / 2 - 100;
 			if (screen instanceof net.minecraft.client.gui.screen.TitleScreen) {
-				Screens.getButtons(screen).add(net.minecraft.client.gui.widget.ButtonWidget.builder(Text.literal("Velo Rewind - Open Replays"),
-						b -> client.setScreen(new RewindLibraryScreen(screen))).dimensions(x, h / 4 + 48 + 24 * 5, 200, 20).build());
+				Screens.getButtons(screen).add(net.minecraft.client.gui.widget.ButtonWidget.builder(Text.literal("Rewind Studio"),
+						b -> StudioScreen.show(screen)).dimensions(x, h / 4 + 48 + 24 * 5, 200, 20).build());
 			} else if (screen instanceof net.minecraft.client.gui.screen.GameMenuScreen pause && pause.shouldShowMenu()) {
 				int y = h / 4 + 8 + 24 * 6;
 				if (!RewindRecorder.active()) {
@@ -98,8 +98,8 @@ public final class RewindScreens {
 			}
 			int x = w / 2 - 100;
 			if (screen instanceof TitleScreen) {
-				Screens.getWidgets(screen).add(Button.builder(Component.literal("Velo Rewind - Open Replays"),
-						b -> client.setScreen(new RewindLibraryScreen(screen))).bounds(x, h / 4 + 48 + 24 * 5, 200, 20).build());
+				Screens.getWidgets(screen).add(Button.builder(Component.literal("Rewind Studio"),
+						b -> StudioScreen.show(screen)).bounds(x, h / 4 + 48 + 24 * 5, 200, 20).build());
 			} else if (screen instanceof PauseScreen pause && pause.showsPauseMenu()) {
 				int y = h / 4 + 8 + 24 * 6;
 				if (!RewindRecorder.active()) {

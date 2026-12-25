@@ -61,6 +61,12 @@ final class StudioTest {
 		Files.writeString(Path.of(DIR, "log"), s + "\n", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
 	}
 
+	private static void next(String... lines) {
+		for (int i = lines.length - 1; i >= 0; i--) {
+			TODO.addFirst(lines[i]);
+		}
+	}
+
 	private static Item item(String at) {
 		return Studio.project.items.get(Integer.parseInt(at));
 	}
@@ -181,6 +187,73 @@ final class StudioTest {
 				}, 8192);
 				wait = 4;
 				yield ClientCompat.framebufferWidth() + "x" + ClientCompat.framebufferHeight();
+			}
+			case "gui" -> {
+				if (a.length > 1) {
+					StudioScreen.show(null, Path.of(a[1]));
+				} else {
+					StudioScreen.show(null);
+				}
+				StudioScreen.gui().ui.testing = true;
+				yield "";
+			}
+			case "go" -> {
+				StudioScreen.gui().go(Integer.parseInt(a[1]));
+				yield "";
+			}
+			case "move" -> {
+				StudioScreen.gui().ui.mx = Double.parseDouble(a[1]);
+				StudioScreen.gui().ui.my = Double.parseDouble(a[2]);
+				wait = 2;
+				yield "";
+			}
+			case "down", "up" -> {
+				Ui u = StudioScreen.gui().ui;
+				int b = a.length > 1 ? Integer.parseInt(a[1]) : 0;
+				u.down[b] = a[0].equals("down");
+				(u.down[b] ? u.pressed : u.released)[b] = true;
+				wait = 2;
+				yield "";
+			}
+			case "double" -> {
+				StudioScreen.gui().ui.doubled = true;
+				yield "";
+			}
+			case "click" -> {
+				String b = a.length > 3 ? " " + a[3] : "";
+				next("move " + a[1] + " " + a[2], "down" + b, "up" + b);
+				yield "";
+			}
+			case "drag" -> {
+				double x = Double.parseDouble(a[1]), y = Double.parseDouble(a[2]), x2 = Double.parseDouble(a[3]), y2 = Double.parseDouble(a[4]);
+				var l = new java.util.ArrayList<String>();
+				l.add("move " + x + " " + y);
+				l.add("down");
+				for (int i = 1; i <= 5; i++) {
+					l.add("move " + (x + (x2 - x) * i / 5) + " " + (y + (y2 - y) * i / 5));
+				}
+				l.add("up");
+				next(l.toArray(new String[0]));
+				yield "";
+			}
+			case "wheel" -> {
+				StudioScreen.gui().ui.wheel += Double.parseDouble(a[1]);
+				wait = 2;
+				yield "";
+			}
+			case "ctrl" -> StudioScreen.gui().ui.ctrl = !StudioScreen.gui().ui.ctrl;
+			case "shift" -> StudioScreen.gui().ui.shift = !StudioScreen.gui().ui.shift;
+			case "key" -> {
+				int k = a[1].length() == 1 ? Character.isDigit(a[1].charAt(0)) ? net.veloclient.velo.client.util.Keys.digit(a[1].charAt(0) - '0')
+						: net.veloclient.velo.client.util.Keys.letter(a[1].charAt(0)) : net.veloclient.velo.client.util.Keys.class.getField(a[1]).getInt(null);
+				StudioScreen.gui().ui.keys.add(k);
+				wait = 2;
+				yield "";
+			}
+			case "type" -> {
+				StudioScreen.gui().ui.typed.append(String.join(" ", java.util.Arrays.copyOfRange(a, 1, a.length)));
+				wait = 2;
+				yield "";
 			}
 			case "quit" -> {
 				//? if <26.1 {
