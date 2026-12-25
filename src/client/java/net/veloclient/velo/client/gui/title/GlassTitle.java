@@ -233,7 +233,7 @@ final class GlassTitle {
 		float upper = Math.min(flowLead, flowTail), lower = Math.max(flowLead, flowTail);
 		int pillY = top + Math.round(upper * step), pillH = Math.round((lower - upper) * step) + rowH;
 		int pillX = xs[on], pillW = ws[on] - Math.round(m(26) * Math.min(1f, lower - upper));
-		PAINT.add(() -> sheet(context, pillX, pillY, pillW, pillH, rowR, (pointed ? 0xE6000000 : 0xAD000000) | accent & 0xFFFFFF));
+		PAINT.add(() -> sheet(context, pillX, pillY, pillW, pillH, rowR, (pointed ? 0xF0000000 : 0xD9000000) | accent & 0xFFFFFF));
 		for (int i = 0; i < entries.length; i++) {
 			ClickableWidget widget = entries[i];
 			if (widget == null) {

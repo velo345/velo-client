@@ -17,8 +17,8 @@ public final class TitleKit {
 
 	/** A sheet at rest, and the same with a finger's weight of white in it. */
 	public static final int SHEET = 0x9411131A;
-	/** The red glass of the title and escape screen: the logo's deep red, and the light it catches on its top edge. */
-	public static final int GLASS = 0x6E0A1F;
+	/** Title and escape screen: unselected is plain smoked glass, only the selected or hovered thing is the logo's red. */
+	public static final int GLASS = 0x14161C;
 	public static final int RED_GLOW = 0xC4142E;
 	public static final int GLASS_EDGE = 0x55FF6674;
 	private static final int RED = 0xFFEE243E;
@@ -126,7 +126,7 @@ public final class TitleKit {
 		float radius = Math.min(h / 2f, m(14));
 		int accent = accent() & 0xFFFFFF;
 		boolean main = primary && widget.active;
-		sheet(context, x, y, w, h, radius, !widget.active ? 0x9C000000 | 0x2A1016 : main ? 0xE6000000 | accent : 0xB0000000 | GLASS);
+		sheet(context, x, y, w, h, radius, !widget.active ? 0x9C000000 | 0x1A1B20 : main ? 0xE6000000 | accent : 0xB0000000 | GLASS);
 		if (grow > 0.01f) {
 			VeloDraw.fillRounded(context, x, y, w, h, radius, Math.round(grow * (main ? 0x2A : 0x1A)) << 24 | 0xFFFFFF);
 			if (!main) {
@@ -143,7 +143,7 @@ public final class TitleKit {
 				int tx = x + (w - tw) / 2, ty = y - 15 - Math.round((1f - grow) * 3f);
 				tx = Math.max(2, tx);
 				int alpha = Math.round(grow * 255);
-				VeloDraw.fillRounded(context, tx, ty, tw, 13, 4f, Math.round(grow * 0xF0) << 24 | 0x3A0A14);
+				VeloDraw.fillRounded(context, tx, ty, tw, 13, 4f, Math.round(grow * 0xF0) << 24 | 0x17181D);
 				if (alpha > 8) {
 					MenuKit.text(context, renderer, tip, tx + 5, ty + 3, alpha << 24 | 0xFFFFFF);
 				}

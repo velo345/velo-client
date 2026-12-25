@@ -567,7 +567,7 @@ public final class PauseMenu {
 		ClickableWidget onWidget = on.row().widget();
 		int pillY = Math.round(pillTop), pillH = Math.round(pillBottom - pillTop);
 		TitleKit.sheet(context, onWidget.getX(), pillY, onWidget.getWidth(), pillH, Math.min(on.h() / 2f, 7f),
-				(pointed ? 0xE6000000 : 0xAD000000) | accent);
+				(pointed ? 0xF0000000 : 0xD9000000) | accent);
 
 		for (int i = 0; i < lines.size(); i++) {
 			Line line = lines.get(i);
