@@ -181,7 +181,8 @@ public final class ChatBar {
 				Text label = Text.literal(searching ? "Searching - type, Enter ends" : "Search");
 				int w = client.textRenderer.getWidth(label) + 8;
 				boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + HEIGHT;
-				context.drawTextWithShadow(client.textRenderer, label, x + 4, y + 3,
+				context.fill(x, y + 2, x + w, y + HEIGHT, 0x50000000);
+				context.drawTextWithShadow(client.textRenderer, label, x + 4, y + 4,
 						searching || hovered ? 0xFFFFFFFF : 0xFFA0A0A0);
 				hits.add(new Hit(x, y, w, () -> {
 					searching = !searching;
