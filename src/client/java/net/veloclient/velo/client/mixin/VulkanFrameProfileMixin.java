@@ -23,6 +23,8 @@ public abstract class VulkanFrameProfileMixin {
 			RenderProfiler.frameEnd();
 			RenderProfiler.frameBegin();
 			RenderProfiler.begin();
+		} else {
+			net.veloclient.velo.client.devtools.MoveBench.onFrame();
 		}
 	}
 
