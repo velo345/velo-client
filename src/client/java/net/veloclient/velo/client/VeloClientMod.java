@@ -421,6 +421,8 @@ public final class VeloClientMod implements ClientModInitializer {
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.PartyPingModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.voice.VoiceChatModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.ChatTweaksModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.ChatTabsModule());
+		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.ChatShortcutsModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.redstone.HopperSpeedModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.redstone.FastGrowModule());
 		ModuleRegistry.register(new net.veloclient.velo.client.modules.qol.FlySpeedModule());

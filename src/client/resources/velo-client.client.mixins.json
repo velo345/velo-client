@@ -22,6 +22,8 @@
 		"LiveStageEntityMixin",
 		"ChatHudMixin",
 		"ChatRefreshThreadMixin",
+		"ChatTabsHudMixin",
+		"ChatTabsScreenMixin",
 		"ClientConnectionMixin",
 		"EscapeMenuMixin",
 		"FreeLookInputMixin",
