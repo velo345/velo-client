@@ -47,16 +47,20 @@ public final class PingDisplayModule extends AbstractModule implements HudModule
 		PlayerListEntry entry = handler.getPlayerListEntry(client.player.getUuid());
 		// Velo's own measurement (OwnPing) - the server's number for you is often fake or seconds old.
 		int measured = net.veloclient.velo.client.util.OwnPing.ms();
-		int ping = measured >= 0 ? measured : entry != null ? entry.getLatency() : 0;
+		int listed = entry != null ? entry.getLatency() : 0;
+		// Without an answer yet, a listed 0-1 ms on a real server is a placeholder: show "-" rather than fake it.
+		int ping = measured >= 0 ? measured
+				: listed > 1 || net.veloclient.velo.client.util.ClientCompat.isSingleplayer() ? listed : -1;
+		String shown = ping < 0 ? "-" : String.valueOf(ping);
 		if (live()) {
 			LivePingCard.draw(context, x, y, ping);
 			return;
 		}
 		if (HudLook.on()) {
-			HudLook.stat(context, x, y, String.valueOf(ping), "ms", ping < 80 ? 0xFF6FE39A : ping < 160 ? 0xFFFFD56A : 0xFFFF7A7E);
+			HudLook.stat(context, x, y, shown, "ms", ping < 80 ? 0xFF6FE39A : ping < 160 ? 0xFFFFD56A : 0xFFFF7A7E);
 			return;
 		}
-		net.veloclient.velo.client.hud.HudLook.draw(context, ping + " ms", x, y, 0xFFFFFFFF);
+		net.veloclient.velo.client.hud.HudLook.draw(context, shown + " ms", x, y, 0xFFFFFFFF);
 	}
 
 	@Override

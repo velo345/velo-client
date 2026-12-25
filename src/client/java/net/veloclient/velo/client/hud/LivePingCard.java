@@ -76,7 +76,7 @@ public final class LivePingCard {
 		}
 
 		int quality = ping < 80 ? 0xFF6FE39A : ping < 160 ? 0xFFFFD56A : 0xFFFF7A7E;
-		int bigWidth = HudLook.drawBig(context, String.valueOf(Math.round(shownPing)), x + 7, y + 15, 0xFFFFFFFF);
+		int bigWidth = HudLook.drawBig(context, ping < 0 ? "-" : String.valueOf(Math.round(shownPing)), x + 7, y + 15, 0xFFFFFFFF);
 		MenuKit.text(context, renderer, HudLook.label("ms"), x + 10 + bigWidth, y + 15, quality);
 		int right = x + WIDTH - 7;
 		boolean measured = samples > 1;

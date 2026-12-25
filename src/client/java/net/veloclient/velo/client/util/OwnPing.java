@@ -10,15 +10,15 @@ public final class OwnPing {
 
 	private static final long INTERVAL_MS = 2000;
 	private static long lastSent;
-	private static double smoothed = -1;
-	private static long lastResult;
+	private static volatile double smoothed = -1;
+	private static volatile long lastResult;
 
 	/** The last answers as they came, for the Ping HUD's live graph. */
 	public static final int SAMPLES = 48;
 	public static final long LIVE_INTERVAL_MS = 500;
 	private static final float[] HISTORY = new float[SAMPLES];
-	private static int head;
-	private static int count;
+	private static volatile int head;
+	private static volatile int count;
 	private static long liveUntil;
 
 	private OwnPing() {
