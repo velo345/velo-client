@@ -87,7 +87,7 @@ public final class HudCards {
 	private static final Map<HudModule, int[]> DRAWN = new IdentityHashMap<>();
 
 	private static int[] drawn(HudModule hud) {
-		if (!(hud instanceof Plated) || !HudLook.hasBackground()) {
+		if (!(hud instanceof Plated plated && plated.wantsPlate()) || !HudLook.hasBackground()) {
 			return null;
 		}
 		int[] size = DRAWN.get(hud);
@@ -106,7 +106,7 @@ public final class HudCards {
 
 	/** One element at x/y, with its plate when it brings none itself. */
 	private static void one(DrawContext context, HudModule hud, int x, int y, float tickDelta) {
-		if (!(hud instanceof Plated) || !HudLook.hasBackground()) {
+		if (!(hud instanceof Plated plated && plated.wantsPlate()) || !HudLook.hasBackground()) {
 			hud.render(context, x, y, tickDelta);
 			return;
 		}

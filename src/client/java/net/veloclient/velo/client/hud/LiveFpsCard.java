@@ -70,7 +70,7 @@ public final class LiveFpsCard {
 		int bigWidth = HudLook.drawBig(context, String.valueOf(Math.round(shownFps)), x + 7, y + 15, 0xFFFFFFFF);
 		MenuKit.text(context, renderer, HudLook.label("FPS"), x + 10 + bigWidth, y + 15, 0xFF8E919C);
 		float last = Math.max(FrameSampler.lastMs(), newest);
-		right(context, renderer, HudLook.label("1% " + FrameSampler.lowFps()), x + WIDTH - 7, y + 7, 0xFFB9BCC6);
+		right(context, renderer, HudLook.label("1% " + FrameSampler.lowFps()), x + WIDTH - 7, y + 6, 0xFFB9BCC6);
 		right(context, renderer, HudLook.label(String.format(Locale.ROOT, "%.1f ms", last)), x + WIDTH - 7, y + 15,
 				flash > 0 ? 0xFFFF6572 : 0xFF8E919C);
 

@@ -84,6 +84,11 @@ public final class GpuUtilizationModule extends AbstractModule implements HudMod
 		return live() ? net.veloclient.velo.client.hud.LiveStatCard.HEIGHT : MinecraftClient.getInstance().textRenderer.fontHeight;
 	}
 
+	@Override
+	public boolean wantsPlate() {
+		return !live();
+	}
+
 	private boolean live() {
 		return style.equals("Live Graph");
 	}

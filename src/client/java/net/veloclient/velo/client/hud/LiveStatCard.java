@@ -62,7 +62,7 @@ public final class LiveStatCard {
 		}
 		int bigWidth = HudLook.drawBig(context, String.valueOf(Math.round(shown)), x + 7, y + 15, 0xFFFFFFFF);
 		MenuKit.text(context, renderer, HudLook.label(unit), x + 10 + bigWidth, y + 15, 0xFF8E919C);
-		LiveFpsCard.right(context, renderer, HudLook.label(first), x + WIDTH - 7, y + 7, 0xFFB9BCC6);
+		LiveFpsCard.right(context, renderer, HudLook.label(first), x + WIDTH - 7, y + 6, 0xFFB9BCC6);
 		LiveFpsCard.right(context, renderer, HudLook.label(second), x + WIDTH - 7, y + 15, 0xFF8E919C);
 		float phase = Math.min(1f, (now - sampledAt) / (float) SLOT_MS);
 		LiveFpsCard.graph(context, x + 5, y + 27, WIDTH - 10, HEIGHT - 32, SLOTS, phase, 100f,

@@ -5,4 +5,9 @@ package net.veloclient.velo.client.hud;
  * (its fixed {@code width()} is only the room it may use).
  */
 public interface Plated {
+
+	/** False while the element shows a look that brings its own card (the live graphs): no plate, no inset. */
+	default boolean wantsPlate() {
+		return true;
+	}
 }

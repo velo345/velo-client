@@ -81,7 +81,7 @@ public final class LivePingCard {
 		int right = x + WIDTH - 7;
 		boolean measured = samples > 1;
 		LiveFpsCard.right(context, renderer, HudLook.label(measured ? "jitter " + Math.round(jitter / (samples - 1)) : "jitter –"),
-				right, y + 7, 0xFFB9BCC6);
+				right, y + 6, 0xFFB9BCC6);
 		LiveFpsCard.right(context, renderer, HudLook.label(measured ? "max " + Math.round(max) : "max –"), right, y + 15,
 				flash > 0 ? 0xFFFF6572 : 0xFF8E919C);
 

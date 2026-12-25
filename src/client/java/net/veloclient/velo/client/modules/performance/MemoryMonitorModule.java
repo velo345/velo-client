@@ -108,6 +108,11 @@ public final class MemoryMonitorModule extends AbstractModule implements HudModu
 		return live() ? net.veloclient.velo.client.hud.LiveStatCard.HEIGHT : 2 * (MinecraftClient.getInstance().textRenderer.fontHeight + 1);
 	}
 
+	@Override
+	public boolean wantsPlate() {
+		return !live();
+	}
+
 	private boolean live() {
 		return style.equals("Live Graph");
 	}
