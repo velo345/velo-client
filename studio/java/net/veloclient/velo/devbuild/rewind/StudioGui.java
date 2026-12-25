@@ -55,7 +55,7 @@ final class StudioGui {
 	private static int lastSpace;
 	private static double left = 214;
 	private static double right = 246;
-	private static double bottom = 208;
+	private static double bottom = 236;
 	private static double size = 1;
 	private static final Set<String> LAST = new LinkedHashSet<>();
 	private static boolean sizesRead;
@@ -200,7 +200,7 @@ final class StudioGui {
 			if (ui.doubled) {
 				left = 214;
 				right = 246;
-				bottom = 208;
+				bottom = 236;
 			}
 			if (ui.released[0]) {
 				writeSizes();
@@ -1042,7 +1042,7 @@ final class StudioGui {
 	}
 
 	private void help() {
-		String[][] keys = {{"Space", "Play / pause"}, {"← →", "One frame (Shift: a second)"}, {"↑ ↓", "To the last / next cut"}, {"S", "Split at the playhead"},
+		String[][] keys = {{"Space", "Play / pause"}, {"← →", "One frame (Shift: a second)"}, {"↑ ↓", "To the last / next cut"}, {"S", "Split at the playhead"}, {"B", "Blade: cut where you click"},
 				{"Del", "Delete"}, {"Ctrl D", "Duplicate"}, {"Ctrl C / V", "Copy / paste clips or keyframes"}, {"Ctrl Z / Y", "Undo / redo"}, {"M", "Marker"},
 				{"N", "Snapping on / off"}, {"F", "Full preview"}, {"1 – 4", "Edit, Scene, Animate, Color"}, {"Ctrl wheel", "Zoom the timeline"},
 				{"Shift wheel", "Move the timeline"}, {"Right mouse in the preview", "Fly: look around, W A S D, Space, Shift"}, {"Right click", "More for everything"},

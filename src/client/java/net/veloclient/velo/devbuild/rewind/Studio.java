@@ -557,6 +557,9 @@ public final class Studio {
 		}
 		update(dt);
 		StudioSound.update(project, time, playing && !waiting);
+		if (StudioScreen.thumbs() != null) {
+			StudioStrips.see(StudioScreen.thumbs());
+		}
 		draw(time);
 	}
 

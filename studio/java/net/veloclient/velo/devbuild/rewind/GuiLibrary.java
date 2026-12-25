@@ -704,7 +704,7 @@ final class GuiLibrary {
 			if (a == null && StudioScene.actor(e) != null) {
 				continue; // an extra one, listed below
 			}
-			String name = StudioWorld.name(e);
+			String name = a != null && a.name != null && !a.name.isBlank() ? a.name : StudioWorld.name(e);
 			seen.add(id);
 			if (fits(name) || fits(StudioWorld.type(e))) {
 				double[] p = StudioWorld.pos(e, 1);

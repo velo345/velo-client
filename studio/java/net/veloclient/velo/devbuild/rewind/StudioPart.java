@@ -18,4 +18,7 @@ public interface StudioPart {
 
 	/** Its own boxes: min x, y, z, max x, y, z each. */
 	float[] velo$boxes();
+
+	/** Where the front of the biggest box is on the texture (u0, v0, u1, v1), or null. */
+	float[] velo$front();
 }

@@ -20,11 +20,13 @@ public abstract class StudioEntityMixin {
 		org.joml.Matrix4f m = net.veloclient.velo.devbuild.rewind.StudioActors.placement(state);
 		if (m == null) {
 			original.call(renderer, state, matrices, queue, camera);
+			net.veloclient.velo.devbuild.rewind.StudioScene.after(renderer, state, matrices.peek().getPositionMatrix(), queue);
 			return;
 		}
 		matrices.push();
 		matrices.multiplyPositionMatrix(m);
 		original.call(renderer, state, matrices, queue, camera);
+		net.veloclient.velo.devbuild.rewind.StudioScene.after(renderer, state, matrices.peek().getPositionMatrix(), queue);
 		matrices.pop();
 	}
 }
@@ -49,11 +51,13 @@ public abstract class StudioEntityMixin {
 		org.joml.Matrix4f m = net.veloclient.velo.devbuild.rewind.StudioActors.placement(state);
 		if (m == null) {
 			original.call(renderer, state, matrices, queue, camera);
+			net.veloclient.velo.devbuild.rewind.StudioScene.after(renderer, state, matrices.last().pose(), queue);
 			return;
 		}
 		matrices.pushPose();
 		matrices.mulPose(m);
 		original.call(renderer, state, matrices, queue, camera);
+		net.veloclient.velo.devbuild.rewind.StudioScene.after(renderer, state, matrices.last().pose(), queue);
 		matrices.popPose();
 	}
 }

@@ -44,6 +44,9 @@ public final class StudioActors {
 		final double[] bends = new double[4];
 		/** The model it is drawn with was looked at. */
 		boolean seen;
+		/** With a face: the part it sits on and where that is, from the camera. */
+		StudioPart head;
+		Matrix4f headAt;
 
 		Posed(Scene.Actor a, double t) {
 			this.actor = a;
@@ -125,7 +128,7 @@ public final class StudioActors {
 		return a == null ? null : new Posed(a, Studio.sceneTime());
 	}
 
-	private static Posed on(Object state) {
+	static Posed on(Object state) {
 		return state instanceof StudioState s && s.velo$studio() instanceof Posed p ? p : null;
 	}
 
@@ -270,6 +273,9 @@ public final class StudioActors {
 		if (bends && main) {
 			System.arraycopy(b, 0, p.bends, 0, 4);
 		}
+		if (p.actor.face != null && (main || p.headAt == null && p.head == null)) {
+			StudioFaces.posed(p, tree, (StudioPart) root, m, main);
+		}
 		if (look && (main || !p.seen)) {
 			p.seen = true;
 			look(p, root, rest, m, bends);
@@ -329,7 +335,7 @@ public final class StudioActors {
 		s.joints = out;
 	}
 
-	private static void local(StudioPart p, Matrix4f m) {
+	static void local(StudioPart p, Matrix4f m) {
 		float[] v = new float[9];
 		p.velo$get(v);
 		m.translate(v[0] / 16, v[1] / 16, v[2] / 16).rotateZYX(v[5], v[4], v[3]).scale(v[6], v[7], v[8]);

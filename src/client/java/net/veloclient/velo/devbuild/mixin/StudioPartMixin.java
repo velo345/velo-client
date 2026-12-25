@@ -85,6 +85,28 @@ public abstract class StudioPartMixin implements net.veloclient.velo.devbuild.re
 		}
 		return out;
 	}
+
+	@Override
+	public float[] velo$front() {
+		float[] out = null;
+		float most = 0;
+		for (var c : this.cuboids) {
+			float size = (c.maxX - c.minX) * (c.maxY - c.minY);
+			for (var q : c.sides) {
+				if (size > most && q.direction().z() < -0.9f) {
+					most = size;
+					out = new float[] {9, 9, -9, -9};
+					for (var v : q.vertices()) {
+						out[0] = Math.min(out[0], v.u());
+						out[1] = Math.min(out[1], v.v());
+						out[2] = Math.max(out[2], v.u());
+						out[3] = Math.max(out[3], v.v());
+					}
+				}
+			}
+		}
+		return out;
+	}
 }
 //?} else if <1.21.11 {
 /*@Mixin(net.minecraft.client.MinecraftClient.class)
@@ -169,6 +191,28 @@ public abstract class StudioPartMixin implements net.veloclient.velo.devbuild.re
 			out[i++] = c.maxX;
 			out[i++] = c.maxY;
 			out[i++] = c.maxZ;
+		}
+		return out;
+	}
+
+	@Override
+	public float[] velo$front() {
+		float[] out = null;
+		float most = 0;
+		for (var c : this.cubes) {
+			float size = (c.maxX - c.minX) * (c.maxY - c.minY);
+			for (var q : c.polygons) {
+				if (size > most && q.normal().z() < -0.9f) {
+					most = size;
+					out = new float[] {9, 9, -9, -9};
+					for (var v : q.vertices()) {
+						out[0] = Math.min(out[0], v.u());
+						out[1] = Math.min(out[1], v.v());
+						out[2] = Math.max(out[2], v.u());
+						out[3] = Math.max(out[3], v.v());
+					}
+				}
+			}
 		}
 		return out;
 	}

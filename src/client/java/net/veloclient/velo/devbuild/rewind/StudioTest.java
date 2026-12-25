@@ -255,6 +255,22 @@ final class StudioTest {
 				wait = 2;
 				yield "";
 			}
+			case "cam" -> { // right, up, away from where it is, yaw, pitch: keys at the playhead
+				var g = StudioScreen.gui();
+				var item = g.sceneItem();
+				double[] c = StudioWorld.camera();
+				double yaw = Math.toRadians(c[3]);
+				double[] n = {Double.parseDouble(a[1]), Double.parseDouble(a[2]), Double.parseDouble(a[3])};
+				double[] v = {c[0] - Math.cos(yaw) * n[0] - Math.sin(yaw) * n[2], c[1] + n[1],
+						c[2] - Math.sin(yaw) * n[0] + Math.cos(yaw) * n[2], c[3] + Double.parseDouble(a[4]), Double.parseDouble(a[5])};
+				String[] ids = {"cam_x", "cam_y", "cam_z", "cam_yaw", "cam_pitch"};
+				Target t = StudioGui.tracks(item);
+				for (int k = 0; k < 5; k++) {
+					t.put(ids[k], t.now(), v[k]);
+				}
+				item.clip.view = "Path";
+				yield java.util.Arrays.toString(v);
+			}
 			case "actor" -> { // type or player:name, right, up, away
 				var g = StudioScreen.gui();
 				boolean player = a[1].startsWith("player:");
@@ -293,6 +309,21 @@ final class StudioTest {
 					to.base.put(id, Double.parseDouble(a[2]));
 				}
 				yield "";
+			}
+			case "face" -> { // face mood [part] or face id value [t]
+				var who = (net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) StudioScreen.gui().picked();
+				if (who.face == null) {
+					who.face = new net.veloclient.velo.devbuild.rewind.studio.Face();
+				}
+				var mood = net.veloclient.velo.devbuild.rewind.studio.Face.moods().get(a.length > 1 ? a[1] : "");
+				if (mood != null) {
+					who.face.props.base.putAll(mood);
+				} else if (a.length > 3) {
+					who.face.props.key(a[1], Double.parseDouble(a[3]), Double.parseDouble(a[2]), "smooth");
+				} else if (a.length > 2) {
+					who.face.props.base.put(a[1], Double.parseDouble(a[2]));
+				}
+				yield net.veloclient.velo.devbuild.rewind.studio.Face.moods().keySet();
 			}
 			case "joints" -> {
 				var who = (net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) StudioScreen.gui().picked();

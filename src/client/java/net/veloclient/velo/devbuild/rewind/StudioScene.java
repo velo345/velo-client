@@ -65,6 +65,7 @@ public final class StudioScene {
 	}
 
 	static void clear() {
+		StudioFaces.clear();
 		if (!EXTRAS.isEmpty()) {
 			for (Entity e : EXTRAS.values()) {
 				remove(MinecraftClient.getInstance(), e);
@@ -207,6 +208,22 @@ public final class StudioScene {
 	/** Has to be drawn even if the game thinks it is out of the picture: it may be elsewhere, bigger or stretched. */
 	public static boolean shows(Entity e) {
 		return Studio.project != null && StudioActors.find(StudioWorld.uuid(e).toString()) != null && !hides(e);
+	}
+
+	/** An entity (or the anchor) is in the queue: what the studio adds to it goes in as well. */
+	public static void after(Object renderer, Object state, org.joml.Matrix4fc at, Object queue) {
+		if (Studio.project == null) {
+			return;
+		}
+		StudioActors.Posed p = StudioActors.on(state);
+		if (p != null && p.actor.face != null) {
+			//? if <26.1 {
+			int light = ((net.minecraft.client.render.entity.state.EntityRenderState) state).light;
+			//?} else {
+			/*int light = ((net.minecraft.client.renderer.entity.state.EntityRenderState) state).lightCoords;
+			*///?}
+			StudioFaces.draw(p, queue, renderer, state, light);
+		}
 	}
 
 	//? if <26.1 {
