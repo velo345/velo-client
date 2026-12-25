@@ -210,6 +210,7 @@ public final class HudManager {
 		if (!whole && HudFrameCache.replay(context, screenWidth, screenHeight)) {
 			net.veloclient.velo.client.browser.BrowserModule.renderHud(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.report.SpikeRecorder.renderHud(context, screenWidth);
+		net.veloclient.velo.client.gui.title.PauseMenu.renderLeaving(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.social.NotificationOverlay.renderHud(context, screenWidth, screenHeight);
 			net.veloclient.velo.client.tiers.TierRing.renderHud(context, screenWidth, screenHeight);
 			return;
@@ -243,6 +244,7 @@ public final class HudManager {
 		}
 		net.veloclient.velo.client.browser.BrowserModule.renderHud(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.report.SpikeRecorder.renderHud(context, screenWidth);
+		net.veloclient.velo.client.gui.title.PauseMenu.renderLeaving(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.social.NotificationOverlay.renderHud(context, screenWidth, screenHeight);
 		net.veloclient.velo.client.tiers.TierRing.renderHud(context, screenWidth, screenHeight);
 	}

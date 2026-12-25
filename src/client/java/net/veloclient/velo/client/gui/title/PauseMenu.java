@@ -24,11 +24,9 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * The pause menu over the game, in the title screen's style: one flat dim over the game, where you are, a filled "Resume",
- * the menu as a column of flat glass rows with icons (Velo menu, Options, Friends, then whatever the server adds - custom
- * options, server links, quick actions, LAN - and buttons other mods put into the menu) and Disconnect in red. Everything
- * secondary is a row of icon tiles in the other bottom corner (Advancements, Statistics, Store, Report a bug, save a clip,
- * mod icons; the hovered one is named above). No blur: the game stays sharp.
+ * The pause menu over the game: a smoked side panel with where you are (big) and for how long, "Back to Game", the menu
+ * as quiet rows with one accent highlight that flows to the pointer, and leaving at the bottom. The free side shows you,
+ * large, with your name and the Locker and Store under your feet; everything secondary is one capsule of icons below.
  *
  * <p>Other mods: as on the title screen, real buttons stay real widgets, only moved and painted. Buttons a mod puts into
  * vanilla's centre column become rows of the list; icon-like ones join the icon row; anything a mod places elsewhere is
@@ -57,6 +55,7 @@ public final class PauseMenu {
 	}
 
 	private static final List<String> MAIN = List.of("gui.advancements", "gui.stats", "menu.options");
+	private static final int PANEL = 0x0B0C10;
 	private static final List<String> SERVER = List.of("menu.custom_options", "menu.server_links", "menu.quick_actions", "menu.shareToLan");
 	private static final Map<String, String> ICONS = Map.of(
 			"gui.advancements", "trophy", "gui.stats", "stats", "menu.options", "sliders",
@@ -76,6 +75,7 @@ public final class PauseMenu {
 
 	private static HotspotButton veloMenu;
 	private static HotspotButton store;
+	private static HotspotButton locker;
 	private static HotspotButton friends;
 	private static HotspotButton invite;
 	private static HotspotButton bug;
@@ -104,13 +104,14 @@ public final class PauseMenu {
 		MinecraftClient client = MinecraftClient.getInstance();
 		veloMenu = new HotspotButton(Text.literal("Velo menu"), () -> client.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen()));
 		store = new HotspotButton(Text.literal("Store"), () -> client.setScreen(new StoreScreen(screen)));
+		locker = new HotspotButton(Text.literal("Locker"), () -> client.setScreen(net.veloclient.velo.client.gui.CapeEquipScreen.open(screen, 1)));
 		friends = new HotspotButton(Text.literal("Friends"), () -> client.setScreen(new FriendsScreen(screen)));
 		bug = new HotspotButton(Text.literal("Report a bug"), () -> client.setScreen(new BugReportScreen(screen)));
 		invite = new HotspotButton(Text.literal("Invite friends"), () -> client.setScreen(new net.veloclient.velo.client.gui.WorldHostScreen(screen)));
 		clip = new HotspotButton(Text.literal("Save clip"), PauseMenu::saveClip);
 		mods = new HotspotButton(Text.literal("Mods & Packs"),
 				() -> client.setScreen(net.veloclient.velo.client.gui.window.PageTabs.modsPage(screen)));
-		List<ClickableWidget> all = new ArrayList<>(List.of(veloMenu, store, friends, bug, clip, invite, mods));
+		List<ClickableWidget> all = new ArrayList<>(List.of(veloMenu, store, friends, bug, clip, invite, mods, locker));
 		PROXIES.clear();
 		List<String> proxied = new ArrayList<>(List.of("menu.returnToGame", "menu.disconnect", "menu.returnToMenu", UKULIB));
 		proxied.addAll(MAIN);
@@ -202,7 +203,7 @@ public final class PauseMenu {
 		menuWasShown = menuShown;
 		if (!menuShown) {
 			// F3+Esc pauses without a menu: nothing of ours either.
-			for (HotspotButton hotspot : List.of(veloMenu, store, friends, bug, clip, invite, mods)) {
+			for (HotspotButton hotspot : List.of(veloMenu, store, friends, bug, clip, invite, mods, locker)) {
 				hotspot.place(0, 0, 0, 0, false);
 			}
 			return;
@@ -213,8 +214,9 @@ public final class PauseMenu {
 
 		boolean compact = height < 300;
 		int margin = clamp(Math.round(width * 0.05f), 12, 48);
-		int top = clamp(Math.round(height * 0.07f), 8, 48);
-		int colW = clamp(Math.round(width * 0.34f), 190, 250);
+				int panelW = clamp(Math.round(width * 0.34f), 170, 250);
+		int inset = clamp(Math.round(width * 0.028f), 9, 26);
+		int colW = panelW - 2 * inset;
 
 		// ---- Sort the buttons ----
 		java.util.Map<String, ClickableWidget> byKey = new java.util.HashMap<>();
@@ -265,7 +267,7 @@ public final class PauseMenu {
 			String recording = TitleScreenTheme.matchExtraIcon(TitleScreenTheme.RECORDING_SIDE_ICONS, label);
 			// Vanilla's own extras (Report Bugs, Feedback...) always belong to the menu, wherever vanilla put them.
 			boolean vanilla = widget.getClass().getName().startsWith("net.minecraft.");
-			boolean meantForMenu = vanilla || Math.abs(first[0] + first[2] / 2 - width / 2) <= 110 || first[0] < margin + colW + 10;
+			boolean meantForMenu = vanilla || Math.abs(first[0] + first[2] / 2 - width / 2) <= 110 || first[0] < panelW + 10;
 			if (vanilla && iconKey == null && recording == null) {
 				iconKey = "bug";
 				if (!label.toLowerCase(java.util.Locale.ROOT).contains("bug")) {
@@ -311,7 +313,7 @@ public final class PauseMenu {
 		// ---- Left column (Customize: or on the right - never with Essential, its character needs the left half) ----
 		ScreenLook.Pause look = ScreenLook.pause();
 		boolean rightSide = look.align.equals("right") && !essentialMode;
-		int colX = rightSide ? width - margin - colW : margin;
+		int colX = rightSide ? width - panelW + inset : inset;
 		navColor = look.color >= 0 ? 0xFF000000 | look.color : 0xFFE4E4E8;
 		context.getMatrices().pushMatrix();
 		context.getMatrices().translate((rightSide ? 30f : -30f) * (1f - eased), 0f);
@@ -368,63 +370,103 @@ public final class PauseMenu {
 			small.add(new Row(widget, MenuKit.plainLabel(real.getMessage().getString(), "More"), iconKeys.get(i), null));
 		}
 
-		int lineH = 16;
-		int backH = compact ? 24 : 36;
-		int gap = compact ? 4 : 5;
-		int leaveH = compact ? 18 : 24;
-		int tileRows = (rows.size() + 1) / 2;
-		int tileH = clamp((height - 2 * top - lineH - backH - leaveH - 3 * gap) / Math.max(1, tileRows) - gap, 16, 40);
-		int total = lineH + backH + gap + tileRows * (tileH + gap) + gap + leaveH;
-		int y = Math.max(4, (height - total) / 2);
+		// ---- The side panel: smoked glass from top to bottom, fading into the game ----
+		int fade = Math.min(70, panelW / 3);
+		int solid = Math.round(0xC6 * eased) << 24 | PANEL;
+		int thin = Math.round(0x8C * eased) << 24 | PANEL;
+		if (rightSide) {
+			MenuKit.hGradient(context, width - panelW - fade, 0, fade, height, PANEL, thin);
+			MenuKit.hGradient(context, width - panelW, 0, panelW, height, thin, solid);
+		} else {
+			MenuKit.hGradient(context, 0, 0, panelW, height, solid, thin);
+			MenuKit.hGradient(context, panelW, 0, fade, height, thin, PANEL);
+		}
 
-		// one sheet of glass holds it all
-		int pad = compact ? 5 : 9;
-		TitleKit.sheet(context, colX - pad, y - pad, colW + 2 * pad, total + 2 * pad, 12, Math.round(0x80 * eased) << 24 | TitleKit.GLASS);
+		boolean showPlayer = !essentialMode && !compact && width - panelW >= 190;
+		if (!showPlayer) {
+			rows.add(Math.min(2, rows.size()), new Row(locker, "Locker", "skins", null));
+		}
 
-		// Where you are: the world, or the server and its ping
+		// Where you are, big, and how long you have been there
+		int top = clamp(Math.round(height * 0.085f), 8, 42);
 		boolean single = MenuInfo.singleplayer();
 		String place = single ? MenuInfo.worldName() : MenuInfo.serverName();
-		int ping = MenuInfo.ping();
-		String line = (place == null ? "Paused" : place) + "  ·  " + (single ? "Singleplayer" : ping < 0 ? "Multiplayer" : ping + " ms");
-		Text where = MenuKit.fit(renderer, MenuKit.small(line.toUpperCase(java.util.Locale.ROOT)), colW);
-		MenuKit.text(context, renderer, where, colX + 2, y + 2, MenuKit.TEXT_2);
-		y += lineH;
+		if (place == null) {
+			place = "Paused";
+		}
+		int headerH = compact ? 24 : 40;
+		if (!compact && TitleKit.headingWidth(place) <= colW) {
+			TitleKit.heading(context, place, colX, top + 9, 0xFFFFFFFF);
+		} else {
+			MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.uiBold(place), colW), colX, top + 2, 0xFFFFFFFF);
+		}
+		int subY = top + (compact ? 13 : 23);
+		VeloDraw.fillRounded(context, colX, subY + 2, 4, 4, 2f, 0xFF000000 | TitleKit.accent() & 0xFFFFFF);
+		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(subline(single)), colW - 9), colX + 9, subY, MenuKit.TEXT_2);
 
-		// Resume across, the menu as tiles two by two, leaving across
+		// Resume, the menu as quiet rows, leaving at the very bottom
+		int backH = compact ? 20 : 28;
+		int leaveH = compact ? 17 : 22;
+		int leaveY = height - Math.max(5, top - 6) - leaveH;
 		List<Line> lines = new ArrayList<>();
+		int y = top + headerH;
 		if (back != null) {
-			lines.add(new Line(new Row(back, "Resume", "play", null), colX, y, colW, backH, false));
-			y += backH + gap;
+			lines.add(new Line(new Row(back, "Back to Game", "play", null), colX, y, colW, backH, Kind.BACK));
+			y += backH + (compact ? 4 : 8);
 		}
-		int tileW = (colW - gap) / 2;
-		for (int i = 0; i < rows.size(); i++) {
-			boolean alone = i == rows.size() - 1 && i % 2 == 0;
-			lines.add(new Line(rows.get(i), colX + (i % 2) * (tileW + gap), y + (i / 2) * (tileH + gap), alone ? colW : tileW, tileH, false));
+		int step = Math.max(12, Math.min(25, (leaveY - 6 - y) / Math.max(1, rows.size())));
+		for (Row row : rows) {
+			lines.add(new Line(row, colX, y, colW, step - (step > 18 ? 2 : 1), Kind.ROW));
+			y += step;
 		}
-		y += tileRows * (tileH + gap) + gap;
 		if (leave != null) {
-			lines.add(new Line(new Row(leave, label(leave), "logout", null), colX, Math.min(y, height - 4 - leaveH), colW, leaveH, true));
+			context.fill(colX + 2, leaveY - 5, colX + colW - 2, leaveY - 4, TitleKit.GLASS_EDGE);
+			lines.add(new Line(new Row(leave, label(leave), "logout", null), colX, leaveY, colW, leaveH, Kind.LEAVE));
+		}
+
+		// you, large, with everything you wear, on the free side
+		int free = width - panelW;
+		int playerX = rightSide ? free / 2 : panelW + free / 2;
+		if (showPlayer) {
+			int box = Math.min(free - 10, Math.round(height * 0.78f));
+			int cy = Math.round(height * 0.43f) + Math.round(18 * (1 - eased));
+			net.veloclient.velo.client.gui.widget.EntityPreviewWidget.drawPreviewDoll(context, playerX - box / 2,
+					cy - box / 2, box, box, false);
+			// name under the feet, and the two places your look comes from
+			Text name = MenuKit.fit(renderer, MenuKit.uiBold(MinecraftClient.getInstance().player == null ? "" : MinecraftClient.getInstance().player.getName().getString()), 140);
+			int nw = MenuKit.width(renderer, name) + 16;
+			int ny = cy + Math.round(box * 0.36f) + 7 + Math.round(14 * (1 - eased));
+			TitleKit.sheet(context, playerX - nw / 2, ny, nw, 15, 7.5f, 0xA0000000 | TitleKit.GLASS);
+			MenuKit.text(context, renderer, name, playerX - nw / 2 + 8, ny + 4, 0xFFFFFFFF);
+			int chipW = Math.min(78, (free - 16) / 2);
+			int chipY = ny + 20;
+			place(locker, playerX - chipW - 3, chipY, chipW, 20);
+			place(store, playerX + 3, chipY, chipW, 20);
+			TitleKit.button(context, locker, "Locker", "skins", false, false, mouseX, mouseY, false);
+			TitleKit.button(context, store, "Store", "store", false, false, mouseX, mouseY, false);
+		} else if (!rows.stream().anyMatch(r -> r.widget() == locker)) {
+			locker.place(0, 0, 0, 0, false);
 		}
 		drawList(context, renderer, lines, mouseX, mouseY);
-
-		// you, with everything you wear, on the free side
-		int free = width - colW - 2 * margin;
-		if (!essentialMode && !compact && free >= 160) {
-			int boxW = Math.min(free - 20, 220);
-			int boxH = Math.min(height - 70, Math.round(boxW * 1.5f));
-			int center = rightSide ? margin + free / 2 : colX + colW + margin + (free - margin) / 2;
-			net.veloclient.velo.client.gui.widget.EntityPreviewWidget.drawPreviewDoll(context, center - boxW / 2,
-					(height - boxH) / 2 + Math.round(14 * (1 - eased)), boxW, boxH, false);
+		last = new Shown(System.nanoTime(), rightSide, panelW, colX, top, place, subline(single), compact, lines, showPlayer,
+				playerX, navColor);
+		if (showPlayer) {
+			small.removeIf(r -> r.widget() == store);
 		}
 
-		// Everything secondary: plain icons in the other bottom corner (with Essential, whose menu is there, under the list).
-		int iconSize = compact ? 16 : 20;
-		int rowW = small.size() * (iconSize + 3) - 3;
-		int ix = essentialMode || rightSide ? margin : width - margin - rowW;
+		// Everything secondary: one capsule of icons at the foot of the free side.
+		int iconSize = compact ? 15 : 18;
+		int rowW = small.size() * (iconSize + 2) - 2;
+		int ix = showPlayer ? playerX - rowW / 2 : rightSide ? margin : width - 10 - rowW;
 		// above vanilla's "Saving world" mark in the corner
-		int iy = height - iconSize - clamp(Math.round(height * 0.07f), 20, 30);
-		if (essentialMode && rightSide) {
-			ix = width - margin - rowW;
+		int iy = height - iconSize - clamp(Math.round(height * 0.05f), 10, 24) + Math.round(30 * (1 - eased));
+		if (essentialMode) {
+			ix = rightSide ? width - margin - rowW : panelW + 8;
+		} else if (!showPlayer && !rightSide) {
+			ix = Math.max(panelW + 8, ix);
+		}
+		if (!small.isEmpty()) {
+			TitleKit.sheet(context, ix - 4, iy - 4, rowW + 8, iconSize + 8, (iconSize + 8) / 2f, 0x99000000 | TitleKit.GLASS);
 		}
 		String named = null;
 		int namedX = 0;
@@ -436,7 +478,9 @@ public final class PauseMenu {
 			place(widget, ix, iy, iconSize, iconSize);
 			boolean over = hovered(mouseX, mouseY, widget);
 			float hover = MenuKit.hover(widget, widget.active && over);
-			TitleKit.sheet(context, ix, iy, iconSize, iconSize, 6, VeloAnim.lerpArgb(0x8C000000 | TitleKit.GLASS, 0xE6000000 | TitleKit.RED_GLOW, hover));
+			if (hover > 0.01f) {
+				VeloDraw.fillRounded(context, ix, iy, iconSize, iconSize, iconSize / 2f, Math.round(0xE6 * hover) << 24 | TitleKit.RED_GLOW);
+			}
 			boolean stop = row.icon().equals("record_stop") || row.icon().equals("record_cancel");
 			int color = !widget.active ? 0xFF66666E : stop ? 0xFFFF7A7E : VeloAnim.lerpArgb(0xFFD6D4CF, 0xFFFFFFFF, hover);
 			MenuKit.icon(context, row.icon(), ix + (iconSize - 10) / 2, iy + (iconSize - 10) / 2, 10, color);
@@ -444,19 +488,19 @@ public final class PauseMenu {
 				named = row.label();
 				namedX = ix + iconSize / 2;
 			}
-			ix += iconSize + 3;
+			ix += iconSize + 2;
 		}
 		if (named == null) {
 			// nothing hovered: a recorder's status, or that the clip was just saved
 			String status = recordingStatus.get();
 			named = status != null && !status.isEmpty() ? status
 					: System.currentTimeMillis() - clipSavedAt < 3000 ? clipMessage : null;
-			namedX = ix - 3 - rowW / 2;
+			namedX = ix - 2 - rowW / 2;
 		}
 		if (named != null) {
 			Text word = MenuKit.ui(named);
 			int w = MenuKit.width(renderer, word);
-			MenuKit.text(context, renderer, word, clamp(namedX - w / 2, 4, width - 4 - w), iy - 12, MenuKit.TEXT);
+			MenuKit.text(context, renderer, word, clamp(namedX - w / 2, 4, width - 4 - w), iy - 15, MenuKit.TEXT);
 		}
 		// Vanilla's other leftovers (the other leave button when both exist) go under Disconnect's spot.
 		for (String key : List.of("menu.returnToMenu", "menu.disconnect")) {
@@ -516,16 +560,29 @@ public final class PauseMenu {
 		}
 	}
 
+	private enum Kind { BACK, ROW, LEAVE }
+
 	/** A button of the menu where it stands this frame. */
-	private record Line(Row row, int x, int y, int w, int h, boolean leave) {
+	private record Line(Row row, int x, int y, int w, int h, Kind kind) {
+	}
+
+	private static String subline(boolean single) {
+		int ping = MenuInfo.ping();
+		String where = single ? "Singleplayer" : ping < 0 ? "Multiplayer" : ping + " ms";
+		long since = LastServer.sessionStart();
+		if (since <= 0) {
+			return where;
+		}
+		long minutes = Math.max(0, (System.currentTimeMillis() - since) / 60_000);
+		return where + "  ·  " + (minutes < 60 ? minutes + " min" : minutes / 60 + " h " + minutes % 60 + " min");
 	}
 
 	// the highlight's edges: the one ahead runs, the one behind catches up
-	private static float pillLeft, pillTop, pillRight, pillBottom;
+	private static float pillTop, pillBottom;
 	private static long pillAt;
 	private static int heldLine;
 
-	/** Glass tiles; the accent highlight flows to the one under the pointer and rests on Resume. */
+	/** Words on the panel; the accent highlight flows to the one under the pointer and rests on Back to Game. */
 	private static void drawList(DrawContext context, TextRenderer renderer, List<Line> lines, int mouseX, int mouseY) {
 		if (lines.isEmpty()) {
 			return;
@@ -544,61 +601,125 @@ public final class PauseMenu {
 		long now = System.nanoTime();
 		float dt = Math.min(0.05f, (now - pillAt) / 1e9f);
 		if (now - pillAt > 250_000_000L) {
-			pillLeft = on.x();
-			pillRight = on.x() + on.w();
 			pillTop = on.y();
 			pillBottom = on.y() + on.h();
 		}
 		pillAt = now;
-		float fast = 1 - (float) Math.exp(-dt * 26), slow = 1 - (float) Math.exp(-dt * 15);
-		pillLeft += (on.x() - pillLeft) * (on.x() < pillLeft ? fast : slow);
-		pillRight += (on.x() + on.w() - pillRight) * (on.x() + on.w() > pillRight ? fast : slow);
+		float fast = 1 - (float) Math.exp(-dt * 30), slow = 1 - (float) Math.exp(-dt * 18);
 		pillTop += (on.y() - pillTop) * (on.y() < pillTop ? fast : slow);
 		pillBottom += (on.y() + on.h() - pillBottom) * (on.y() + on.h() > pillBottom ? fast : slow);
 
 		// each one arrives a moment after the one before
 		float since = (now - openedAt) / 1e9f;
-		float[] lift = new float[lines.size()];
+		int[] slide = new int[lines.size()];
 		for (int i = 0; i < lines.size(); i++) {
 			Line line = lines.get(i);
-			float t = Math.max(0, Math.min(1, (since - i * 0.025f) / 0.28f));
-			lift[i] = (float) Math.pow(1 - t, 3) * 12;
+			float t = Math.max(0, Math.min(1, (since - i * 0.022f) / 0.26f));
+			slide[i] = Math.round((float) Math.pow(1 - t, 3) * -16);
 			place(line.row().widget(), line.x(), line.y(), line.w(), line.h());
-			TitleKit.sheet(context, line.x(), line.y() + Math.round(lift[i]), line.w(), line.h(), 7f, 0xA0000000 | TitleKit.GLASS);
 		}
+		// Back to Game keeps its shape while the highlight is away
+		TitleKit.sheet(context, first.x() + slide[0], first.y(), first.w(), first.h(), 7f, 0x24FFFFFF);
 		boolean pointed = hovered(mouseX, mouseY, on.row().widget());
 		int accent = TitleKit.accent() & 0xFFFFFF;
-		int px = Math.round(pillLeft), pw = Math.round(pillRight - pillLeft);
-		int py = Math.round(pillTop + lift[active]), ph = Math.round(pillBottom - pillTop);
-		TitleKit.sheet(context, px, py, pw, ph, 7f, (pointed ? 0xF0000000 : 0xD9000000) | accent);
+		int py = Math.round(pillTop), ph = Math.round(pillBottom - pillTop);
+		TitleKit.sheet(context, on.x() + slide[active], py, on.w(), ph, 7f, (pointed ? 0xF0000000 : 0xD6000000) | accent);
 
 		for (int i = 0; i < lines.size(); i++) {
 			Line line = lines.get(i);
 			Row row = line.row();
 			ClickableWidget widget = row.widget();
 			float grow = MenuKit.hover(widget, widget.active && i == active && hovered(mouseX, mouseY, widget));
-			int x = line.x(), y = line.y() + Math.round(lift[i]), w = line.w(), h = line.h();
-			boolean underPill = x + w / 2 >= px && x + w / 2 <= px + pw && y + h / 2 >= py && y + h / 2 <= py + ph;
+			int x = line.x() + slide[i], y = line.y(), w = line.w(), h = line.h();
+			boolean underPill = y + h / 2 >= py && y + h / 2 <= py + ph;
 			int color = !widget.active ? 0xFF6E6E78 : underPill ? TitleKit.ink(TitleKit.accent())
-					: line.leave() ? 0xFFFFB0B6 : navColor;
+					: line.kind() == Kind.LEAVE ? 0xFFFF9AA2 : navColor;
 			String icon = row.icon() == null || row.icon().isEmpty() ? "menu" : row.icon();
 			Text hint = row.key() == null ? null : MenuKit.small(row.key());
-			boolean tall = h >= 30 && i > 0 && !line.leave();
-			Text word = MenuKit.fit(renderer, MenuKit.uiBold(row.label().replace("...", "")), w - (tall ? 16 : 30));
-			if (tall) {
-				MenuKit.icon(context, icon, x + 8, y + 7 - Math.round(2 * grow), 12, color);
-				MenuKit.text(context, renderer, word, x + 8, y + h - 13, color);
-				if (hint != null && MenuKit.width(renderer, hint) < w - 30) {
-					MenuKit.text(context, renderer, hint, x + w - MenuKit.width(renderer, hint) - 7, y + 8, underPill ? color : MenuKit.TEXT_2);
-				}
-			} else {
-				// across: icon and words together in the middle
-				int group = 15 + MenuKit.width(renderer, word);
-				int left = x + (w - group) / 2;
-				MenuKit.icon(context, icon, left - Math.round(2 * grow), y + (h - 10) / 2, 10, color);
-				MenuKit.text(context, renderer, word, left + 15, y + (h - 7) / 2, color);
+			int hintW = hint == null ? 0 : MenuKit.width(renderer, hint) + 8;
+			String words = row.label().replace("...", "");
+			Text word = MenuKit.fit(renderer, line.kind() == Kind.BACK ? MenuKit.uiBold(words) : MenuKit.ui(words), w - 30 - hintW);
+			int shift = Math.round(2 * grow);
+			MenuKit.icon(context, icon, x + 8 + shift, y + (h - 10) / 2, 10, color);
+			MenuKit.text(context, renderer, word, x + 25 + shift, y + (h - 7) / 2, color);
+			if (hint != null) {
+				MenuKit.text(context, renderer, hint, x + w - hintW, y + (h - 7) / 2, underPill ? color : MenuKit.TEXT_2);
 			}
 		}
+	}
+
+	/** The menu as it was last drawn, to take it off the screen again. */
+	private record Shown(long at, boolean rightSide, int panelW, int colX, int top, String place, String subline, boolean compact,
+			List<Line> lines, boolean player, int playerX, int color) {
+	}
+
+	private static Shown last;
+	private static final long LEAVE_NS = 220_000_000L;
+
+	/**
+	 * HUD, every pass: after "Back to Game" (or Esc) the game is yours at once, and the menu slides off over it - the
+	 * panel to its side, you down out of the picture, the dim fading.
+	 */
+	public static void renderLeaving(DrawContext context, int width, int height) {
+		Shown shown = last;
+		if (shown == null) {
+			return;
+		}
+		float t = (System.nanoTime() - shown.at()) / (float) LEAVE_NS;
+		if (t >= 1 || MinecraftClient.getInstance().player == null) {
+			last = null;
+			return;
+		}
+		if (net.veloclient.velo.client.util.ClientCompat.currentScreen() != null) {
+			return;
+		}
+		float out = t * t;
+		float left = 1 - out;
+		TextRenderer renderer = MinecraftClient.getInstance().textRenderer;
+		ScreenLook.Pause look = ScreenLook.pause();
+		int dim = Math.min(255, Math.round(0x72 * left * look.dim / 100f));
+		context.fill(0, 0, width, height, dim << 24 | look.tint & 0xFFFFFF);
+		if (shown.player()) {
+			int box = Math.min(width - shown.panelW() - 10, Math.round(height * 0.78f));
+			int cy = Math.round(height * 0.43f) + Math.round(out * height);
+			net.veloclient.velo.client.gui.widget.EntityPreviewWidget.drawPreviewDoll(context, shown.playerX() - box / 2,
+					cy - box / 2, box, box, false);
+		}
+		context.getMatrices().pushMatrix();
+		float aside = (shown.panelW() + 70) * out * (shown.rightSide() ? 1 : -1);
+		context.getMatrices().translate(aside, 0f);
+		int fade = Math.min(70, shown.panelW() / 3);
+		int solid = Math.round(0xC6 * left) << 24 | PANEL;
+		int thin = Math.round(0x8C * left) << 24 | PANEL;
+		if (shown.rightSide()) {
+			MenuKit.hGradient(context, width - shown.panelW() - fade, 0, fade, height, PANEL, thin);
+			MenuKit.hGradient(context, width - shown.panelW(), 0, shown.panelW(), height, thin, solid);
+		} else {
+			MenuKit.hGradient(context, 0, 0, shown.panelW(), height, solid, thin);
+			MenuKit.hGradient(context, shown.panelW(), 0, fade, height, thin, PANEL);
+		}
+		int colW = shown.lines().isEmpty() ? shown.panelW() : shown.lines().get(0).w();
+		if (!shown.compact() && TitleKit.headingWidth(shown.place()) <= colW) {
+			TitleKit.heading(context, shown.place(), shown.colX(), shown.top() + 9, 0xFFFFFFFF);
+		} else {
+			MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.uiBold(shown.place()), colW), shown.colX(), shown.top() + 2,
+					0xFFFFFFFF);
+		}
+		int subY = shown.top() + (shown.compact() ? 13 : 23);
+		MenuKit.text(context, renderer, MenuKit.ui(shown.subline()), shown.colX() + 9, subY, MenuKit.TEXT_2);
+		for (Line line : shown.lines()) {
+			int color = line.kind() == Kind.LEAVE ? 0xFFFF9AA2 : shown.color();
+			if (line.kind() == Kind.BACK) {
+				TitleKit.sheet(context, line.x(), line.y(), line.w(), line.h(), 7f, 0xD6000000 | TitleKit.accent() & 0xFFFFFF);
+				color = TitleKit.ink(TitleKit.accent());
+			}
+			String words = line.row().label().replace("...", "");
+			Text word = MenuKit.fit(renderer, line.kind() == Kind.BACK ? MenuKit.uiBold(words) : MenuKit.ui(words), line.w() - 30);
+			String icon = line.row().icon() == null || line.row().icon().isEmpty() ? "menu" : line.row().icon();
+			MenuKit.icon(context, icon, line.x() + 8, line.y() + (line.h() - 10) / 2, 10, color);
+			MenuKit.text(context, renderer, word, line.x() + 25, line.y() + (line.h() - 7) / 2, color);
+		}
+		context.getMatrices().popMatrix();
 	}
 
 	private static void saveClip() {
