@@ -58,8 +58,17 @@ public final class DrawerScreen extends Screen {
 	private record Cat(String name, String icon) {
 	}
 
-	private static final Cat[] CATS = {new Cat("HUD", "d_layout"), new Cat("PvP", "d_swords"), new Cat("Visuals", "d_sparkles"),
-			new Cat("Utility", "d_wrench"), new Cat("Performance", "d_zap"), new Cat("Advanced", "d_cpu")};
+	private static final Cat[] CATS = cats();
+
+	/** The categories; "Mods" only when the player has mods of their own. */
+	private static Cat[] cats() {
+		List<Cat> out = new ArrayList<>(List.of(new Cat("HUD", "d_layout"), new Cat("PvP", "d_swords"), new Cat("Visuals", "d_sparkles"),
+				new Cat("Utility", "d_wrench"), new Cat("Performance", "d_zap"), new Cat("Advanced", "d_cpu")));
+		if (!net.veloclient.legacy.feature.ModModule.list().isEmpty()) {
+			out.add(new Cat("Mods", "d_puzzle"));
+		}
+		return out.toArray(new Cat[0]);
+	}
 
 	private enum Kind { HOME, CATEGORY, MODULE }
 
@@ -209,7 +218,7 @@ public final class DrawerScreen extends Screen {
 
 	private static List<LegacyModule> modules(Cat c) {
 		List<LegacyModule> out = new ArrayList<>();
-		for (LegacyModule m : Modules.all()) {
+		for (LegacyModule m : c.name().equals("Mods") ? net.veloclient.legacy.feature.ModModule.list() : Modules.all()) {
 			if (catOf(m) == c) {
 				out.add(m);
 			}
@@ -783,7 +792,9 @@ public final class DrawerScreen extends Screen {
 	private List<LegacyModule> found() {
 		String q = search.toString().toLowerCase(Locale.ROOT);
 		List<LegacyModule> found = new ArrayList<>();
-		for (LegacyModule m : Modules.all()) {
+		List<LegacyModule> all = new ArrayList<>(Modules.all());
+		all.addAll(net.veloclient.legacy.feature.ModModule.list());
+		for (LegacyModule m : all) {
 			if (m.name.toLowerCase(Locale.ROOT).contains(q) || m.category.toLowerCase(Locale.ROOT).contains(q)
 					|| m.description.toLowerCase(Locale.ROOT).contains(q)) {
 				found.add(m);

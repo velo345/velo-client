@@ -80,6 +80,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	/** A category of the drawer: some of the module categories under one friendlier name. */
 	private record Cat(String name, String icon, List<ModuleCategory> categories) {
 		List<Module> modules() {
+			if (categories.isEmpty()) {
+				return ModTile.all();   // the player's own mods
+			}
 			// asked for every frame: built once per category set (and again only if modules get registered later)
 			java.util.Collection<Module> all = ModuleRegistry.all();
 			if (all != catSnapshot) {
@@ -251,6 +254,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		cats.add(new Cat("Advanced", "d_cpu", List.of(ModuleCategory.SERVER_TOOLS, ModuleCategory.DEBUG)));
 		if (net.veloclient.velo.client.gui.ModMenuScreen.addonsAvailable()) {
 			cats.add(new Cat("Addons", "d_puzzle", List.of(ModuleCategory.ADDONS)));
+		}
+		if (!ModTile.all().isEmpty()) {
+			cats.add(new Cat("Mods", "d_puzzle", List.of()));
 		}
 		stack.add(new Page(Kind.HOME, null, null));
 		// opened over the game (not handed over from another Velo window): the menu's own opening sound
@@ -940,7 +946,7 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 
 	private Cat catOf(Module module) {
 		for (Cat cat : cats) {
-			if (cat.categories().contains(module.category())) {
+			if (module instanceof ModTile ? cat.categories().isEmpty() : cat.categories().contains(module.category())) {
 				return cat;
 			}
 		}
@@ -1221,6 +1227,15 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 	}
 
 	private void moduleIcon(DrawContext c, Module m, float x, float y, float size, int color, float a) {
+		net.minecraft.util.Identifier own = m instanceof ModTile t && t.mod != null ? net.veloclient.velo.client.gui.VeloModsScreen.icon(t.mod) : null;
+		if (own != null) {
+			img(c, own, x, y, size, m.isEnabled() ? 0xFFFFFFFF : 0xFF8A8A8A, a);   // the mod's own icon, in its colours
+			return;
+		}
+		if (m instanceof ModTile) {
+			icon(c, "d_puzzle", x, y, size, color, a);
+			return;
+		}
 		img(c, ModuleIcons.textureFor(m.id()), x, y, size, color, a);
 	}
 

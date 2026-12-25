@@ -247,7 +247,7 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 	}
 
 	/** The mod's own icon from its jar, as a texture (once per mod). */
-	private static Identifier icon(ModConfigs.Mod mod) {
+	public static Identifier icon(ModConfigs.Mod mod) {
 		if (mod.iconPath() == null) {
 			return null;
 		}
