@@ -300,6 +300,10 @@ final class LegacyFeatures {
 				}
 				return;
 			}
+			if (real) {
+				HudKit.legend(mc, label, x + w / 2f, y + 3 * t + (h - 3) / 2f, TEXT);
+				return;
+			}
 			int tw = HudKit.width(mc, label);
 			float ty = real ? y + 1 + 3 * t + (h - 12) / 2f : y + (h - 7) / 2f;
 			int color = down && !real ? 0xFF101014 : TEXT;
@@ -338,8 +342,8 @@ final class LegacyFeatures {
 				if (mouseCps.value) {
 					// each button carries its own number and takes it down with it
 					String l = String.valueOf(CpsDisplay.leftCps()), r = String.valueOf(CpsDisplay.rightCps());
-					HudKit.text(mc, l, mx + 8 - HudKit.width(mc, l) / 2f, my + 14 + 2 * travel[7], TEXT);
-					HudKit.text(mc, r, mx + 26 - HudKit.width(mc, r) / 2f, my + 14 + 2 * travel[8], TEXT);
+					HudKit.legend(mc, l, mx + 9, my + 18 + 2 * travel[7], TEXT);
+					HudKit.legend(mc, r, mx + 25, my + 18 + 2 * travel[8], TEXT);
 				}
 				width += 6 + 34;
 			}

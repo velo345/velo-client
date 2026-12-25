@@ -17,7 +17,7 @@ public final class HudKit {
 	private static final java.util.Map<String, Float> CAP_RATIO = new java.util.HashMap<>();
 	public static final int SOLID = 0xE0101013;
 	public static final int GLASS = 0x8C141417;
-	private static final int PLATE = 0xC80E0F14;
+	private static final int PLATE = 0xEA0E0F14;
 	/** Set while a card draws its members: its one plate is already there. */
 	static boolean inCard;
 
@@ -65,7 +65,7 @@ public final class HudKit {
 
 	public static boolean shadow() {
 		HudStyle s = style();
-		return s == null || s.shadow.value;
+		return s == null || s.shadow.value && !velo();   // the Velo plate reads clean without a text shadow
 	}
 
 	private static VFont font(String file) {
@@ -287,27 +287,35 @@ public final class HudKit {
 		return 0xFF000000 | Gfx.lerp(a, b, t) & 0xFFFFFF;
 	}
 
-	/** A mouse seen from above, 34 x 52: two buttons that light up, a ridged wheel, two thumb buttons. */
+	/** A legend on a keycap or a mouse button: always a Velo font, flat, its capitals centred on (cx, cy). */
+	public static void legend(Minecraft mc, String str, float cx, float cy, int color) {
+		String file = file();
+		VFont f = font(file != null ? file : "inter_semibold");
+		if (f.covers(str)) {
+			f.draw(str, cx - f.width(str) / 2f, cy - 3.5f, color);
+			return;
+		}
+		Gfx.flush();
+		mc.textRenderer.draw(str, (int) (cx - (mc.textRenderer.getWidth(str) - 1) / 2f), (int) (cy - 3.5f), color);
+	}
+
+	/** A mouse seen from above, 34 x 52, drawn like the keycaps: every click surface is its own cap; thumb buttons, ridged wheel. */
 	public static void mouse(float x, float y, float left, float right, float middle, float roll) {
-		float w = 34, h = 52, cx = x + w / 2, split = y + 25;
+		float w = 34, h = 52, cx = x + w / 2, split = y + 27;
 		int accent = accent();
-		Gfx.round(x, y + 2, w, h, 17f, 16f, 0x60000000);
-		Gfx.round(x - 1.5f, y + 22, 4f, 7.5f, 1.5f, 0xFF4A4D59);
-		Gfx.round(x - 1.5f, y + 31, 4f, 7.5f, 1.5f, 0xFF4A4D59);
+		Gfx.round(x - 1.5f, y + 22, 4f, 7.5f, 1.5f, 0xFF5C5F6D);
+		Gfx.round(x - 1.5f, y + 31, 4f, 7.5f, 1.5f, 0xFF5C5F6D);
 		Gfx.round(x, y, w, h, 17f, 16f, 0xFF1C1D24);
-		Gfx.round(x + 1, y + 1, w - 2, h - 2, 16f, 15f, 0xFF52555F);
-		Gfx.round(x + 1, y + 1.75f, w - 2, h - 2.75f, 16f, 15f, 0xFF30323C);
-		// a pressed button sinks into the shell: a dark gap opens above it
-		if (left > 0) {
-			button(x + 1, y + 1, cx, split, -1, 0xFF121318);
-			button(x + 1, y + 1 + 2f * left, cx, split, -1, mix(0xFF30323C, accent, 0.7f * left));
+		for (int side = -1; side <= 1; side += 2) {
+			float t = side < 0 ? left : right;
+			float off = 2f * t;
+			float edge = cx + side * (w / 2 - 2), inner = cx + side;
+			button(edge, y + 2 + off, inner, split, side, mix(0xFF727688, accent, t));
+			button(edge - side, y + 2.75f + off, inner + side * 0.5f, split - 3 + off, side, mix(0xFF4A4D5A, accent, 0.8f * t));
 		}
-		if (right > 0) {
-			button(x + w - 1, y + 1, cx, split, 1, 0xFF121318);
-			button(x + w - 1, y + 1 + 2f * right, cx, split, 1, mix(0xFF30323C, accent, 0.7f * right));
-		}
-		Gfx.rect(cx - 0.5f, y + 1, 1, split - y - 1, 0xFF15161B);
-		Gfx.rect(x + 1, split, w - 2, 1, 0xFF15161B);
+		// the palm rest under the buttons
+		Gfx.round(x + 2, split + 2, w - 4, y + h - 2 - split - 2, 1.5f, 15f, 0xFF4A4D5A);
+		Gfx.round(x + 3, split + 2, w - 6, y + h - 4 - split - 2, 1.5f, 14f, 0xFF33353F);
 		Gfx.round(cx - 3.5f, y + 5, 7, 14, 3.5f, 0xFF0E0F13);
 		// the wheel: it sinks when pressed, its ridges roll with the scrolling
 		float wy = y + 6f + 1.5f * middle;
@@ -322,9 +330,9 @@ public final class HudKit {
 		Gfx.round(cx - 5, y + h - 9, 10, 2, 1f, accent);
 	}
 
-	/** One lit mouse button: the quarter of the shell's top on the given side. */
-	private static void button(float edge, float top, float cx, float split, int side, int color) {
-		float r = 16f, ox = edge - side * r, oy = top + r, inner = cx + side * 0.5f;
+	/** One mouse button: rounded at its outer top corner, straight towards the wheel - nothing reaches past {@code inner}. */
+	private static void button(float edge, float top, float inner, float split, int side, int color) {
+		float r = Math.min(Math.abs(edge - inner), split - top), ox = edge - side * r, oy = top + r;
 		Gfx.hold();
 		try {
 			float px = ox, py = top;
