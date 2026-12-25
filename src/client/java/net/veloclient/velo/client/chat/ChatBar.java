@@ -25,15 +25,18 @@ public final class ChatBar {
 	private static final Pattern PARTY = Pattern.compile("^(\\[party\\]|party ?[>»:|]|p ?[>»]|\\[p\\])|(joined|left) (the|your) party");
 	private static final Pattern TEAM = Pattern.compile("^(\\[(team|guild|clan)\\]|(team|guild|clan|g) ?[>»:|])");
 
-	/** 0 All, 1 Private, 2 Party, 3 Team, 4/5 the own tabs. */
+	/** 0 All, 1 Private, 2 Party, 3 Team, from 4 the own tabs. */
 	private static int tab;
-	private static final int[] unread = new int[6];
+	private static final int[] unread = new int[4 + ChatTabsModule.OWN];
 	private static boolean searching;
+	/** The + tab is open: the chat box takes the tag for a new tab. */
+	private static boolean adding;
+	private static String draft = "";
 	private static String query = "";
 	/** Rebuilds the visible chat lines from the log; set by the chat mixin. */
 	private static Runnable relayout;
 
-	private record Hit(int x, int y, int w, Runnable action) {
+	private record Hit(int x, int y, int w, Runnable action, Runnable remove) {
 	}
 
 	private static final List<Hit> hits = new ArrayList<>();
@@ -57,6 +60,7 @@ public final class ChatBar {
 	public static void reset() {
 		tab = 0;
 		searching = false;
+		adding = false;
 		query = "";
 		rebuild();
 	}
@@ -71,7 +75,10 @@ public final class ChatBar {
 			case 1 -> PRIVATE.matcher(text).find();
 			case 2 -> PARTY.matcher(text).find();
 			case 3 -> TEAM.matcher(text).find();
-			case 4, 5 -> {
+			default -> {
+				if (which == 0) {
+					yield true;
+				}
 				for (String word : module.words(which - 4).split(",")) {
 					String w = word.strip().toLowerCase(Locale.ROOT);
 					if (!w.isEmpty() && text.contains(w)) {
@@ -80,7 +87,6 @@ public final class ChatBar {
 				}
 				yield false;
 			}
-			default -> true;
 		};
 	}
 
@@ -108,6 +114,7 @@ public final class ChatBar {
 	}
 
 	public static void closed() {
+		adding = false;
 		if (searching) {
 			searching = false;
 			query = "";
@@ -115,11 +122,20 @@ public final class ChatBar {
 		}
 	}
 
-	/** While searching the chat box is the search field: Enter ends the search and sends nothing. */
+	/** While searching or adding a tab the chat box is that field: Enter finishes it and sends nothing. */
 	public static boolean key(int key) {
-		if (!searching || (key != Keys.ENTER && key != Keys.KP_ENTER)) {
+		if ((!searching && !adding) || (key != Keys.ENTER && key != Keys.KP_ENTER)) {
 			return false;
 		}
+		ChatTabsModule module = ChatTabsModule.on();
+		if (adding && module != null) {
+			int slot = module.add(draft);
+			if (slot >= 0) {
+				tab = 4 + slot;
+				unread[tab] = 0;
+			}
+		}
+		adding = false;
 		searching = false;
 		query = "";
 		typed = "";
@@ -134,10 +150,14 @@ public final class ChatBar {
 		return value;
 	}
 
-	public static boolean click(double mouseX, double mouseY) {
+	/** Left click picks; right click removes an own tab. */
+	public static boolean click(double mouseX, double mouseY, int button) {
 		for (Hit hit : hits) {
 			if (mouseX >= hit.x() && mouseX < hit.x() + hit.w() && mouseY >= hit.y() && mouseY < hit.y() + HEIGHT) {
-				hit.action().run();
+				Runnable action = button == 0 ? hit.action() : hit.remove();
+				if (action != null) {
+					action.run();
+				}
 				return true;
 			}
 		}
@@ -154,38 +174,58 @@ public final class ChatBar {
 				query = now;
 				rebuild();
 			}
+		} else if (adding) {
+			draft = input.strip();
 		} else if (input.startsWith("/")) {
 			return; // the command suggestions sit here
 		}
 		int y = screenHeight - 14 - HEIGHT;
 		MinecraftClient client = MinecraftClient.getInstance();
-		// The same see-through black as vanilla's chat box, so the row reads as part of it.
-		int back = client.options.getTextBackgroundColor(Integer.MIN_VALUE);
 		int x = 2;
 		if (tabs != null) {
-			String[] names = {"All", "Private", "Party", "Team", tabs.name(0), tabs.name(1)};
-			for (int i = 0; i < names.length; i++) {
-				if (names[i].isEmpty()) {
+			String[] names = {"All", "Private", "Party", "Team"};
+			for (int i = 0; i < unread.length; i++) {
+				String name = i < 4 ? names[i] : tabs.name(i - 4);
+				if (name.isEmpty()) {
 					continue;
 				}
 				int which = i;
-				String label = unread[i] > 0 ? names[i] + " " + unread[i] : names[i];
-				x = chip(context, client, label, x, y, tab == i, mouseX, mouseY, back, () -> {
+				String label = unread[i] > 0 ? name + " " + unread[i] : name;
+				x = chip(context, client, label, x, y, tab == i && !adding, mouseX, mouseY, () -> {
+					adding = false;
 					tab = which;
 					unread[which] = 0;
 					rebuild();
-				});
-			}
-			if (tabs.search()) {
-				x = chip(context, client, searching ? "Searching" : "Search", x, y, searching, mouseX, mouseY, back, () -> {
-					searching = !searching;
-					query = "";
-					typed = "";
+				}, which < 4 ? null : () -> {
+					tabs.remove(which - 4);
+					unread[which] = 0;
+					if (tab == which) {
+						tab = 0;
+					}
 					rebuild();
 				});
 			}
+			if (tabs.room()) {
+				x = chip(context, client, adding ? "Type a tag like [Shop], Enter" : "+", x, y, adding, mouseX, mouseY, () -> {
+					adding = !adding;
+					searching = false;
+					query = "";
+					draft = "";
+					typed = "";
+					rebuild();
+				}, null);
+			}
+			if (tabs.search()) {
+				x = chip(context, client, searching ? "Searching" : "Search", x, y, searching, mouseX, mouseY, () -> {
+					searching = !searching;
+					adding = false;
+					query = "";
+					typed = "";
+					rebuild();
+				}, null);
+			}
 		}
-		if (shortcuts != null && !searching) {
+		if (shortcuts != null && !searching && !adding) {
 			x += 6;
 			for (int i = 0; i < ChatShortcutsModule.SLOTS; i++) {
 				String command = shortcuts.command(i);
@@ -199,7 +239,7 @@ public final class ChatBar {
 				}
 				int w = client.textRenderer.getWidth(label) + 16;
 				boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + HEIGHT;
-				context.fill(x, y, x + w, y + HEIGHT - 1, hovered ? 0xC0404040 : back);
+				context.fill(x, y, x + w, y + HEIGHT - 1, hovered ? 0xD0404040 : 0xA0000000);
 				context.getMatrices().pushMatrix();
 				context.getMatrices().translate((float) (x + 1), y + 0.5f);
 				context.getMatrices().scale(0.625f, 0.625f);
@@ -207,25 +247,25 @@ public final class ChatBar {
 				context.getMatrices().popMatrix();
 				context.drawTextWithShadow(client.textRenderer, Text.literal(label), x + 13, y + 2,
 						hovered ? 0xFFFFFFFF : 0xFFD0D0D0);
-				hits.add(new Hit(x, y, w, () -> run(command)));
+				hits.add(new Hit(x, y, w, () -> run(command), null));
 				x += w + 2;
 			}
 		}
 	}
 
 	private static int chip(DrawContext context, MinecraftClient client, String label, int x, int y, boolean active,
-			int mouseX, int mouseY, int back, Runnable action) {
+			int mouseX, int mouseY, Runnable action, Runnable remove) {
 		Text text = Text.literal(label);
 		int w = client.textRenderer.getWidth(text) + 8;
 		boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + HEIGHT;
 		// Folder tabs: the picked one stands taller and runs into the chat box, the others sit back.
 		int top = active ? y : y + 2;
-		int fill = active ? back : hovered ? 0x70202020 : 0x50000000;
+		int fill = active ? 0xD0000000 : hovered ? 0xB0303030 : 0x90000000;
 		context.fill(x + 1, top, x + w - 1, top + 1, active ? 0xFFFFFFFF : fill);
 		context.fill(x, top + 1, x + w, y + HEIGHT, fill);
 		context.drawTextWithShadow(client.textRenderer, text, x + 4, top + 2,
 				active || hovered ? 0xFFFFFFFF : 0xFFA0A0A0);
-		hits.add(new Hit(x, y, w, action));
+		hits.add(new Hit(x, y, w, action, remove));
 		return x + w + 1;
 	}
 

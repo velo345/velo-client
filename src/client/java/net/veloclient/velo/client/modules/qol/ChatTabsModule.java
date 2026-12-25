@@ -1,23 +1,26 @@
 package net.veloclient.velo.client.modules.qol;
 
+import java.util.ArrayList;
 import java.util.List;
 import net.veloclient.velo.client.chat.ChatBar;
+import net.veloclient.velo.client.profile.VeloProfileStore;
 import net.veloclient.velo.module.AbstractModule;
 import net.veloclient.velo.module.ConfigField;
 import net.veloclient.velo.module.Configurable;
 import net.veloclient.velo.module.ModuleCategory;
 import net.veloclient.velo.module.SafetyTag;
 
-/** Tabs over the open chat (All, Private, Party, Team and two of your own) and a search through the chat log. */
+/** Tabs over the open chat (All, Private, Party, Team and your own, by tag) and a search through the chat log. */
 public final class ChatTabsModule extends AbstractModule implements Configurable {
 
 	private static ChatTabsModule instance;
-	private final String[] names = {"", ""};
-	private final String[] words = {"", ""};
+	public static final int OWN = 6;
+	private final String[] names = {"", "", "", "", "", ""};
+	private final String[] words = {"", "", "", "", "", ""};
 	private boolean search = true;
 
 	public ChatTabsModule() {
-		super("chat-tabs", "Chat Tabs", "Splits chat into tabs (private, party, team, your own) with unread counts and a search.",
+		super("chat-tabs", "Chat Tabs", "Splits chat into tabs (private, party, team, your own by tag) with unread counts and a search. + adds a tab, right-click removes it.",
 				ModuleCategory.QOL, SafetyTag.ALWAYS_SAFE, true);
 		instance = this;
 	}
@@ -47,11 +50,45 @@ public final class ChatTabsModule extends AbstractModule implements Configurable
 
 	@Override
 	public List<ConfigField> configFields() {
-		return List.of(
-				new ConfigField.ToggleField("Search Button", () -> search, v -> search = v),
-				new ConfigField.TextField("Own Tab 1 Name", "e.g. Trade", () -> names[0], v -> names[0] = v == null ? "" : v),
-				new ConfigField.TextField("Own Tab 1 Words", "e.g. wts, wtb, [trade]", () -> words[0], v -> words[0] = v == null ? "" : v),
-				new ConfigField.TextField("Own Tab 2 Name", "e.g. Friends", () -> names[1], v -> names[1] = v == null ? "" : v),
-				new ConfigField.TextField("Own Tab 2 Words", "names or words, comma separated", () -> words[1], v -> words[1] = v == null ? "" : v));
+		List<ConfigField> fields = new ArrayList<>();
+		fields.add(new ConfigField.ToggleField("Search Button", () -> search, v -> search = v));
+		for (int i = 0; i < OWN; i++) {
+			int slot = i;
+			fields.add(new ConfigField.TextField("Own Tab " + (i + 1) + " Name", "e.g. Shop", () -> names[slot],
+					v -> names[slot] = v == null ? "" : v));
+			fields.add(new ConfigField.TextField("Own Tab " + (i + 1) + " Words", "tags or words, e.g. [shop], wts", () -> words[slot],
+					v -> words[slot] = v == null ? "" : v));
+		}
+		return fields;
+	}
+
+	/** A tab for one tag typed in chat ("[Shop]" becomes the tab "Shop"); its slot, or -1 when all are taken. */
+	public int add(String tag) {
+		String name = tag.replaceAll("[\\[\\](){}<>:»|]", "").strip();
+		for (int i = 0; i < OWN && !name.isEmpty(); i++) {
+			if (name(i).isEmpty()) {
+				names[i] = name.length() > 12 ? name.substring(0, 12) : name;
+				words[i] = tag.strip();
+				VeloProfileStore.saveActive();
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	public void remove(int i) {
+		names[i] = "";
+		words[i] = "";
+		VeloProfileStore.saveActive();
+	}
+
+	/** Whether another tab still fits. */
+	public boolean room() {
+		for (int i = 0; i < OWN; i++) {
+			if (name(i).isEmpty()) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

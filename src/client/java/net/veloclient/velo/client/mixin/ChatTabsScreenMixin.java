@@ -27,7 +27,7 @@ public abstract class ChatTabsScreenMixin {
 	//? if <1.21.5 {
 	/*@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, require = 0)
 	private void velo$click(double x, double y, int button, CallbackInfoReturnable<Boolean> cir) {
-		if (button == 0 && ChatBar.click(x, y)) {
+		if (button <= 1 && ChatBar.click(x, y, button)) {
 			velo$type();
 			cir.setReturnValue(true);
 		}
@@ -43,7 +43,7 @@ public abstract class ChatTabsScreenMixin {
 	*///?} else {
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, require = 0)
 	private void velo$click(net.minecraft.client.gui.Click click, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
-		if (click.button() == 0 && ChatBar.click(click.x(), click.y())) {
+		if (click.button() <= 1 && ChatBar.click(click.x(), click.y(), click.button())) {
 			velo$type();
 			cir.setReturnValue(true);
 		}
@@ -87,7 +87,7 @@ public abstract class ChatTabsScreenMixin {
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, require = 0)
 	private void velo$click(net.minecraft.client.input.MouseButtonEvent click, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
-		if (click.button() == 0 && ChatBar.click(click.x(), click.y())) {
+		if (click.button() <= 1 && ChatBar.click(click.x(), click.y(), click.button())) {
 			velo$type();
 			cir.setReturnValue(true);
 		}
