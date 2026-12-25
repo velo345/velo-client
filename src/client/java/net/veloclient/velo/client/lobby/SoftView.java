@@ -4,16 +4,20 @@ import java.util.stream.IntStream;
 
 /**
  * The lobby for every Minecraft before 26.x: a small CPU ray caster over one stored {@link SceneData}. No game types,
- * so it runs on any thread; the caller turns the pixels into a texture. Blocks are flat cubes in their map colour,
- * lit by the stored sky and block light plus the style's sun (with shadows), fogged into the style's sky.
+ * so it runs on any thread; the caller turns the pixels into a texture. Blocks are textured cubes (plants: two
+ * crossed planes), * lit by the stored sky and block light plus the style's sun (with shadows), fogged into the style's sky.
  * The far ring is a height field. Render time is a few tens of milliseconds on a worker pool.
  */
 final class SoftView {
 
 	static final int W = 640, H = 360;
 
-	/** What the game says about each palette entry: its colour (0xRRGGBB) and whether rays stop at it. */
-	record Palette(int[] color, boolean[] solid, boolean[] fluid) {
+	/** Square textures (ARGB, already tinted). {@code cross}: a plant, two upright planes instead of a cube. */
+	record Tex(int[] top, int[] side, int[] bottom, boolean cross) {
+	}
+
+	/** What the game says about each palette entry: its colour (0xRRGGBB), whether rays stop at it and its textures. */
+	record Palette(int[] color, boolean[] solid, boolean[] fluid, Tex[] tex) {
 	}
 
 	// elevation, azimuth (degrees), sun strength, sun colour, ambient colour, ambient floor, horizon, zenith, haze start / full, lamp colour, lamp strength, stars, shadows
@@ -102,8 +106,9 @@ final class SoftView {
 			double[] hit = new double[1];
 			for (int px = 0; px < W; px++) {
 				int i = py * W + px;
-				if (!(px + 1 < W && differs(one[i], one[i + 1]) || px > 0 && differs(one[i], one[i - 1])
-						|| py + 1 < H && differs(one[i], one[i + W]) || py > 0 && differs(one[i], one[i - W]))) {
+				// texture detail differs everywhere: only where the distance jumps too is it an edge
+				if (!(px + 1 < W && edge(one, depth, i, i + 1) || px > 0 && edge(one, depth, i, i - 1)
+						|| py + 1 < H && edge(one, depth, i, i + W) || py > 0 && edge(one, depth, i, i - W))) {
 					continue;
 				}
 				int red = 0, green = 0, blue = 0;
@@ -129,6 +134,10 @@ final class SoftView {
 
 	private static boolean differs(int a, int b) {
 		return Math.abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.abs((a & 255) - (b & 255)) > 20;
+	}
+
+	private static boolean edge(int[] color, float[] depth, int a, int b) {
+		return Math.abs(depth[a] - depth[b]) > 1.2f && differs(color[a], color[b]);
 	}
 
 	boolean fullAt(int x, int y, int z) {
@@ -263,16 +272,38 @@ final class SoftView {
 				int k = x * 73856093 ^ y * 19349663 ^ z * 83492791;
 				from = Math.sqrt(ax * ax + ay * ay + az * az) + 7 * ((k >>> 8 & 255) / 255.0);
 			}
+			Tex tex = palette.tex()[p];
+			if (p != 0 && from <= reveal && tex != null && tex.cross()) {
+				int light = d.light[SceneData.index(x, y, z)] & 255;
+				int found = plant(tex.side(), x, y, z, ox, oy, oz, dx, dy, dz, hit);
+				if (found != 0) {
+					double at = hit[0];
+					float[] flat = {0, 1, 0};
+					return front(shade(look, sun, found, false, flat, light & 15, light >> 4, ox + dx * at, oy + dy * at, oz + dz * at, at, dx, dy, dz, false, seconds), from);
+				}
+				continue;
+			}
 			if (p != 0 && from <= reveal && (palette.solid()[p] || palette.fluid()[p])) {
 				int nx = x - (axis == 0 ? sx : 0), ny = y - (axis == 1 ? sy : 0), nz = z - (axis == 2 ? sz : 0);
 				int light = SceneData.inside(nx, ny, nz) ? d.light[SceneData.index(nx, ny, nz)] & 255 : 0xF;
 				float[] n = {axis == 0 ? -sx : 0, axis == 1 ? -sy : 0, axis == 2 ? -sz : 0};
-				hit[0] = t;
 				double hx = ox + dx * t, hy = oy + dy * t, hz = oz + dz * t;
-				int h = x * 73856093 ^ y * 19349663 ^ z * 83492791;
-				h ^= h >>> 15;
-				int rgb = palette.color()[p], k = 244 + (h & 7); // a few percent of variation keeps flat colours from looking dead
-				rgb = Math.min(255, (rgb >> 16 & 255) * k / 250) << 16 | Math.min(255, (rgb >> 8 & 255) * k / 250) << 8 | Math.min(255, (rgb & 255) * k / 250);
+				int rgb = palette.color()[p];
+				if (tex != null) {
+					int[] face = axis != 1 ? tex.side() : sy < 0 ? tex.top() : tex.bottom();
+					// far away one texel would be picked at random per pixel: the mean is steadier
+					if (t < 30 || palette.fluid()[p]) {
+						double u = axis == 0 ? hz : hx, v = axis == 1 ? hz : 1 - (hy - Math.floor(hy));
+						int texel = sample(face, u - Math.floor(u), v - Math.floor(v));
+						if (texel >>> 24 < 128 && !palette.fluid()[p]) {
+							continue; // a hole in leaves or glass: the ray goes on
+						}
+						rgb = texel & 0xFFFFFF;
+					} else {
+						rgb = average(face);
+					}
+				}
+				hit[0] = t;
 				return front(shade(look, sun, rgb, palette.fluid()[p], n, light & 15, light >> 4, hx, hy, hz, t, dx, dy, dz, true, seconds), from);
 			}
 		}
@@ -283,6 +314,39 @@ final class SoftView {
 			}
 		}
 		return sky(look, sun, dx, dy, dz, seconds);
+	}
+
+	private static int sample(int[] texture, double u, double v) {
+		int n = (int) Math.sqrt(texture.length);
+		return texture[Math.min(n - 1, (int) (v * n)) * n + Math.min(n - 1, (int) (u * n))];
+	}
+
+	// the nearer of a plant's two crossed planes inside its block, 0 when the ray passes between the leaves
+	private int plant(int[] texture, int x, int y, int z, double ox, double oy, double oz, double dx, double dy, double dz, double[] hit) {
+		double lx = ox - x, lz = oz - z;
+		double first = Math.abs(dx - dz) < PRECISION ? -1 : (lz - lx) / (dx - dz);
+		double second = Math.abs(dx + dz) < PRECISION ? -1 : (1 - lx - lz) / (dx + dz);
+		int out = 0;
+		double nearest = Double.MAX_VALUE;
+		for (double t : new double[] {first, second}) {
+			// none right in front of the lens
+			if (t < 3.5 || t >= nearest) {
+				continue;
+			}
+			double u = lx + dx * t, w = lz + dz * t, v = oy + dy * t - y;
+			if (u < 0 || u >= 1 || w < 0 || w >= 1 || v < 0 || v >= 1) {
+				continue;
+			}
+			int texel = sample(texture, u, Math.min(0.999, 1 - v));
+			if (texel >>> 24 >= 128) {
+				nearest = t;
+				out = 0xFF000000 | texel;
+			}
+		}
+		if (out != 0) {
+			hit[0] = nearest;
+		}
+		return out;
 	}
 
 	// the edge of the world while it builds itself: the newest blocks are still bright
@@ -456,5 +520,20 @@ final class SoftView {
 	private static int pack(float r, float g, float b) {
 		int ri = Math.max(0, Math.min(255, Math.round(r * 255))), gi = Math.max(0, Math.min(255, Math.round(g * 255))), bi = Math.max(0, Math.min(255, Math.round(b * 255)));
 		return 0xFF000000 | ri << 16 | gi << 8 | bi;
+	}
+
+	/** The mean of the opaque texels, 0xRRGGBB: what the texture looks like from far away. */
+	static int average(int[] argb) {
+		long r = 0, g = 0, b = 0;
+		int count = 0;
+		for (int c : argb) {
+			if (c >>> 24 >= 128) {
+				r += c >> 16 & 255;
+				g += c >> 8 & 255;
+				b += c & 255;
+				count++;
+			}
+		}
+		return count == 0 ? 0 : (int) (r / count) << 16 | (int) (g / count) << 8 | (int) (b / count);
 	}
 }

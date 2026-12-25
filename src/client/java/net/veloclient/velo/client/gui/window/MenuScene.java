@@ -67,9 +67,7 @@ public final class MenuScene {
 	public static void behindMenu(DrawContext context, int width, int height) {
 		place(context, width, height, Float.NaN, true);
 		if (EntityPreviewWidget.STANDING && !"image".equals(ScreenLook.title().background)) {
-			if (!Lobby.ready()) {
-				TitleFigure.draw(context, width, height, Math.round(height * 0.6f), -1, -1, 1f);
-			}
+			TitleFigure.draw(context, width, height, Math.round(height * 0.6f), -1, -1, 1f);
 		}
 	}
 
@@ -80,7 +78,8 @@ public final class MenuScene {
 		}
 		Lobby.open();
 		// you stand inside the place, unless the screen draws its own figure; behind a window you walk out of it
-		Lobby.figureOutside(!EntityPreviewWidget.STANDING || !inPlace && !leaving);
+		// you are drawn by the game, with everything you wear; only 1.21.1 and 1.21.4 leave you to the place while it is bare
+		Lobby.figureOutside(EntityPreviewWidget.STANDING || !inPlace && !leaving);
 		inPlace = true;
 		Lobby.leave(leaving);
 		if (Lobby.ready()) {
@@ -108,7 +107,7 @@ public final class MenuScene {
 
 	/** {@link #player} on a screen that darkens the place behind you to {@code shade} of its light: you darken with it. */
 	public static void player(DrawContext context, int width, int height, int[] stage, float shade) {
-		if (!EntityPreviewWidget.STANDING || Lobby.ready() && !"image".equals(ScreenLook.title().background)) {
+		if (!EntityPreviewWidget.STANDING) {
 			return; // the place shows you itself
 		}
 		float half = MenuAvatar.HEIGHT / 2f;

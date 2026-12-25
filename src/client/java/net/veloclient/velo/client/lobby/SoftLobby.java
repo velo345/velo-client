@@ -231,6 +231,8 @@ final class SoftLobby {
 		int n = data.palette.length;
 		int[] color = new int[n];
 		boolean[] solid = new boolean[n], fluid = new boolean[n];
+		SoftView.Tex[] tex = new SoftView.Tex[n];
+		BlockLook looks = new BlockLook();
 		for (int i = 1; i < n; i++) {
 			BlockState state;
 			try {
@@ -251,8 +253,12 @@ final class SoftLobby {
 			if (fluid[i]) {
 				color[i] = state.getBlock() == Blocks.LAVA ? 0xFF6A1A : 0x3F6FD8;
 			}
+			tex[i] = looks.of(data.palette[i]);
+			if (tex[i] != null) {
+				color[i] = SoftView.average(tex[i].top()); // the far ring matches the near blocks
+			}
 		}
-		return new SoftView.Palette(color, solid, fluid);
+		return new SoftView.Palette(color, solid, fluid, tex);
 	}
 
 	// ---- your skin ----

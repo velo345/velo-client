@@ -404,8 +404,8 @@ public final class TitleScreenTheme {
 				TITLE_PICTURE.release();
 				// the place you last played, in 3D (Settings > Title place); the panorama while there is none yet
 				net.veloclient.velo.client.lobby.Lobby.open();
-				// you stand inside the place, lit and shaded with it
-				net.veloclient.velo.client.lobby.Lobby.figureOutside(false);
+				// you stand inside the place with everything you wear; where the game can't draw that, the place paints your skin
+				net.veloclient.velo.client.lobby.Lobby.figureOutside(net.veloclient.velo.client.gui.widget.EntityPreviewWidget.STANDING);
 				if (!glassTitle()) {
 					net.veloclient.velo.client.lobby.Lobby.rest();
 				}
@@ -420,6 +420,9 @@ public final class TitleScreenTheme {
 					if (net.veloclient.velo.client.lobby.Lobby.draw(context, screenWidth, screenHeight)) {
 						lobbyShown = true;
 						drawShade(context, screenWidth, screenHeight, look);
+						if (net.veloclient.velo.client.gui.widget.EntityPreviewWidget.STANDING) {
+							TitleFigure.draw(context, screenWidth, screenHeight, Math.round(screenHeight * 0.6f), -1, -1, 1f);
+						}
 						return true;
 					}
 				}
