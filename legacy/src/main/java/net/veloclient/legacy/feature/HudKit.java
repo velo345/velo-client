@@ -17,8 +17,7 @@ public final class HudKit {
 	private static final java.util.Map<String, Float> CAP_RATIO = new java.util.HashMap<>();
 	public static final int SOLID = 0xE0101013;
 	public static final int GLASS = 0x8C141417;
-	private static final int PLATE = 0xD80E0F14;
-	private static final int HAIRLINE = 0x18FFFFFF;
+	private static final int PLATE = 0xC80E0F14;
 	/** Set while a card draws its members: its one plate is already there. */
 	static boolean inCard;
 
@@ -127,32 +126,9 @@ public final class HudKit {
 		return s != null && s.background.is("Velo");
 	}
 
-	/** Room left of the content so it stays clear of the Velo plate's accent tick. */
-	public static int tickPad() {
-		return velo() ? 4 : 0;
-	}
-
-	/** The Velo plate: near-solid dark, a hairline edge and a small leaning accent bar. */
-	private static void plate(float x, float y, float w, float h, float r, boolean tick) {
-		Gfx.hold();
-		try {
-			drawPlate(x, y, w, h, r, tick);
-		} finally {
-			Gfx.release();
-		}
-	}
-
-	private static void drawPlate(float x, float y, float w, float h, float r, boolean tick) {
+	/** The Velo plate: flat ink, no edge. The slanted accent only separates the members of a card. */
+	private static void plate(float x, float y, float w, float h, float r) {
 		Gfx.round(x, y, w, h, r, PLATE);
-		Gfx.stroke(x, y, w, h, r, 1f / Gfx.dev, HAIRLINE);
-		if (tick && h >= 10) {
-			float th = Math.min(h - 6, 11);
-			// drawn in thin steps, each a quarter pixel further left: the lean of the Velo mark
-			int steps = 8;
-			for (int i = 0; i < steps; i++) {
-				Gfx.rect(x + 2.5f + 2f - 2f * i / (steps - 1f), y + 3 + th * i / steps, 1.75f, th / steps, accent());
-			}
-		}
 	}
 
 	/** A line between two members of a card. */
@@ -160,7 +136,17 @@ public final class HudKit {
 		if (column) {
 			Gfx.rect(x + 6, y, length - 12, 1f / Gfx.dev, 0x22FFFFFF);
 		} else {
-			Gfx.rect(x, y + 4, 1f / Gfx.dev, length - 8, 0x22FFFFFF);
+			// drawn in thin steps, each a bit further left: the lean of the Velo mark
+			int steps = 10;
+			float th = length - 8;
+			Gfx.hold();
+			try {
+				for (int i = 0; i < steps; i++) {
+					Gfx.rect(x + 1f - 3f * i / (steps - 1f), y + 4 + th * i / steps, 1.25f, th / steps, accent());
+				}
+			} finally {
+				Gfx.release();
+			}
 		}
 	}
 
@@ -179,7 +165,7 @@ public final class HudKit {
 		}
 		float r = s.rounded.value ? Math.min(h / 2f, 6f) : 1.5f;
 		if (s.background.is("Velo")) {
-			plate(x, y, w, h, Math.min(r, 4f), true);
+			plate(x, y, w, h, Math.min(r, 4f));
 			return;
 		}
 		if (s.background.is("Solid")) {
@@ -209,7 +195,7 @@ public final class HudKit {
 		} else if (s == null) {
 			Gfx.rect(x, y, w, h, 0x90101014);
 		} else if (velo()) {
-			plate(x, y, w, h, Math.min(r, 4f), false);
+			plate(x, y, w, h, Math.min(r, 4f));
 		} else {
 			framed(x, y, w, h, r, s.background.is("Solid") ? SOLID : GLASS, 0x24FFFFFF);
 		}

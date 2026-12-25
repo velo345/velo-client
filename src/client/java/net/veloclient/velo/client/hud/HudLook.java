@@ -21,8 +21,8 @@ public final class HudLook {
 	private static final int GLASS = 0xA00C0C10;
 	private static final int SOLID = 0xF0141418;
 
-	/** The Velo plate: near-solid ink, a hairline edge and one slanted accent tick. */
-	private static final int PLATE = 0xD80E0F14;
+	/** The Velo plate: flat ink, no edge. The slanted accent only separates the members of a card. */
+	private static final int PLATE = 0xC80E0F14;
 	private static final int HAIRLINE = 0x18FFFFFF;
 
 	/** Members of a card draw no plate of their own: the card already has one. */
@@ -49,7 +49,7 @@ public final class HudLook {
 		if (column) {
 			context.fill(x + padX(), y, x + length - padX(), y + 1, HAIRLINE);
 		} else if (length > 8) {
-			slant(context, x - 2, y + 4, length - 8, 0.75f, 3f, 0x50FFFFFF);
+			slant(context, x - 2, y + 4, length - 8, 1.25f, 3f, accent());
 		}
 	}
 
@@ -73,12 +73,8 @@ public final class HudLook {
 		context.getMatrices().popMatrix();
 	}
 
-	private static void plate(DrawContext context, int x, int y, int w, int h, int radius, boolean tick) {
+	private static void plate(DrawContext context, int x, int y, int w, int h, int radius) {
 		VeloDraw.fillRounded(context, x, y, w, h, radius, PLATE);
-		VeloDraw.strokeRounded(context, x, y, w, h, radius, HAIRLINE);
-		if (tick && h >= 10) {
-			slant(context, x + 2.5f, y + 3, Math.min(h - 6, 11), 1.75f, 2f, accent());
-		}
 	}
 
 	private static HudStyleModule style() {
@@ -262,7 +258,7 @@ public final class HudLook {
 			return;
 		}
 		if (velo()) {
-			plate(context, x, y, w, h, Math.min(radius, 4), true);
+			plate(context, x, y, w, h, Math.min(radius, 4));
 			return;
 		}
 		VeloDraw.fillRounded(context, x, y, w, h, radius, 0x90101014);
@@ -377,7 +373,7 @@ public final class HudLook {
 	public static void stylePanel(DrawContext context, int x, int y, int w, int h, int radius) {
 		HudStyleModule style = style();
 		if (velo()) {
-			plate(context, x, y, w, h, Math.min(radius, 4), false);
+			plate(context, x, y, w, h, Math.min(radius, 4));
 			return;
 		}
 		if (style != null && style.background().equals("Solid")) {
@@ -393,7 +389,7 @@ public final class HudLook {
 		HudStyleModule style = style();
 		int radius = style == null || style.rounded() ? Math.min(h / 2, 6) : 2;
 		if (velo()) {
-			plate(context, x, y, w, h, Math.min(radius, 4), false);
+			plate(context, x, y, w, h, Math.min(radius, 4));
 			return;
 		}
 		if (style != null && style.background().equals("Solid")) {
@@ -412,7 +408,7 @@ public final class HudLook {
 		}
 		int radius = style.rounded() ? Math.min(h / 2, 7) : 2;
 		if (velo()) {
-			plate(context, x, y, w, h, Math.min(radius, 4), true);
+			plate(context, x, y, w, h, Math.min(radius, 4));
 			return;
 		}
 		if (!style.background().equals("Solid")) {
@@ -425,7 +421,7 @@ public final class HudLook {
 
 	/** Extra width an element gets from its panel. */
 	public static int padX() {
-		return hasBackground() ? velo() ? PAD_X + 2 : PAD_X : 0;
+		return hasBackground() ? velo() ? PAD_X + 1 : PAD_X : 0;
 	}
 
 	public static int padY() {

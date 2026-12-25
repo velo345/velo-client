@@ -34,10 +34,10 @@ final class LegacyFeatures {
 	static int line(Minecraft mc, String text, int x, int y, int color, boolean background) {
 		int w = HudKit.width(mc, text);
 		if (background && HudKit.hasBackground()) {
-			int pad = 4 + HudKit.tickPad();
-			HudKit.panel(x, y, w + pad + 4, 15);
+			int pad = 5;
+			HudKit.panel(x, y, w + pad * 2, 15);
 			HudKit.text(mc, text, x + pad, y + 4, color);
-			return w + pad + 4;
+			return w + pad * 2;
 		}
 		HudKit.text(mc, text, x, y, color);
 		return w;

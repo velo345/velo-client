@@ -210,7 +210,7 @@ public final class PvpModules {
 	static int[] iconCount(Minecraft mc, ItemStack icon, int n, boolean warn, int x, int y, boolean background) {
 		String t = String.valueOf(n);
 		int tw = HudKit.width(mc, t);
-		int pad = background && HudKit.hasBackground() ? HudKit.tickPad() + 2 : 0;
+		int pad = background && HudKit.hasBackground() ? 2 : 0;
 		int w = 20 + tw + (background && HudKit.hasBackground() ? 6 : 0) + pad;
 		int h = 18;
 		if (background && HudKit.hasBackground()) {
