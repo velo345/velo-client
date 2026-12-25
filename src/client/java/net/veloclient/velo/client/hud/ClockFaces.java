@@ -24,7 +24,7 @@ public final class ClockFaces {
 	public static final int WATCH_SIZE = 58;
 
 	private static final int ACCENT = 0xFFFF3B4E;
-	private static final int CARD = 0xD40E0F13;
+	private static final int CARD = 0x8C0E0F13;
 	/** Which of the segments a..g (bit 0..6) each digit lights. */
 	private static final int[] SEGMENTS = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
 

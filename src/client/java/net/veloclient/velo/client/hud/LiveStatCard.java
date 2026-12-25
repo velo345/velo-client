@@ -68,7 +68,7 @@ public final class LiveStatCard {
 		context.getMatrices().scale(size, size);
 		context.getMatrices().translate(-(x + WIDTH / 2f), -(y + HEIGHT / 2f));
 		if (!HudLook.inCard) {
-			VeloDraw.fillRounded(context, x, y, WIDTH, HEIGHT, 7, 0xD40E0F13);
+			VeloDraw.fillRounded(context, x, y, WIDTH, HEIGHT, 7, 0x8C0E0F13);
 		}
 		if (value >= alarm) {
 			VeloDraw.strokeRounded(context, x, y, WIDTH, HEIGHT, 7, 0x90FF3B4E);

@@ -69,7 +69,7 @@ public final class LivePingCard {
 		context.getMatrices().scale(size, size);
 		context.getMatrices().translate(-(x + WIDTH / 2f), -(y + HEIGHT / 2f));
 		if (!HudLook.inCard) {
-			VeloDraw.fillRounded(context, x, y, WIDTH, HEIGHT, 7, 0xD40E0F13);
+			VeloDraw.fillRounded(context, x, y, WIDTH, HEIGHT, 7, 0x8C0E0F13);
 		}
 		if (flash > 0) {
 			VeloDraw.strokeRounded(context, x, y, WIDTH, HEIGHT, 7, Math.round(0xC0 * flash) << 24 | 0xFF3B4E);
