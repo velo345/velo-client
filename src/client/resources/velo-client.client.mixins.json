@@ -6,6 +6,8 @@
 	"client": [
 		"ActionBarOverlayMixin",
 		"ConnectionChannelAccessor",
+		"SignTextMemoMixin",
+		"BbeSignTextMixin",
 		"WindowFrontGrabMixin",
 		"ModelPartSplitAccessor",
 		"PostEffectsFrameMixin",
