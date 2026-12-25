@@ -236,9 +236,9 @@ dependencies {
 		loomx.applyMojangMappings()
 	}
 	modImplementation("net.fabricmc:fabric-loader:${property("deps.fabric_loader")}")
-	// FPS benchmarks: -PbenchPack=<file> runs the dev game with the launcher's performance mods (one Modrinth coordinate a line).
-	(findProperty("benchPack") as String?)?.let { pack ->
-		file(pack).readLines().filter { it.isNotBlank() }.forEach { "modLocalRuntime"(it.trim()) }
+	// FPS benchmarks: -PbenchPackDir=<dir> -PbenchPackFor=<mc> runs the dev game with the launcher's performance mods (pack-<mc>.txt there, one Modrinth coordinate a line).
+	(findProperty("benchPackDir") as String?)?.takeIf { findProperty("benchPackFor") == sc.current.version }?.let { dir ->
+		file("$dir/pack-${sc.current.version}.txt").readLines().filter { it.isNotBlank() }.forEach { "modLocalRuntime"(it.trim()) }
 	}
 	modImplementation("net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
 	// Velo Browser: the Java side of CinemaMod's java-cef build (BSD, libs/jcef-cinemamod-<commit>.jar - must match the
