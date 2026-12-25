@@ -96,7 +96,7 @@ public final class MenuTheme {
 			Path tmp = file().resolveSibling("menu-theme.json.tmp");
 			Files.writeString(tmp, o.toString(), StandardCharsets.UTF_8);
 			Files.move(tmp, file(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-			fileTime = net.veloclient.velo.client.util.FileStamps.stamp(file());
+			fileTime = net.veloclient.velo.client.util.FileStamps.now(file());
 		} catch (Exception ignored) {
 			// not saved this time
 		}

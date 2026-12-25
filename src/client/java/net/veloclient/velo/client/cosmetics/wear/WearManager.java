@@ -404,6 +404,12 @@ public final class WearManager {
 					// built before locking: simplifying takes tens of milliseconds per copy, and the render thread takes this
 					// lock every frame (a 177 ms freeze in a player's recording, 2026-11-30)
 					Model built = new Model(mesh, mirrored, lod(mesh), lod(mirrored), lowLod(mesh), lowLod(mirrored));
+					// pairing the triangles into quads costs the first frame that draws it 10-20 ms: done here too (BUG-199)
+					for (EmoteProps.Mesh each : new EmoteProps.Mesh[] {built.mesh(), built.mirrored(), built.lod(), built.lodMirrored(), built.low(), built.lowMirrored()}) {
+						if (each != null) {
+							net.veloclient.velo.client.cosmetics.render.MeshLod.quads(each);
+						}
+					}
 					synchronized (WearManager.class) {
 						MODELS.put(id, built);
 					}

@@ -191,6 +191,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		net.veloclient.velo.client.social.PartyCommand.register();
 		net.veloclient.velo.client.social.VeloCommands.register();
 		net.veloclient.velo.client.gui.title.LastServer.register();
+		net.veloclient.velo.client.util.ObfuscatedWarmup.register();
 		net.veloclient.velo.client.stats.PlayTimeDays.register();
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
 				client -> {

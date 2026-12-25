@@ -90,7 +90,7 @@ public final class GlassPrefs {
 			o.addProperty("corners", corners);
 			Files.createDirectories(file().getParent());
 			Files.writeString(file(), o.toString(), StandardCharsets.UTF_8);
-			fileTime = Files.getLastModifiedTime(file()).toMillis();
+			fileTime = net.veloclient.velo.client.util.FileStamps.now(file());
 		} catch (Exception ignored) {
 			// not saved this time
 		}

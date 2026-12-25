@@ -25,9 +25,6 @@ import java.util.zip.GZIPOutputStream;
 final class MapStore {
 
 	private static final int MAX_LOADED = 96;
-	/** Region files read from disk on the render thread per frame for drawing (the rest wait a frame). */
-	private static final int READS_PER_FRAME = 3;
-	private static int readsThisFrame;
 	private static final int MAGIC = 0x56454C4F;
 	private static final ExecutorService SAVER = Executors.newSingleThreadExecutor(r -> {
 		Thread thread = new Thread(r, "velo-worldmap-save");
@@ -41,6 +38,7 @@ final class MapStore {
 	private final Path paletteFile;
 	private final Map<Long, MapRegion> loaded = new LinkedHashMap<>(64, 0.75f, true);
 	private final java.util.Set<Long> missing = new java.util.HashSet<>();
+	private final Map<Long, java.util.concurrent.Future<MapRegion>> reading = new java.util.HashMap<>();
 
 	MapStore(Path dimensionDir, String layer) {
 		this.dir = dimensionDir.resolve(layer);
@@ -79,20 +77,41 @@ final class MapStore {
 		return index >= 0 && index < palette.size() ? palette.get(index) : "";
 	}
 
-	static void beginFrame() {
-		readsThisFrame = 0;
+	/** For drawing: the region if it's in memory; else null, and it is read in the background. */
+	MapRegion regionForDraw(int rx, int rz) {
+		return ready(rx, rz) ? region(rx, rz, false) : null;
 	}
 
-	/** For drawing: the region if it's in memory or one of this frame's few disk reads allows it, else null. */
-	MapRegion regionForDraw(int rx, int rz) {
+	/**
+	 * True when {@link #region} answers without touching the disk. Else the file is being read on the save thread (after
+	 * any save of the same region still waiting there): reading and unpacking one took 5-10 ms of a frame (BUG-196).
+	 */
+	boolean ready(int rx, int rz) {
 		long key = MapRegion.key(rx, rz);
-		if (!loaded.containsKey(key) && !missing.contains(key)) {
-			if (readsThisFrame >= READS_PER_FRAME) {
-				return null;
-			}
-			readsThisFrame++;
+		if (loaded.containsKey(key) || missing.contains(key)) {
+			return true;
 		}
-		return region(rx, rz, false);
+		java.util.concurrent.Future<MapRegion> file = reading.get(key);
+		if (file == null) {
+			reading.put(key, SAVER.submit(() -> read(rx, rz)));
+			return false;
+		}
+		if (!file.isDone()) {
+			return false;
+		}
+		reading.remove(key);
+		MapRegion region = null;
+		try {
+			region = file.get();
+		} catch (InterruptedException | java.util.concurrent.ExecutionException e) {
+			VeloClient.LOGGER.warn("Velo world map: couldn't read region {} {}", rx, rz, e);
+		}
+		if (region == null) {
+			missing.add(key);
+		} else {
+			keep(key, region);
+		}
+		return true;
 	}
 
 	/** The regions in memory right now (render thread) - the newest data, not yet on disk. */
@@ -135,10 +154,11 @@ final class MapStore {
 		if (region != null) {
 			return region;
 		}
-		if (!create && missing.contains(key)) {
+		boolean none = missing.contains(key);
+		if (!create && none) {
 			return null;
 		}
-		region = read(rx, rz);
+		region = none ? null : read(rx, rz);
 		if (region == null) {
 			if (!create) {
 				missing.add(key);
@@ -146,6 +166,12 @@ final class MapStore {
 			}
 			region = new MapRegion(rx, rz);
 		}
+		keep(key, region);
+		return region;
+	}
+
+	private void keep(long key, MapRegion region) {
+		reading.remove(key); // read directly in the meantime: the copy from disk is older
 		missing.remove(key);
 		loaded.put(key, region);
 		while (loaded.size() > MAX_LOADED) {
@@ -155,7 +181,6 @@ final class MapStore {
 				save(out);
 			}
 		}
-		return region;
 	}
 
 	private Path file(int rx, int rz) {

@@ -59,7 +59,7 @@ public final class UiPrefs {
 		try {
 			Files.createDirectories(file().getParent());
 			Files.writeString(file(), GSON.toJson(data), StandardCharsets.UTF_8);
-			readStamp = Files.getLastModifiedTime(file()).toMillis();
+			readStamp = net.veloclient.velo.client.util.FileStamps.now(file());
 		} catch (Exception ignored) {
 			// not saved this time
 		}

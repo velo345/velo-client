@@ -199,7 +199,6 @@ public final class WorldMapScreen extends VeloWindow {
 		super.render(context, mouseX, mouseY, delta);
 		hits.clear();
 		MapTextures.beginFrame();
-		MapStore.beginFrame();
 		MapLod.beginFrame();
 		loading = false;
 		int left = contentX();

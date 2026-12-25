@@ -32,6 +32,9 @@ public final class LockerFileSync {
 	private static long capesStamp = Long.MIN_VALUE;
 	private static long lastWalletAsk;
 	private static int ticks;
+	/** Set by the watching thread when a file moved; the client thread then compares contents. */
+	private static volatile boolean moved;
+	private static boolean watching;
 
 	static {
 		FILES.put("cosmetics-cape.json", CapeManager::reloadEquipped);
@@ -54,7 +57,48 @@ public final class LockerFileSync {
 		if (++ticks % 10 != 0) {
 			return;
 		}
-		check();
+		if (!started || moved || !java.util.Objects.equals(account, VeloPaths.account())) {
+			moved = false;
+			check();
+			watch();
+		}
+	}
+
+	/**
+	 * The stat calls (about 40 with a few cloaks) ran on the client thread twice a second, and a busy disk held the frame
+	 * (BUG-195). A file written in the last seconds always counts as moved: see {@link SharedFileState}.
+	 */
+	private static void watch() {
+		if (watching) {
+			return;
+		}
+		watching = true;
+		Thread thread = new Thread(() -> {
+			long last = 0;
+			while (true) {
+				try {
+					Thread.sleep(500);
+				} catch (InterruptedException e) {
+					return;
+				}
+				long now = capesStamp();
+				boolean recent = false;
+				for (String name : FILES.keySet()) {
+					Path file = VeloPaths.accountConfig(name);
+					long modified = file.toFile().lastModified();
+					recent |= modified != 0 && Math.abs(System.currentTimeMillis() - modified) < 4_000;
+					now = now * 31 + modified;
+					now = now * 31 + file.toFile().length();
+				}
+				if (now != last || recent) {
+					last = now;
+					moved = true;
+				}
+			}
+		}, "velo-locker-files");
+		thread.setDaemon(true);
+		thread.setPriority(Thread.MIN_PRIORITY);
+		thread.start();
 	}
 
 	private static void check() {

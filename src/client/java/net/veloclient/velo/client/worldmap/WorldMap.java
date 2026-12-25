@@ -90,6 +90,8 @@ public final class WorldMap {
 		}
 	}
 
+	/** What one tick may spend reading chunks; at least one is read each tick. */
+	private static final long BUDGET_NANOS = 1_500_000;
 	private static int caveCursor = -1;
 	private static int caveBand;
 	private static int caveCx;
@@ -143,7 +145,8 @@ public final class WorldMap {
 		MapStore surface = store(world, dim, "surface");
 		boolean ceiling = MapCompat.hasCeiling();
 		int minY = MapCompat.bottomY();
-		for (int i = 0; i < CHUNKS_PER_TICK; i++) {
+		long until = System.nanoTime() + BUDGET_NANOS;
+		for (int i = 0; i < CHUNKS_PER_TICK && (i == 0 || System.nanoTime() < until); i++) {
 			long key;
 			synchronized (QUEUE) {
 				if (QUEUE.isEmpty()) {
@@ -156,6 +159,12 @@ public final class WorldMap {
 			int cx = (int) (key >> 32);
 			int cz = (int) key;
 			Object chunk = MapCompat.loadedChunk(cx, cz);
+			if (chunk != null && !ready(surface, cx, cz)) {
+				synchronized (QUEUE) {
+					QUEUE.add(key); // its region comes from the disk: a tick or two later
+				}
+				continue;
+			}
 			if (chunk != null) {
 				// The Nether's surface is its roof - record the first floor below it instead.
 				scanChunk(surface, chunk, cx, cz, ceiling ? 100 : 0, minY, !ceiling);
@@ -166,8 +175,8 @@ public final class WorldMap {
 			int py = (int) Math.floor(player[1]);
 			boolean underground = ceiling;
 			if (!underground) {
-				MapRegion r = surface.region(Math.floorDiv((int) Math.floor(player[0]), MapRegion.SIZE),
-						Math.floorDiv((int) Math.floor(player[2]), MapRegion.SIZE), false);
+				MapRegion r = surface.regionForDraw(Math.floorDiv((int) Math.floor(player[0]), MapRegion.SIZE),
+						Math.floorDiv((int) Math.floor(player[2]), MapRegion.SIZE));
 				if (r != null) {
 					int lx = Math.floorMod((int) Math.floor(player[0]), MapRegion.SIZE);
 					int lz = Math.floorMod((int) Math.floor(player[2]), MapRegion.SIZE);
@@ -185,10 +194,13 @@ public final class WorldMap {
 		if (caveCursor >= 0 && caveCursor < 81) {
 			MapStore caves = store(world, dim, "cave" + caveBand);
 			int minYc = Math.max(minY, caveBand * 16 - 24);
-			for (int n = 0; n < 4 && caveCursor < 81; n++, caveCursor++) {
+			for (int n = 0; n < 4 && caveCursor < 81 && (n == 0 || System.nanoTime() < until); n++, caveCursor++) {
 				int dx = caveCursor % 9 - 4;
 				int dz = caveCursor / 9 - 4;
 				Object chunk = MapCompat.loadedChunk(caveCx + dx, caveCz + dz);
+				if (chunk != null && !ready(caves, caveCx + dx, caveCz + dz)) {
+					break;
+				}
 				if (chunk != null) {
 					scanChunk(caves, chunk, caveCx + dx, caveCz + dz, caveBand * 16 + 18, minYc, false);
 				}
@@ -197,6 +209,10 @@ public final class WorldMap {
 		if (ticks % 600 == 0) {
 			flush();
 		}
+	}
+
+	private static boolean ready(MapStore store, int cx, int cz) {
+		return store.ready(Math.floorDiv(cx << 4, MapRegion.SIZE), Math.floorDiv(cz << 4, MapRegion.SIZE));
 	}
 
 	private static void scanChunk(MapStore store, Object chunk, int cx, int cz, int startY, int minY, boolean fromHeightmap) {
