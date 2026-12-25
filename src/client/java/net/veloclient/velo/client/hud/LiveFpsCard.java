@@ -67,12 +67,11 @@ public final class LiveFpsCard {
 			VeloDraw.strokeRounded(context, x, y, WIDTH, HEIGHT, 7, Math.round(0xC0 * flash) << 24 | 0xFF3B4E);
 		}
 
-		Text big = MenuKit.displayLg(String.valueOf(Math.round(shownFps)));
-		MenuKit.text(context, renderer, big, x + 7, y + 7, 0xFFFFFFFF);
-		MenuKit.text(context, renderer, MenuKit.small("FPS"), x + 10 + MenuKit.width(renderer, big), y + 11, 0xFF8E919C);
+		int bigWidth = HudLook.drawBig(context, String.valueOf(Math.round(shownFps)), x + 7, y + 15, 0xFFFFFFFF);
+		MenuKit.text(context, renderer, HudLook.label("FPS"), x + 10 + bigWidth, y + 15, 0xFF8E919C);
 		float last = Math.max(FrameSampler.lastMs(), newest);
-		right(context, renderer, MenuKit.small("1% " + FrameSampler.lowFps()), x + WIDTH - 7, y + 6, 0xFFB9BCC6);
-		right(context, renderer, MenuKit.small(String.format(Locale.ROOT, "%.1f ms", last)), x + WIDTH - 7, y + 15,
+		right(context, renderer, HudLook.label("1% " + FrameSampler.lowFps()), x + WIDTH - 7, y + 7, 0xFFB9BCC6);
+		right(context, renderer, HudLook.label(String.format(Locale.ROOT, "%.1f ms", last)), x + WIDTH - 7, y + 15,
 				flash > 0 ? 0xFFFF6572 : 0xFF8E919C);
 
 		float phase = (now % (FrameSampler.SLOT_MS * 1_000_000L)) / (FrameSampler.SLOT_MS * 1e6f);

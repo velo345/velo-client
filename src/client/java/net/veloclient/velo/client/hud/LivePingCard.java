@@ -76,14 +76,13 @@ public final class LivePingCard {
 		}
 
 		int quality = ping < 80 ? 0xFF6FE39A : ping < 160 ? 0xFFFFD56A : 0xFFFF7A7E;
-		Text big = MenuKit.displayLg(String.valueOf(Math.round(shownPing)));
-		MenuKit.text(context, renderer, big, x + 7, y + 7, 0xFFFFFFFF);
-		MenuKit.text(context, renderer, MenuKit.small("ms"), x + 10 + MenuKit.width(renderer, big), y + 11, quality);
+		int bigWidth = HudLook.drawBig(context, String.valueOf(Math.round(shownPing)), x + 7, y + 15, 0xFFFFFFFF);
+		MenuKit.text(context, renderer, HudLook.label("ms"), x + 10 + bigWidth, y + 15, quality);
 		int right = x + WIDTH - 7;
 		boolean measured = samples > 1;
-		LiveFpsCard.right(context, renderer, MenuKit.small(measured ? "jitter " + Math.round(jitter / (samples - 1)) : "jitter –"),
-				right, y + 6, 0xFFB9BCC6);
-		LiveFpsCard.right(context, renderer, MenuKit.small(measured ? "max " + Math.round(max) : "max –"), right, y + 15,
+		LiveFpsCard.right(context, renderer, HudLook.label(measured ? "jitter " + Math.round(jitter / (samples - 1)) : "jitter –"),
+				right, y + 7, 0xFFB9BCC6);
+		LiveFpsCard.right(context, renderer, HudLook.label(measured ? "max " + Math.round(max) : "max –"), right, y + 15,
 				flash > 0 ? 0xFFFF6572 : 0xFF8E919C);
 
 		// scrolls on until the next answer is due
@@ -91,7 +90,7 @@ public final class LivePingCard {
 		LiveFpsCard.graph(context, x + 5, y + 27, WIDTH - 10, HEIGHT - 32, OwnPing.SAMPLES, phase, shownTop, OwnPing::sample,
 				value -> value > limit);
 		if (samples == 0) {
-			Text waiting = MenuKit.small("no server");
+			Text waiting = HudLook.label("no server");
 			MenuKit.text(context, renderer, waiting, x + (WIDTH - MenuKit.width(renderer, waiting)) / 2, y + 37, 0xFF5E616C);
 		}
 		context.getMatrices().popMatrix();

@@ -35,7 +35,7 @@ public final class ServerHudModule extends AbstractModule implements HudModule, 
 
 	public ServerHudModule() {
 		super("server-hud", "Server HUD", "Shows what Velo Bridge servers put on your HUD (quests, timers, boss bars). Also: server music, cutscenes, mod list sharing.",
-				ModuleCategory.HUD, SafetyTag.ALWAYS_SAFE, true);
+				ModuleCategory.HUD, SafetyTag.ALWAYS_SAFE, false);
 		instance = this;
 	}
 

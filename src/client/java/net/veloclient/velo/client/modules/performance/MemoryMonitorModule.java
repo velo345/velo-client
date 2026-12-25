@@ -19,7 +19,8 @@ import java.util.concurrent.TimeUnit;
  * memory line shows ({@code MemoryDebugHudEntry}) - useful when running local
  * dev server instances alongside the client (design spec section 6.3).
  */
-public final class MemoryMonitorModule extends AbstractModule implements HudModule, net.veloclient.velo.client.hud.Plated {
+public final class MemoryMonitorModule extends AbstractModule implements HudModule, net.veloclient.velo.client.hud.Plated,
+		net.veloclient.velo.module.Configurable {
 
 	private static final List<GarbageCollectorMXBean> GC_BEANS = ManagementFactory.getGarbageCollectorMXBeans();
 	private static final long SAMPLE_INTERVAL_MILLIS = 500;
@@ -29,6 +30,9 @@ public final class MemoryMonitorModule extends AbstractModule implements HudModu
 	private long lastAllocatedBytes = -1;
 	private long lastCollectionCount = -1;
 	private long allocationRateBytesPerSec;
+	private static final List<String> STYLES = List.of("Classic", "Live Graph");
+	private String style = "Classic";
+	private final net.veloclient.velo.client.hud.LiveStatCard card = new net.veloclient.velo.client.hud.LiveStatCard();
 
 	public MemoryMonitorModule() {
 		super("memory-monitor", "Memory & GC Monitor", "Shows JVM heap usage and allocation rate.",
@@ -50,6 +54,13 @@ public final class MemoryMonitorModule extends AbstractModule implements HudModu
 		long used = total - free;
 
 		sampleAllocationRate(used);
+
+		if (live()) {
+			card.draw(context, x, y, used * 100f / max, 90f, "% RAM",
+					String.format(Locale.ROOT, "%.1f / %.1f GB", used / 1073741824.0, max / 1073741824.0),
+					toMb(allocationRateBytesPerSec) + " MB/s");
+			return;
+		}
 
 		int lineHeight = client.textRenderer.fontHeight + 1;
 		net.veloclient.velo.client.hud.HudLook.draw(context,
@@ -89,11 +100,21 @@ public final class MemoryMonitorModule extends AbstractModule implements HudModu
 
 	@Override
 	public int width() {
-		return 150;
+		return live() ? net.veloclient.velo.client.hud.LiveStatCard.WIDTH : 150;
 	}
 
 	@Override
 	public int height() {
-		return 2 * (MinecraftClient.getInstance().textRenderer.fontHeight + 1);
+		return live() ? net.veloclient.velo.client.hud.LiveStatCard.HEIGHT : 2 * (MinecraftClient.getInstance().textRenderer.fontHeight + 1);
+	}
+
+	private boolean live() {
+		return style.equals("Live Graph");
+	}
+
+	@Override
+	public List<net.veloclient.velo.module.ConfigField> configFields() {
+		return List.of(new net.veloclient.velo.module.ConfigField.ChoiceField("Style", STYLES, () -> style,
+				v -> style = STYLES.contains(v) ? v : "Classic"));
 	}
 }

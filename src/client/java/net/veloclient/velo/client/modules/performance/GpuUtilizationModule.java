@@ -9,7 +9,8 @@ import net.veloclient.velo.module.ModuleCategory;
 import net.veloclient.velo.module.SafetyTag;
 
 /** Shows GPU utilization percentage, same figure as vanilla's F3 GPU line. */
-public final class GpuUtilizationModule extends AbstractModule implements HudModule, net.veloclient.velo.client.hud.Plated {
+public final class GpuUtilizationModule extends AbstractModule implements HudModule, net.veloclient.velo.client.hud.Plated,
+		net.veloclient.velo.module.Configurable {
 
 	private final HudPosition position = new HudPosition(0.98f, 0.12f);
 	/** Read by GpuUtilizationTimingMixin: vanilla only measures the GPU while something shows it. */
@@ -35,6 +36,12 @@ public final class GpuUtilizationModule extends AbstractModule implements HudMod
 		return position;
 	}
 
+	private static final java.util.List<String> STYLES = java.util.List.of("Classic", "Live Graph");
+	private String style = "Classic";
+	private final net.veloclient.velo.client.hud.LiveStatCard card = new net.veloclient.velo.client.hud.LiveStatCard();
+	private double peak;
+	private double average;
+
 	private double sum;
 	private int samples;
 	private double shown;
@@ -53,6 +60,13 @@ public final class GpuUtilizationModule extends AbstractModule implements HudMod
 			sum = 0;
 			samples = 0;
 			shownAt = now;
+			average += (Math.min(100, shown) - average) * (average == 0 ? 1 : 0.08);
+			peak = Math.max(Math.min(100, shown), peak - 0.6);
+		}
+		if (live()) {
+			card.draw(context, x, y, (float) Math.min(100, shown), 99.5f, "% GPU", "avg " + Math.round(average) + "%",
+					"max " + Math.round(peak) + "%");
+			return;
 		}
 		// Vanilla divides GPU time by the CPU's frame time, so pipelined frames read over 100%: that means
 		// the GPU is the limit - shown as 100% in red.
@@ -62,11 +76,21 @@ public final class GpuUtilizationModule extends AbstractModule implements HudMod
 
 	@Override
 	public int width() {
-		return net.veloclient.velo.client.hud.HudLook.measure("GPU: 000%");
+		return live() ? net.veloclient.velo.client.hud.LiveStatCard.WIDTH : net.veloclient.velo.client.hud.HudLook.measure("GPU: 000%");
 	}
 
 	@Override
 	public int height() {
-		return MinecraftClient.getInstance().textRenderer.fontHeight;
+		return live() ? net.veloclient.velo.client.hud.LiveStatCard.HEIGHT : MinecraftClient.getInstance().textRenderer.fontHeight;
+	}
+
+	private boolean live() {
+		return style.equals("Live Graph");
+	}
+
+	@Override
+	public java.util.List<net.veloclient.velo.module.ConfigField> configFields() {
+		return java.util.List.of(new net.veloclient.velo.module.ConfigField.ChoiceField("Style", STYLES, () -> style,
+				v -> style = STYLES.contains(v) ? v : "Classic"));
 	}
 }

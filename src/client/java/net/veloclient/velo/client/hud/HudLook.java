@@ -1,9 +1,11 @@
 package net.veloclient.velo.client.hud;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Text;
 import net.veloclient.velo.client.gui.title.MenuKit;
+import net.veloclient.velo.client.util.ClientCompat;
 import net.veloclient.velo.client.gui.widget.VeloDraw;
 import net.veloclient.velo.client.modules.hud.HudStyleModule;
 
@@ -44,30 +46,42 @@ public final class HudLook {
 		return style != null && style.background().equals("Velo");
 	}
 
-	/** The thin slant between two members of a card ({@code column}: a short line between two rows). */
-	static void divider(DrawContext context, int x, int y, int length, boolean column) {
+	/**
+	 * Between two members of a card: the red slant between two pieces of text, a quiet hairline otherwise
+	 * ({@code column}: a short line between two rows).
+	 */
+	static void divider(DrawContext context, int x, int y, int length, boolean column, boolean betweenText) {
 		if (column) {
 			context.fill(x + padX(), y, x + length - padX(), y + 1, HAIRLINE);
 		} else if (length > 8) {
-			slant(context, x - 2, y + 4, length - 8, 1.25f, 3f, accent());
+			if (betweenText) {
+				slant(context, x - 2, y + 4, length - 8, 1.25f, 3f, accent());
+			} else {
+				context.fill(x, y + 7, x + 1, y + length - 7, HAIRLINE);
+			}
 		}
 	}
 
-	/** A leaning bar, drawn in quarter pixels so the edge stays smooth at every GUI scale. */
+	/** A leaning bar, drawn in screen pixels with softened edges (stair steps looked pixelated). */
 	private static void slant(DrawContext context, float x, float y, float h, float w, float lean, int color) {
+		int scale = Math.max(1, ClientCompat.guiScale()) * 2;
 		context.getMatrices().pushMatrix();
 		context.getMatrices().translate(x, y);
-		context.getMatrices().scale(0.25f, 0.25f);
-		int rows = Math.round(h * 4);
-		int width = Math.max(1, Math.round(w * 4));
-		int start = 0;
-		int offset = Math.round(lean * 4);
-		for (int row = 1; row <= rows; row++) {
-			int next = row == rows ? Integer.MIN_VALUE : Math.round(lean * 4 * (rows - 1 - row) / (rows - 1));
-			if (next != offset) {
-				context.fill(offset, start, offset + width, row, color);
-				start = row;
-				offset = next;
+		context.getMatrices().scale(1f / scale, 1f / scale);
+		int rows = Math.max(2, Math.round(h * scale));
+		float width = w * scale;
+		int alpha = color >>> 24;
+		for (int row = 0; row < rows; row++) {
+			float left = lean * scale * (rows - 1 - row) / (rows - 1);
+			float right = left + width;
+			int from = (int) Math.ceil(left);
+			int to = (int) Math.floor(right);
+			context.fill(from, row, to, row + 1, color);
+			if (from > left) {
+				context.fill(from - 1, row, from, row + 1, Math.round(alpha * (from - left)) << 24 | color & 0xFFFFFF);
+			}
+			if (right > to) {
+				context.fill(to, row, to + 1, row + 1, Math.round(alpha * (right - to)) << 24 | color & 0xFFFFFF);
 			}
 		}
 		context.getMatrices().popMatrix();
@@ -208,6 +222,26 @@ public final class HudLook {
 	private static Text inHudFont(Text t) {
 		String id = FONT_IDS.get(font());
 		return id != null ? MenuKit.inNamedFont(t, id) : MenuKit.inFont(t, false);
+	}
+
+	/**
+	 * A large number in the HUD font, from its own atlas (scaling up the small one blurred it). It sits on the same baseline
+	 * as a {@link #label} drawn at the same {@code y}. Returns its width.
+	 */
+	public static int drawBig(DrawContext context, String s, int x, int y, int color) {
+		TextRenderer renderer = MinecraftClient.getInstance().textRenderer;
+		if (font().equals("Minecraft")) {
+			Text text = Text.literal(s);
+			context.getMatrices().pushMatrix();
+			context.getMatrices().translate(x, y - 7);
+			context.getMatrices().scale(2f, 2f);
+			MenuKit.text(context, renderer, text, 0, 0, color);
+			context.getMatrices().popMatrix();
+			return MenuKit.width(renderer, text) * 2;
+		}
+		Text text = MenuKit.inNamedFont(s, FONT_IDS.getOrDefault(font(), "hud_inter") + "_xl");
+		MenuKit.text(context, renderer, text, x, y, color);
+		return MenuKit.width(renderer, text);
 	}
 
 	/** Line height of HUD text. */

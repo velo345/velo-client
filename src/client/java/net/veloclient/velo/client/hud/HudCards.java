@@ -165,12 +165,15 @@ public final class HudCards {
 		HudLook.enterCard();
 		try {
 			int at = 0;
+			boolean previousText = false;
 			for (HudModule m : members) {
 				int mw = wide(m);
 				int mh = tall(m);
 				if (at > 0) {
-					HudLook.divider(context, column ? x : x + at - GAP, column ? y + at - GAP : y, column ? w : h, column);
+					HudLook.divider(context, column ? x : x + at - GAP, column ? y + at - GAP : y, column ? w : h, column,
+							previousText && text(mh));
 				}
+				previousText = text(mh);
 				if (column) {
 					one(context, m, x, y + at, tickDelta);
 					at += mh + GAP;
@@ -182,6 +185,11 @@ public final class HudCards {
 		} finally {
 			HudLook.leaveCard();
 		}
+	}
+
+	/** A member one line high: the slant belongs between two of these, not beside a graph or a clock face. */
+	private static boolean text(int height) {
+		return height <= HudLook.lineHeight() + HudLook.padY() * 2 + 4;
 	}
 
 	/** Unscaled size of the card {@link #join} would make. */

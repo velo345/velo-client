@@ -99,8 +99,8 @@ public final class ClockFaces {
 
 		String day = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH).format(time).toUpperCase(Locale.ROOT);
 		String month = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH).format(time).toUpperCase(Locale.ROOT);
-		MenuKit.text(context, renderer, MenuKit.small(day), x + 7, y + 4, ACCENT);
-		var date = MenuKit.small(time.getDayOfMonth() + " " + month);
+		MenuKit.text(context, renderer, HudLook.label(day), x + 7, y + 4, ACCENT);
+		var date = HudLook.label(time.getDayOfMonth() + " " + month);
 		MenuKit.text(context, renderer, date, x + DIGITAL_WIDTH - 7 - MenuKit.width(renderer, date), y + 4, 0xFF8E919C);
 
 		int scale = pixels(context, x, y);
@@ -239,7 +239,7 @@ public final class ClockFaces {
 		float r = WATCH_SIZE / 2f;
 		VeloDraw.fillRounded(context, x, y, WATCH_SIZE, WATCH_SIZE, r, CARD);
 		VeloDraw.strokeRounded(context, (float) x, (float) y, (float) WATCH_SIZE, (float) WATCH_SIZE, r, 0.75f, 0x50FFFFFF);
-		var date = MenuKit.small(String.valueOf(time.getDayOfMonth()));
+		var date = HudLook.label(String.valueOf(time.getDayOfMonth()));
 		MenuKit.text(context, renderer, date, x + WATCH_SIZE / 2 - MenuKit.width(renderer, date) / 2, y + WATCH_SIZE - 18, 0xFF8E919C);
 
 		int scale = pixels(context, x, y);
