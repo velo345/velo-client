@@ -39,7 +39,7 @@ import java.util.Map;
 public final class MediaPlayerModule extends AbstractModule implements HudModule, Configurable {
 
 	public static final String ID = "media-player";
-	private static final List<String> STYLES = List.of("Popup", "Widget", "Pill");
+	private static final List<String> STYLES = List.of("Popup", "Widget", "Pill", "Vinyl");
 
 	// Every size in GUI units. One padding all around the cards; text columns and rows are fixed, so nothing moves
 	// when a title, an artist or a time changes.
@@ -55,6 +55,9 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 	private static final int PILL_COVER = 12;
 	private static final int CARD_RADIUS = 10;
 	private static final int ICON = 8;
+	private static final int VINYL_W = 184;
+	private static final int VINYL_H = 64;
+	private static final int DISC = 52;
 
 	private static final int NEUTRAL = 0xFF16161B;
 	private static final int TITLE = 0xFFF5F5F7;
@@ -89,6 +92,9 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 	private String oldArtist = "";
 	private long textSwapAt;
 	private final int[] mood = new int[4];
+	/** The record's angle: it turns while the song plays and coasts to a stop on pause. */
+	private float spin;
+	private float frameDt;
 
 	public MediaPlayerModule() {
 		super(ID, "Media Player", "Shows what's playing (Spotify, YouTube, any player) with its cover - always, or only briefly when the song changes - "
@@ -135,6 +141,7 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 		return switch (style) {
 			case "Pill" -> PILL_W;
 			case "Widget" -> WIDGET_W;
+			case "Vinyl" -> VINYL_W;
 			default -> POPUP_W;
 		};
 	}
@@ -144,6 +151,7 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 		return switch (style) {
 			case "Pill" -> PILL_H;
 			case "Widget" -> WIDGET_H;
+			case "Vinyl" -> VINYL_H;
 			default -> POPUP_H;
 		};
 	}
@@ -170,6 +178,7 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 		long now = System.nanoTime();
 		float dt = lastFrame == 0 ? 0f : Math.min(0.1f, (now - lastFrame) / 1_000_000_000f);
 		lastFrame = now;
+		frameDt = dt;
 		NowPlaying.syncCover();
 		MediaState live = NowPlaying.state();
 		boolean editing = HudSample.active();
@@ -227,6 +236,7 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 			switch (style) {
 				case "Pill" -> drawPill(context, x, y, f);
 				case "Widget" -> drawWidget(context, x, y, f);
+				case "Vinyl" -> drawVinyl(context, x, y, f);
 				default -> drawPopup(context, x, y, f);
 			}
 		} finally {
@@ -313,7 +323,7 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 			sourceIcon(context, right - ICON / 2f, y + PAD + ICON / 2f, f.source(), f.alpha());
 		}
 		// times on the cover's bottom line: the digits end where the cover ends
-		timeRow(context, tx, y + PAD + POPUP_COVER - 7, right, f);
+		timeRow(context, tx, y + PAD + POPUP_COVER - 7, right, f, 9);
 	}
 
 	/** The bigger card: cover, title, artist, the player and its state, and the time line across the whole card. */
@@ -334,7 +344,8 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 		}
 		String status = sourceName(f) + "  ·  " + (f.state() != null && f.state().playing() ? "Playing" : "Paused");
 		drawText(context, label(status), lx, rowY, a(MUTED, f.alpha()));
-		timeRow(context, x + PAD, y + h - PAD - 7, right, f);
+		equalizer(context, right - 11, rowY + 7, 8, f);
+		timeRow(context, x + PAD, y + h - PAD - 7, right, f, 11);
 	}
 
 	/** One line: a round cover ringed by the song's progress, title and artist, the player's icon at the end. */
@@ -357,10 +368,8 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 		}
 		int tx = x + h + 2;
 		// the icon sits in the right end cap, centred like the cover in the left one
-		int right = f.source() != SRC_NONE ? x + w - radius - ICON / 2 - 5 : x + w - radius;
-		if (f.source() != SRC_NONE) {
-			sourceIcon(context, x + w - radius, cy, f.source(), f.alpha());
-		}
+		int right = x + w - radius - 8;
+		equalizer(context, x + w - radius - 4, y + h / 2 + 4, 8, f);
 		int textW = right - tx;
 		// caps (6.3 units tall, starting 0.7 under the line's top) centred in the pill
 		int ty = y + 6;
@@ -369,6 +378,69 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 			pillLine(context, oldTitle, oldArtist, tx, ty, textW, f.alpha() * (1f - swap), f.now());
 		}
 		pillLine(context, shownTitle, shownArtist, tx, ty, textW, f.alpha() * (oldTitle.isEmpty() ? 1f : swap), f.now());
+	}
+
+	/** A record with the cover as its label, spinning while the song plays; its rim fills with the song's progress. */
+	private void drawVinyl(DrawContext context, int x, int y, Frame f) {
+		panel(context, x, y, VINYL_W, VINYL_H, VINYL_H / 2, f);
+		float alpha = f.alpha();
+		float cx = x + VINYL_H / 2f;
+		float cy = y + VINYL_H / 2f;
+		float radius = DISC / 2f;
+		spin = (spin + frameDt * (1f - paused) * 2.2f) % (float) (Math.PI * 2);
+		VeloDraw.fillCircle(context, cx, cy, radius + 1f, a(0xFF050507, alpha));
+		for (float groove = radius - 2.5f; groove > radius * 0.62f; groove -= 2.5f) {
+			VeloDraw.strokeArc(context, cx, cy, groove, 0.5f, 0f, 360f, a(0x1CFFFFFF, alpha));
+		}
+		// two glints that turn with the record
+		float turn = (float) Math.toDegrees(spin);
+		for (int i = 0; i < 2; i++) {
+			VeloDraw.strokeArc(context, cx, cy, radius * 0.8f, radius * 0.28f, (turn + i * 180f) % 360f, 34f, a(0x16FFFFFF, alpha));
+		}
+		int label = Math.round(DISC * 0.56f);
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(cx, cy);
+		rotate(context, spin);
+		context.getMatrices().translate(-label / 2f, -label / 2f);
+		if (f.sample()) {
+			CoverArt.drawSample(context, 0, 0, label, alpha, true);
+		} else if (CoverArt.has()) {
+			CoverArt.draw(context, 0, 0, label, alpha, true);
+		} else {
+			VeloDraw.fillRounded(context, 0, 0, label, label, label / 2, a(0xFF2A2A33, alpha));
+		}
+		context.getMatrices().popMatrix();
+		VeloDraw.fillCircle(context, cx, cy, 2.4f, a(0xFF0C0C10, alpha));
+		VeloDraw.fillCircle(context, cx, cy, 1f, a(0xFFDADAE0, alpha));
+		MediaState s = f.state();
+		long length = s == null ? 0 : s.lengthMs();
+		long pos = s == null ? 0 : Math.max(0, length > 0 ? Math.min(length, s.positionNow()) : s.positionNow());
+		if (length > 0) {
+			VeloDraw.strokeArc(context, cx, cy, radius + 2.5f, 1.5f, 0f, 360f * (pos / (float) length), a(f.accent(), alpha));
+		}
+		int tx = x + VINYL_H + 4;
+		int right = x + VINYL_W - 16;
+		textPairs(context, tx, y + 14, right - tx, 0, f);
+		drawText(context, label(clock(pos) + " / " + clock(length)), tx, y + 43, a(MUTED, alpha));
+		equalizer(context, right - 11, y + 50, 9, f);
+	}
+
+	private static void rotate(DrawContext context, float radians) {
+		//? if <1.21.5 {
+		/*context.getMatrices().multiply(new org.joml.Quaternionf().rotateZ(radians));
+		*///?} else {
+		context.getMatrices().mul(new org.joml.Matrix3x2f().rotation(radians));
+		//?}
+	}
+
+	/** Four bars dancing on {@code bottom} while the song plays, resting as dots when it's paused. */
+	private void equalizer(DrawContext context, float left, float bottom, float height, Frame f) {
+		double t = f.now() / 1_000_000_000.0;
+		for (int i = 0; i < 4; i++) {
+			double wave = 0.55 + 0.3 * Math.sin(t * (7.1 + i * 1.9) + i * 2.1) + 0.15 * Math.sin(t * (13.0 - i) + i);
+			float h = Math.max(2f, (float) (height * wave * (1f - paused)));
+			VeloDraw.fillRounded(context, left + i * 3f, bottom - h, 2f, h, 1f, a(f.accent(), f.alpha()));
+		}
 	}
 
 	private void pillLine(DrawContext context, String title, String artist, int x, int y, int w, float alpha, long now) {
@@ -407,29 +479,42 @@ public final class MediaPlayerModule extends AbstractModule implements HudModule
 	}
 
 	/**
-	 * Elapsed time, the line, total time. The line runs between two slots as wide as the total time, so its ends stay put
-	 * while the seconds tick.
+	 * Elapsed time, the song as a waveform, total time. The bars run between two slots as wide as the total time, so
+	 * their ends stay put while the seconds tick. The shape comes from the title (the system gives no audio): the same
+	 * song always looks the same.
 	 */
-	private void timeRow(DrawContext context, int x, int y, int right, Frame f) {
+	private void timeRow(DrawContext context, int x, int y, int right, Frame f, int tall) {
 		MediaState s = f.state();
 		long length = s == null ? 0 : s.lengthMs();
 		long pos = s == null ? 0 : Math.max(0, length > 0 ? Math.min(length, s.positionNow()) : s.positionNow());
 		Text from = label(clock(pos));
 		Text to = label(clock(length));
-		// both slots as wide as the total: the line's ends never move while the elapsed time ticks
 		int slot = HudLook.width(to);
 		int color = a(MUTED, f.alpha());
 		drawText(context, from, x, y, color);
 		drawText(context, to, right - slot, y, color);
-		int bx = x + slot + 6;
-		int bw = right - slot - 6 - bx;
-		// centred on the digits, snapped to whole screen pixels so the 2-unit line stays sharp at every scale
-		float scale = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
-		float by = Math.round((y + 2.5f) * scale) / scale;
-		VeloDraw.fillRounded(context, (float) bx, by, (float) bw, 2f, 1f, a(0x2EFFFFFF, f.alpha()));
-		if (length > 0 && bw > 0) {
-			float pw = Math.max(2f, bw * (pos / (float) length));
-			VeloDraw.fillRounded(context, (float) bx, by, pw, 2f, 1f, a(f.accent(), f.alpha()));
+		float bx = x + slot + 5;
+		float bw = right - slot - 5 - bx;
+		if (bw <= 0) {
+			return;
+		}
+		int bars = Math.max(1, (int) ((bw + 1f) / 3f));
+		float step = (bw + 1f) / bars;
+		float played = length > 0 ? pos / (float) length * bars : 0f;
+		int seed = shownTitle.hashCode();
+		double t = f.now() / 1_000_000_000.0;
+		float middle = y + 4f;
+		for (int i = 0; i < bars; i++) {
+			int n = (seed + i * 0x9E3779B9) * 0x5BD1E995;
+			float h = 0.25f + 0.75f * ((n >>> 24) / 255f) * (0.55f + 0.45f * (float) Math.abs(Math.sin(i * 0.37 + (seed & 7))));
+			float fill = Math.max(0f, Math.min(1f, played - i));
+			// the bar being played swells with the beat
+			if (fill > 0f && fill < 1f) {
+				h = Math.min(1f, h + 0.3f * (float) Math.abs(Math.sin(t * 8)) * (1f - paused));
+			}
+			float bh = Math.max(2f, h * tall);
+			int bar = fill >= 0.5f ? a(f.accent(), f.alpha()) : a(0x40FFFFFF, f.alpha());
+			VeloDraw.fillRounded(context, bx + i * step, middle - bh / 2f, step - 1f, bh, 0.75f, bar);
 		}
 	}
 
