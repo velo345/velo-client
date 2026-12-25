@@ -177,44 +177,38 @@ public final class ChatBar {
 				});
 			}
 			if (tabs.search()) {
-				x += 6;
-				Text label = Text.literal(searching ? "Searching - type, Enter ends" : "Search");
-				int w = client.textRenderer.getWidth(label) + 8;
-				boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + HEIGHT;
-				context.fill(x, y + 2, x + w, y + HEIGHT, 0x50000000);
-				context.drawTextWithShadow(client.textRenderer, label, x + 4, y + 4,
-						searching || hovered ? 0xFFFFFFFF : 0xFFA0A0A0);
-				hits.add(new Hit(x, y, w, () -> {
+				x = chip(context, client, searching ? "Searching" : "Search", x, y, searching, mouseX, mouseY, back, () -> {
 					searching = !searching;
 					query = "";
 					typed = "";
 					rebuild();
-				}));
-				x += w;
+				});
 			}
 		}
 		if (shortcuts != null && !searching) {
-			x += 4;
+			x += 6;
 			for (int i = 0; i < ChatShortcutsModule.SLOTS; i++) {
 				String command = shortcuts.command(i);
 				if (command.isBlank()) {
 					continue;
 				}
-				boolean hovered = mouseX >= x && mouseX < x + HEIGHT && mouseY >= y && mouseY < y + HEIGHT;
-				context.fill(x, y, x + HEIGHT, y + HEIGHT, hovered ? 0xC0404040 : back);
+				// Quick access: the icon with the command written next to it.
+				String label = command.strip();
+				if (label.length() > 18) {
+					label = label.substring(0, 17) + "…";
+				}
+				int w = client.textRenderer.getWidth(label) + 16;
+				boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + HEIGHT;
+				context.fill(x, y, x + w, y + HEIGHT - 1, hovered ? 0xC0404040 : back);
 				context.getMatrices().pushMatrix();
-				context.getMatrices().translate((float) (x + 1), (float) (y + 1));
+				context.getMatrices().translate((float) (x + 1), y + 0.5f);
 				context.getMatrices().scale(0.625f, 0.625f);
 				context.drawItemWithoutEntity(new ItemStack(shortcuts.icon(i)), 0, 0);
 				context.getMatrices().popMatrix();
-				if (hovered) {
-					int w = client.textRenderer.getWidth(command) + 8;
-					int left = Math.min(x, screenWidth - w - 2);
-					context.fill(left, y - 14, left + w, y - 2, 0xE0000000);
-					context.drawTextWithShadow(client.textRenderer, Text.literal(command), left + 4, y - 12, 0xFFFFFFFF);
-				}
-				hits.add(new Hit(x, y, HEIGHT, () -> run(command)));
-				x += HEIGHT + 2;
+				context.drawTextWithShadow(client.textRenderer, Text.literal(label), x + 13, y + 2,
+						hovered ? 0xFFFFFFFF : 0xFFD0D0D0);
+				hits.add(new Hit(x, y, w, () -> run(command)));
+				x += w + 2;
 			}
 		}
 	}

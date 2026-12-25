@@ -10,15 +10,15 @@ import net.veloclient.velo.module.Configurable;
 import net.veloclient.velo.module.ModuleCategory;
 import net.veloclient.velo.module.SafetyTag;
 
-/** Up to six icon buttons over the open chat, each one a command. */
+/** Up to six buttons over the open chat, each one a command. */
 public final class ChatShortcutsModule extends AbstractModule implements Configurable {
 
 	public static final int SLOTS = 6;
 	private static final List<String> ICONS = List.of("Compass", "Door", "Ender Pearl", "Ender Chest", "Paper", "Sword",
 			"Emerald", "Diamond", "Book", "Clock", "Chest", "Grass Block");
 	private static ChatShortcutsModule instance;
-	private final String[] commands = {"", "", "", "", "", ""};
-	private final String[] icons = {"Compass", "Door", "Ender Pearl", "Ender Chest", "Paper", "Emerald"};
+	private final String[] commands = {"/home", "/warp ", "", "", "", ""};
+	private final String[] icons = {"Door", "Ender Pearl", "Compass", "Ender Chest", "Paper", "Emerald"};
 
 	public ChatShortcutsModule() {
 		super("chat-shortcuts", "Chat Shortcuts",
