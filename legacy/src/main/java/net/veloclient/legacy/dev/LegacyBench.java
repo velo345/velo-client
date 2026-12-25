@@ -89,6 +89,19 @@ public final class LegacyBench {
 		for (int i = count - tail; i < count; i++) {
 			slow += sorted[i];
 		}
+		// the virtual compositor holds a buffer swap for ~36 ms twice a second once the frame limit is off; also
+		// report the figures without those frames (they swamp the 1 % low and the worst frame)
+		int kept = count;
+		while (kept > 0 && sorted[kept - 1] > 25_000_000) {
+			kept--;
+		}
+		long keptSlow = 0;
+		int keptTail = Math.max(1, kept / 100);
+		for (int i = kept - keptTail; i < kept; i++) {
+			keptSlow += sorted[i];
+		}
+		VeloLegacy.LOGGER.info(String.format("BENCH-NOSTALL stalls=%d low1=%.0f worstMs=%.1f", count - kept, keptTail * 1e9 / keptSlow,
+				sorted[kept - 1] / 1e6));
 		VeloLegacy.LOGGER.info(String.format("BENCH frames=%d avg=%.0f low1=%.0f worstMs=%.1f frameMs=%.3f renderCpuMs=%.3f rd=%d mobs=%d", count,
 				count * 1e9 / total, tail * 1e9 / slow, sorted[count - 1] / 1e6, total / 1e6 / count, cpu / 1e6 / count, DISTANCE, MOBS));
 	}
