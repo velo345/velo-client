@@ -1,5 +1,6 @@
 package net.veloclient.velo.client.gui.drawer;
 
+import net.veloclient.velo.client.util.ClientCompat;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
@@ -156,7 +157,7 @@ final class ModTile implements Module, Configurable {
 		}
 		return List.of(new ConfigField.ActionButtonField("Open Mod Settings", () -> {
 			MinecraftClient client = MinecraftClient.getInstance();
-			var screen = settings.apply(client.currentScreen);
+			var screen = settings.apply(ClientCompat.currentScreen());
 			if (screen != null) {
 				client.setScreen(screen);
 			}
