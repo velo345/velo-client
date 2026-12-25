@@ -13,6 +13,7 @@ import net.veloclient.velo.devbuild.rewind.studio.Captions;
 import net.veloclient.velo.devbuild.rewind.studio.Cut;
 import net.veloclient.velo.devbuild.rewind.studio.Ease;
 import net.veloclient.velo.devbuild.rewind.studio.Items;
+import net.veloclient.velo.devbuild.rewind.studio.Lamps;
 import net.veloclient.velo.devbuild.rewind.studio.Look;
 import net.veloclient.velo.devbuild.rewind.studio.Param;
 import net.veloclient.velo.devbuild.rewind.studio.Poses;
@@ -1739,6 +1740,14 @@ final class StudioApi {
 			case "light" -> {
 				Scene.Light x = new Scene.Light();
 				x.name = "Light " + (s.lights.size() + 1);
+				if (has(b, "preset")) {
+					Lamps.Preset p = Lamps.preset(str(b, "preset"));
+					if (p == null) {
+						throw new Problem(404, "no such light: " + str(b, "preset") + " - one of " + Lamps.presets().stream().map(Lamps.Preset::name).toList());
+					}
+					Lamps.apply(p, x.props);
+					x.name = p.name();
+				}
 				place(x, b);
 				s.lights.add(x);
 				t = x;
@@ -1782,6 +1791,37 @@ final class StudioApi {
 		}
 	}
 
+	/** "camera", an entity's uuid or name, or null; x y z are then right (-x), up and in front of it. */
+	private static void follow(Scene.Thing t, JsonObject b) {
+		String who = has(b, "follow") ? str(b, "follow") : null;
+		if (who != null && !who.equals(StudioPlace.CAMERA)) {
+			String n = who;
+			who = StudioWorld.entities().stream().filter(e -> String.valueOf(StudioWorld.uuid(e)).equals(n) || StudioWorld.name(e).equalsIgnoreCase(n)).findFirst()
+					.map(e -> String.valueOf(StudioWorld.uuid(e))).orElseThrow(() -> new Problem(404, "nobody here is called " + n));
+		}
+		StudioPlace.follow(t, who, Studio.sceneTime());
+		for (String id : new String[] {"x", "y", "z"}) {
+			if (has(b, id)) {
+				t.props.clear(id);
+				t.props.base.put(id, num(b, id, 0));
+			}
+		}
+	}
+
+	private static String picture(JsonObject b, String id, String was) {
+		if (!b.has(id)) {
+			return was;
+		}
+		if (!has(b, id)) {
+			return null;
+		}
+		Path f = Path.of(str(b, id));
+		if (!Files.isRegularFile(f)) {
+			throw new Problem(404, "no such picture: " + f);
+		}
+		return f.toAbsolutePath().toString();
+	}
+
 	/** Everything that isn't a value: name, gear, look of the build, when it is there. */
 	private static void dress(Item i, Scene.Thing t, JsonObject b) {
 		t.name = str(b, "name", t.name);
@@ -1791,6 +1831,12 @@ final class StudioApi {
 		}
 		if (has(b, "to")) {
 			t.to = Math.max(0, Studio.sceneTime(i, num(b, "to", 0)));
+		}
+		if (b.has("follow") && !(t instanceof Scene.Actor || t instanceof Scene.Build || t instanceof Scene.Type3D)) {
+			follow(t, b);
+		}
+		if (t instanceof Scene.Light x) {
+			x.file = picture(b, "picture", x.file);
 		}
 		if (t instanceof Scene.Actor a) {
 			a.baby = flag(b, "baby", a.baby);

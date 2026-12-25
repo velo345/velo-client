@@ -20,6 +20,8 @@ public final class Scene {
 		/** When it is there; end 0 = to the end. */
 		public double from;
 		public double to;
+		/** "camera" or the uuid of who it goes along with: its place is then seen from there. */
+		public String follow;
 
 		public boolean there(double t) {
 			return !hidden && t >= from - 1e-9 && (to <= 0 || t < to);
@@ -78,6 +80,9 @@ public final class Scene {
 	}
 
 	public static final class Light extends Thing {
+		/** The picture a spot throws, see {@link Lamps#PATTERNS}. */
+		public String file;
+
 		@Override
 		public List<Param> params() {
 			return LIGHT;
@@ -196,13 +201,7 @@ public final class Scene {
 		TEXT = List.copyOf(l);
 	}
 
-	public static final List<Param> LIGHT = place(false,
-			Param.num("light", "Brightness", "Light", 0, 15, 1, 15, ""),
-			Param.pct("halo", "Visible glow", "Light", 0),
-			Param.num("strength", "Colored light", "Light", 0, 4, 0.05, 1, "x"),
-			Param.color("color", "Light color", "Light", 0xFFD9A0),
-			Param.num("reach", "Light reach", "Light", 0.5, 64, 0.5, 10, ""),
-			Param.num("size", "Glow size", "Light", 0.1, 16, 0.1, 2, ""));
+	public static final List<Param> LIGHT = place(false, Lamps.PARAMS.toArray(new Param[0]));
 
 	public List<Thing> things() {
 		List<Thing> out = new ArrayList<>(actors.values());

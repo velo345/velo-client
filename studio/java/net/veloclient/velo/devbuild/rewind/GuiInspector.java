@@ -5,6 +5,7 @@ import net.veloclient.velo.devbuild.rewind.studio.BuildPlan;
 import net.veloclient.velo.devbuild.rewind.studio.Cut;
 import net.veloclient.velo.devbuild.rewind.studio.Ease;
 import net.veloclient.velo.devbuild.rewind.studio.Items;
+import net.veloclient.velo.devbuild.rewind.studio.Lamps;
 import net.veloclient.velo.devbuild.rewind.studio.Look;
 import net.veloclient.velo.devbuild.rewind.studio.Param;
 import net.veloclient.velo.devbuild.rewind.studio.Poses;
@@ -17,12 +18,14 @@ import net.veloclient.velo.devbuild.rewind.studio.Transition;
 import net.veloclient.velo.devbuild.rewind.studio.TypeRaster;
 import net.veloclient.velo.devbuild.rewind.studio.TypeStyle;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /** The right side: everything about what is picked. */
@@ -663,13 +666,76 @@ final class GuiInspector {
 			});
 		} else {
 			header("light", col, t.name, t.id, n -> t.name = n);
-			body("light", () -> {
-				r.all(StudioGui.thing(t, i), t.params(), "Place", "Light");
-				when(t);
-				r.gap(4);
-				r.note("Brightness is Minecraft's own light (0 to 15, no color). The colored light comes on top of it.");
-			});
+			body("light", () -> light((Scene.Light) t, i));
 		}
+	}
+
+	private void light(Scene.Light l, Item i) {
+		List<String> names = Lamps.presets().stream().map(Lamps.Preset::name).toList();
+		r.choice("Preset", "Choose", names, n -> Lamps.apply(Lamps.preset(n), l.props));
+		follow(l);
+		List<Param> shown = Lamps.shown(l.params(), l.props, Studio.sceneTime());
+		r.all(StudioGui.thing(l, i), shown.stream().filter(p -> !p.group().equals("Pattern")).toList(), "Light", "Shape");
+		List<Param> pattern = shown.stream().filter(p -> p.group().equals("Pattern")).toList();
+		if (!pattern.isEmpty()) {
+			r.all(StudioGui.thing(l, i), pattern, "Pattern");
+			if (Math.round(StudioPlace.value(l, "pattern", Studio.sceneTime())) == 1) {
+				picture(l);
+			}
+		} else if (Math.round(StudioPlace.value(l, "kind", Studio.sceneTime())) == Lamps.AREA) {
+			picture(l);
+			if (l.file != null && r.buttons("x", "Remove picture") == 0) {
+				l.file = null;
+				ui.changed = true;
+			}
+		}
+		when(l);
+		long on = gui.scene(false).lights.stream().filter(x -> x.there(Studio.sceneTime())).count();
+		if (on > StudioPass.LIGHTS) {
+			r.note(on + " lights are on. The " + StudioPass.LIGHTS + " closest ones are shown.");
+		}
+	}
+
+	private void picture(Scene.Light l) {
+		r.pick("Picture", l.file == null ? "Choose" : Path.of(l.file).getFileName().toString(), () -> StudioWorld.pick("Picture", false, f -> {
+			l.file = f.get(0).toString();
+			ui.changed = true;
+		}));
+		if (StudioPictures.failed(l.file)) {
+			r.note("This picture can't be read.");
+		}
+	}
+
+	/** Who it goes along with. */
+	private void follow(Scene.Thing t) {
+		String now = "Nobody";
+		if (StudioPlace.CAMERA.equals(t.follow)) {
+			now = "Camera";
+		} else if (t.follow != null) {
+			now = "Gone";
+			Scene.Actor a = gui.scene(false).actors.get(t.follow);
+			try {
+				var e = StudioWorld.find(UUID.fromString(t.follow));
+				now = a != null ? a.name : e != null ? StudioWorld.name(e) : now;
+			} catch (IllegalArgumentException e) {
+				t.follow = null;
+			}
+		}
+		r.pick("Goes along with", now, () -> {
+			List<Ui.Entry> l = new ArrayList<>();
+			l.add(Ui.Entry.pick("Nobody", t.follow == null, () -> follow(t, null)));
+			l.add(Ui.Entry.pick("Camera", StudioPlace.CAMERA.equals(t.follow), () -> follow(t, StudioPlace.CAMERA)));
+			l.add(Ui.Entry.gap());
+			for (Object[] p : gui.library.near(24)) {
+				l.add(Ui.Entry.pick((String) p[0], p[2].equals(t.follow), () -> follow(t, (String) p[2])));
+			}
+			ui.menu(ui.mx - 60, ui.my + 8, l);
+		});
+	}
+
+	private void follow(Scene.Thing t, String who) {
+		StudioPlace.follow(t, who, Studio.sceneTime());
+		ui.changed = true;
 	}
 
 	private void actor(Scene.Actor a, Item i) {

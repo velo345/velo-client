@@ -1,6 +1,7 @@
 package net.veloclient.velo.devbuild.rewind;
 
 import net.veloclient.velo.devbuild.rewind.studio.Anim;
+import net.veloclient.velo.devbuild.rewind.studio.Lamps;
 import net.veloclient.velo.devbuild.rewind.studio.Look;
 import net.veloclient.velo.devbuild.rewind.studio.Param;
 import net.veloclient.velo.devbuild.rewind.studio.Poses;
@@ -643,7 +644,7 @@ final class GuiLibrary {
 					case 0 -> addBuild(ui.mx, ui.my);
 					case 1 -> addType(null);
 					case 2 -> addActor(ui.mx, ui.my);
-					default -> addLight();
+					default -> addLight(ui.mx, ui.my);
 				}
 			}
 		}
@@ -727,6 +728,15 @@ final class GuiLibrary {
 		return out.size() > 120 ? new ArrayList<>(out.subList(0, 120)) : out;
 	}
 
+	/** Whoever is closest, for "goes along with". */
+	List<Object[]> near(int most) {
+		String was = search;
+		search = "";
+		List<Object[]> l = people();
+		search = was;
+		return l.size() > most ? l.subList(0, most) : l;
+	}
+
 	private double people(List<Object[]> l, double ry) {
 		if (l.isEmpty()) {
 			c.text("Nobody is here right now", x + 12, ry + 10, 8.5, Ui.DIM);
@@ -807,17 +817,36 @@ final class GuiLibrary {
 		here = at;
 		switch (what) {
 			case "text" -> addType(null);
-			case "light" -> addLight();
+			case "light" -> addLight(ui.mx, ui.my);
 			case "actor" -> addActor(ui.mx, ui.my);
 			default -> addBuild(ui.mx, ui.my);
 		}
 	}
 
-	private void addLight() {
-		Scene.Light l = new Scene.Light();
-		l.name = "Light " + (gui.scene(true).lights.size() + 1);
+	private void addLight(double mx, double my) {
 		double[] at = spot();
-		put(l, at[0], at[1] + 1.5, at[2]);
+		List<Ui.Entry> l = new ArrayList<>();
+		for (Lamps.Preset p : Lamps.presets()) {
+			l.add(Ui.Entry.of("light", p.name(), () -> light(p, at)));
+		}
+		ui.menu(mx, my, l);
+	}
+
+	void light(Lamps.Preset p, double[] at) {
+		Scene.Light l = new Scene.Light();
+		int n = 1;
+		for (Scene.Light o : gui.scene(true).lights) {
+			n += o.name.startsWith(p.name()) ? 1 : 0;
+		}
+		l.name = n == 1 ? p.name() : p.name() + " " + n;
+		Lamps.apply(p, l.props);
+		int kind = p.values().get("kind").intValue();
+		double[] cam = StudioWorld.camera();
+		put(l, at[0], at[1] + (kind == Lamps.SPOT ? 5 : kind == Lamps.SUN ? 3 : 1.5), at[2]);
+		if (kind != Lamps.POINT && kind != Lamps.SUN && cam != null) {
+			// shines the way the camera looks; a panel towards it
+			l.props.base.put("yaw", (double) Math.round(kind == Lamps.AREA ? cam[3] + 180 : kind == Lamps.TUBE ? cam[3] + 90 : cam[3]));
+		}
 		gui.scene(true).lights.add(l);
 		picked(l);
 	}

@@ -41,4 +41,4 @@ for sp in (0,1):
     for i in range(4): write('look',i,sp)
     for i in range(2): write('depth',i,sp)
     for i in range(5): write('cut',i,sp)
-    for i in range(8): write('light',i,sp)
+    for i in range(16): write('light',i,sp)

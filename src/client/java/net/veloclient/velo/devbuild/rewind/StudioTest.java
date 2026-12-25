@@ -374,7 +374,7 @@ final class StudioTest {
 						g.library.addType(null);
 						((net.veloclient.velo.devbuild.rewind.studio.Scene.Type3D) g.picked()).text.text = a[2].replace('_', ' ');
 					}
-					case "light" -> g.library.add("light", new double[3]);
+					case "light" -> g.library.light(net.veloclient.velo.devbuild.rewind.studio.Lamps.preset(a[2].replace('_', ' ')), new double[3]);
 					default -> g.library.build(java.nio.file.Path.of(a[2]));
 				}
 				var who = g.picked();
@@ -393,6 +393,20 @@ final class StudioTest {
 					who.props.base.put("yaw", cam[3] + 180);
 				}
 				yield who.name + " " + who.id;
+			}
+			case "along" -> { // camera | none | the who-th of the ones close by, right up away
+				String who = a[1].equals("camera") ? StudioPlace.CAMERA : a[1].equals("none") ? null : (String) StudioScreen.gui().library.near(9).get(Integer.parseInt(a[1]))[2];
+				StudioPlace.follow(StudioScreen.gui().picked(), who, Studio.sceneTime());
+				if (a.length > 4) {
+					for (int k = 0; k < 3; k++) {
+						StudioScreen.gui().picked().props.base.put("xyz".substring(k, k + 1), Double.parseDouble(a[k + 2]));
+					}
+				}
+				yield StudioScreen.gui().picked().props.base;
+			}
+			case "file" -> {
+				((net.veloclient.velo.devbuild.rewind.studio.Scene.Light) StudioScreen.gui().picked()).file = a[1];
+				yield "";
 			}
 			case "state" -> { // what the picked build says
 				yield StudioScreen.gui().picked() instanceof net.veloclient.velo.devbuild.rewind.studio.Scene.Build b ? StudioScene.state(b) : "-";

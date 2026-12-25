@@ -2,6 +2,7 @@ package net.veloclient.velo.devbuild.rewind;
 
 import net.veloclient.velo.client.util.Keys;
 import net.veloclient.velo.devbuild.rewind.studio.Items;
+import net.veloclient.velo.devbuild.rewind.studio.Lamps;
 import net.veloclient.velo.devbuild.rewind.studio.Param;
 import net.veloclient.velo.devbuild.rewind.studio.Poses;
 import net.veloclient.velo.devbuild.rewind.studio.Scene;
@@ -701,7 +702,7 @@ final class GuiPreview {
 			double[] p = StudioWorld.pos(e, Studio.partial());
 			return new double[] {p[0] + value(t, "dx", s), p[1] + value(t, "dy", s), p[2] + value(t, "dz", s)};
 		}
-		return new double[] {value(t, "x", s), value(t, "y", s), value(t, "z", s)};
+		return StudioPlace.at(t, s);
 	}
 
 	private static UUID uuid(String s) {
@@ -737,6 +738,11 @@ final class GuiPreview {
 		if (ui.hold("3d mid", o[0] - 8, o[1] - 8, 16, 16) && ui.moved && grab != null) {
 			double[] g = ground();
 			if (g != null) {
+				if (t.follow != null && !moved(t)) {
+					g = StudioPlace.own(t, g);
+					g = new double[] {g[0], g[1], g[2], 0, 0, 0};
+					grab = new double[] {from.get(ids[0]), from.get(ids[1]), from.get(ids[2])};
+				}
 				double[] base = {grab[0] - from.get(ids[0]), grab[1] - from.get(ids[1]), grab[2] - from.get(ids[2])};
 				for (int k = 0; k < 3; k++) {
 					double v = g[k] - base[k];
@@ -752,7 +758,8 @@ final class GuiPreview {
 		}
 		// arrows
 		for (int k = 0; k < 3; k++) {
-			double[] e = on(at[0] + (k == 0 ? len : 0), at[1] + (k == 1 ? len : 0), at[2] + (k == 2 ? len : 0));
+			double[] w = StudioPlace.axis(t, k);
+			double[] e = on(at[0] + w[0] * len, at[1] + w[1] * len, at[2] + w[2] * len);
 			if (e == null) {
 				continue;
 			}
@@ -783,7 +790,12 @@ final class GuiPreview {
 			}
 		}
 		// turning
-		String turn = moved(t) ? "turn" : target.param("yaw") != null ? "yaw" : null;
+		boolean lamp = t instanceof Scene.Light;
+		int kind = lamp ? (int) Math.round(value(t, "kind", now)) : 0;
+		if (lamp) {
+			lamp((Scene.Light) t, target, at, kind, now, far);
+		}
+		String turn = moved(t) ? "turn" : target.param("yaw") != null && (!lamp || kind != Lamps.POINT) ? "yaw" : null;
 		if (turn != null) {
 			double r = len * 0.72;
 			double[] last = null;
@@ -819,7 +831,8 @@ final class GuiPreview {
 			}
 		}
 		// size
-		Param size = target.param("scale") != null ? target.param("scale") : t instanceof Scene.Light ? target.param("size") : null;
+		Param size = target.param("scale") != null ? target.param("scale") : !lamp ? null : kind == Lamps.AREA || kind == Lamps.TUBE ? target.param("wide") : kind == Lamps.SPOT ? target.param("cone")
+				: kind == Lamps.POINT ? target.param(value(t, "halo", now) > 0 ? "size" : "reach") : null;
 		if (size != null) {
 			double sx = o[0] + 34;
 			double sy = o[1] + 26;
@@ -827,7 +840,7 @@ final class GuiPreview {
 				double v = size.clamp(from.get(size.id()) * Math.pow(1.012, ui.mx - ui.grabX - (ui.my - ui.grabY)));
 				target.set(size, round(v, 100));
 				ui.changed = true;
-				gui.hint = round(v, 100) + "x";
+				gui.hint = size.show(v);
 			}
 			boolean hot = ui.held("3d size") || ui.over(sx - 7, sy - 7, 14, 14);
 			c.round(sx - 7, sy - 7, 14, 14, 4, hot ? ui.accent : 0xE0141417);
@@ -835,6 +848,93 @@ final class GuiPreview {
 			ui.tip("Size", sx - 7, sy - 7, 14, 14);
 		}
 		dot(o[0], o[1], 4.5, ui.held("3d mid") || ui.over(o[0] - 8, o[1] - 8, 16, 16));
+	}
+
+	/** The shape of a lamp and, where it shines to, a point to pull: it then shines onto the block under the mouse. */
+	private void lamp(Scene.Light l, Target target, double[] at, int kind, double now, double far) {
+		int col = Ui.alpha(0xFF000000 | (int) Lamps.now(l.props, now, 0)[0], 0.85);
+		double reach = value(l, "reach", now);
+		double[][] a = Lamps.axes(at[3], at[4], value(l, "roll", now));
+		double[] d = a[0];
+		if (kind == Lamps.POINT) {
+			circle(at, new double[] {1, 0, 0}, new double[] {0, 0, 1}, reach, Ui.alpha(col, 0.5));
+			return;
+		}
+		double hw = value(l, "wide", now) / 2;
+		double hh = value(l, "tall", now) / 2;
+		if (kind == Lamps.TUBE) {
+			line(at, d, -hw, at, d, hw, 2.6, col);
+			return;
+		}
+		double[] hit = StudioWorld.hit(at[0] + d[0] * 0.05, at[1] + d[1] * 0.05, at[2] + d[2] * 0.05, at[0] + d[0] * 64, at[1] + d[1] * 64, at[2] + d[2] * 64);
+		double to = kind == Lamps.SUN ? Math.min(6, far * 0.4) : reach * 0.6;
+		if (hit != null && kind != Lamps.SUN) {
+			to = Math.max(0.6, Math.min(reach, Math.sqrt(Math.pow(hit[0] - at[0], 2) + Math.pow(hit[1] - at[1], 2) + Math.pow(hit[2] - at[2], 2))));
+		}
+		double[] end = {at[0] + d[0] * to, at[1] + d[1] * to, at[2] + d[2] * to};
+		if (kind == Lamps.AREA) {
+			double[][] c4 = new double[4][];
+			for (int k = 0; k < 4; k++) {
+				double u = (k == 0 || k == 3 ? -1 : 1) * hw;
+				double v = (k < 2 ? -1 : 1) * hh;
+				c4[k] = new double[] {at[0] + a[1][0] * u + a[2][0] * v, at[1] + a[1][1] * u + a[2][1] * v, at[2] + a[1][2] * u + a[2][2] * v};
+			}
+			for (int k = 0; k < 4; k++) {
+				line(c4[k], d, 0, c4[(k + 1) % 4], d, 0, 1.8, col);
+			}
+		} else if (kind == Lamps.SPOT) {
+			double r = to * Math.tan(Math.toRadians(Math.min(170, value(l, "cone", now))) / 2);
+			circle(end, a[1], a[2], r, col);
+			for (int k = 0; k < 4; k++) {
+				double[] w = k < 2 ? a[1] : a[2];
+				line(at, w, 0, end, w, k % 2 == 0 ? r : -r, 1.2, Ui.alpha(col, 0.6));
+			}
+		}
+		line(at, d, 0, end, d, 0, 1.6, col);
+		double[] e = on(end);
+		if (e == null) {
+			return;
+		}
+		if (ui.hold("3d aim", e[0] - 8, e[1] - 8, 16, 16) && ui.moved) {
+			double[] g = ground();
+			if (g != null) {
+				double dx = g[0] - at[0];
+				double dy = g[1] - at[1];
+				double dz = g[2] - at[2];
+				double[] lead = StudioPlace.leader(l);
+				double yaw = Math.toDegrees(Math.atan2(-dx, dz)) - (lead == null ? 0 : lead[3]);
+				double pitch = -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz))) - (lead == null ? 0 : lead[4]);
+				// the short way round, so keyframes don't spin
+				double was = value(l, "yaw", now);
+				yaw = was + ((yaw - was) % 360 + 540) % 360 - 180;
+				target.set(target.param("yaw"), round(yaw, 10));
+				target.set(target.param("pitch"), round(pitch, 10));
+				ui.changed = true;
+			}
+		}
+		dot(e[0], e[1], 4, ui.held("3d aim") || ui.over(e[0] - 8, e[1] - 8, 16, 16));
+		ui.tip("Shines here", e[0] - 8, e[1] - 8, 16, 16);
+	}
+
+	private void line(double[] a, double[] d, double k, double[] b, double[] e, double m, double wide, int col) {
+		double[] p = on(a[0] + d[0] * k, a[1] + d[1] * k, a[2] + d[2] * k);
+		double[] q = on(b[0] + e[0] * m, b[1] + e[1] * m, b[2] + e[2] * m);
+		if (p != null && q != null) {
+			c.line(p[0], p[1], q[0], q[1], wide, col);
+		}
+	}
+
+	private void circle(double[] m, double[] u, double[] v, double r, int col) {
+		double[] last = null;
+		for (int k = 0; k <= 40; k++) {
+			double x = Math.cos(k * Math.PI / 20) * r;
+			double y = Math.sin(k * Math.PI / 20) * r;
+			double[] p = on(m[0] + u[0] * x + v[0] * y, m[1] + u[1] * x + v[1] * y, m[2] + u[2] * x + v[2] * y);
+			if (p != null && last != null) {
+				c.line(last[0], last[1], p[0], p[1], 1.4, col);
+			}
+			last = p;
+		}
 	}
 
 	/** The compass angle (Minecraft's yaw) at which the mouse is around a place, on its floor. */

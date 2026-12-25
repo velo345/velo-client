@@ -36,6 +36,7 @@ final class GuiTimeline {
 	private double zoomAt = Double.NaN;
 	private double zoomX;
 	private boolean fit = true;
+	private java.nio.file.Path shownFile;
 	private double scroll = Double.NaN;
 	boolean snap = true;
 	/** The mouse cuts instead of picking. */
@@ -146,6 +147,10 @@ final class GuiTimeline {
 		ui.panel(x, y, w, h, Ui.PANEL);
 		tools();
 		double top = y + TOOLS;
+		if (!java.util.Objects.equals(Studio.file, shownFile)) {
+			shownFile = Studio.file;
+			fit = true;
+		}
 		if (fit) {
 			fit = false;
 			zoomTo = Math.max(0.5, Math.min(400, (tw - 40) / Math.max(4, p.length())));

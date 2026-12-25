@@ -26,7 +26,7 @@ final class StudioPass {
 	private static final int FIT = 15;
 	private static final int LOOKS = 4;
 	/** How many lights and texts of one frame can light the world. */
-	static final int LIGHTS = 8;
+	static final int LIGHTS = 16;
 	private static final int PARAMS = 256;
 
 	//? if >=26.3 {

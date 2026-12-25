@@ -34,6 +34,9 @@ final class StudioDraw {
 			return;
 		}
 		Identifier id = Identifier.tryParse(picture);
+		if (id == null) {
+			return;
+		}
 		//? if <26.1 {
 		var type = switch (layer) {
 			case SOLID -> net.minecraft.client.render.RenderLayers.entityCutoutNoCull(id);
@@ -75,6 +78,12 @@ final class StudioDraw {
 
 	static StudioPass.Picture kept(String key) {
 		return PICTURES.get(key);
+	}
+
+	/** What {@link #mesh} wants for the picture with this key. */
+	static String id(String key) {
+		Identifier id = key == null ? null : IDS.get(key);
+		return id == null ? null : id.toString();
 	}
 
 	static void free(String key) {

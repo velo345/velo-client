@@ -263,7 +263,13 @@ public final class StudioScreen extends Screen {
 		}
 		if (leaving) {
 			leaving = false;
-			leave();
+			// between two frames: the rest of this one still needs the world
+			MinecraftClient client = MinecraftClient.getInstance();
+			java.util.concurrent.CompletableFuture.runAsync(() -> client.execute(() -> {
+				if (gui != null) {
+					leave();
+				}
+			}));
 			return;
 		}
 	}

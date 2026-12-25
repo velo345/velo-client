@@ -3,6 +3,7 @@ package net.veloclient.velo.devbuild.rewind;
 import net.veloclient.velo.client.util.IrisPack;
 import net.veloclient.velo.client.util.WorldInfo;
 import net.veloclient.velo.devbuild.rewind.studio.Items;
+import net.veloclient.velo.devbuild.rewind.studio.Lamps;
 import net.veloclient.velo.devbuild.rewind.studio.Param;
 import net.veloclient.velo.devbuild.rewind.studio.Scene;
 import net.veloclient.velo.devbuild.rewind.studio.StudioProject;
@@ -12,10 +13,7 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
-import java.awt.Color;
-import java.awt.RadialGradientPaint;
 import java.awt.geom.AffineTransform;
-import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -69,7 +67,6 @@ final class StudioType {
 	private static final Map<Long, int[]> LAMPS = new HashMap<>();
 	private static final Object[] LEVELS = new Object[16];
 	private static String white;
-	private static String halo;
 	private static double now;
 	private static boolean lit;
 
@@ -119,7 +116,10 @@ final class StudioType {
 			}
 		}
 		for (Scene.Light l : scene.lights) {
-			lit |= l.there(t) && v(l, "light", t) > 0 && v(l, "strength", t) > 0;
+			lit |= l.there(t) && v(l, "strength", t) > 0;
+			if (l.file != null && l.there(t)) {
+				StudioPictures.world(l.file);
+			}
 		}
 		lamps(scene, t);
 	}
@@ -334,13 +334,6 @@ final class StudioType {
 			BufferedImage w = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
 			java.util.Arrays.fill(((java.awt.image.DataBufferInt) w.getRaster().getDataBuffer()).getData(), 0xFFFFFFFF);
 			white = StudioDraw.picture("white", w);
-			BufferedImage h = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
-			var g = h.createGraphics();
-			g.setPaint(new RadialGradientPaint(new Point2D.Double(64, 64), 63, new float[] {0, 0.08f, 0.25f, 0.55f, 1}, new Color[] {new Color(255, 255, 255, 255),
-					new Color(255, 255, 255, 190), new Color(255, 255, 255, 70), new Color(255, 255, 255, 18), new Color(255, 255, 255, 0)}));
-			g.fillRect(0, 0, 128, 128);
-			g.dispose();
-			halo = StudioDraw.picture("halo", h);
 		}
 		for (Scene.Type3D x : scene.texts) {
 			Kept k = KEPT.get(x.id);
@@ -348,20 +341,12 @@ final class StudioType {
 				text(queue, at, x, k, ax, ay, az);
 			}
 		}
-		double[] cam = StudioWorld.camera();
 		for (Scene.Light l : scene.lights) {
-			double strength = v(l, "halo", now);
-			if (!l.there(now) || strength <= 0.003 || cam == null) {
-				continue;
+			double body = l.there(now) && v(l, "kind", now) < 3.5 ? v(l, "body", now) : 0;
+			double[] p = body <= 0.003 ? null : StudioPlace.at(l, now);
+			if (p != null) {
+				body(queue, at, l, p, Lamps.now(l.props, now, l.id.hashCode()), body, p[0] - ax, p[1] - ay, p[2] - az);
 			}
-			double[] p = l.at(now);
-			double size = v(l, "size", now);
-			float yaw = (float) Math.atan2(cam[0] - p[0], cam[2] - p[2]);
-			float pitch = (float) -Math.atan2(cam[1] - p[1], Math.hypot(cam[0] - p[0], cam[2] - p[2]));
-			Matrix4f m = new Matrix4f(at).translate((float) (p[0] - ax), (float) (p[1] - ay), (float) (p[2] - az)).rotateY(yaw).rotateX(pitch).scale((float) size);
-			StudioMesh q = new StudioMesh();
-			quad(q, -1, -1, 1, 1, 0, 1, 1, 1, (int) Math.round(255 * Math.min(1, strength)) << 24 | (int) v(l, "color", now) & 0xFFFFFF);
-			StudioDraw.mesh(queue, q.moved(m), halo, StudioDraw.EYES, StudioDraw.bright(15, 15));
 		}
 	}
 
@@ -484,23 +469,124 @@ final class StudioType {
 			a[32] = sun[2] * 256;
 			StudioPass.light(StudioDraw.kept("face " + x.id), a);
 		}
+		List<double[]> lamps = new ArrayList<>();
+		Map<double[], Scene.Light> of = new HashMap<>();
 		for (Scene.Light l : scene.lights) {
-			double strength = l.there(now) ? v(l, "strength", now) * v(l, "light", now) / 15 : 0;
-			if (strength < 0.002) {
-				continue;
+			double[] light = l.there(now) ? Lamps.now(l.props, now, l.id.hashCode()) : null;
+			double[] p = light == null || light[1] < 0.002 ? null : StudioPlace.at(l, now);
+			if (p != null) {
+				double[] a = lamp(l, light, p, cam);
+				lamps.add(a);
+				of.put(a, l);
 			}
-			double[] p = l.at(now);
-			double[] a = new double[35];
-			a[0] = 2;
-			a[1] = strength;
-			a[3] = v(l, "reach", now);
-			frame(a);
-			a[8] = v(l, "color", now);
-			a[9] = p[0] - cam[0];
-			a[10] = p[1] - cam[1];
-			a[11] = p[2] - cam[2];
-			StudioPass.light(null, a);
 		}
+		if (lamps.size() > StudioPass.LIGHTS) {
+			// the ones that matter least to the picture stay out
+			lamps.sort(java.util.Comparator.comparingDouble((double[] a) -> a[35] > 3.5 ? -1e9 : Math.sqrt(a[9] * a[9] + a[10] * a[10] + a[11] * a[11]) - a[3] * 2));
+		}
+		for (double[] a : lamps) {
+			StudioPass.light(a[44] == 1 ? pattern(of.get(a)) : null, a);
+		}
+	}
+
+	/** The lamp itself: a bulb, a tube, or a panel that can show a picture. */
+	private static void body(Object queue, Matrix4fc at, Scene.Light l, double[] p, double[] light, double opacity, double x, double y, double z) {
+		int kind = (int) Math.round(v(l, "kind", now));
+		double on = Math.min(1, light[1] / Math.max(0.01, v(l, "strength", now)));
+		String picture = kind == Lamps.AREA && pattern(l) != null ? StudioDraw.id(StudioPictures.world(l.file)) : null;
+		int bright = Lamps.mix(0xFF000000 | (int) light[0], 0xFFFFFFFF, picture != null ? 1 : 0.55 * on);
+		int alpha = (int) Math.round(255 * Math.min(1, opacity)) << 24;
+		int color = alpha | Lamps.mix(0xFF1C1C20, bright, picture != null ? on : 0.08 + 0.92 * on) & 0xFFFFFF;
+		double[][] a = Lamps.axes(p[3], p[4], v(l, "roll", now));
+		double lx = 0.06;
+		double ly = 0.06;
+		double lz = 0.06;
+		if (kind == Lamps.AREA) {
+			lx = v(l, "wide", now) / 2;
+			ly = v(l, "tall", now) / 2;
+			lz = 0.02;
+		} else if (kind == Lamps.TUBE) {
+			lx = ly = 0.035;
+			lz = v(l, "wide", now) / 2;
+		}
+		float[][] e = new float[3][3];
+		for (int i = 0; i < 3; i++) {
+			e[0][i] = (float) (a[1][i] * lx);
+			e[1][i] = (float) (a[2][i] * ly);
+			e[2][i] = (float) (a[0][i] * lz);
+		}
+		StudioMesh front = new StudioMesh();
+		StudioMesh rest = new StudioMesh();
+		int dark = alpha | 0x26262B;
+		for (int k = 0; k < 6; k++) {
+			float s = k % 2 == 0 ? 1 : -1;
+			float[] n = e[2 - k / 2];
+			float[] u = e[k / 2 == 0 ? 0 : k / 2 == 1 ? 2 : 1];
+			float[] w = e[k / 2 == 0 ? 1 : k / 2 == 1 ? 0 : 2];
+			StudioMesh m = k == 0 ? front : rest;
+			int c = kind == Lamps.AREA && k > 0 ? dark : color;
+			for (int q = 0; q < 4; q++) {
+				float i = (q == 0 || q == 3 ? -1 : 1) * s;
+				float j = q < 2 ? 1 : -1;
+				m.corner((float) x + n[0] * s + u[0] * i + w[0] * j, (float) y + n[1] * s + u[1] * i + w[1] * j, (float) z + n[2] * s + u[2] * i + w[2] * j,
+						(1 - i * s) / 2, (1 - j) / 2, 0, 1, 0, c);
+			}
+		}
+		int glow = StudioDraw.bright(15, 15);
+		int layer = opacity > 0.995 ? StudioDraw.SOLID : StudioDraw.SHINING;
+		StudioDraw.mesh(queue, front.moved(at), picture == null ? white : picture, layer, glow);
+		StudioDraw.mesh(queue, rest.moved(at), white, layer, glow);
+	}
+
+	/** The values of the shader for one lamp. */
+	private static double[] lamp(Scene.Light l, double[] light, double[] p, double[] cam) {
+		int kind = (int) Math.round(v(l, "kind", now));
+		double[] a = new double[50];
+		a[0] = 2;
+		a[1] = light[1];
+		a[3] = v(l, "reach", now);
+		frame(a);
+		a[8] = light[0];
+		a[9] = Math.max(-2000, Math.min(2000, p[0] - cam[0]));
+		a[10] = Math.max(-2000, Math.min(2000, p[1] - cam[1]));
+		a[11] = Math.max(-2000, Math.min(2000, p[2] - cam[2]));
+		double[][] axes = Lamps.axes(p[3], p[4], v(l, "roll", now));
+		double wide = v(l, "wide", now) / 2;
+		for (int i = 0; i < 3; i++) {
+			a[12 + i] = kind == Lamps.TUBE ? axes[0][i] * wide : 0;
+			a[15 + i] = axes[0][i] * 256;
+			a[18 + i] = axes[1][i] * 256;
+			a[21 + i] = axes[2][i] * 256;
+		}
+		double half = Math.toRadians(v(l, "cone", now)) / 2;
+		double soft = v(l, "soft", now);
+		a[35] = kind;
+		a[36] = v(l, "even", now);
+		a[37] = Math.cos(half);
+		a[38] = Math.max(a[37] + 0.0008, Math.cos(half * (1 - soft * 0.98)));
+		a[39] = kind == Lamps.AREA ? wide : 0;
+		a[40] = kind == Lamps.AREA ? v(l, "tall", now) / 2 : 0;
+		a[41] = kind == Lamps.SUN ? 0 : v(l, "beam", now);
+		a[42] = v(l, "shadow", now);
+		a[43] = v(l, "gloss", now);
+		a[44] = kind == Lamps.SPOT ? Math.round(v(l, "pattern", now)) : 0;
+		a[45] = Math.toRadians(v(l, "pattern_turn", now));
+		a[46] = v(l, "pattern_size", now);
+		a[47] = Math.min(2000, Math.tan(half));
+		a[48] = v(l, "halo", now) * Math.min(1, light[1] / Math.max(0.01, v(l, "strength", now)));
+		a[49] = Math.max(0.05, v(l, "size", now));
+		if (a[44] == 1 && pattern(l) == null) {
+			a[44] = 0;
+		}
+		return a;
+	}
+
+	private static StudioPass.Picture pattern(Scene.Light l) {
+		if (l.file == null) {
+			return null;
+		}
+		String key = StudioPictures.world(l.file);
+		return key == null ? null : StudioDraw.kept(key);
 	}
 
 	private static void frame(double[] a) {
@@ -543,7 +629,10 @@ final class StudioType {
 		boolean pack = IrisPack.inUse();
 		for (Scene.Light l : scene.lights) {
 			if (l.there(t)) {
-				double[] p = l.at(t);
+				double[] p = StudioPlace.at(l, t);
+				if (p == null) {
+					continue;
+				}
 				lamp(want, p[0], p[1], p[2], (int) Math.round(v(l, "light", t)));
 			}
 		}

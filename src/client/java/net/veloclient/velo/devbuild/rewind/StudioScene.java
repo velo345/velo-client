@@ -48,6 +48,7 @@ public final class StudioScene {
 		}
 		double t = Studio.sceneTime();
 		anchor(client, scene);
+		StudioPictures.tick();
 		StudioBuilds.update(scene, t);
 		StudioType.update(scene, t);
 		for (var it = EXTRAS.entrySet().iterator(); it.hasNext(); ) {
@@ -110,6 +111,7 @@ public final class StudioScene {
 		}
 		StudioBuilds.clear();
 		StudioType.clear();
+		StudioPictures.clear();
 		if (!EXTRAS.isEmpty()) {
 			for (Entity e : EXTRAS.values()) {
 				remove(MinecraftClient.getInstance(), e);
