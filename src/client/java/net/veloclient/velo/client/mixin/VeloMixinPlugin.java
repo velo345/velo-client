@@ -94,6 +94,11 @@ public final class VeloMixinPlugin implements IMixinConfigPlugin {
 		if (simpleName.startsWith("MacPresent")) {
 			return Boolean.getBoolean("velo.macPresentStats");
 		}
+		// frame times for the dev FPS bench, on every version
+		if (simpleName.equals("VulkanFrameProfileMixin")
+				&& (System.getProperty("velo.benchRecordTicks") != null || System.getProperty("velo.benchMove") != null)) {
+			return true;
+		}
 		// the Turbo rules below read "Vulkan era" - a mixin ported to 1.21.11 counts as that there
 		boolean hasVulkan = this.hasVulkan || mc1211 && PORTED_1_21_11.contains(simpleName) || mc261 && PORTED_26_1.contains(simpleName)
 				|| mc12110 && PORTED_1_21_10.contains(simpleName);

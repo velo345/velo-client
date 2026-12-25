@@ -46,7 +46,13 @@ public abstract class VulkanFrameProfileMixin {
 	}
 }
 //?} else {
-/*@Mixin(targets = "net.minecraft.client.renderer.GameRenderer")
+/*// 26.1: the same frame times for the dev FPS bench
+@Mixin(net.minecraft.client.Minecraft.class)
 public abstract class VulkanFrameProfileMixin {
+
+	@org.spongepowered.asm.mixin.injection.Inject(method = "runTick", at = @org.spongepowered.asm.mixin.injection.At("HEAD"))
+	private void velo$benchFrame(boolean advanceGameTime, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		net.veloclient.velo.client.devtools.MoveBench.onFrame();
+	}
 }
 *///?}

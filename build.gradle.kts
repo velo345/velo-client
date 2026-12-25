@@ -236,10 +236,6 @@ dependencies {
 		loomx.applyMojangMappings()
 	}
 	modImplementation("net.fabricmc:fabric-loader:${property("deps.fabric_loader")}")
-	// FPS benchmarks: -PbenchPackDir=<dir> -PbenchPackFor=<mc> runs the dev game with the launcher's performance mods (pack-<mc>.txt there, one Modrinth coordinate a line).
-	(findProperty("benchPackDir") as String?)?.takeIf { findProperty("benchPackFor") == sc.current.version }?.let { dir ->
-		file("$dir/pack-${sc.current.version}.txt").readLines().filter { it.isNotBlank() }.forEach { "modLocalRuntime"(it.trim()) }
-	}
 	modImplementation("net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
 	// Velo Browser: the Java side of CinemaMod's java-cef build (BSD, libs/jcef-cinemamod-<commit>.jar - must match the
 	// native bundle browser/CefRuntime downloads). Packed into the mod jar below; the natives come at first use.
@@ -557,5 +553,19 @@ tasks.named<Jar>("jar") {
 	// Concentus (party voice Opus) travels inside the Velo jar too.
 	from(zipTree(rootProject.file("libs/concentus-1.0.2.jar"))) {
 		exclude("META-INF/MANIFEST.MF")
+	}
+}
+
+// FPS benchmarks: -PbenchMods=<dir> -PbenchFor=<mc> adds `benchProd`, a production launch (release mappings, mods keep their
+// nested libraries) with this build, Fabric API and every jar in <dir>, as a player's instance would run it.
+(findProperty("benchMods") as String?)?.takeIf { findProperty("benchFor") == sc.current.version }?.let { dir ->
+	val benchApi = configurations.create("benchApi") { isTransitive = false }
+	dependencies.add("benchApi", "net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
+	tasks.register<net.fabricmc.loom.task.prod.ClientProductionRunTask>("benchProd") {
+		mods.from(fileTree(dir) { include("*.jar") }, benchApi, tasks.named(if (tasks.names.contains("remapJar")) "remapJar" else "jar"))
+		runDir.set(layout.projectDirectory.dir("run"))
+		jvmArgs.add("-Djava.awt.headless=false")
+		System.getenv("VELO_RUN_JVM_ARGS")?.trim()?.takeIf { it.isNotEmpty() }?.let { jvmArgs.addAll(it.split(" ")) }
+		System.getenv("VELO_RUN_ARGS")?.trim()?.takeIf { it.isNotEmpty() }?.let { programArgs.addAll(it.split(" ")) }
 	}
 }
