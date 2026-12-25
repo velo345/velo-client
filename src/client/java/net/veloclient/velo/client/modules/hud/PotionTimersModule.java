@@ -101,7 +101,12 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 				int max = longest.merge(type(effect), Math.max(1, duration), Math::max);
 				progress = Math.min(1f, duration / (float) max);
 			}
-			float cx = cellX + CELL / 2f;
+			String time = duration < 0 ? "∞" : formatDuration(duration);
+			// Level as vanilla writes it, a Roman numeral, on the line under the ring.
+			String level = roman(effect.getAmplifier() + 1).trim();
+			int cell = cellWidth(level, time);
+			int ringX = cellX + (cell - CELL) / 2;
+			float cx = ringX + CELL / 2f;
 			float cy = y + CELL / 2f;
 			int color = 0xFF000000 | type(effect).value().getColor();
 			boolean ending = duration >= 0 && duration < 200;
@@ -110,16 +115,25 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 			}
 			VeloDraw.strokeArc(context, cx, cy, CELL / 2f - 2f, 2f, 0, 360, 0x30FFFFFF);
 			VeloDraw.strokeArc(context, cx, cy, CELL / 2f - 2f, 2f, 360f * (1f - progress), 360f * progress, color);
-			drawIcon(context, effect, cellX + (CELL - 16) / 2, y + (CELL - 16) / 2, 16);
-			if (effect.getAmplifier() > 0) {
-				String level = String.valueOf(effect.getAmplifier() + 1);
-				net.veloclient.velo.client.hud.HudLook.draw(context, level, cellX + CELL - net.veloclient.velo.client.hud.HudLook.measure(level), y, 0xFFFFFFFF);
+			drawIcon(context, effect, ringX + (CELL - 16) / 2, y + (CELL - 16) / 2, 16);
+			int textX = cellX + (cell - lineWidth(level, time)) / 2;
+			if (!level.isEmpty()) {
+				net.veloclient.velo.client.hud.HudLook.draw(context, level, textX, y + CELL + 1, 0xFFB4B4BE);
+				textX += net.veloclient.velo.client.hud.HudLook.measure(level) + 3;
 			}
-			String time = duration < 0 ? "∞" : formatDuration(duration);
-			net.veloclient.velo.client.hud.HudLook.draw(context, time, cellX + (CELL - net.veloclient.velo.client.hud.HudLook.measure(time)) / 2,
-					y + CELL + 1, ending ? 0xFFFF6B73 : 0xFFFFFFFF);
-			cellX += CELL + 4;
+			net.veloclient.velo.client.hud.HudLook.draw(context, time, textX, y + CELL + 1, ending ? 0xFFFF6B73 : 0xFFFFFFFF);
+			cellX += cell + 4;
 		}
+	}
+
+	private static int lineWidth(String level, String time) {
+		int width = net.veloclient.velo.client.hud.HudLook.measure(time);
+		return level.isEmpty() ? width : width + net.veloclient.velo.client.hud.HudLook.measure(level) + 3;
+	}
+
+	/** A cell is as wide as its ring, or wider when the text below needs it. */
+	private static int cellWidth(String level, String time) {
+		return Math.max(CELL, lineWidth(level, time));
 	}
 
 	//? if <26.1 {
@@ -148,14 +162,11 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 
 	/** " II", " III"... after an effect's name (nothing for level 1). */
 	private static String roman(int level) {
-		return switch (level) {
-			case 1 -> "";
-			case 2 -> " II";
-			case 3 -> " III";
-			case 4 -> " IV";
-			case 5 -> " V";
-			default -> " " + level;
-		};
+		String[] numerals = {"II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
+		if (level == 1) {
+			return "";
+		}
+		return level >= 2 && level <= 10 ? " " + numerals[level - 2] : " " + level;
 	}
 
 	private static String formatDuration(int ticks) {
@@ -173,8 +184,15 @@ public final class PotionTimersModule extends AbstractModule implements HudModul
 		boolean compact = style.equals("Compact");
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (style.equals("Ring")) {
-			int count = client.player != null ? client.player.getStatusEffects().size() : 0;
-			return Math.max(1, count) * (CELL + 4) - 4;
+			if (client.player == null || client.player.getStatusEffects().isEmpty()) {
+				return CELL;
+			}
+			int total = -4;
+			for (StatusEffectInstance effect : client.player.getStatusEffects()) {
+				int duration = effect.getDuration();
+				total += cellWidth(roman(effect.getAmplifier() + 1).trim(), duration < 0 ? "∞" : formatDuration(duration)) + 4;
+			}
+			return total;
 		}
 		if (client.player == null || client.player.getStatusEffects().isEmpty()) {
 			return (compact ? 60 : 110) + pad;
