@@ -156,6 +156,7 @@ final class GuiTimeline {
 		moveView(top);
 		double body = top + RULER;
 		double bh = y + h - body;
+		empty = false;
 		if (view == 0) {
 			clips(body, bh);
 		} else {
@@ -373,6 +374,8 @@ final class GuiTimeline {
 		return String.format(java.util.Locale.ROOT, "%d:%02d", m, Math.round(s));
 	}
 
+	private boolean empty;
+
 	private void playhead(double top) {
 		c.clip(tx - 5, top, tw + 5, h - TOOLS);
 		if (!Double.isNaN(snapLine) && ui.active != null) {
@@ -380,7 +383,8 @@ final class GuiTimeline {
 		}
 		double px = at(Studio.time);
 		if (px >= tx - 5) {
-			c.fine(px - c.pixel() / 2, top + 8, Math.max(1, c.pixel()), h, ui.accent);
+			// only a stub where the empty view has its words
+			c.fine(px - c.pixel() / 2, top + 8, Math.max(1, c.pixel()), empty ? RULER - 8 : h, ui.accent);
 			c.shape("tl head", px - 4.5, top + 2, 9, 11, () -> {
 				java.awt.geom.Path2D g = new java.awt.geom.Path2D.Double();
 				g.moveTo(0.1, 0);
@@ -811,6 +815,20 @@ final class GuiTimeline {
 		if (!now && (!peek || rest < 0.18) || ui.popup() || Studio.playing) {
 			return;
 		}
+		if (i.media == null && i.kind != Kind.COLOR) {
+			// no picture of its own: only the times
+			if (cutting && !edges) {
+				String s = stamp(lookedAt);
+				double tw = c.width(s, 8, Canvas.Face.MONO) + 14;
+				double at = Math.max(x + 6, Math.min(x + w - tw - 6, ui.mx - tw / 2));
+				c.freeClip();
+				c.round(at, y - 24, tw, 17, 5, 0xF51A1A1F);
+				c.outline(at, y - 24, tw, 17, 5, Ui.EDGE);
+				c.middle(s, at + tw / 2, y - 12.5, 8, Canvas.Face.MONO, Ui.TEXT);
+				c.unclip();
+			}
+			return;
+		}
 		double one = 1.0 / Studio.project.fps;
 		Item before = i;
 		double beforeAt = lookedAt - one;
@@ -1198,7 +1216,8 @@ final class GuiTimeline {
 				all += row;
 			}
 		}
-		if (lanes.isEmpty()) {
+		empty = lanes.isEmpty();
+		if (empty) {
 			c.icon("key", tx + tw / 2, body + bh / 2 - 12, 20, Ui.DIM);
 			c.middle(gui.selectionName() == null ? "Select something to see its keyframes" : "No keyframes on " + gui.selectionName() + " yet", tx + tw / 2, body + bh / 2 + 6, 10,
 					Canvas.Face.BOLD, Ui.SOFT);

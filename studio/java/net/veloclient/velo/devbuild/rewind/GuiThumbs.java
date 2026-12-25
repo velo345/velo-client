@@ -167,7 +167,7 @@ final class GuiThumbs {
 	 * @param every seconds from one picture of the strip to the next, or 0 for exactly this one
 	 */
 	Pic film(Item i, double t, double every) {
-		Path f = Studio.media(i.media);
+		Path f = i.media == null ? null : Studio.media(i.media);
 		if (f == null) {
 			return null;
 		}

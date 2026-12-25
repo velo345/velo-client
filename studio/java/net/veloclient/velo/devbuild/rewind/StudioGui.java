@@ -955,6 +955,11 @@ final class StudioGui {
 				Studio.commit();
 			}
 			select(i);
+			// not invisible at the very start of its way in
+			double there = i.start + i.inAnim.seconds;
+			if (i.kind == Kind.TEXT && !"None".equals(i.inAnim.name) && !Studio.playing && Studio.time >= i.start - 0.01 && Studio.time < there && there < i.end()) {
+				Studio.seek(there);
+			}
 			if (space == SCENE || space == ANIMATE) {
 				go(EDIT);
 			}

@@ -155,13 +155,13 @@ public final class Scene {
 			Param.num("scale", "Size", "Place", 0.05, 16, 0.01, 1, "x"),
 			Param.num("wide", "Width", "Place", 0.05, 8, 0.01, 1, "x"),
 			Param.pct("pose", "Pose strength", "Pose", 1),
-			Param.toggle("still", "Freeze own movement", "Pose", false),
+			Param.toggle("still", "Hold still", "Pose", false),
 			Param.toggle("safe", "Keep limbs apart", "Pose", true));
 
 	public static final List<Param> EXTRA = place(true,
 			Param.num("wide", "Width", "Place", 0.05, 8, 0.01, 1, "x"),
 			Param.pct("pose", "Pose strength", "Pose", 1),
-			Param.toggle("still", "Freeze own movement", "Pose", false),
+			Param.toggle("still", "Hold still", "Pose", false),
 			Param.toggle("safe", "Keep limbs apart", "Pose", true),
 			Param.toggle("ground", "Walk when moved", "Pose", true));
 

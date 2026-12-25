@@ -949,6 +949,16 @@ final class GuiPreview {
 		}
 	}
 
+	/** Where the end of a limb is in the window. */
+	double[] limb(Scene.Actor a, String part) {
+		for (Joint j : StudioScene.joints(a)) {
+			if (j.part().equals(part)) {
+				return on(j.end(j.now()));
+			}
+		}
+		return null;
+	}
+
 	private void turn(Target t, Poses.Body body, Joint j, double[] v) {
 		String[] ax = {".rx", ".ry", ".rz"};
 		for (int k = 0; k < 3; k++) {

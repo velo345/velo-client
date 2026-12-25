@@ -254,7 +254,7 @@ final class StudioTest {
 				u.down[b] = a[0].equals("down");
 				(u.down[b] ? u.pressed : u.released)[b] = true;
 				wait = 2;
-				yield "";
+				yield u.down[b] ? "" : "held " + u.active + " at " + u.mx + " " + u.my;
 			}
 			case "double" -> {
 				StudioScreen.gui().ui.doubled = true;
@@ -385,6 +385,13 @@ final class StudioTest {
 				}
 				yield "";
 			}
+			case "pull" -> {
+				var who = (net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) StudioScreen.gui().picked();
+				double[] p = StudioScreen.gui().preview.limb(who, a[1]);
+				next("drag " + p[0] + " " + p[1] + " " + (p[0] + Double.parseDouble(a[2])) + " " + (p[1] + Double.parseDouble(a[3])), "wait 5", "posed");
+				yield "";
+			}
+			case "posed" -> ((net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) StudioScreen.gui().picked()).pose.base.toString();
 			case "joints" -> {
 				var who = (net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) StudioScreen.gui().picked();
 				var out = new StringBuilder();
