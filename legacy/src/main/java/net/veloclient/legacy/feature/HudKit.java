@@ -28,7 +28,7 @@ public final class HudKit {
 		static HudStyle instance;
 		final Setting.Choice font = add(new Setting.Choice("Font", "Inter", FONTS));
 		final Setting.Choice background = add(new Setting.Choice("Look", "Velo", "Velo", "Glass", "Solid", "None"));
-		final Setting.Color accent = add(new Setting.Color("Accent", 0xFFE0262E));
+		final Setting.Color accent = add(new Setting.Color("Accent", 0xFFEE243E));
 		final Setting.Toggle shadow = add(new Setting.Toggle("Text Shadow", true));
 		final Setting.Toggle rounded = add(new Setting.Toggle("Rounded Corners", true));
 

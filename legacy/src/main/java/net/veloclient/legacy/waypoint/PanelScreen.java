@@ -18,7 +18,7 @@ public abstract class PanelScreen extends Screen {
 	protected static final int TEXT_2 = 0xB8FFFFFF;
 	protected static final int TEXT_3 = 0x80FFFFFF;
 	protected static final int CARD = 0x10FFFFFF;
-	protected static final int RED = 0xFFE5373E;
+	protected static final int RED = 0xFFEE243E;
 
 	private static final class Hit {
 		float x, y, w, h;

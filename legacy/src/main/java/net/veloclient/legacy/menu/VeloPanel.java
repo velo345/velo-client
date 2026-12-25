@@ -28,7 +28,7 @@ abstract class VeloPanel extends Screen {
 	static final int CARD = 0x10FFFFFF;
 	static final int LINE = 0x17FFFFFF;
 	static final int ON_ACC = 0xFF141416;
-	static final int RED = 0xFFE5373E;
+	static final int RED = 0xFFEE243E;
 	static final int GREEN = 0xFF32D74B;
 
 	enum Style { PRIMARY, PLAIN, DANGER }
@@ -257,7 +257,7 @@ abstract class VeloPanel extends Screen {
 
 	void button(float x, float y, float w, float h, String label, Style style, Runnable run) {
 		boolean over = mu >= x && mu < x + w && mv >= y && mv < y + h && (clipTop < 0f || mv >= clipTop && mv < clipBottom);
-		int bg = style == Style.PRIMARY ? over ? 0xFFE4E4E4 : WHITE : style == Style.DANGER ? over ? 0x55E5373E : 0x30E5373E : over ? 0x2EFFFFFF : 0x17FFFFFF;
+		int bg = style == Style.PRIMARY ? over ? 0xFFE4E4E4 : WHITE : style == Style.DANGER ? over ? 0x70EE243E : 0x50EE243E : over ? 0x2EFFFFFF : 0x17FFFFFF;
 		Gfx.round(x, y, w, h, h / 2f, run == null ? 0x0DFFFFFF : bg);
 		centred(B(), B().fit(label, w - 8f), x + w / 2f, y + h / 2f, run == null ? TEXT_3 : style == Style.PRIMARY ? ON_ACC : WHITE);
 		if (run != null) {

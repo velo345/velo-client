@@ -30,7 +30,7 @@ public final class KeybindsScreen extends Screen {
 	private static final int WHITE = 0xFFFFFFFF;
 	private static final int TEXT_2 = 0xB8FFFFFF;
 	private static final int TEXT_3 = 0x80FFFFFF;
-	private static final int RED = 0xFFE5373E;
+	private static final int RED = 0xFFEE243E;
 
 	/** One bindable key: a vanilla binding or a module's key setting. */
 	private static final class Bind {
@@ -234,7 +234,7 @@ public final class KeybindsScreen extends Screen {
 		boolean wait = listening == b;
 		boolean clash = clash(b);
 		float kx = x + w - 122f;
-		Gfx.round(kx, y + 3f, 116f, ROW - 6f, 6f, wait ? WHITE : clash ? 0x40E5373E : 0x1AFFFFFF);
+		Gfx.round(kx, y + 3f, 116f, ROW - 6f, 6f, wait ? WHITE : clash ? 0x40EE243E : 0x1AFFFFFF);
 		if (clash && !wait) {
 			Gfx.stroke(kx, y + 3f, 116f, ROW - 6f, 6f, 1f, RED);
 		}

@@ -52,8 +52,8 @@ public final class DrawerScreen extends Screen {
 	private static final int CARD = 0x10FFFFFF;
 	private static final int ACC = 0xFFFFFFFF;        // glass look: white is the accent
 	private static final int ON_ACC = 0xFF141416;
-	private static final int RED = 0xFFE5373E;
-	private static final int[] SWATCHES = {0xFFFFFFFF, 0xFFE5373E, 0xFFFF9F0A, 0xFFFFD60A, 0xFF32D74B, 0xFF64D2FF, 0xFF5E5CE6, 0xFFBF5AF2, 0xFF141416};
+	private static final int RED = 0xFFEE243E;
+	private static final int[] SWATCHES = {0xFFFFFFFF, 0xFFEE243E, 0xFFFF9F0A, 0xFFFFD60A, 0xFF32D74B, 0xFF64D2FF, 0xFF5E5CE6, 0xFFBF5AF2, 0xFF141416};
 
 	private record Cat(String name, String icon) {
 	}
