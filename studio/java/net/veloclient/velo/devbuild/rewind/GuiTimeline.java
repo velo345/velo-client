@@ -1,6 +1,7 @@
 package net.veloclient.velo.devbuild.rewind;
 
 import net.veloclient.velo.client.util.Keys;
+import net.veloclient.velo.devbuild.rewind.studio.Captions;
 import net.veloclient.velo.devbuild.rewind.studio.Items;
 import net.veloclient.velo.devbuild.rewind.studio.Param;
 import net.veloclient.velo.devbuild.rewind.studio.StudioMixer;
@@ -587,10 +588,23 @@ final class GuiTimeline {
 		if (i.kind == Kind.COLOR) {
 			c.rect(bx, cy + ch - 5, bw, 5, (int) i.prop("color", 0) | 0xFF000000);
 		}
+		boolean lines = i.captions != null && !i.captions.lines(Studio.project).isEmpty();
+		if (lines) {
+			for (Captions.Line l : i.captions.lines(Studio.project)) {
+				double a = Math.max(bx, at(l.from()));
+				double b = Math.min(bx + bw, at(l.to())) - 1;
+				if (b - a > 1 && b > tx && a < tx + tw) {
+					c.round(a, cy + 3, b - a, ch - 6, 3, Ui.mix(0xFF101014, col, 0.22));
+					if (b - a > 14) {
+						c.text(c.fit(l.text(), b - a - 8, 8, Canvas.Face.TEXT), a + 4, cy + ch / 2, 8, 0xFFF4EEEE);
+					}
+				}
+			}
+		}
 		double nx = Math.max(bx, tx) + 5;
-		if (visW > 26) {
+		if (visW > 26 && !lines) {
 			double ty = ch > 26 ? cy + 6.8 : cy + ch / 2;
-			String label = i.kind == Kind.TEXT ? i.text.text.replace('\n', ' ') : i.name;
+			String label = i.kind == Kind.TEXT && i.captions == null ? i.text.text.replace('\n', ' ') : i.name;
 			String problem = Studio.problem(i);
 			c.icon(problem != null ? "alert" : icon(i.kind), nx + 4.5, ty, 9, problem != null ? Ui.BAD : Ui.mix(col, -1, 0.35));
 			String fitted = c.fit(label, visW - 24, 8.5, Canvas.Face.TEXT);
@@ -602,7 +616,9 @@ final class GuiTimeline {
 				ui.tip(problem, vis, cy, visW, ch);
 			}
 		}
-		fades(i, bx, cy, bw, ch);
+		if (i.captions == null) {
+			fades(i, bx, cy, bw, ch);
+		}
 		// the clip's own keyframes
 		if (!i.props.keys.isEmpty() || !i.look.keys.isEmpty()) {
 			Set<Double> ts = new HashSet<>();

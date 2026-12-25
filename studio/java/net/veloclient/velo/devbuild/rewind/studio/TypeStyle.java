@@ -47,6 +47,12 @@ public final class TypeStyle {
 			Param.pct("box_round", "Box corners", "Box", 0.3),
 			Param.num("loop_power", "Movement", "Movement", 0, 3, 0.05, 1, "%"),
 			Param.num("loop_speed", "Movement speed", "Movement", 0, 5, 0.05, 1, "x"),
+			Param.color("cap_color", "Spoken word", "Spoken word", 0xFFE234),
+			Param.toggle("cap_keep", "Keep the color", "Spoken word", false),
+			Param.num("cap_size", "Spoken word size", "Spoken word", 0.7, 1.8, 0.01, 1.08, "%"),
+			Param.pct("cap_rest", "Other words", "Spoken word", 1),
+			Param.pct("cap_box", "Box behind it", "Spoken word", 0),
+			Param.color("cap_box_color", "Box color", "Spoken word", 0x22C55E),
 			Param.num("value", "Value", "Number", -1e9, 1e9, 1, 0, ""),
 			Param.num("decimals", "Decimals", "Number", 0, 4, 1, 0, ""),
 			Param.num("timer", "Timer from", "Number", 0, 86400, 1, 10, "s"),
@@ -57,6 +63,16 @@ public final class TypeStyle {
 	public String font = "Archivo Expanded";
 	public boolean upper;
 	public String loop = "None";
+
+	/** Subtitles: the word being said (-1 = none is marked), how far it has popped up, and whether later words wait. */
+	transient int spoken = -1;
+	transient double pop = 1;
+	transient boolean build;
+
+	/** What a picture of this text depends on besides its saved values. */
+	public String state() {
+		return spoken < 0 ? "" : spoken + ":" + pop + build;
+	}
 
 	public static Param param(String id) {
 		for (Param p : PARAMS) {
@@ -115,7 +131,7 @@ public final class TypeStyle {
 	/** Puts a design on a text: everything about its look goes back to the start first, place and size on screen stay. */
 	public static void apply(Design d, TypeStyle style, Anim a) {
 		for (Param p : PARAMS) {
-			if (!List.of("Number", "Movement").contains(p.group())) {
+			if (!List.of("Number", "Movement", "Spoken word").contains(p.group())) {
 				a.clear(p.id());
 			}
 		}

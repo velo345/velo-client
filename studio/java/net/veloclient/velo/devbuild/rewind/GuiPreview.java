@@ -379,7 +379,7 @@ final class GuiPreview {
 					from.put(s.id + "y", t.get(t.param("y"), t.now()));
 				}
 			}
-			if (i != null && ui.doubled && i.kind == Kind.TEXT) {
+			if (i != null && ui.doubled && i.kind == Kind.TEXT && i.captions == null) {
 				gui.go(StudioGui.EDIT);
 				ui.type("text " + i.id, i.text.text);
 			}

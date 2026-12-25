@@ -98,6 +98,10 @@ public final class StudioProject {
 		public InOut inAnim = new InOut();
 		public InOut outAnim = new InOut();
 		public TypeStyle text;
+		/** TEXT: shows what the voices say instead of a text of its own. */
+		public Captions captions;
+		/** AUDIO, VIDEO: what is said in it, and when. */
+		public Speech speech;
 		/** REWIND: the stretch of the recording with its camera, world and player settings. */
 		public RewindEdits.Clip clip;
 		/** REWIND: what was put into the scene. Times are the recording's own seconds, so cutting never moves them. */

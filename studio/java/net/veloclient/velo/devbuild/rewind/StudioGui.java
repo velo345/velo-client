@@ -97,6 +97,7 @@ final class StudioGui {
 		c.begin(width, height, scale);
 		ui.begin(seconds);
 		hint = null;
+		GuiVoice.tick(this);
 		if (Studio.project == null) {
 			Studio.view = null;
 			home.draw(0, 0, c.w, c.h);
@@ -146,6 +147,7 @@ final class StudioGui {
 		double h = c.h;
 		if (full) {
 			preview.draw(0, 0, w, h, true);
+			GuiVoice.overlay(this);
 			return;
 		}
 		left = Math.max(170, Math.min(w * 0.35, left));
@@ -166,6 +168,7 @@ final class StudioGui {
 		c.fine(left - c.pixel(), TOP, c.pixel(), mid, Ui.EDGE);
 		c.fine(w - right, TOP, c.pixel(), mid, Ui.EDGE);
 		top(w);
+		GuiVoice.overlay(this);
 		split(0, left - 3, TOP, 6, mid);
 		split(1, w - right - 3, TOP, 6, mid);
 		split(2, 0, h - bottom - 3, w, 6);
@@ -961,7 +964,7 @@ final class StudioGui {
 			}
 			stopAt = Double.NaN;
 		}
-		if (ui.focus != null || ui.popup() || StudioExport.active()) {
+		if (ui.focus != null || ui.popup() || StudioExport.active() || GuiVoice.mic != null) {
 			return;
 		}
 		StudioProject p = Studio.project;

@@ -228,17 +228,22 @@ final class GuiInspector {
 		}
 		switch (i.kind) {
 			case TEXT -> {
-				switch (tabs("text", "Text", "Style", "In / Out")) {
+				boolean subs = i.captions != null;
+				switch (tabs("text", subs ? "Subtitles" : "Text", "Style", "In / Out")) {
 					case 0 -> body("text " + i.id, () -> {
-						write(i.id, i.text, i.props, i.name);
+						if (subs) {
+							GuiVoice.rows(r, ui, i);
+						} else {
+							write(i.id, i.text, i.props, i.name);
+						}
 						r.gap(4);
 						time(i);
 						r.gap(4);
-						List<Param> l = Items.params(i.kind).stream().filter(p -> List.of("Place", "Look", "Number").contains(p.group())).toList();
+						List<Param> l = Items.params(i.kind).stream().filter(p -> List.of("Place", "Look", subs ? "" : "Number").contains(p.group())).toList();
 						r.all(StudioGui.props(i), l, "Place", "Number");
 					});
 					case 1 -> body("style", () -> style(StudioGui.props(i),
-							Items.params(i.kind).stream().filter(p -> !List.of("Place", "Look", "Number").contains(p.group())).toList(), i.text));
+							Items.params(i.kind).stream().filter(p -> !List.of("Place", "Look", "Number", subs ? "" : "Spoken word").contains(p.group())).toList(), i.text));
 					default -> body("moves", () -> moves(i));
 				}
 			}
@@ -263,14 +268,17 @@ final class GuiInspector {
 				}
 			}
 			case VIDEO, IMAGE, COLOR -> {
-				switch (tabs("visual", "Clip", "In / Out", "Look")) {
+				switch (i.kind == Kind.VIDEO ? tabs("video", "Clip", "In / Out", "Look", "Voice") : tabs("visual", "Clip", "In / Out", "Look")) {
 					case 0 -> body("clip " + i.kind, () -> {
 						time(i);
 						r.gap(4);
 						layouts(i);
+						double was = Items.sourceSpan(i, i.length);
 						r.all(StudioGui.props(i), Items.params(i.kind), "Place", "Look", "Color", "Speed");
+						follow(i, was);
 					});
 					case 1 -> body("moves", () -> moves(i));
+					case 3 -> body("voice " + i.id, () -> GuiVoice.rows(gui, r, i));
 					default -> body("look", () -> look(StudioGui.look(i), i.look));
 				}
 			}
@@ -280,10 +288,14 @@ final class GuiInspector {
 				look(StudioGui.look(i), i.look);
 			});
 			case AUDIO -> body("clip " + i.kind, () -> {
+				GuiVoice.rows(gui, r, i);
+				r.gap(4);
 				time(i);
 				r.toggle("Muted", i.muted, v -> i.muted = v);
 				r.gap(4);
+				double was = Items.sourceSpan(i, i.length);
 				r.all(StudioGui.props(i), Items.params(i.kind), "Sound", "Tone", "Speed");
+				follow(i, was);
 			});
 		}
 	}
@@ -294,6 +306,13 @@ final class GuiInspector {
 			r.number("Start", i.start, 0, 36000, 0.01, "s", v -> p.place(i, v, i.lane));
 		}
 		r.number("Length", i.length, 0.05, 36000, 0.01, "s", v -> p.trim(i, false, i.start + v));
+	}
+
+	/** Another speed keeps what is heard and seen, so the clip gets shorter or longer. */
+	private void follow(Item i, double was) {
+		if (i.sourceLength > 0 && !i.props.animated("speed") && Math.abs(Items.sourceSpan(i, i.length) - was) > 1e-6) {
+			GuiVoice.length(i, was / Math.max(0.05, Items.speed(i, 0)));
+		}
 	}
 
 	private static boolean glide;
@@ -374,7 +393,7 @@ final class GuiInspector {
 	private void style(Target t, List<Param> params, TypeStyle s) {
 		r.choice("Constant movement", s.loop, TypeStyle.LOOPS, v -> s.loop = v);
 		r.gap(2);
-		r.all(t, params, "Text", "Color", "Outline", "Glow");
+		r.all(t, params, "Spoken word", "Text", "Color", "Outline", "Glow");
 	}
 
 	// ---- coming and going ----

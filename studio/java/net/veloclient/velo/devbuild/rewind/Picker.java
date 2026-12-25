@@ -19,6 +19,7 @@ abstract class Picker extends Ui.Popup {
 		this.hint = hint;
 		this.all = all;
 		w = 190;
+		quick = true;
 		h = 270;
 		x = Math.max(6, Math.min(mx, ui.c.w - 216));
 		y = Math.max(6, Math.min(my, ui.c.h - h - 6));

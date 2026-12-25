@@ -50,6 +50,8 @@ public final class Studio {
 	static boolean playing;
 	/** The world isn't where the playhead is yet. */
 	static boolean waiting;
+	/** The film runs without its sound (while a voice is recorded). */
+	static boolean quiet;
 	/** The playhead is being dragged: seeks that take long are done less often. */
 	static boolean scrubbing;
 	/** Paused: look through the clip's camera (off: fly around freely). */
@@ -557,7 +559,7 @@ public final class Studio {
 			return;
 		}
 		update(dt);
-		StudioSound.update(project, time, playing && !waiting);
+		StudioSound.update(project, time, playing && !waiting && !quiet);
 		if (StudioScreen.thumbs() != null) {
 			StudioStrips.see(StudioScreen.thumbs());
 		}
@@ -1189,14 +1191,30 @@ public final class Studio {
 		StudioProject.InOut none = new StudioProject.InOut();
 		StudioProject.InOut in = whole ? none : i.inAnim;
 		StudioProject.InOut out = whole ? none : i.outAnim;
-		boolean moving = TypeRaster.moving(i.text, i.props, in, out, at, i.length);
-		String key = StudioProject.GSON.toJson(i.text) + Items.values(i.props, at, TypeStyle.PARAMS) + i.text.shown(i.props, at, i.length, time) + Math.round(em * 8)
-				+ (moving ? "@" + at + StudioProject.GSON.toJson(in) + StudioProject.GSON.toJson(out) : "");
+		TypeStyle style = i.text;
+		Anim props = i.props;
+		double local = at;
+		double length = i.length;
+		if (i.captions != null) {
+			// every line of the subtitles is a text of its own: it comes, stays and goes in its own time
+			var line = i.captions.at(project, i.start + at);
+			if (line == null) {
+				return;
+			}
+			local = i.start + at - line.from();
+			length = line.to() - line.from();
+			style = i.captions.style(i.text, line, i.start + at);
+			props = new Anim();
+			props.base.putAll(Items.values(i.props, at, TypeStyle.PARAMS));
+		}
+		boolean moving = TypeRaster.moving(style, props, in, out, local, length);
+		String key = StudioProject.GSON.toJson(style) + Items.values(props, local, TypeStyle.PARAMS) + style.shown(props, local, length, time) + style.state() + Math.round(em * 8)
+				+ (moving ? "@" + local + StudioProject.GSON.toJson(in) + StudioProject.GSON.toJson(out) : "");
 		if (!key.equals(m.key)) {
 			m.key = key;
 			int maxW = (int) Math.min(8192, frame * a * 2.2);
 			int maxH = (int) Math.min(8192, frame * 2.2);
-			TypeRaster.Result r = TypeRaster.draw(i.text, i.props, in, out, at, i.length, time, em, maxW, maxH);
+			TypeRaster.Result r = TypeRaster.draw(style, props, in, out, local, length, time, em, maxW, maxH);
 			if (r == null) {
 				m.w = 0;
 			} else {
@@ -1210,7 +1228,7 @@ public final class Studio {
 		if (m.w <= 0) {
 			return;
 		}
-		Items.Pose pose = whole ? Items.pose(i, at) : new Items.Pose();
+		Items.Pose pose = whole ? Items.pose(i.inAnim, i.outAnim, local, length, 0, 1) : new Items.Pose();
 		StudioPass.Place p = base(i, at);
 		double k = scale * pose.scale / step / frame;
 		p.w = m.w * k;

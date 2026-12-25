@@ -420,6 +420,10 @@ public final class StudioExport {
 			cancel();
 			return;
 		}
+		if (ClientCompat.framebufferWidth() != outW || ClientCompat.framebufferHeight() != outH) {
+			// started in the middle of a frame: the next one has the video's size
+			return;
+		}
 		try {
 			step(p, real);
 		} catch (Exception e) {

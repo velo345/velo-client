@@ -232,6 +232,8 @@ public final class TypeRaster {
 				}
 				if (Character.isWhitespace(c)) {
 					gap = true;
+					// the spoken word grows, its neighbours leave it room
+					w += s.spoken >= 0 ? 0.13 : 0;
 				} else {
 					if (gap && (!raws.isEmpty())) {
 						word++;
@@ -378,6 +380,10 @@ public final class TypeRaster {
 		}
 		int n = l.glyphs.size();
 		double[][] middle = around(s, l, in, out, t, length);
+		int said = s.spoken;
+		double[][] words = said < 0 ? null : middles(l, "Word");
+		double rest = said < 0 ? 1 : v(a, "cap_rest", t);
+		double size = said < 0 ? 1 : v(a, "cap_size", t);
 		Shape[] shapes = new Shape[n];
 		float[] alpha = new float[n];
 		double[] hue = new double[n];
@@ -388,15 +394,58 @@ public final class TypeRaster {
 			Items.Pose p = pose(s, a, in, out, l, g, t, length);
 			alpha[i] = (float) Math.max(0, Math.min(1, p.alpha));
 			hue[i] = p.hue;
+			if (said >= 0) {
+				if (g.word == said) {
+					alpha[i] *= s.build ? (float) Math.min(1, s.pop * 1.5) : 1;
+				} else if (s.build && g.word > said) {
+					alpha[i] = 0;
+				} else {
+					alpha[i] *= (float) rest;
+				}
+			}
 			blur = Math.max(blur, p.blur);
 			if (alpha[i] < 0.003 || p.scale < 0.003) {
 				continue;
 			}
 			AffineTransform m = AffineTransform.getScaleInstance(em, em);
+			if (said == g.word) {
+				double k = s.build ? 0.6 + (size - 0.6) * s.pop : 1 + (size - 1) * s.pop;
+				double[] b = words[g.word];
+				m.translate((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+				m.scale(k, k);
+				m.translate(-(b[0] + b[2]) / 2, -(b[1] + b[3]) / 2);
+			}
 			m.concatenate(place(g, p, middle == null ? null : middle[i]));
 			shapes[i] = m.createTransformedShape(g.shape);
 			Rectangle2D b = shapes[i].getBounds2D();
 			all = b.isEmpty() ? all : all == null ? b : all.createUnion(b);
+		}
+		// the box behind the spoken word: as wide as the word, as high as its row
+		Rectangle2D mark = null;
+		double marked = said < 0 || part == GLOW ? 0 : v(a, "cap_box", t);
+		if (marked > 0.003) {
+			Rectangle2D word = null;
+			Rectangle2D row = null;
+			int line = 0;
+			for (int i = 0; i < n; i++) {
+				if (shapes[i] != null && l.glyphs.get(i).word == said) {
+					Rectangle2D b = shapes[i].getBounds2D();
+					line = l.glyphs.get(i).line;
+					word = b.isEmpty() ? word : word == null ? b : word.createUnion(b);
+				}
+			}
+			for (int i = 0; i < n; i++) {
+				if (shapes[i] != null && l.glyphs.get(i).line == line) {
+					Rectangle2D b = shapes[i].getBounds2D();
+					row = b.isEmpty() ? row : row == null ? b : row.createUnion(b);
+				}
+			}
+			if (word != null) {
+				double px = em * (0.2 + v(a, "outline", t));
+				double py = em * (0.16 + v(a, "outline", t));
+				mark = new Rectangle2D.Double(word.getMinX() - px, row.getMinY() - py, word.getWidth() + px * 2, row.getHeight() + py * 2);
+				all = all.createUnion(mark);
+			}
 		}
 		double box = part == GLOW ? 0 : v(a, "box", t);
 		if (box > 0.003) {
@@ -433,6 +482,11 @@ public final class TypeRaster {
 			double r = v(a, "box_round", t) * bh;
 			g.setColor(color((int) v(a, "box_color", t), box * alphaOf(alpha)));
 			g.fill(new RoundRectangle2D.Double(-l.width * em / 2 - p * 1.3, -bh / 2, l.width * em + p * 2.6, bh, r, r));
+		}
+		if (mark != null) {
+			double r = em * 0.32;
+			g.setColor(color((int) v(a, "cap_box_color", t), marked * alphaOf(alpha)));
+			g.fill(new RoundRectangle2D.Double(mark.getX(), mark.getY(), mark.getWidth(), mark.getHeight(), r, r));
 		}
 		double grow = (o1 + o2) * 2;
 		if (shadow > 0.003) {
@@ -538,11 +592,15 @@ public final class TypeRaster {
 		BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE);
 		Graphics2D g = graphics(img, x0, y0);
 		Paint paint = paint(a, t, l.width * em, l.height * em, em);
+		Color spoken = new Color((int) v(a, "cap_color", t) & 0xFFFFFF);
+		boolean keep = v(a, "cap_keep", t) > 0.5;
 		for (int i = 0; i < shapes.length; i++) {
 			if (shapes[i] == null) {
 				continue;
 			}
-			g.setPaint(hue[i] >= 0 ? new Color(Colors.hsv(hue[i], 0.75, 1) & 0xFFFFFF) : paint);
+			int word = l.glyphs.get(i).word;
+			boolean said = s.spoken >= 0 && (word == s.spoken || word < s.spoken && keep);
+			g.setPaint(said ? spoken : hue[i] >= 0 ? new Color(Colors.hsv(hue[i], 0.75, 1) & 0xFFFFFF) : paint);
 			if (alpha[i] < 0.999f) {
 				g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha[i]));
 			} else {

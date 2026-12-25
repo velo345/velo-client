@@ -117,7 +117,7 @@ public final class RewindAudio {
 		}
 	}
 
-	private static javax.sound.sampled.TargetDataLine micLine(javax.sound.sampled.AudioFormat format) throws Exception {
+	static javax.sound.sampled.TargetDataLine micLine(javax.sound.sampled.AudioFormat format) throws Exception {
 		String want = micDevice;
 		if (want != null && !want.isBlank()) {
 			for (var info : javax.sound.sampled.AudioSystem.getMixerInfo()) {

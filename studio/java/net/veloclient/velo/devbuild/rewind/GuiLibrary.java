@@ -31,12 +31,13 @@ import java.util.stream.Stream;
 /** The left side: what can be put into the film, or who is in the scene. */
 final class GuiLibrary {
 
-	private static final String[] ICONS = {"folder", "title", "transition", "wand", "music"};
-	private static final String[] NAMES = {"Media", "Text", "Transitions", "Effects", "Sound"};
+	private static final String[] ICONS = {"folder", "title", "transition", "wand", "music", "mic"};
+	private static final String[] NAMES = {"Media", "Text", "Transitions", "Effects", "Sound", "Voice"};
 
 	private final StudioGui gui;
 	private final Ui ui;
 	private final Canvas c;
+	private final Rows rows;
 	private static int tab;
 	private static int kind;
 	private static int poseTab;
@@ -65,6 +66,7 @@ final class GuiLibrary {
 		this.gui = gui;
 		ui = gui.ui;
 		c = gui.c;
+		rows = new Rows(ui);
 	}
 
 	void remember(Path f) {
@@ -92,6 +94,7 @@ final class GuiLibrary {
 					look(root.resolve("exports"), "Exports", 0, l);
 					look(root.resolve("clips"), "Clips", 0, l);
 					look(root.resolve("thumbnails"), "Thumbnails", 0, l);
+					look(root.resolve("voice").resolve("lines"), "Voice", 0, l);
 					look(root.resolveSibling("screenshots"), "Screenshots", 1, l);
 					synchronized (OWN) {
 						for (Path p : OWN) {
@@ -159,9 +162,9 @@ final class GuiLibrary {
 	}
 
 	private void edit() {
-		double each = (w - 10) / 5;
-		for (int i = 0; i < 5; i++) {
-			double tx = x + 5 + i * each;
+		double each = (w - 6) / 6;
+		for (int i = 0; i < 6; i++) {
+			double tx = x + 3 + i * each;
 			boolean on = tab == i;
 			boolean over = ui.over(tx, y + 4, each, 32);
 			double k = ui.soft("lib " + i, on);
@@ -170,7 +173,7 @@ final class GuiLibrary {
 			}
 			int col = on ? ui.accent : over ? Ui.TEXT : Ui.SOFT;
 			c.icon(ICONS[i], tx + each / 2, y + 14.5, 12, col);
-			c.middle(NAMES[i], tx + each / 2, y + 28.5, i == 2 ? 6.6 : 7.4, Canvas.Face.TEXT, on ? Ui.TEXT : Ui.SOFT);
+			c.middle(NAMES[i], tx + each / 2, y + 28.5, i == 2 ? 6 : 7.2, Canvas.Face.TEXT, on ? Ui.TEXT : Ui.SOFT);
 			if (ui.click("lib " + i, tx, y + 4, each, 32)) {
 				tab = i;
 				search = "";
@@ -183,6 +186,7 @@ final class GuiLibrary {
 			case 1 -> designs(top, left);
 			case 2 -> transitions(top, left);
 			case 3 -> looks(top, left, false);
+			case 5 -> GuiVoice.tab(gui, rows, x, top, w, left);
 			default -> files(top, left, true);
 		}
 	}

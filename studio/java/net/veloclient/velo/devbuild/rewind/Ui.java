@@ -425,6 +425,9 @@ final class Ui {
 			}
 		}
 		String shown = id.equals(focus) ? draft : out != null ? out : value;
+		if (id.startsWith("secret")) {
+			shown = "•".repeat(shown.length());
+		}
 		c.clip(x + 1, y + 1, w - 2, h - 2);
 		if (lines) {
 			area(id, shown, hint, x, y, w, h, size);
@@ -476,29 +479,106 @@ final class Ui {
 		}
 	}
 
+	private String wrapped;
+	private double wrappedW;
+	private double wrappedSize;
+	private List<int[]> wrappedRows = List.of();
+
+	/** Where a text breaks to fit: begin and end of every row, without the space it broke at. */
+	private List<int[]> rows(String t, double w, double size) {
+		if (t.equals(wrapped) && w == wrappedW && size == wrappedSize) {
+			return wrappedRows;
+		}
+		List<int[]> l = new ArrayList<>();
+		int from = 0;
+		for (String line : t.split("\n", -1)) {
+			int end = from + line.length();
+			int at = from;
+			while (c.width(t.substring(at, end), size, Canvas.Face.TEXT) > w) {
+				int cut = at + 1;
+				int space = -1;
+				while (cut < end && c.width(t.substring(at, cut + 1), size, Canvas.Face.TEXT) <= w) {
+					cut++;
+				}
+				for (int i = cut; i > at; i--) {
+					if (t.charAt(i) == ' ') {
+						space = i;
+						break;
+					}
+				}
+				l.add(new int[] {at, space > 0 ? space : cut});
+				at = space > 0 ? space + 1 : cut;
+			}
+			l.add(new int[] {at, end});
+			from = end + 1;
+		}
+		wrapped = t;
+		wrappedW = w;
+		wrappedSize = size;
+		wrappedRows = l;
+		return l;
+	}
+
 	private void area(String id, String shown, String hint, double x, double y, double w, double h, double size) {
 		boolean mine = id.equals(focus);
 		double row = size * 1.4;
 		if (shown.isEmpty() && !mine) {
-			c.text(hint, x + 6, y + 9, size, DIM);
+			double hy = y + 4;
+			for (String l : c.wrap(hint, w - 14, size, Canvas.Face.TEXT)) {
+				c.text(l, x + 6, hy + row / 2, size, DIM);
+				hy += row;
+			}
 			return;
 		}
-		String[] rows = shown.split("\n", -1);
-		int at = 0;
-		double ry = y + 4;
-		for (String r : rows) {
+		List<int[]> rows = rows(shown, w - 14, size);
+		if (mine && upDown != 0) {
+			for (int k = 0; k < rows.size(); k++) {
+				if (caret >= rows.get(k)[0] && caret <= rows.get(k)[1]) {
+					int to = Math.max(0, Math.min(rows.size() - 1, k + upDown));
+					double cx = c.width(shown.substring(rows.get(k)[0], caret), size, Canvas.Face.TEXT);
+					caret = to == k ? upDown < 0 ? 0 : shown.length() : rows.get(to)[0] + hit(shown.substring(rows.get(to)[0], rows.get(to)[1]), cx, size);
+					if (!shift) {
+						mark = caret;
+					}
+					break;
+				}
+			}
+		}
+		upDown = 0;
+		double room = h - 8;
+		double off = 0;
+		if (mine) {
+			double turn = wheel(x, y, w, h);
+			if (turn != 0) {
+				textScroll -= turn * row * 2;
+			} else if (caretAt == now) {
+				for (int k = 0; k < rows.size(); k++) {
+					if (caret >= rows.get(k)[0] && caret <= rows.get(k)[1]) {
+						textScroll = Math.max((k + 1) * row - room, Math.min(textScroll, k * row));
+						break;
+					}
+				}
+			}
+			textScroll = Math.max(0, Math.min(textScroll, rows.size() * row - room));
+			off = textScroll;
+		}
+		double ry = y + 4 - off;
+		for (int k = 0; k < rows.size(); k++) {
+			int at = rows.get(k)[0];
+			int end = rows.get(k)[1];
+			String r = shown.substring(at, end);
 			if (mine) {
 				int a = Math.max(Math.min(caret, mark), at);
-				int b = Math.min(Math.max(caret, mark), at + r.length());
+				int b = Math.min(Math.max(caret, mark), end);
 				if (b > a) {
 					double xa = c.width(r.substring(0, a - at), size, Canvas.Face.TEXT);
 					double xb = c.width(r.substring(0, b - at), size, Canvas.Face.TEXT);
 					c.rect(x + 6 + xa, ry, xb - xa, row, alpha(accent, 0.28));
 				}
-				if (caret >= at && caret <= at + r.length() && (now - caretAt) % 1 < 0.55) {
+				if (caret >= at && caret <= end && (now - caretAt) % 1 < 0.55 && (k + 1 == rows.size() || caret < rows.get(k + 1)[0])) {
 					c.rect(x + 6 + c.width(r.substring(0, caret - at), size, Canvas.Face.TEXT), ry + 1, 1, row - 2, accent);
 				}
-				if ((pressed[0] || down[0] && id.equals(active) && moved) && in(x, y, w, h) && my >= ry && (my < ry + row || at + r.length() == shown.length())) {
+				if ((pressed[0] || down[0] && id.equals(active) && moved) && in(x, y, w, h) && (my >= ry || k == 0) && (my < ry + row || k + 1 == rows.size())) {
 					active = id;
 					caret = at + hit(r, mx - x - 6, size);
 					if (pressed[0]) {
@@ -506,11 +586,15 @@ final class Ui {
 					}
 				}
 			}
-			c.text(r, x + 6, ry + row / 2, size, TEXT);
+			if (ry > y - row && ry < y + h) {
+				c.text(r, x + 6, ry + row / 2, size, TEXT);
+			}
 			ry += row;
-			at += r.length() + 1;
 		}
 	}
+
+	/** Up or down was pressed in a field with several lines. */
+	private int upDown;
 
 	private int hit(String t, double x, double size) {
 		double last = 0;
@@ -569,6 +653,8 @@ final class Ui {
 				if (!shift) {
 					mark = caret;
 				}
+			} else if (lines && (k == Keys.UP || k == Keys.DOWN)) {
+				upDown = k == Keys.UP ? -1 : 1;
 			} else if (k == Keys.HOME || k == Keys.END) {
 				caret = k == Keys.HOME ? 0 : draft.length();
 				if (!shift) {
@@ -755,6 +841,8 @@ final class Ui {
 		boolean fresh = true;
 		/** Dims everything and stays until it is closed. */
 		boolean modal;
+		/** Escape closes it even while its search field is typed in. */
+		boolean quick;
 
 		abstract void draw(Ui ui);
 
@@ -822,6 +910,13 @@ final class Ui {
 			c.shadow(p.x, p.y, p.w, p.h, 16, 0x8C000000);
 			c.round(p.x, p.y, p.w, p.h, 7, 0xFF1A1A1F);
 			c.outline(p.x, p.y, p.w, p.h, 7, EDGE);
+			if (p.quick && at == popups.size() && keys.contains(Keys.ESCAPE)) {
+				// a list to pick from: one press is enough, also while typing
+				keys.clear();
+				focus = null;
+				close(p);
+				continue;
+			}
 			p.draw(this);
 			bars();
 			p.fresh = false;
@@ -844,6 +939,7 @@ final class Ui {
 			this.w = minW;
 			this.entries = entries;
 			search = entries.size() > 14;
+			quick = true;
 		}
 
 		@Override

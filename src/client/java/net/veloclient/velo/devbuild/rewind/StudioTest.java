@@ -94,6 +94,28 @@ final class StudioTest {
 				i.text.text = String.join(" ", java.util.Arrays.copyOfRange(a, 3, a.length));
 				yield i.name;
 			}
+			case "say" -> { // voice id, seconds, words (_ in a word is a space, | an empty line)
+				GuiVoice.speak(String.join(" ", java.util.Arrays.copyOfRange(a, 3, a.length)).replace("|", "\n\n"), a[1], 1, Double.parseDouble(a[2]),
+						i -> Studio.LOG.info("Studio test: said {} from {} for {}, words {}", i.name, i.start, i.length, i.speech.words.size()));
+				yield "";
+			}
+			case "listen" -> {
+				GuiVoice.listen(Studio.project.items.get(Integer.parseInt(a[1])), GuiVoice.voices().ear(), i -> Studio.LOG.info("Studio test: heard {}", i.speech.text));
+				yield "";
+			}
+			case "captions" -> {
+				var i = GuiVoice.subtitles(a.length > 1 ? net.veloclient.velo.devbuild.rewind.studio.Captions.styles().get(a[1].replace('_', ' ')) : null);
+				StudioScreen.gui().select(i);
+				yield i.captions.lines(Studio.project).size() + " lines";
+			}
+			case "fit" -> {
+				GuiVoice.fit(Studio.project.items.get(Integer.parseInt(a[1])), Double.parseDouble(a[2]));
+				Studio.commit();
+				yield "";
+			}
+			case "voice" -> { // waits for nothing: what the voice work is doing
+				yield GuiVoice.job == null ? "idle" : GuiVoice.job.what + " " + GuiVoice.job.progress + " " + GuiVoice.job.problem + " " + GuiVoice.job.done;
+			}
 			case "look" -> {
 				var l = new java.util.ArrayList<>(net.veloclient.velo.devbuild.rewind.studio.Look.presets().entrySet());
 				var e = l.get(Integer.parseInt(a[2]));

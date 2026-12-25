@@ -169,7 +169,7 @@ public final class RewindSound {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		RewindEdits.Clip c = p.edits.clip();
 		double t = RewindApply.previewTick >= 0 ? RewindApply.previewTick : p.clipPosition();
-		float all = (float) or(c.value("volume", t), 1);
+		float all = Studio.quiet ? 0 : (float) or(c.value("volume", t), 1);
 		// game sounds
 		for (SoundCategory s : SoundCategory.values()) {
 			String id = switch (s) {
@@ -606,7 +606,7 @@ public final class RewindSound {
 		Minecraft mc = Minecraft.getInstance();
 		RewindEdits.Clip c = p.edits.clip();
 		double t = RewindApply.previewTick >= 0 ? RewindApply.previewTick : p.clipPosition();
-		float all = (float) or(c.value("volume", t), 1);
+		float all = Studio.quiet ? 0 : (float) or(c.value("volume", t), 1);
 		// game sounds
 		for (SoundSource s : SoundSource.values()) {
 			String id = switch (s) {
