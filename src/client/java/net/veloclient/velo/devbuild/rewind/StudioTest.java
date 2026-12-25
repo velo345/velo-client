@@ -363,7 +363,7 @@ final class StudioTest {
 				var parts = StudioScene.parts(who);
 				for (var p : net.veloclient.velo.devbuild.rewind.studio.Poses.presets(net.veloclient.velo.devbuild.rewind.studio.Poses.body(parts))) {
 					if (p.name().equalsIgnoreCase(name)) {
-						StudioScreen.gui().library.pose(who, p.values(), parts);
+						StudioScreen.gui().library.pose(who, p.values(), parts, Studio.sceneTime(), Target.auto || !who.pose.keys.isEmpty());
 						yield parts;
 					}
 				}

@@ -987,7 +987,7 @@ final class GuiLibrary {
 				all.put(p.name(), p);
 				groups.computeIfAbsent(p.group(), q -> new ArrayList<>()).add(p.name());
 			}
-			chips("lib poses", top, left, groups, "person", n -> pose(a, all.get(n).values(), parts));
+			chips("lib poses", top, left, groups, "person", n -> pose(a, all.get(n).values(), parts, Studio.sceneTime(), Target.auto || !a.pose.keys.isEmpty()));
 		} else {
 			Map<String, Poses.Motion> all = new LinkedHashMap<>();
 			Map<String, List<String>> groups = new LinkedHashMap<>();
@@ -1036,12 +1036,11 @@ final class GuiLibrary {
 	}
 
 	/** Sets a whole pose: as keyframes when the body is animated or Auto-key is on, else for the whole clip. */
-	void pose(Scene.Actor a, Map<String, Double> values, Set<String> parts) {
+	static void pose(Scene.Actor a, Map<String, Double> values, Set<String> parts, double t, boolean key) {
 		Map<String, Double> v = Poses.fit(values, parts);
-		double t = Studio.sceneTime();
-		boolean key = Target.auto || !a.pose.keys.isEmpty();
 		Set<String> old = new LinkedHashSet<>(a.pose.keys.keySet());
 		if (!key) {
+			a.pose.keys.clear();
 			a.pose.base.clear();
 			a.pose.base.putAll(v);
 			return;
@@ -1066,8 +1065,13 @@ final class GuiLibrary {
 	}
 
 	private void motion(Scene.Actor a, Poses.Motion m, Set<String> parts) {
-		double t = Studio.sceneTime();
 		int times = m.loop() ? Math.max(1, (int) Math.round(3 / Math.max(0.1, m.seconds()))) : 1;
+		motion(a, m, parts, Studio.sceneTime(), times);
+		Studio.play(true);
+		gui.stopAt = Studio.time + times * m.seconds() + 0.2;
+	}
+
+	static void motion(Scene.Actor a, Poses.Motion m, Set<String> parts, double t, int times) {
 		m.anim().keys.forEach((id, keys) -> {
 			Map<String, Double> one = Poses.fit(Map.of(id, 1.0), parts);
 			for (String to : one.keySet()) {
@@ -1081,8 +1085,6 @@ final class GuiLibrary {
 				}
 			}
 		});
-		Studio.play(true);
-		gui.stopAt = Studio.time + times * m.seconds() + 0.2;
 	}
 
 	void dispose() {

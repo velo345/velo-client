@@ -177,6 +177,7 @@ public final class RewindApi {
 				+ "3. Start with GET /status and GET /player. Replays: GET /recordings, POST /open {\"file\", \"leave\": true}, poll /status until replay.ready.\n"
 				+ "4. Always look before and after changes with GET /sheet?count=12&width=480. Edits save themselves; POST /undo reverts.\n"
 				+ "5. Export with {\"audio\": \"voice\"} for exact frame-by-frame videos; poll GET /export until DONE.\n"
+				+ "6. Making or editing a video (cuts, texts, voice, actors, builds, thumbnails)? Use the /studio calls, the guide's last section.\n"
 				+ "Rules: 20 ticks = 1 s; the recording player is target \"self\"; moving/chat/building only in singleplayer or as operator.";
 	}
 
@@ -214,7 +215,7 @@ public final class RewindApi {
 			info.toFile().setReadable(true, true);
 		} catch (Exception ignored) {
 		}
-		Files.writeString(dir.resolve("AI.md"), DOCS.replace("{PORT}", String.valueOf(port)), StandardCharsets.UTF_8);
+		Files.writeString(dir.resolve("AI.md"), (DOCS + StudioApi.DOCS).replace("{PORT}", String.valueOf(port)), StandardCharsets.UTF_8);
 	}
 
 	// ---- requests ----
@@ -243,6 +244,10 @@ public final class RewindApi {
 			route(ex, method, path, q, body);
 		} catch (ApiError e) {
 			send(ex, e.status, error(e.getMessage()));
+		} catch (StudioApi.Problem e) {
+			send(ex, e.status, error(e.getMessage()));
+		} catch (com.google.gson.JsonParseException e) {
+			send(ex, 400, error("the body isn't valid JSON: " + e.getMessage()));
 		} catch (Exception e) {
 			LOG.warn("Velo Rewind API request failed", e);
 			send(ex, 500, error(e.toString()));
@@ -252,8 +257,13 @@ public final class RewindApi {
 	}
 
 	private static void route(HttpExchange ex, String method, String path, Map<String, String> q, JsonObject b) throws Exception {
+		if (path.equals("/studio") || path.startsWith("/studio/")) {
+			StudioApi.Answer a = StudioApi.handle(method, path, q, b);
+			send(ex, 200, a.bytes(), a.type());
+			return;
+		}
 		switch (method + " " + (path.isEmpty() ? "/" : path)) {
-			case "GET /" -> send(ex, 200, text(DOCS.replace("{PORT}", String.valueOf(server.getAddress().getPort()))), "text/markdown");
+			case "GET /" -> send(ex, 200, text((DOCS + StudioApi.DOCS).replace("{PORT}", String.valueOf(server.getAddress().getPort()))), "text/markdown");
 			case "GET /status" -> send(ex, 200, game(RewindApi::status));
 			case "GET /properties" -> send(ex, 200, properties());
 			case "GET /recordings" -> send(ex, 200, recordings());
@@ -2343,6 +2353,7 @@ public final class RewindApi {
 				+ "3. Start with GET /status and GET /player. Replays: GET /recordings, POST /open {\"file\", \"leave\": true}, poll /status until replay.ready.\n"
 				+ "4. Always look before and after changes with GET /sheet?count=12&width=480. Edits save themselves; POST /undo reverts.\n"
 				+ "5. Export with {\"audio\": \"voice\"} for exact frame-by-frame videos; poll GET /export until DONE.\n"
+				+ "6. Making or editing a video (cuts, texts, voice, actors, builds, thumbnails)? Use the /studio calls, the guide's last section.\n"
 				+ "Rules: 20 ticks = 1 s; the recording player is target \"self\"; moving/chat/building only in singleplayer or as operator.";
 	}
 
@@ -2380,7 +2391,7 @@ public final class RewindApi {
 			info.toFile().setReadable(true, true);
 		} catch (Exception ignored) {
 		}
-		Files.writeString(dir.resolve("AI.md"), DOCS.replace("{PORT}", String.valueOf(port)), StandardCharsets.UTF_8);
+		Files.writeString(dir.resolve("AI.md"), (DOCS + StudioApi.DOCS).replace("{PORT}", String.valueOf(port)), StandardCharsets.UTF_8);
 	}
 
 	// ---- requests ----
@@ -2409,6 +2420,10 @@ public final class RewindApi {
 			route(ex, method, path, q, body);
 		} catch (ApiError e) {
 			send(ex, e.status, error(e.getMessage()));
+		} catch (StudioApi.Problem e) {
+			send(ex, e.status, error(e.getMessage()));
+		} catch (com.google.gson.JsonParseException e) {
+			send(ex, 400, error("the body isn't valid JSON: " + e.getMessage()));
 		} catch (Exception e) {
 			LOG.warn("Velo Rewind API request failed", e);
 			send(ex, 500, error(e.toString()));
@@ -2418,8 +2433,13 @@ public final class RewindApi {
 	}
 
 	private static void route(HttpExchange ex, String method, String path, Map<String, String> q, JsonObject b) throws Exception {
+		if (path.equals("/studio") || path.startsWith("/studio/")) {
+			StudioApi.Answer a = StudioApi.handle(method, path, q, b);
+			send(ex, 200, a.bytes(), a.type());
+			return;
+		}
 		switch (method + " " + (path.isEmpty() ? "/" : path)) {
-			case "GET /" -> send(ex, 200, text(DOCS.replace("{PORT}", String.valueOf(server.getAddress().getPort()))), "text/markdown");
+			case "GET /" -> send(ex, 200, text((DOCS + StudioApi.DOCS).replace("{PORT}", String.valueOf(server.getAddress().getPort()))), "text/markdown");
 			case "GET /status" -> send(ex, 200, game(RewindApi::status));
 			case "GET /properties" -> send(ex, 200, properties());
 			case "GET /recordings" -> send(ex, 200, recordings());

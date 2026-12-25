@@ -559,6 +559,12 @@ final class StudioGui {
 
 	// ---- what can be done ----
 
+	/** The project was changed by somebody else. */
+	void changedOutside() {
+		targets = null;
+		timeline.picked.clear();
+	}
+
 	void undo(int by) {
 		Studio.undo(by);
 		targets = null;
