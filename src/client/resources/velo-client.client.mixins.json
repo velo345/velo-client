@@ -8,6 +8,7 @@
 		"WindowFrontGrabMixin",
 		"ModelPartSplitAccessor",
 		"PostEffectsFrameMixin",
+		"FrameSampleMixin",
 		"LobbyFrameMixin",
         "LobbyLeaveMixin",
 		"CameraLevelGuardMixin",
