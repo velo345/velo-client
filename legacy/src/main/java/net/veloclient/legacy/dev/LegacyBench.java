@@ -18,6 +18,9 @@ public final class LegacyBench {
 	private static final int MOBS = Integer.getInteger("velo.legacyBenchMobs", 60);
 	private static long cpuStart;
 	private static long cpu;
+	/** async-profiler library and output file ({@code path,file}): samples every thread while measuring. */
+	private static final String PROFILE = System.getProperty("velo.legacyBenchProfile");
+	private static java.util.Map<String, Long> threadStart;
 
 	private LegacyBench() {
 	}
@@ -64,12 +67,60 @@ public final class LegacyBench {
 		if (ticks == 900) {
 			measuring = true;
 			cpuStart = cpuTime();
+			threadStart = threadTimes();
+			profile("start,event=ctimer,interval=1ms,threads");
 		}
 		if (ticks == 1500) {
 			measuring = false;
 			cpu = cpuTime() - cpuStart;
+			profile("stop,collapsed,threads");
 			report();
+			reportThreads();
 			mc.stop();
+		}
+	}
+
+	/** CPU nanoseconds of every thread of the process, driver threads included (Linux only, else empty). */
+	private static java.util.Map<String, Long> threadTimes() {
+		java.util.Map<String, Long> times = new java.util.HashMap<>();
+		java.io.File[] tasks = new java.io.File("/proc/self/task").listFiles();
+		if (tasks == null) {
+			return times;
+		}
+		for (java.io.File task : tasks) {
+			try {
+				String name = java.nio.file.Files.readString(task.toPath().resolve("comm")).trim();
+				String ran = java.nio.file.Files.readString(task.toPath().resolve("schedstat"));
+				times.put(task.getName() + " " + name, Long.parseLong(ran.substring(0, ran.indexOf(' '))));
+			} catch (java.io.IOException | RuntimeException gone) {
+				// a thread that ended while we listed it
+			}
+		}
+		return times;
+	}
+
+	/** Busy milliseconds per frame of each thread that used more than 2 % of one. */
+	private static void reportThreads() {
+		StringBuilder line = new StringBuilder();
+		threadTimes().entrySet().stream()
+				.map(e -> java.util.Map.entry(e.getKey(), (e.getValue() - threadStart.getOrDefault(e.getKey(), 0L)) / 1e6 / count))
+				.filter(e -> e.getValue() > 0.02 * 30_000 / count)
+				.sorted((a, b) -> Double.compare(b.getValue(), a.getValue()))
+				.forEach(e -> line.append(String.format(" [%s]=%.3f", e.getKey(), e.getValue())));
+		VeloLegacy.LOGGER.info("BENCH-THREADS msPerFrame" + line);
+	}
+
+	private static void profile(String command) {
+		if (PROFILE == null) {
+			return;
+		}
+		String[] p = PROFILE.split(",");
+		try {
+			java.lang.management.ManagementFactory.getPlatformMBeanServer().invoke(
+					new javax.management.ObjectName("com.sun.management:type=DiagnosticCommand"), "jvmtiAgentLoad",
+					new Object[]{new String[]{p[0], command + ",file=" + p[1]}}, new String[]{String[].class.getName()});
+		} catch (javax.management.JMException e) {
+			VeloLegacy.LOGGER.warn("BENCH profiler: " + e);
 		}
 	}
 
