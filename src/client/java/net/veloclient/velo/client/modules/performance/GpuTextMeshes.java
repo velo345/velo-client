@@ -342,7 +342,7 @@ public final class GpuTextMeshes {
 			java.util.Arrays.fill(VO_VAL, null);
 			voLanguage = language;
 		}
-		int slot = c.hashCode() & 255;
+		int slot = textHash(c) & 255;
 		net.minecraft.network.chat.Component kept = VO_KEY[slot];
 		if (kept == c || kept != null && kept.equals(c)) {
 			return VO_VAL[slot];
@@ -353,6 +353,17 @@ public final class GpuTextMeshes {
 			VO_VAL[slot] = seq;
 		}
 		return seq;
+	}
+
+	// Component.hashCode also hashes every Style (and its hover event) and allocates while doing so; the text alone picks
+	// the slot well enough, equals() then compares everything
+	private static int textHash(net.minecraft.network.chat.Component c) {
+		int hash = c.getContents().hashCode();
+		var siblings = c.getSiblings();
+		for (int i = 0; i < siblings.size(); i++) {
+			hash = 31 * hash + textHash(siblings.get(i));
+		}
+		return hash;
 	}
 
 	// whether this name tag submit is drawn from a mesh (vanilla writes nothing for it)
