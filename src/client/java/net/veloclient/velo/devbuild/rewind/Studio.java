@@ -737,7 +737,7 @@ public final class Studio {
 			return;
 		}
 		double[] g = StudioWorld.geometry(StudioCamera.subject(StudioCamera.target(live.clip), partial()));
-		//? if <26.3 {
+		//? if <26.2 {
 		boolean reversed = false;
 		//?} else {
 		/*boolean reversed = true;
