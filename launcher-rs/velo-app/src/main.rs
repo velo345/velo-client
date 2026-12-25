@@ -5,6 +5,14 @@
 // console next to the launcher (the Java launcher is started through javaw). Debug builds keep theirs for `cargo run`.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+/// Like std's, but a closed stderr is no reason to panic (see velo-system).
+macro_rules! eprintln {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 #[cfg(feature = "alloc-prof")]
 mod alloc_prof;
 mod app;

@@ -2,6 +2,21 @@
 //! Mirrors `launch/` (the parts velo-core doesn't have), `instance/RunningInstanceManager`, `MemoryGuard` and
 //! the root classes.
 
+/// `eprintln!`/`println!` panic when nobody reads the other end any more (started by a program that has ended). The
+/// panic hook printed as well, so the launcher aborted without a word in its log (BUG-182, BUG-244, BUG-260).
+macro_rules! eprintln {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+macro_rules! println {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), $($arg)*);
+    }};
+}
+
 pub mod app_update;
 pub mod connectivity;
 pub mod engine;

@@ -1,6 +1,14 @@
 //! A small engine that follows JavaFX's styling and layout rules closely enough that the launcher's own stylesheet
 //! and screen code carry over one to one. See README.md for how each JavaFX construct maps to it.
 
+/// Like std's, but a closed stderr is no reason to panic (see velo-system).
+macro_rules! eprintln {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 pub mod anim;
 pub mod aura_fx;
 pub mod api;

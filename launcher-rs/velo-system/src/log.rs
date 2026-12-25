@@ -52,16 +52,17 @@ pub fn install(logs: &Path, version: &str) {
     );
 }
 
+/// The file first: whatever is wrong with the terminal, the line is in the log.
 fn write(line: &str, error: bool) {
-    if error {
-        eprintln!("{line}");
-    } else {
-        println!("{line}");
-    }
     if let Some(file) = FILE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         if let Ok(mut out) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
             let _ = writeln!(out, "[{}] {line}", LocalTime::now().clock());
         }
+    }
+    if error {
+        eprintln!("{line}");
+    } else {
+        println!("{line}");
     }
 }
 

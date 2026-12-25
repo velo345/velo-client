@@ -2,6 +2,14 @@
 //!
 //! One deliberate difference in the data files: fields this version doesn't know are kept on save (Java drops them).
 
+/// Like std's, but a closed stderr is no reason to panic (see velo-system).
+macro_rules! eprintln {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 pub mod assets;
 pub mod console;
 pub mod data;

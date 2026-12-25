@@ -168,31 +168,54 @@ pub fn ensure(env: &Env, url: &str, dest: &Path, sha1: Option<&str>, size: i64, 
     let mut name = dest.file_name().ok_or_else(|| anyhow!("no file name"))?.to_os_string();
     name.push(".part");
     let temp = parent.join(name);
-    let mut last = anyhow!("not tried");
-    for _ in 0..2 {
-        let attempt = download_once(url, &temp, on_bytes).and_then(|_| {
+    if sha1.is_none() {
+        let _ = std::fs::remove_file(&temp); // an earlier launch's half may be of another version
+    }
+    let mut resume = Resume::default();
+    let mut failures = 0;
+    loop {
+        let had = part_length(&temp);
+        let attempt = download_once(url, &temp, sha1.is_some(), &mut resume, on_bytes).and_then(|_| {
             if let Some(expected) = sha1 {
                 if !sha1_of(&temp)?.eq_ignore_ascii_case(expected) {
+                    let _ = std::fs::remove_file(&temp);
                     bail!("Checksum mismatch downloading {url} (expected {expected})");
                 }
             }
             std::fs::rename(&temp, dest)?;
             Ok(())
         });
-        match attempt {
-            Ok(()) => {
-                if let Some(expected) = sha1 {
-                    mark_verified(env, dest, expected);
-                }
-                return Ok(());
+        let Err(e) = attempt else {
+            if let Some(expected) = sha1 {
+                mark_verified(env, dest, expected);
             }
-            Err(e) => {
-                last = e;
-                let _ = std::fs::remove_file(&temp);
-            }
+            return Ok(());
+        };
+        // a slow line gets there piece by piece: only tries that brought nothing count
+        failures = if part_length(&temp) > had { 0 } else { failures + 1 };
+        if failures >= if resume.refused { 2 } else { 4 } {
+            let _ = std::fs::remove_file(&temp);
+            return Err(e);
+        }
+        if failures > 0 && !resume.refused {
+            std::thread::sleep(Duration::from_millis(300 << failures));
         }
     }
-    Err(last)
+}
+
+fn part_length(temp: &Path) -> u64 {
+    std::fs::metadata(temp).map_or(0, |m| m.len())
+}
+
+/// What the tries of one file learn about its server.
+#[derive(Default)]
+struct Resume {
+    /// The server's name for this exact file: without a checksum, only the same one may be continued.
+    etag: Option<String>,
+    /// It starts over instead of continuing: the next try gets the time to finish in one go.
+    whole_only: bool,
+    /// It answered, with an error: trying again rarely helps.
+    refused: bool,
 }
 
 static TRANSFERRED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -202,17 +225,47 @@ pub fn transferred() -> u64 {
     TRANSFERRED.load(Ordering::Relaxed)
 }
 
-fn download_once(url: &str, temp: &Path, on_bytes: &(dyn Fn(u64) + Sync)) -> Result<()> {
-    let response = downloads().get(url).call().with_context(|| format!("downloading {url}"))?;
+/// One try, continuing the `.part` file when there is one. BUG-260: a file that took longer than the two minutes began
+/// again from zero each time, and the launch failed with "timeout: global".
+fn download_once(url: &str, temp: &Path, checked: bool, resume: &mut Resume, on_bytes: &(dyn Fn(u64) + Sync)) -> Result<()> {
+    let had = part_length(temp);
+    let continuing = had > 0 && !resume.whole_only && (checked || resume.etag.is_some());
+    let mut request = downloads().get(url);
+    if continuing {
+        request = request.header("Range", format!("bytes={had}-"));
+        if let Some(etag) = &resume.etag {
+            request = request.header("If-Range", etag);
+        }
+    }
+    let response = if resume.whole_only {
+        request.config().timeout_global(Some(Duration::from_secs(3600))).build().call()
+    } else {
+        request.call()
+    };
+    let response = response.with_context(|| format!("downloading {url}"))?;
     let status = response.status().as_u16();
+    resume.refused = status >= 400 && status != 416 && status != 429 && status < 500;
+    if status == 416 {
+        // the half is longer than the file: not ours
+        let _ = std::fs::remove_file(temp);
+    }
     if status >= 400 {
         bail!("HTTP {status} downloading {url}");
     }
+    let header = |name: &str| response.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+    let from = header("content-range").and_then(|r| r.strip_prefix("bytes ")?.split('-').next()?.parse::<u64>().ok());
+    let append = continuing && status == 206 && from == Some(had);
+    if status == 206 && !append {
+        let _ = std::fs::remove_file(temp);
+        bail!("The server sent another part than asked for of {url}");
+    }
+    resume.whole_only = continuing && !append;
+    resume.etag = header("etag").filter(|e| !e.starts_with("W/"));
     let mut input = response.into_body().into_reader();
-    let mut out = std::fs::File::create(temp)?;
+    let mut out = if append { std::fs::OpenOptions::new().append(true).open(temp)? } else { std::fs::File::create(temp)? };
     let mut buffer = vec![0u8; 16 * 1024];
     loop {
-        let read = input.read(&mut buffer)?;
+        let read = input.read(&mut buffer).with_context(|| format!("downloading {url}"))?;
         if read == 0 {
             return Ok(());
         }
@@ -263,5 +316,74 @@ mod tests {
         let request = server.join().unwrap();
         assert!(request.contains("user-agent: java-http-client/"), "{request}");
         assert!(!request.contains("accept"), "{request}");
+    }
+
+    /// A server that sends at most `chunk` bytes of the file, then hangs up. Returns its address and the ranges asked for.
+    fn dropping_server(file: Vec<u8>, chunk: usize, ranges: bool) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/file.jar", listener.local_addr().unwrap());
+        let asked = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let log = asked.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut seen = [0u8; 4096];
+                let n = stream.read(&mut seen).unwrap_or(0);
+                let request = String::from_utf8_lossy(&seen[..n]).to_lowercase();
+                let range = request.lines().find_map(|l| l.strip_prefix("range: bytes=")).map(str::to_string);
+                let from: usize = range.as_deref().filter(|_| ranges).map_or(0, |r| r.trim_end_matches('-').parse().unwrap());
+                log.lock().unwrap().push(range.unwrap_or_default());
+                let head = if from > 0 {
+                    format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {from}-{}/{}\r\n", file.len() - 1, file.len())
+                } else {
+                    "HTTP/1.1 200 OK\r\n".into()
+                };
+                let _ = stream.write_all(format!("{head}ETag: \"a\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", file.len() - from).as_bytes());
+                let _ = stream.write_all(&file[from..file.len().min(from + chunk)]);
+            }
+        });
+        (url, asked)
+    }
+
+    fn test_env(name: &str) -> Env {
+        let root = std::env::temp_dir().join(format!("velo-download-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        Env {
+            app_version: "1".into(),
+            dev: true,
+            root: root.join("dev"),
+            shared_root: root.join("shared"),
+            resources: root.join("resources"),
+            java_home: PathBuf::from("/nonexistent"),
+            java_feature: 25,
+        }
+    }
+
+    /// BUG-260: a connection that breaks again and again still gets the file, without starting over.
+    #[test]
+    fn a_breaking_connection_continues_where_it_was() {
+        let file: Vec<u8> = (0..200_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let sha1: String = Sha1::digest(&file).iter().map(|b| format!("{b:02x}")).collect();
+        for (name, sha1) in [("sha1", Some(sha1.as_str())), ("etag", None)] {
+            let (url, asked) = dropping_server(file.clone(), 30_000, true);
+            let env = test_env(name);
+            let dest = env.root.join("file.jar");
+            let counted = std::sync::atomic::AtomicU64::new(0);
+            ensure(&env, &url, &dest, sha1, 0, &|n| {
+                counted.fetch_add(n, Ordering::Relaxed);
+            })
+            .unwrap();
+            assert_eq!(std::fs::read(&dest).unwrap(), file);
+            assert_eq!(counted.into_inner(), 200_000, "nothing is fetched twice");
+            assert_eq!(asked.lock().unwrap().len(), 7);
+            assert!(!env.root.join("file.jar.part").exists());
+        }
+    }
+
+    #[test]
+    fn a_server_that_never_finishes_ends_in_an_error() {
+        let (url, _) = dropping_server(vec![1; 5000], 0, false);
+        let env = test_env("never");
+        assert!(ensure(&env, &url, &env.root.join("x"), None, 0, &|_| {}).is_err());
     }
 }

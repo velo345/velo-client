@@ -14,12 +14,12 @@ pub fn open(file: PathBuf) {
 }
 
 fn write(level: &str, message: &str) {
-    eprintln!("[{level}] {message}");
     if let Some(file) = FILE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         if let Ok(mut out) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
             let _ = writeln!(out, "[{level}] {message}");
         }
     }
+    eprintln!("[{level}] {message}");
 }
 
 pub fn info(message: impl AsRef<str>) {

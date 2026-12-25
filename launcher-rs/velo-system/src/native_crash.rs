@@ -204,6 +204,12 @@ mod handler {
         let Ok(path) = CString::new(file.as_os_str().as_bytes()) else {
             return;
         };
+        // the first call loads libgcc, which must not happen inside the handler
+        #[cfg(target_env = "gnu")]
+        unsafe {
+            let mut frame = [std::ptr::null_mut(); 1];
+            libc::backtrace(frame.as_mut_ptr(), 1);
+        }
         // SAFETY: sigaction with a zeroed, then filled, struct; the handler uses only async-signal-safe calls
         unsafe {
             let mut old: [libc::sigaction; 5] = std::mem::zeroed();
@@ -295,6 +301,23 @@ mod handler {
         }
     }
 
+    /// Who called: an abort always sits in libc, its address alone says nothing (BUG-260). Last, because the unwinder is
+    /// the one thing here that may fail; everything before it is in the file by then.
+    #[cfg(target_env = "gnu")]
+    fn put_backtrace(out: libc::c_int) {
+        static mut FRAMES: [*mut libc::c_void; 64] = [std::ptr::null_mut(); 64];
+        put(out, b"# backtrace\n");
+        // SAFETY: a static buffer of the given length; backtrace_symbols_fd doesn't allocate
+        unsafe {
+            let frames = std::ptr::addr_of_mut!(FRAMES).cast();
+            let count = libc::backtrace(frames, 64);
+            libc::backtrace_symbols_fd(frames, count, out);
+        }
+    }
+
+    #[cfg(not(target_env = "gnu"))]
+    fn put_backtrace(_out: libc::c_int) {}
+
     extern "C" fn crashed(signal: libc::c_int, info: *mut libc::siginfo_t, context: *mut libc::c_void) {
         let Some(prepared) = PREPARED.get() else {
             return;
@@ -315,6 +338,7 @@ mod handler {
                 put_number(out, pc, 16);
                 put(out, b"\n");
                 put_mapping(out, pc);
+                put_backtrace(out);
                 libc::close(out);
             }
             // hand over to whoever was there before (std's stack overflow report, else the default)
