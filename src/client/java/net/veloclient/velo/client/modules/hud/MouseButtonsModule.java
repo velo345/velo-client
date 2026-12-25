@@ -267,11 +267,12 @@ public final class MouseButtonsModule extends AbstractModule implements HudModul
 		}
 		VeloDraw.fillRounded(context, cx - 6, y + h - 9, 12, 2, 1, accent);
 		if (showCps) {
-			int textY = y + split + 5;
+			// each button carries its own number and takes it down with it
+			int textY = y + 13;
 			String left = String.valueOf(CpsTracker.leftCps());
 			String right = String.valueOf(CpsTracker.rightCps());
-			net.veloclient.velo.client.hud.HudLook.draw(context, left, x + w / 4 + 1 - net.veloclient.velo.client.hud.HudLook.measure(left) / 2, textY, textColor);
-			net.veloclient.velo.client.hud.HudLook.draw(context, right, x + 3 * w / 4 - net.veloclient.velo.client.hud.HudLook.measure(right) / 2, textY, textColor);
+			net.veloclient.velo.client.hud.HudLook.draw(context, left, x + w / 4 - net.veloclient.velo.client.hud.HudLook.measure(left) / 2, textY + Math.round(2 * leftTravel), textColor);
+			net.veloclient.velo.client.hud.HudLook.draw(context, right, x + 3 * w / 4 + 1 - net.veloclient.velo.client.hud.HudLook.measure(right) / 2, textY + Math.round(2 * rightTravel), textColor);
 		}
 	}
 

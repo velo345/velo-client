@@ -214,6 +214,10 @@ final class LegacyFeatures {
 			return instance == null ? 0 : instance.left.size();
 		}
 
+		static int rightCps() {
+			return instance == null ? 0 : instance.right.size();
+		}
+
 		CpsDisplay() {
 			super("cps", "CPS", "Clicks per second (left | right).", 0.005f, 0.072f);
 			instance = this;
@@ -258,6 +262,16 @@ final class LegacyFeatures {
 
 		private float travel(int i, boolean down) {
 			return travel[i] = HudKit.travel(travel[i], down, frameMs);
+		}
+
+		private final Setting.Toggle mouseCps = add(new Setting.Toggle("CPS On Mouse", true));
+
+		@Override
+		public void frame(Minecraft mc) {
+			// the CPS module counts the clicks; counting an edge twice adds nothing, so this also works with it off
+			if (mouseCps.value && CpsDisplay.instance != null) {
+				CpsDisplay.instance.frame(mc);
+			}
 		}
 
 		Keystrokes() {
@@ -312,6 +326,12 @@ final class LegacyFeatures {
 			if (mouse.value.equals("Mouse")) {
 				int mx = x + width + 6, my = y + (height - 52) / 2;
 				HudKit.mouse(mx, my, travel(7, mc.options.attackKey.isPressed()), travel(8, mc.options.useKey.isPressed()), org.lwjgl.input.Mouse.isButtonDown(2));
+				if (mouseCps.value) {
+					// each button carries its own number and takes it down with it
+					String l = String.valueOf(CpsDisplay.leftCps()), r = String.valueOf(CpsDisplay.rightCps());
+					HudKit.text(mc, l, mx + 8 - HudKit.width(mc, l) / 2f, my + 14 + 2 * travel[7], TEXT);
+					HudKit.text(mc, r, mx + 26 - HudKit.width(mc, r) / 2f, my + 14 + 2 * travel[8], TEXT);
+				}
 				width += 6 + 34;
 			}
 			return new int[] {width, height};
