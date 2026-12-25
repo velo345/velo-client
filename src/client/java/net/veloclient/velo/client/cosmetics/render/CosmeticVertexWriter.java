@@ -84,9 +84,9 @@ public final class CosmeticVertexWriter {
 		if (quads.length == 0) {
 			return false;
 		}
-		Object sodium = consumer instanceof BulkVertexSink ? null : sodiumWriter(consumer);
-		long pointer = consumer instanceof BulkVertexSink sink ? sink.velo$reserveEntityVertices(quads.length)
-				: sodium != null ? scratch(quads.length) : -1L;
+		long direct = consumer instanceof BulkVertexSink sink ? sink.velo$reserveEntityVertices(quads.length) : -1L;
+		Object sodium = direct == -1L ? sodiumWriter(consumer) : null;
+		long pointer = sodium != null ? scratch(quads.length) : direct;
 		if (pointer == -1L) {
 			return false;
 		}
@@ -123,9 +123,9 @@ public final class CosmeticVertexWriter {
 		if (count == 0) {
 			return true;
 		}
-		Object sodium = consumer instanceof BulkVertexSink ? null : sodiumWriter(consumer);
-		long pointer = consumer instanceof BulkVertexSink sink ? sink.velo$reserveEntityVertices(count)
-				: sodium != null ? scratch(count) : -1L;
+		long direct = consumer instanceof BulkVertexSink sink ? sink.velo$reserveEntityVertices(count) : -1L;
+		Object sodium = direct == -1L ? sodiumWriter(consumer) : null;
+		long pointer = sodium != null ? scratch(count) : direct;
 		if (pointer == -1L) {
 			return false;
 		}
@@ -175,18 +175,22 @@ public final class CosmeticVertexWriter {
 
 	/**
 	 * Pre-built particle vertices ({x, y, z, u, v, ARGB as raw float bits} per corner, {@code size} floats) transformed by {@code pose} and written
-	 * straight into an ENTITY-format builder - the same bytes the per-vertex {@code addVertex(x, y, z, color, u, v, overlay, light, 0, 1, 0)} call writes.
+	 * straight into an ENTITY-format builder (or handed to Sodium's bulk writer) - the same bytes the per-vertex {@code addVertex(x, y, z, color, u, v, overlay, light, 0, 1, 0)} call writes.
 	 * False when the builder can't take the bulk path (the caller then writes vertex by vertex).
 	 */
 	public static boolean writeParticles(Object consumer, float[] d, int size, Matrix4f pose, int overlay, int light) {
-		if (!PARTICLES_ON || size <= 0 || !(consumer instanceof BulkVertexSink sink) || PARTICLES_AB && net.veloclient.velo.client.util.PerfAB.offPhase) {
+		if (!PARTICLES_ON || size <= 0 || PARTICLES_AB && net.veloclient.velo.client.util.PerfAB.offPhase) {
 			return false;
 		}
 		int count = size / 6;
-		long pointer = sink.velo$reserveEntityVertices(count);
+		// 26.2+ writes into the buffer itself; older versions hand Sodium the finished vertices in one go.
+		long direct = consumer instanceof BulkVertexSink sink ? sink.velo$reserveEntityVertices(count) : -1L;
+		Object sodium = direct == -1L ? sodiumWriter(consumer) : null;
+		long pointer = sodium != null ? scratch(count) : direct;
 		if (pointer == -1L) {
 			return false;
 		}
+		long start = pointer;
 		org.joml.Vector3f p = PARTICLE_POINT;
 		long overlayLight = (overlay & 0xFFFFFFFFL) | (long) light << 32;
 		// the normal (0, 1, 0) packed the way BufferBuilder does it
@@ -200,7 +204,7 @@ public final class CosmeticVertexWriter {
 			MemoryUtil.memPutInt(pointer + 32L, normal << 8);
 			pointer += BulkVertexSink.ENTITY_VERTEX_SIZE;
 		}
-		return true;
+		return sodium == null || push(sodium, start, count);
 	}
 
 	private static long scratch;
