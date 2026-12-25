@@ -80,6 +80,41 @@ public final class Items {
 		}
 	}
 
+	/** Places for a picture or video, for frames and pictures of the same shape. */
+	public static final Map<String, Map<String, Double>> LAYOUTS = new java.util.LinkedHashMap<>();
+
+	private static void layout(String name, double x, double y, double scale, double side, double top, double radius) {
+		Map<String, Double> m = new java.util.LinkedHashMap<>();
+		m.put("x", x);
+		m.put("y", y);
+		m.put("scale", scale);
+		m.put("rot", 0.0);
+		m.put("crop_l", side);
+		m.put("crop_r", side);
+		m.put("crop_t", top);
+		m.put("crop_b", top);
+		m.put("radius", radius);
+		LAYOUTS.put(name, m);
+	}
+
+	static {
+		layout("Full frame", 0, 0, 1, 0, 0, 0);
+		layout("Small, top left", -0.33, -0.33, 0.28, 0, 0, 0.12);
+		layout("Small, top right", 0.33, -0.33, 0.28, 0, 0, 0.12);
+		layout("Small, bottom left", -0.33, 0.33, 0.28, 0, 0, 0.12);
+		layout("Small, bottom right", 0.33, 0.33, 0.28, 0, 0, 0.12);
+		layout("Card in the middle", 0, 0, 0.7, 0, 0, 0.06);
+		layout("Left half", -0.25, 0, 1, 0.25, 0, 0);
+		layout("Right half", 0.25, 0, 1, 0.25, 0, 0);
+		layout("Upper half", 0, -0.25, 1, 0, 0.25, 0);
+		layout("Lower half", 0, 0.25, 1, 0, 0.25, 0);
+		layout("Quarter, top left", -0.25, -0.25, 0.5, 0, 0, 0);
+		layout("Quarter, top right", 0.25, -0.25, 0.5, 0, 0, 0);
+		layout("Quarter, bottom left", -0.25, 0.25, 0.5, 0, 0, 0);
+		layout("Quarter, bottom right", 0.25, 0.25, 0.5, 0, 0, 0);
+		layout("Circle, bottom right", 0.38, 0.3, 0.34, 0.21875, 0, 1);
+	}
+
 	private Items() {
 	}
 

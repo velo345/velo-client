@@ -160,8 +160,8 @@ public final class StudioCut {
 			StudioPass.putFrame();
 		} else {
 			StudioPass.keepFrame();
-			double[] boxes = world && c.stay != Cut.EVERYONE ? boxes(c) : new double[0];
-			if (world && c.stay != Cut.EVERYONE && boxes.length == 0) {
+			double[] boxes = world ? boxes(c) : new double[0];
+			if (world && boxes.length == 0) {
 				// nobody there: the layers behind them are drawn with all others
 				return;
 			}
@@ -229,7 +229,7 @@ public final class StudioCut {
 		return m;
 	}
 
-	// The nearest eight of them, seen from the camera: middle of the feet, reach, height.
+	// The nearest 32 of them, seen from the camera: middle of the feet, reach, height.
 	private static double[] boxes(Cut c) {
 		double[] cam = StudioWorld.camera();
 		double[] g = StudioPass.geo;
@@ -248,7 +248,7 @@ public final class StudioCut {
 			}
 		}
 		l.sort(Comparator.comparingDouble(b -> b[0] * b[0] + b[1] * b[1] + b[2] * b[2]));
-		double[] out = new double[Math.min(8, l.size()) * 5];
+		double[] out = new double[Math.min(32, l.size()) * 5];
 		for (int i = 0; i < out.length; i++) {
 			out[i] = l.get(i / 5)[i % 5];
 		}

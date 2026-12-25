@@ -116,7 +116,7 @@ public final class StudioScene {
 	}
 
 	private static String kind(Scene.Actor a) {
-		return a.type + "|" + a.skin;
+		return a.type + "|" + a.skin + "|" + a.baby + a.gear;
 	}
 
 	private static Entity create(MinecraftClient client, Scene.Actor a) {
@@ -124,6 +124,7 @@ public final class StudioScene {
 			Entity e = make(client, a);
 			if (e != null) {
 				e.setId(nextId++);
+				dress(e, a);
 				add(client, e, UUID.fromString(a.uuid));
 			}
 			return e;
@@ -161,6 +162,36 @@ public final class StudioScene {
 			};
 		}
 		return net.minecraft.registry.Registries.ENTITY_TYPE.get(net.minecraft.util.Identifier.of(a.type)).create(client.world, net.minecraft.entity.SpawnReason.COMMAND);
+	}
+
+	private static void dress(Entity e, Scene.Actor a) {
+		if (e instanceof net.minecraft.entity.mob.MobEntity m && a.baby) {
+			m.setBaby(true);
+		}
+		if (e instanceof net.minecraft.entity.LivingEntity l) {
+			for (var slot : net.minecraft.entity.EquipmentSlot.values()) {
+				String id = a.gear.get(slot.getName());
+				var key = id == null ? null : net.minecraft.util.Identifier.tryParse(id);
+				if (key != null) {
+					l.equipStack(slot, new net.minecraft.item.ItemStack(net.minecraft.registry.Registries.ITEM.get(key)));
+				}
+			}
+		}
+	}
+
+	/** Every item there is. */
+	static List<String> items() {
+		TreeSet<String> out = new TreeSet<>();
+		for (var i : net.minecraft.registry.Registries.ITEM) {
+			out.add(net.minecraft.registry.Registries.ITEM.getId(i).toString());
+		}
+		out.remove("minecraft:air");
+		return new ArrayList<>(out);
+	}
+
+	static String group(String type) {
+		var g = net.minecraft.registry.Registries.ENTITY_TYPE.get(net.minecraft.util.Identifier.tryParse(type)).getSpawnGroup();
+		return g == net.minecraft.entity.SpawnGroup.MONSTER ? "Monsters" : g == net.minecraft.entity.SpawnGroup.MISC ? "Others" : "Animals";
 	}
 
 	private static void add(MinecraftClient client, Entity e, UUID id) {
@@ -211,6 +242,35 @@ public final class StudioScene {
 			};
 		}
 		return net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getValue(net.minecraft.resources.Identifier.parse(a.type)).create(client.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+	}
+
+	private static void dress(Entity e, Scene.Actor a) {
+		if (e instanceof net.minecraft.world.entity.Mob m && a.baby) {
+			m.setBaby(true);
+		}
+		if (e instanceof net.minecraft.world.entity.LivingEntity l) {
+			for (var slot : net.minecraft.world.entity.EquipmentSlot.values()) {
+				String id = a.gear.get(slot.getName());
+				var key = id == null ? null : net.minecraft.resources.Identifier.tryParse(id);
+				if (key != null) {
+					l.setItemSlot(slot, new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(key)));
+				}
+			}
+		}
+	}
+
+	static List<String> items() {
+		TreeSet<String> out = new TreeSet<>();
+		for (var i : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+			out.add(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(i).toString());
+		}
+		out.remove("minecraft:air");
+		return new ArrayList<>(out);
+	}
+
+	static String group(String type) {
+		var g = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getValue(net.minecraft.resources.Identifier.tryParse(type)).getCategory();
+		return g == net.minecraft.world.entity.MobCategory.MONSTER ? "Monsters" : g == net.minecraft.world.entity.MobCategory.MISC ? "Others" : "Animals";
 	}
 
 	private static void add(MinecraftClient client, Entity e, UUID id) {

@@ -27,7 +27,7 @@ final class StudioPass {
 	private static final int LOOKS = 4;
 	/** How many lights and texts of one frame can light the world. */
 	static final int LIGHTS = 8;
-	private static final int PARAMS = 128;
+	private static final int PARAMS = 256;
 
 	//? if >=26.3 {
 	/*private static final String SUFFIX = "_spirv";

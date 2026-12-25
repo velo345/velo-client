@@ -618,6 +618,16 @@ final class StudioGui {
 	}
 
 	void duplicate() {
+		if ((space == SCENE || space == ANIMATE) && selected.isEmpty()) {
+			Scene.Thing t = picked();
+			if (t instanceof Scene.Actor a && !a.extra()) {
+				Studio.say("Only added actors can be copied");
+			} else if (t != null) {
+				thing = scene(true).copy(t, 1.5, 0).id;
+				ui.changed = true;
+			}
+			return;
+		}
 		List<Item> made = new ArrayList<>();
 		for (Item i : items()) {
 			Item n = StudioProject.copy(i);

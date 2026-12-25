@@ -15,7 +15,7 @@ def write(kind,i,sp):
     if kind=='cut': ins+=[tex("Frame",f"studio_cut_f",16,16,False),tex("Data",f"studio_cut_d",16,16,False),tex("Depth",f"studio_cut_a",16,16,False),tex("Before",f"studio_cut_b",16,16,False)]
     if kind=='depth' and i==1: ins.append(tex("InDepth","studio_depth_1_d",16,16,False))
     elif kind=='depth': ins.append({"sampler_name":"InDepth","target":"minecraft:main","use_depth_buffer":True})
-    ins.append(tex("Params",f"studio_{kind}_{i}_p",128,1,False))
+    ins.append(tex("Params",f"studio_{kind}_{i}_p",256,1,False))
     suf='_spirv' if sp else ''
     d={"targets":{"swap":{}},"passes":[
      {"vertex_shader":"minecraft:core/screenquad","fragment_shader":f"velo-client:post/velo_studio_{kind}{suf}","inputs":ins,"output":"swap"},

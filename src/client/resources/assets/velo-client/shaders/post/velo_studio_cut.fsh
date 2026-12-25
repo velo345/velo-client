@@ -86,7 +86,7 @@ void who(ivec2 at) {
         vec2 q = vec2(texCoord.x, 1.0 - texCoord.y) * 2.0 - 1.0;
         vec3 p = (V(79) + q.x * V(73) - q.y * V(76)) / 256.0 * after;
         is = false;
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 32; i++) {
             if (i >= n) {
                 break;
             }

@@ -252,6 +252,21 @@ final class Rows {
 		y += ROW;
 	}
 
+	/** A value that is chosen in a window of its own. */
+	void pick(String label, String now, Runnable open) {
+		label(label, true);
+		double vx = valueX();
+		double vw = valueW() + 18;
+		boolean over = ui.over(vx, y + 2, vw, ROW - 4);
+		c.round(vx, y + 2, vw, ROW - 4, 4, over ? 0xFF18181D : Ui.FIELD);
+		c.text(c.fit(now, vw - 20, 8.5, Canvas.Face.TEXT), vx + 6, y + ROW / 2.0, 8.5, Ui.TEXT);
+		c.icon("down", vx + vw - 9, y + ROW / 2.0, 7, Ui.DIM);
+		if (ui.click(path + "/" + label, vx, y + 2, vw, ROW - 4)) {
+			open.run();
+		}
+		y += ROW;
+	}
+
 	void toggle(String label, boolean on, Consumer<Boolean> to) {
 		label(label, true);
 		if (ui.toggle(path + "/" + label, on, x + w - 22, y + ROW / 2)) {

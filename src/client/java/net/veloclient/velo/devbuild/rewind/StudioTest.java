@@ -347,6 +347,10 @@ final class StudioTest {
 				}
 				yield "no such pose for " + parts;
 			}
+			case "gear" -> {
+				((net.veloclient.velo.devbuild.rewind.studio.Scene.Actor) StudioScreen.gui().picked()).gear.put(a[1], a[2]);
+				yield "";
+			}
 			case "put" -> { // a value of the picked thing, "pose:" in front for a limb
 				var who = StudioScreen.gui().picked();
 				boolean limb = a[1].startsWith("pose:");

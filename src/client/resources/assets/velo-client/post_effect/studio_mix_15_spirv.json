@@ -43,7 +43,7 @@
                 {
                     "sampler_name": "Params",
                     "location": "velo-client:studio_mix_15_p",
-                    "width": 128,
+                    "width": 256,
                     "height": 1,
                     "bilinear": false
                 }

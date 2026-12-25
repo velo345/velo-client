@@ -78,12 +78,17 @@ final class GuiInspector {
 	// ---- frame ----
 
 	private void header(String icon, int col, String name, Consumer<String> rename) {
+		header(icon, col, name, "", rename);
+	}
+
+	/** {@code of}: whose name it is, so typing never lands on another one. */
+	private void header(String icon, int col, String name, String of, Consumer<String> rename) {
 		c.round(x + 9, top + 7, 21, 21, 5, Ui.alpha(col, 0.22));
 		c.icon(icon, x + 19.5, top + 17.5, 12, col);
 		if (rename == null) {
 			c.text(c.fit(name, w - 48, 11, Canvas.Face.BOLD), x + 37, top + 17.5, 11, Canvas.Face.BOLD, Ui.TEXT);
 		} else {
-			String n = ui.field("insp name", name, "Name", x + 33, top + 8, w - 43, 19, false);
+			String n = ui.field("insp name " + of, name, "Name", x + 33, top + 8, w - 43, 19, false);
 			if (n != null && !n.isBlank()) {
 				rename.accept(n.strip());
 				ui.changed = true;
@@ -214,7 +219,7 @@ final class GuiInspector {
 	// ---- one clip ----
 
 	private void item(Item i) {
-		header(GuiTimeline.icon(i.kind), GuiTimeline.color(i.kind), i.name, n -> i.name = n);
+		header(GuiTimeline.icon(i.kind), GuiTimeline.color(i.kind), i.name, i.id, n -> i.name = n);
 		String problem = Studio.problem(i);
 		if (problem != null) {
 			c.icon("alert", x + 17, top + 7, 10, Ui.BAD);
@@ -262,6 +267,7 @@ final class GuiInspector {
 					case 0 -> body("clip " + i.kind, () -> {
 						time(i);
 						r.gap(4);
+						layouts(i);
 						r.all(StudioGui.props(i), Items.params(i.kind), "Place", "Look", "Color", "Speed");
 					});
 					case 1 -> body("moves", () -> moves(i));
@@ -288,6 +294,33 @@ final class GuiInspector {
 			r.number("Start", i.start, 0, 36000, 0.01, "s", v -> p.place(i, v, i.lane));
 		}
 		r.number("Length", i.length, 0.05, 36000, 0.01, "s", v -> p.trim(i, false, i.start + v));
+	}
+
+	private static boolean glide;
+
+	// Ready-made places for a picture over the film; "Glide" travels there from where it is now.
+	private void layouts(Item i) {
+		if (r.button("full", "Layout..", false, true)) {
+			Target t = StudioGui.props(i);
+			List<Ui.Entry> l = new ArrayList<>();
+			Items.LAYOUTS.forEach((name, v) -> l.add(Ui.Entry.of("full", name, () -> {
+				double now = t.now();
+				v.forEach((id, value) -> {
+					Param p = t.param(id);
+					if (glide) {
+						double was = t.get(p, now);
+						t.put(id, now, was);
+						t.put(id, now + 0.6, value);
+					} else {
+						t.set(p, value);
+					}
+				});
+				ui.changed = true;
+			})));
+			ui.menu(r.x, r.y - 3, r.w, l);
+		}
+		r.toggle("Glide there", glide, v -> glide = v);
+		r.gap(4);
 	}
 
 	private static List<Param> tracks(String... groups) {
@@ -457,7 +490,7 @@ final class GuiInspector {
 	private void cut(Item i) {
 		StudioProject p = Studio.project;
 		Transition t = i.trans.look;
-		header("transition", ui.accent, t.name, n -> t.name = n);
+		header("transition", ui.accent, t.name, "cut " + gui.cut, n -> t.name = n);
 		body("cut", () -> {
 			r.number("Duration", i.trans.seconds, 0.1, 8, 0.05, "s", v -> {
 				i.trans.seconds = v;
@@ -578,10 +611,10 @@ final class GuiInspector {
 		}
 		int col = GuiLibrary.color(t);
 		if (t instanceof Scene.Build b) {
-			header("cube", col, t.name, n -> t.name = n);
+			header("cube", col, t.name, t.id, n -> t.name = n);
 			body("build", () -> build(b, i));
 		} else if (t instanceof Scene.Type3D b) {
-			header("title", col, t.name, n -> t.name = n);
+			header("title", col, t.name, t.id, n -> t.name = n);
 			switch (tabs("type3d", "Text", "Style", "In / Out")) {
 				case 0 -> body("3d " + t.id, () -> {
 					write(t.id, b.text, b.props, t.name);
@@ -601,7 +634,7 @@ final class GuiInspector {
 				});
 			}
 		} else if (t instanceof Scene.Actor a) {
-			header("person", col, t.name, n -> t.name = n);
+			header("person", col, t.name, t.id, n -> t.name = n);
 			body("actor", () -> {
 				if (r.button("person", "Pose and animate", true, true)) {
 					gui.go(StudioGui.ANIMATE);
@@ -610,7 +643,7 @@ final class GuiInspector {
 				actor(a, i);
 			});
 		} else {
-			header("light", col, t.name, n -> t.name = n);
+			header("light", col, t.name, t.id, n -> t.name = n);
 			body("light", () -> {
 				r.all(StudioGui.thing(t, i), t.params(), "Place", "Light");
 				when(t);
@@ -624,8 +657,63 @@ final class GuiInspector {
 		if (a.extra() && a.type.equals("minecraft:player")) {
 			r.name("Skin of", a.skin == null ? "" : a.skin, v -> a.skin = v.isBlank() ? null : v.strip());
 		}
+		if (a.extra()) {
+			extra(a);
+		}
 		r.all(StudioGui.thing(a, i), a.params(), "Place", "Pose");
 		when(a);
+	}
+
+	private static int crowd = 6;
+
+	private void extra(Scene.Actor a) {
+		if (r.group("Holds and wears", false, !a.gear.isEmpty(), a.gear::clear)) {
+			for (var s : Scene.SLOTS.entrySet()) {
+				String now = a.gear.get(s.getKey());
+				r.pick(s.getValue(), now == null ? "Nothing" : GuiLibrary.pretty(now), () -> ui.open(new Picker("Search an item", StudioScene.items(), ui, ui.mx - 150, ui.my + 8) {
+					@Override
+					void first(String typed, List<String> to) {
+						if (typed.isEmpty()) {
+							to.add("");
+						}
+					}
+
+					@Override
+					String label(String id) {
+						return id.isEmpty() ? "Nothing" : super.label(id);
+					}
+
+					@Override
+					void chosen(String id) {
+						if (id.isEmpty()) {
+							a.gear.remove(s.getKey());
+						} else {
+							a.gear.put(s.getKey(), id);
+						}
+						ui.changed = true;
+					}
+				}));
+			}
+		}
+		if (!a.type.equals("minecraft:player")) {
+			r.toggle("Baby", a.baby, v -> a.baby = v);
+		}
+		if (r.group("Crowd", false, false, null)) {
+			r.number("How many more", crowd, 1, 60, 1, "", v -> crowd = (int) Math.round(v));
+			if (r.button("copy", "Add them around", false, true)) {
+				// rings around the first, everybody turned a little differently
+				Scene scene = gui.scene(true);
+				java.util.Random random = new java.util.Random();
+				for (int k = 1; k <= crowd; k++) {
+					double angle = k * 2.399963;
+					double far = 1.5 * Math.sqrt(k);
+					Scene.Thing n = scene.copy(a, Math.cos(angle) * far, Math.sin(angle) * far);
+					n.name = a.name + " " + (k + 1);
+					n.props.base.merge("yaw", (double) (random.nextInt(50) - 25), Double::sum);
+				}
+				ui.changed = true;
+			}
+		}
 	}
 
 	private void when(Scene.Thing t) {
@@ -826,7 +914,7 @@ final class GuiInspector {
 			body("animate none", () -> r.note("Click a player or mob in the preview or in the list. Then pull its limbs at the round points, or use a pose from the left."));
 			return;
 		}
-		header("person", GuiLibrary.color(a), a.name, n -> a.name = n);
+		header("person", GuiLibrary.color(a), a.name, a.id, n -> a.name = n);
 		switch (tabs("animate", "Pose", "Body")) {
 			case 0 -> body("pose", () -> pose(a, i));
 			default -> body("actor", () -> actor(a, i));

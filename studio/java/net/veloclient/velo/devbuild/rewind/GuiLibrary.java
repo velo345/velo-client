@@ -874,58 +874,50 @@ final class GuiLibrary {
 	}
 
 	/** Every mob there is, with a search. */
-	private final class TypePicker extends Ui.Popup {
-		private String find = "";
-		private final Collection<String> all = StudioScene.types();
+	private final class TypePicker extends Picker {
+		private static final List<String> GROUPS = List.of("All", "Monsters", "Animals", "Others");
+		private static int group;
 
 		TypePicker(double mx, double my) {
-			w = 190;
-			h = 260;
-			x = mx;
-			y = Math.min(my, c.h - h - 6);
+			super("Player name or mob", StudioScene.types(), GuiLibrary.this.ui, mx, my);
+			w = 210;
+			top = 24;
 		}
 
 		@Override
-		void draw(Ui u) {
-			if (fresh) {
-				u.type("actor find", "");
+		void above(Ui u) {
+			int g = u.segments("actor groups", GROUPS, group, x + 7, y + 31, w - 14, 18);
+			if (g >= 0) {
+				group = g;
 			}
-			String s = u.field("actor find", find, "Player name or mob", x + 7, y + 7, w - 14, 20, true);
-			if (s != null) {
-				find = s;
+		}
+
+		@Override
+		boolean shows(String t) {
+			return group == 0 || GROUPS.get(group).equals(StudioScene.group(t));
+		}
+
+		@Override
+		void first(String typed, List<String> l) {
+			if (typed.matches("[A-Za-z0-9_]{2,16}") && group == 0) {
+				l.add("player:" + typed);
 			}
-			List<String> l = new ArrayList<>();
-			String q = find.strip().toLowerCase(Locale.ROOT).replace(' ', '_');
-			if (find.strip().matches("[A-Za-z0-9_]{2,16}")) {
-				l.add("player:" + find.strip());
-			}
-			for (String t : all) {
-				if (t.contains(q)) {
-					l.add(t);
-				}
-			}
-			double off = u.scroll("actor list", x, y + 32, w, h - 38, l.size() * 19 + 4);
-			c.clip(x, y + 32, w, h - 38);
-			for (int i = 0; i < l.size(); i++) {
-				double ry = y + 32 + i * 19 - off;
-				if (!c.visible(x, ry, w, 19)) {
-					continue;
-				}
-				String t = l.get(i);
-				boolean player = t.startsWith("player:");
-				if (u.over(x + 4, ry, w - 8, 19)) {
-					c.round(x + 4, ry, w - 8, 19, 4, Ui.HOVER);
-				}
-				String name = player ? "Player \"" + t.substring(7) + "\"" : pretty(t);
-				c.icon(player ? "person" : "mob", x + 15, ry + 9.5, 10, Ui.SOFT);
-				c.text(name, x + 26, ry + 9.5, 9, Ui.TEXT);
-				if (u.click("actor " + t, x + 4, ry, w - 8, 19)) {
-					actor(player ? "minecraft:player" : t, player ? t.substring(7) : null);
-					u.close(this);
-				}
-			}
-			c.unclip();
-			u.bars();
+		}
+
+		@Override
+		String label(String t) {
+			return t.startsWith("player:") ? "Player \"" + t.substring(7) + "\"" : pretty(t);
+		}
+
+		@Override
+		String icon(String t) {
+			return t.startsWith("player:") || t.equals("minecraft:player") ? "person" : "mob";
+		}
+
+		@Override
+		void chosen(String t) {
+			boolean player = t.startsWith("player:");
+			actor(player ? "minecraft:player" : t, player ? t.substring(7) : null);
 		}
 	}
 

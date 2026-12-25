@@ -38,6 +38,9 @@ public final class Scene {
 		/** Extra actors: the entity's id, e.g. minecraft:villager; for players a skin's owner in {@link #skin}. */
 		public String type;
 		public String skin;
+		/** Extra actors: what they hold and wear, slot (see {@link #SLOTS}) to item id. */
+		public Map<String, String> gear = new LinkedHashMap<>();
+		public boolean baby;
 		/** Part and axis ("head.rx") in degrees, pixels or factors: see {@link Poses}. */
 		public Anim pose = new Anim();
 
@@ -78,6 +81,44 @@ public final class Scene {
 		@Override
 		public List<Param> params() {
 			return LIGHT;
+		}
+	}
+
+	/** Where gear goes, and what it is called. */
+	public static final Map<String, String> SLOTS = new LinkedHashMap<>();
+
+	static {
+		SLOTS.put("mainhand", "Hand");
+		SLOTS.put("offhand", "Other hand");
+		SLOTS.put("head", "Head");
+		SLOTS.put("chest", "Body");
+		SLOTS.put("legs", "Legs");
+		SLOTS.put("feet", "Feet");
+	}
+
+	/** A copy of {@code t} beside it, already in the scene. */
+	public Thing copy(Thing t, double dx, double dz) {
+		Thing n = StudioProject.GSON.fromJson(StudioProject.GSON.toJson(t), t.getClass());
+		n.id = StudioProject.newId();
+		shift(n.props, "x", dx);
+		shift(n.props, "z", dz);
+		switch (n) {
+			case Actor a -> {
+				a.uuid = java.util.UUID.randomUUID().toString();
+				actors.put(a.uuid, a);
+			}
+			case Build b -> builds.add(b);
+			case Type3D d -> texts.add(d);
+			case Light l -> lights.add(l);
+			default -> throw new IllegalArgumentException();
+		}
+		return n;
+	}
+
+	private static void shift(Anim a, String id, double by) {
+		a.base.merge(id, by, Double::sum);
+		if (a.keys.get(id) != null) {
+			a.keys.get(id).forEach(k -> k.v += by);
 		}
 	}
 
