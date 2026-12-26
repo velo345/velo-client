@@ -14,6 +14,20 @@ public final class GpuMeshesModule extends AbstractModule {
 	/** Read by GpuHeldMeshes every item; true until the profile says otherwise. */
 	public static volatile boolean active = true;
 
+	/** A new frame starts: draws the last one recorded but never drew must not pile up. */
+	public static void newFrame() {
+		//? if >=1.21.10 && <26.3 {
+		GpuHeldMeshes.dropLeftovers();
+		GpuModelMeshes.dropLeftovers();
+		//?}
+		//? if >=1.21.10 && <26.2 {
+		GpuBlockDisplays.dropLeftovers();
+		//?}
+		//? if (>=1.21.11 && <26.1) || (>=26.2 && <26.3) {
+		GpuTextMeshes.dropLeftovers();
+		//?}
+	}
+
 	public GpuMeshesModule() {
 		super("gpu-item-meshes", "GPU Item Meshes",
 				"Keeps big item models (custom 3D items from server packs - in hands, on the ground, on display) on the graphics card "

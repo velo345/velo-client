@@ -2992,7 +2992,10 @@ public final class GpuBlockDisplays {
 		if (count == 0) {
 			return;
 		}
-		if (!failed && !offscreen()) {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
+		if (!failed) {
 			try {
 				upload();
 				long started = PROFILE ? System.nanoTime() : 0L;
@@ -3022,6 +3025,13 @@ public final class GpuBlockDisplays {
 			}
 		}
 		reset();
+	}
+
+	// GameRenderer.render HEAD: draws no dispatch of the last frame took go (their pose is an old frame's)
+	public static void dropLeftovers() {
+		if (count > 0) {
+			reset();
+		}
 	}
 
 	private static void reset() {
@@ -3224,7 +3234,7 @@ public final class GpuBlockDisplays {
 		return packShaders;
 	}
 
-	private static boolean offscreen() {
+	static boolean offscreen() {
 		return com.mojang.blaze3d.systems.RenderSystem.outputColorTextureOverride != null
 				|| com.mojang.blaze3d.systems.RenderSystem.outputDepthTextureOverride != null;
 	}
@@ -3738,7 +3748,10 @@ public final class GpuBlockDisplays {
 		if (count == 0) {
 			return;
 		}
-		if (!failed && !offscreen()) {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
+		if (!failed) {
 			try {
 				upload();
 				long started = PROFILE ? System.nanoTime() : 0L;
@@ -3768,6 +3781,13 @@ public final class GpuBlockDisplays {
 			}
 		}
 		reset();
+	}
+
+	// GameRenderer.render HEAD: draws no dispatch of the last frame took go (their pose is an old frame's)
+	public static void dropLeftovers() {
+		if (count > 0) {
+			reset();
+		}
 	}
 
 	private static void reset() {

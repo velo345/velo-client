@@ -15,6 +15,7 @@ public abstract class TurboPoseFrameMixin {
 	@Inject(method = "render", at = @At("HEAD"), require = 0)
 	private void velo$nextPoses(CallbackInfo ci) {
 		net.veloclient.velo.client.util.PosePool.nextFrame();
+		net.veloclient.velo.client.modules.performance.GpuMeshesModule.newFrame();
 	}
 }
 *///?} else if >=1.21.10 {
@@ -24,6 +25,7 @@ public abstract class TurboPoseFrameMixin {
 	@Inject(method = "render", at = @At("HEAD"), require = 0)
 	private void velo$nextPoses(CallbackInfo ci) {
 		net.veloclient.velo.client.util.PosePool.nextFrame();
+		net.veloclient.velo.client.modules.performance.GpuMeshesModule.newFrame();
 	}
 }
 //?} else {

@@ -201,6 +201,9 @@ public final class GpuTextMeshes {
 	// TextFeatureRenderer.buildGroup, before vanilla: returns what vanilla still has to write (all of it when off).
 	public static java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> take(net.minecraft.client.gui.Font font,
 			java.util.List<net.minecraft.client.renderer.feature.TextFeatureRenderer.Submit> submits) {
+		if (offscreen()) {
+			return submits; // no group of this frame: the numbers belong to the outer render
+		}
 		newFrame();
 		int group = groupCounter++;
 		if (submits.isEmpty() || !usable()) {
@@ -293,9 +296,12 @@ public final class GpuTextMeshes {
 	// NameTagFeatureRenderer.buildGroup, before vanilla: name tags with a mesh are remembered; vanilla still walks every
 	// submit (other mods hook that loop - Essential's icon) but gets nothing to write for those (nameTagTaken).
 	public static void takeNameTags(net.minecraft.client.gui.Font font, java.util.List<net.minecraft.client.renderer.feature.NameTagFeatureRenderer.Submit> submits) {
+		TAKEN_TAGS.clear();
+		if (offscreen()) {
+			return;
+		}
 		newFrame();
 		int group = tagGroupCounter++;
-		TAKEN_TAGS.clear();
 		if (!TAGS_ON || submits.isEmpty() || !usable()) {
 			return;
 		}
@@ -383,6 +389,9 @@ public final class GpuTextMeshes {
 	};
 
 	public static void flushNameTags(int group) {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
 		if (group >= TAG_PENDING.size()) {
 			return;
 		}
@@ -392,7 +401,7 @@ public final class GpuTextMeshes {
 		}
 		TAG_PENDING.set(group, null);
 		try {
-			if (!failed && !offscreen()) {
+			if (!failed) {
 				draw(draws);
 			}
 		} catch (Throwable t) {
@@ -402,6 +411,9 @@ public final class GpuTextMeshes {
 	}
 
 	public static void flushAllNameTags() {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
 		for (int i = 0; i < TAG_PENDING.size(); i++) {
 			flushNameTags(i);
 		}
@@ -718,8 +730,11 @@ public final class GpuTextMeshes {
 	}
 
 	private static void flushFrozen() {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
 		try {
-			if (!failed && !offscreen()) {
+			if (!failed) {
 				draw(FROZEN);
 			}
 		} catch (Throwable t) {
@@ -732,6 +747,9 @@ public final class GpuTextMeshes {
 	// ---------------------------------------------------------------- drawing (render thread, vanilla's text group just executed)
 
 	public static void flush(int group) {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
 		if (group >= PENDING.size()) {
 			return;
 		}
@@ -741,7 +759,7 @@ public final class GpuTextMeshes {
 		}
 		PENDING.set(group, null);
 		try {
-			if (!failed && !offscreen()) {
+			if (!failed) {
 				draw(draws);
 			}
 		} catch (Throwable t) {
@@ -752,6 +770,9 @@ public final class GpuTextMeshes {
 
 	// End of the feature pass: whatever a group didn't draw (it never executed) still gets drawn - never lost.
 	public static void flushAll() {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
 		if (!FROZEN.isEmpty()) {
 			flushFrozen();
 		}
@@ -853,6 +874,36 @@ public final class GpuTextMeshes {
 				pass.close();
 			}
 		}
+	}
+
+	// LevelExtractor.extractVisibleEntities HEAD: frozen displays the last frame never drew go
+	public static void newFrozenFrame() {
+		if (!FROZEN.isEmpty()) {
+			recycle(FROZEN);
+			FROZEN.clear();
+		}
+	}
+
+	// GameRenderer.render HEAD: draws no dispatch of the last frame took go (not the frozen ones, this frame's are already in)
+	public static void dropLeftovers() {
+		if (groupCounter == 0 && tagGroupCounter == 0) {
+			return;
+		}
+		for (var draws : PENDING) {
+			if (draws != null) {
+				recycle(draws);
+			}
+		}
+		PENDING.clear();
+		groupCounter = 0;
+		for (var draws : TAG_PENDING) {
+			if (draws != null) {
+				recycle(draws);
+			}
+		}
+		TAG_PENDING.clear();
+		TAKEN_TAGS.clear();
+		tagGroupCounter = 0;
 	}
 
 	private static void recycle(java.util.ArrayList<Draw> draws) {
@@ -2294,6 +2345,9 @@ public final class GpuTextMeshes {
 	// RenderDispatcher.render TAIL: the taken blocks of this dispatch, after vanilla's pending layer (text displays'
 	// backgrounds are custom commands drawn before their text)
 	public static void flush(net.minecraft.client.render.VertexConsumerProvider.Immediate immediate, Object dispatcher) {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
 		inDispatch = false;
 		// the frozen displays of this frame go with the level's entity dispatch (not the hand's or the GUI's)
 		if (!FROZEN.isEmpty() && dispatcher == frozenDispatcher) {
@@ -2302,7 +2356,7 @@ public final class GpuTextMeshes {
 		}
 		if (!PENDING.isEmpty()) {
 			try {
-				if (!failed && !offscreen()) {
+				if (!failed) {
 					immediate.drawCurrentLayer();
 					draw();
 				}
@@ -2399,6 +2453,13 @@ public final class GpuTextMeshes {
 			if (pass != null) {
 				pass.close();
 			}
+		}
+	}
+
+	// GameRenderer.render HEAD: draws no dispatch of the last frame took go (their pose is an old frame's)
+	public static void dropLeftovers() {
+		if (!PENDING.isEmpty()) {
+			recycle();
 		}
 	}
 

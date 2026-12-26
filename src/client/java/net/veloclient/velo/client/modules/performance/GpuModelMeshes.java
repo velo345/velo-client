@@ -717,7 +717,10 @@ public final class GpuModelMeshes {
 		if (count == 0) {
 			return;
 		}
-		if (failed || offscreen()) {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
+		if (failed) {
 			reset();
 			return;
 		}
@@ -737,7 +740,10 @@ public final class GpuModelMeshes {
 
 	// End of the feature pass: anything a phase didn't draw, then the next frame starts empty.
 	public static void flushAll() {
-		if (count > 0 && !failed && !offscreen()) {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
+		if (count > 0 && !failed) {
 			try {
 				if (!prepared) {
 					prepareFrame();
@@ -766,6 +772,13 @@ public final class GpuModelMeshes {
 			}
 		}
 		reset();
+	}
+
+	// GameRenderer.render HEAD: draws no dispatch of the last frame took go (their pose is an old frame's)
+	public static void dropLeftovers() {
+		if (count > 0) {
+			reset();
+		}
 	}
 
 	private static void reset() {
@@ -4557,7 +4570,10 @@ public final class GpuModelMeshes {
 
 	// RenderDispatcher.render is done: draw what this dispatcher run recorded, then start empty.
 	public static void flushAll() {
-		if (count > 0 && !failed && !offscreen()) {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
+		if (count > 0 && !failed) {
 			try {
 				prepareFrame();
 				long started = PROFILE ? System.nanoTime() : 0L;
@@ -4588,6 +4604,13 @@ public final class GpuModelMeshes {
 			}
 		}
 		reset();
+	}
+
+	// GameRenderer.render HEAD: draws no dispatch of the last frame took go (their pose is an old frame's)
+	public static void dropLeftovers() {
+		if (count > 0) {
+			reset();
+		}
 	}
 
 	private static void reset() {
@@ -5779,7 +5802,10 @@ public final class GpuModelMeshes {
 
 	// A feature phase is done: draw what it recorded, then start empty.
 	public static void flushAll() {
-		if (count > 0 && !failed && !offscreen()) {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
+		if (count > 0 && !failed) {
 			try {
 				prepareFrame();
 				long started = PROFILE ? System.nanoTime() : 0L;
@@ -5810,6 +5836,13 @@ public final class GpuModelMeshes {
 			}
 		}
 		reset();
+	}
+
+	// GameRenderer.render HEAD: draws no dispatch of the last frame took go (their pose is an old frame's)
+	public static void dropLeftovers() {
+		if (count > 0) {
+			reset();
+		}
 	}
 
 	private static void reset() {

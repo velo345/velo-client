@@ -162,10 +162,10 @@ public final class StaticDisplays {
 		*///?}
 		//? if >=26.3 {
 		/*sectionFade = net.minecraft.util.Util.toMillis(net.minecraft.client.Minecraft.getInstance().options.chunkSectionFadeInTime().get());
-		GpuTextMeshes.newFrozenFrame();
 		*///?}
 		//? if >=26.2 {
-		/*		if (PROFILE) {
+		/*GpuTextMeshes.newFrozenFrame();
+		if (PROFILE) {
 			statFrames++;
 			if (now - lastLog > 10_000_000_000L) {
 				lastLog = now;
@@ -1889,7 +1889,7 @@ public final class StaticDisplays {
 
 	// RenderDispatcher.render TAIL, before GpuBlockDisplays draws: this frame's frozen block displays become its instances
 	public static void flushBlocks(Object dispatcher) {
-		if (BLOCKS.isEmpty() || dispatcher != frozenDispatcher) {
+		if (BLOCKS.isEmpty() || dispatcher != frozenDispatcher || GpuBlockDisplays.offscreen()) {
 			return;
 		}
 		try {

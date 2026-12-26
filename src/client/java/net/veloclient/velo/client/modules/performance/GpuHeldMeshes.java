@@ -468,7 +468,10 @@ public final class GpuHeldMeshes {
 		if (PENDING.isEmpty()) {
 			return;
 		}
-		if (failed || offscreen()) {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
+		if (failed) {
 			recycleAll();
 			return;
 		}
@@ -488,6 +491,9 @@ public final class GpuHeldMeshes {
 
 	// End of the feature pass: whatever an item group didn't draw yet (it never ran) still gets drawn - never lost.
 	public static void flushAll() {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
 		recycleOutlines(); // the outline phase is over: nothing left to draw them into
 		if (PENDING.isEmpty()) {
 			return;
@@ -552,7 +558,10 @@ public final class GpuHeldMeshes {
 		if (OUTLINES.isEmpty()) {
 			return;
 		}
-		if (failed || offscreen()) {
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
+		if (failed) {
 			recycleOutlines();
 			return;
 		}
@@ -675,6 +684,16 @@ public final class GpuHeldMeshes {
 			outlineShaders = replaced;
 		}
 		return outlineShaders;
+	}
+
+	// GameRenderer.render HEAD: draws no dispatch of the last frame took go (their pose is an old frame's)
+	public static void dropLeftovers() {
+		if (!OUTLINES.isEmpty()) {
+			recycleOutlines();
+		}
+		if (!PENDING.isEmpty()) {
+			recycleAll(false);
+		}
 	}
 
 	private static void recycleOutlines() {
@@ -1252,8 +1271,11 @@ public final class GpuHeldMeshes {
 		if (PENDING.isEmpty()) {
 			return;
 		}
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
 		try {
-			if (!failed && !offscreen()) {
+			if (!failed) {
 				draw();
 			}
 		} catch (Throwable t) {
@@ -1468,6 +1490,13 @@ public final class GpuHeldMeshes {
 				|| com.mojang.blaze3d.systems.RenderSystem.outputDepthTextureOverride != null;
 	}
 
+	// GameRenderer.render HEAD: draws no dispatch of the last frame took go (their pose is an old frame's)
+	public static void dropLeftovers() {
+		if (!PENDING.isEmpty()) {
+			recycle();
+		}
+	}
+
 	private static void recycle() {
 		for (Draw d : PENDING) {
 			d.mesh = null;
@@ -1679,8 +1708,11 @@ public final class GpuHeldMeshes {
 		if (PENDING.isEmpty()) {
 			return;
 		}
+		if (offscreen()) {
+			return; // a nested render into another target (a mod's text cache): the waiting draws are the outer render's
+		}
 		try {
-			if (!failed && !offscreen()) {
+			if (!failed) {
 				draw();
 			}
 		} catch (Throwable t) {
@@ -1822,6 +1854,13 @@ public final class GpuHeldMeshes {
 	private static boolean offscreen() {
 		return com.mojang.blaze3d.systems.RenderSystem.outputColorTextureOverride != null
 				|| com.mojang.blaze3d.systems.RenderSystem.outputDepthTextureOverride != null;
+	}
+
+	// GameRenderer.render HEAD: draws no dispatch of the last frame took go (their pose is an old frame's)
+	public static void dropLeftovers() {
+		if (!PENDING.isEmpty()) {
+			recycle();
+		}
 	}
 
 	private static void recycle() {
