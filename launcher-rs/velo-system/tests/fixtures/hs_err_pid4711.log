@@ -1,0 +1,64 @@
+#
+# A fatal error has been detected by the Java Runtime Environment:
+#
+#  EXCEPTION_ACCESS_VIOLATION (0xc0000005) at pc=0x00007ffb1c1a2b3c, pid=4711, tid=9001
+#
+# JRE version: OpenJDK Runtime Environment (25.0.1+8) (build 25.0.1+8-LTS)
+# Java VM: OpenJDK 64-Bit Server VM (25.0.1+8-LTS, mixed mode, sharing, compressed oops, z gc, windows-amd64)
+# Problematic frame:
+# C  [atio6axx.dll+0x1a2b3c]
+#
+
+---------------  S U M M A R Y ------------
+
+Command Line: -Xmx4096m -Dvelo.account=0f0f -XX:+UseZGC net.fabricmc.loader.impl.launch.knot.KnotClient --username john --accessToken s3cret-token --gameDir C:\Users\john\AppData\Roaming\x
+
+Host: AMD Ryzen 5 5600X 6-Core Processor, 12 cores, 15G,  Windows 11 , 64 bit Build 26100 (10.0.26100.7309)
+Time: Fri Dec 26 10:00:00 2025 elapsed time: 899.120000 seconds (0d 0h 14m 59s)
+
+---------------  T H R E A D  ---------------
+
+Current thread (0x000001f0aa):  JavaThread "Render thread" [_thread_in_native, id=9001, stack(0x0000,0x0001) (1024K)]
+
+Stack: [0x0000,0x0001],  sp=0x0000,  free space=1000k
+Native frames: (J=compiled Java code, j=interpreted, Vv=VM code, C=native code)
+C  [atio6axx.dll+0x1a2b3c]
+
+Java frames: (J=compiled Java code, j=interpreted, Vv=VM code)
+J 1234  org.lwjgl.opengl.GL11C.nglDrawElements(IIIJ)V org.lwjgl.opengl@3.3.6 (0 bytes) @ 0x01
+j  net.minecraft.client.main.Main.main([Ljava/lang/String;)V+1
+
+siginfo: EXCEPTION_ACCESS_VIOLATION (0xc0000005), reading address 0x0000000000000018
+
+Registers:
+RAX=0x0000000000000000, RBX=0x0000000000000001
+
+---------------  P R O C E S S  ---------------
+
+Threads class SMR info:
+_java_thread_list=0x0000, length=30
+
+VM state: not at safepoint (normal execution)
+
+Dynamic libraries:
+0x00007ff6 - 0x00007ff7 	C:\Users\john\AppData\Roaming\x\bin\javaw.exe
+
+VM Arguments:
+jvm_args: -Xmx4096m -Dvelo.account=0f0f -Dvelo.aiToken=s3cret-token -XX:+UseZGC
+java_command: net.fabricmc.loader.impl.launch.knot.KnotClient --username john --accessToken s3cret-token
+java_class_path (initial): C:\Users\john\AppData\Roaming\x\a.jar
+
+Environment Variables:
+PATH=C:\Users\john\bin
+USERPROFILE=C:\Users\john
+SMTP_USER=anna@example.com
+SMTP_PASS=hunter2
+
+---------------  S Y S T E M  ---------------
+
+OS:
+ Windows 11 , 64 bit Build 26100 (10.0.26100.7309)
+CPU: total 12 (initial active 12) (12 cores per cpu, 2 threads per core)
+Memory: 4k page, system-wide physical 16310M (5021M free)
+
+END.

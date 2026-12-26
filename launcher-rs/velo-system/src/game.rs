@@ -211,6 +211,7 @@ impl Games {
         let result = match self.instant_play.adopt(instance, account, quick_play, ai_pending(id)) {
             Some(adopted) => {
                 listener.phase("Starting Minecraft...");
+                crate::session::shown(&self.env, id, &adopted.run_id);
                 Ok(adopted)
             }
             None => start(&self.env, self.server.as_ref(), instance, account, listener, quick_play, false),
@@ -299,6 +300,7 @@ fn start(
     }
     launch::go_on(listener)?;
     let process = GameProcess::adopt(launch::start(&command)?);
+    crate::session::started(env, &id, &command, instance.extra_jvm_args.as_deref().unwrap_or(""), process.pid(), parked);
     // Windows: the game counts as the foreground job from its first millisecond
     let boosted = if parked {
         windows::apply(process.pid(), windows::Mode::Parked)

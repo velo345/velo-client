@@ -147,17 +147,16 @@ pub fn offer(env: &Env) -> Option<Report> {
         let eol = if cfg!(windows) { "\r\n" } else { "\n" };
         std::fs::OpenOptions::new().create(true).append(true).open(seen_file(env))?.write_all(format!("{}{eol}", file.display()).as_bytes())?;
         let text = String::from_utf8_lossy(&std::fs::read(&file)?).into_owned();
-        let cut = text.char_indices().nth(MAX_CHARS).map_or(text.len(), |(i, _)| i);
         let mut context = json!({
             "area": "launcher-native-crash",
-            "hs_err": redact_secrets(&text[..cut]),
+            "hs_err": redact_secrets(&crate::session::hs_err_excerpt(&text, MAX_CHARS)),
             "file": file.file_name().map(|n| n.to_string_lossy().into_owned()),
         });
         // what the launcher was doing before it died
         if let Ok(previous) = std::fs::read(logs(env).join("launcher.log.1")) {
             let previous = String::from_utf8_lossy(&previous).into_owned();
-            let lines: Vec<&str> = previous.lines().collect();
-            context["previousLog"] = redact_secrets(&lines[lines.len().saturating_sub(300)..].join("\n")).into();
+            // the server drops a context of more than 200,000 characters as a whole
+            context["previousLog"] = redact_secrets(&crate::session::log_tail(&previous, 300, 80_000)).into();
         }
         Ok(Report { title: "The launcher crashed last time".into(), context })
     })();

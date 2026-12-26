@@ -155,7 +155,7 @@ impl TesterApi {
 
     /// A report from the Tester window; returns its id for `attach`.
     pub fn report(&self, report: &Value) -> Result<String, TesterError> {
-        let body = Body::Bytes(compact(report).into_bytes());
+        let body = Body::Bytes(compact(&velo_system::scrub::scrub_json(report)).into_bytes());
         let answer = self.send(self.posting("/v1/tester/report", 60, body, Some("application/json"))?)?;
         json::str_of(&answer, "id").ok_or_else(unreachable)
     }

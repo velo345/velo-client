@@ -26,7 +26,7 @@ fn child() {
     if std::env::var_os("VELO_ABORT").is_some() {
         std::process::abort();
     }
-    let caught = std::panic::catch_unwind(|| panic!("on purpose"));
+    let caught = std::thread::Builder::new().name("worker-7".into()).spawn(|| panic!("on purpose")).unwrap().join();
     velo_system::log::info(format!("after the panic: {}", caught.is_err()));
     std::process::exit(42);
 }
@@ -47,7 +47,7 @@ fn a_closed_terminal_does_not_end_the_launcher() {
     let (status, logs) = run("log", false);
     let log = std::fs::read_to_string(logs.join("launcher.log")).unwrap();
     assert_eq!(status.code(), Some(42), "{status}\n{log}");
-    for line in ["still here", "a problem", "core line", "on purpose", "after the panic: true"] {
+    for line in ["still here", "a problem", "core line", "Uncaught exception on thread worker-7:", "closed_output.rs:", "on purpose", "   0: ", "after the panic: true"] {
         assert!(log.contains(line), "{line} missing in\n{log}");
     }
 }

@@ -7,23 +7,9 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::Mutex;
 
-static SENT: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+pub use crate::scrub::redact_secrets;
 
-/// `ui/BugReportDialog.redactSecrets`: never send a Minecraft access token.
-pub fn redact_secrets(text: &str) -> String {
-    static SECRETS: std::sync::OnceLock<Option<regex::Regex>> = std::sync::OnceLock::new();
-    // Java's \s is ASCII only
-    let pattern = r"(--accessToken[ \t\n\x0B\x0C\r]+)[^ \t\n\x0B\x0C\r]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}";
-    let Some(secrets) = SECRETS.get_or_init(|| regex::Regex::new(pattern).ok()) else {
-        return "<redacted>".into();
-    };
-    secrets
-        .replace_all(text, |c: &regex::Captures| match c.get(1) {
-            Some(flag) => format!("{}<redacted>", flag.as_str()),
-            None => "<redacted>".to_string(),
-        })
-        .into_owned()
-}
+static SENT: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 /// The last `lines` lines of update.log.
 pub fn tail(updater: &Updater, lines: usize) -> String {

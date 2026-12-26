@@ -189,9 +189,9 @@ impl NewsApi {
         self.post("/v1/reports/read", object([("id", id.into())])).map(|_| ())
     }
 
-    /// Returns the report's id.
+    /// Returns the report's id. Every report goes through here, so this is where all of it is scrubbed.
     pub fn send_report(&self, report: &Value) -> Result<String, NewsError> {
-        let request = self.request("/v1/reports")?.timeout_secs(60).json(report);
+        let request = self.request("/v1/reports")?.timeout_secs(60).json(&velo_system::scrub::scrub_json(report));
         json::str_of(&self.send(request)?, "id").ok_or_else(NewsError::unreachable)
     }
 
