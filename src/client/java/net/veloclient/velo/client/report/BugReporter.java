@@ -64,7 +64,7 @@ public final class BugReporter {
 		return map;
 	}
 
-	private static String version(String modId) {
+	static String version(String modId) {
 		return FabricLoader.getInstance().getModContainer(modId).map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("not installed");
 	}
 
@@ -254,7 +254,7 @@ public final class BugReporter {
 				if (details != null) {
 					String log = report.has("log") ? report.get("log").getAsString() + "\n\n" : "";
 					String freeze = includeLogs ? FreezeWatchdog.lastDump() : null;
-					report.addProperty("log", log + details + (freeze == null ? "" : "\n-- Last freeze --\n" + ReportScrubber.clean(freeze)));
+					report.addProperty("log", log + details + SessionEventsFile.previous() + (freeze == null ? "" : "\n-- Last freeze --\n" + ReportScrubber.clean(freeze)));
 					sys.addProperty("Diagnostics", "attached (end of the log)");
 				}
 				if (spikes != null) {

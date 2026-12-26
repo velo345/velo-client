@@ -14,6 +14,7 @@ public final class IrisPack {
 
 	private static final boolean IRIS = FabricLoader.getInstance().isModLoaded("iris");
 	private static final MethodHandle IN_USE = find();
+	private static final MethodHandle NAME = findName();
 
 	private IrisPack() {
 	}
@@ -30,6 +31,31 @@ public final class IrisPack {
 			return (boolean) IN_USE.invokeExact();
 		} catch (Throwable t) {
 			return true;
+		}
+	}
+
+	/** The pack chosen in Iris, null for none or an Iris that doesn't say. */
+	public static String name() {
+		if (NAME == null) {
+			return null;
+		}
+		try {
+			String name = (String) NAME.invokeExact();
+			return "(off)".equals(name) ? null : name;
+		} catch (Throwable t) {
+			return null;
+		}
+	}
+
+	private static MethodHandle findName() {
+		if (!IRIS) {
+			return null;
+		}
+		try {
+			return MethodHandles.publicLookup().findStatic(Class.forName("net.irisshaders.iris.Iris"), "getCurrentPackName",
+					MethodType.methodType(String.class));
+		} catch (Throwable t) {
+			return null;
 		}
 	}
 

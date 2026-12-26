@@ -90,7 +90,8 @@ final class StudioTest {
 	private static Object run(String[] a) throws Exception {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		return switch (a[0]) {
-			case "report" -> net.veloclient.velo.client.report.ReportDetails.collect(); // what a bug report gets attached now
+			case "report" -> net.veloclient.velo.client.report.ReportDetails.collect()
+					+ net.veloclient.velo.client.report.SessionEventsFile.previous(); // what a bug report gets attached now
 			case "wait" -> wait = Integer.parseInt(a[1]);
 			case "done" -> "time " + Studio.time + " " + Studio.message + " | " + StudioPass.problem + " | " + StudioExport.state + " " + StudioExport.message
 					+ " " + StudioExport.framesDone() + "/" + StudioExport.framesTotal() + " " + StudioExport.output;

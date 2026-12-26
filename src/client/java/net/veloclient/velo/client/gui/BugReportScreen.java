@@ -186,7 +186,7 @@ public final class BugReportScreen extends VeloWindow {
 	private void renderDetails(DrawContext context) {
 		List<String> lines = new ArrayList<>();
 		system.forEach((k, v) -> lines.add(k + ": " + v));
-		lines.add("This session: screens, worlds and settings changed, graphics state, held item, movement");
+		lines.add("This session and the one before: screens, worlds and settings changed, graphics state, held item, movement");
 		lines.add("Mods: " + BugReporter.mods().size() + ", Velo modules on: " + BugReporter.enabledModules().size());
 		if (includeLogs) {
 			lines.add("The end of your game log" + (crashFile != null ? " + the crash report" : ""));

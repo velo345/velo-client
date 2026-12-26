@@ -242,6 +242,9 @@ pub fn show(ui: &mut Ui, instance: Instance, exit_code: i32, started_at: i64, ru
     if let Some(log) = &log {
         sent.push_str(&format!("Game log: last {} lines\n", log.lines().count()));
     }
+    if let Some(events) = run.as_ref().and_then(|r| session::events(&paths::game_dir(&env, data::id_of(&instance)), r)) {
+        sent.push_str(&format!("Session events (screens, worlds, settings changed): {} lines\n", events.lines().count()));
+    }
     let sent_area = ui.text_area(&sent);
     ui.set_editable(sent_area, false);
     ui.set_pref_row_count(sent_area, 7);

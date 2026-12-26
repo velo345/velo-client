@@ -31,6 +31,10 @@ import java.util.concurrent.Callable;
  */
 public final class ReportDetails {
 
+	private static final String[] RENDER_MODS = {"sodium", "sodium-extra", "iris", "vulkanmod", "nvidium", "immediatelyfast", "gnetum", "badoptimizations",
+			"entityculling", "moreculling", "cull-fewer-leaves", "betterblockentities", "enhancedblockentities", "particle_core", "modernfix", "rescale",
+			"ixeris", "distanthorizons", "entity_texture_features", "entity_model_features"};
+
 	private ReportDetails() {
 	}
 
@@ -161,9 +165,10 @@ public final class ReportDetails {
 			b.append(" (").append(api.reason()).append(')');
 		}
 		b.append(", shader pack ").append(shaderPack());
+		b.append("\ndriver: ").append(net.veloclient.velo.client.util.GpuInfo.full());
 		StringBuilder mods = new StringBuilder();
 		// only what is there: the server tags a report by the mod names in it
-		for (String id : new String[] {"sodium", "iris", "immediatelyfast", "gnetum", "badoptimizations", "entityculling", "vulkanmod"}) {
+		for (String id : RENDER_MODS) {
 			FabricLoader.getInstance().getModContainer(id).ifPresent(mod ->
 					mods.append(mods.isEmpty() ? "" : ", ").append(id).append(' ').append(mod.getMetadata().getVersion().getFriendlyString()));
 		}
@@ -179,13 +184,10 @@ public final class ReportDetails {
 			return "Velo Shaders";
 		}
 		if (IrisPack.inUse()) {
-			try {
-				return "on: " + ReportScrubber.line(String.valueOf(Class.forName("net.irisshaders.iris.Iris").getMethod("getCurrentPackName").invoke(null)), 80);
-			} catch (Throwable t) {
-				return "on";
-			}
+			return IrisPack.name() == null ? "on" : "on: " + SessionEvents.packName(IrisPack.name());
 		}
-		return ShaderPackTerrain.entities != null ? "on (Velo's Vulkan pack support)" : "none";
+		return ShaderPackTerrain.entities != null ? "on (Velo's Vulkan pack support)"
+				: IrisPack.name() != null ? SessionEvents.packName(IrisPack.name()) + " (chosen, not drawing)" : "none";
 	}
 
 	private static String gpuPaths() {
