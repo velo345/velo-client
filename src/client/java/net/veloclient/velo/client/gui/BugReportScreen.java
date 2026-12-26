@@ -31,6 +31,7 @@ public final class BugReportScreen extends VeloWindow {
 	private final Path crashFile;
 	private final String crashCause;
 	private final Map<String, String> system;
+	private final String details;
 	private final List<VeloUi.Hit> hits = new ArrayList<>();
 	private TextFieldWidget titleBox;
 	private ClickableWidget messageBox;
@@ -57,6 +58,7 @@ public final class BugReportScreen extends VeloWindow {
 		this.crashFile = crashFile;
 		this.crashCause = crashFile == null ? null : CrashCheck.cause(crashFile);
 		this.system = BugReporter.system();
+		this.details = net.veloclient.velo.client.report.ReportDetails.collect();
 		returnTo(parent);
 	}
 
@@ -184,6 +186,7 @@ public final class BugReportScreen extends VeloWindow {
 	private void renderDetails(DrawContext context) {
 		List<String> lines = new ArrayList<>();
 		system.forEach((k, v) -> lines.add(k + ": " + v));
+		lines.add("This session: screens, worlds and settings changed, graphics state, held item, movement");
 		lines.add("Mods: " + BugReporter.mods().size() + ", Velo modules on: " + BugReporter.enabledModules().size());
 		if (includeLogs) {
 			lines.add("The end of your game log" + (crashFile != null ? " + the crash report" : ""));
@@ -239,7 +242,7 @@ public final class BugReportScreen extends VeloWindow {
 			title = "Lag spikes (" + spikes.spikes() + " in 60 s)";
 		}
 		BugReporter.send(crashFile != null ? "crash" : "bug", title.isEmpty() && crashCause != null ? crashCause : title, message, system,
-				includeLogs, crashFile, spikes == null ? null : spikes.summary(), id -> {
+				includeLogs, crashFile, spikes == null ? null : spikes.summary(), details, id -> {
 					sending = false;
 					sentId = id;
 					draftTitle = "";

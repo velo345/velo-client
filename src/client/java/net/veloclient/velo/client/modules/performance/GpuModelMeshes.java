@@ -1327,6 +1327,7 @@ public final class GpuModelMeshes {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("entities", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU entities failed - back to the normal path for this session", t);
 		}
 	}
@@ -2670,6 +2671,7 @@ public final class GpuModelMeshes {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("entities", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU entities failed - back to the normal path for this session", t);
 		}
 	}
@@ -3913,6 +3915,7 @@ public final class GpuModelMeshes {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("entities", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU entities failed - back to the normal path for this session", t);
 		}
 	}
@@ -5149,6 +5152,7 @@ public final class GpuModelMeshes {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("entities", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU entities failed - back to the normal path for this session", t);
 		}
 	}
@@ -6345,6 +6349,7 @@ public final class GpuModelMeshes {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("entities", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU entities failed - back to the normal path for this session", t);
 		}
 	}

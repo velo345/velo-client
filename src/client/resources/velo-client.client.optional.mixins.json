@@ -362,7 +362,8 @@
 		"MobTickCacheRendererMixin",
 		"MobTickCacheLivingMixin",
 		"MobTickCacheHandsMixin",
-		"MobTickCacheHandsAccessor"
+		"MobTickCacheHandsAccessor",
+		"OptionChangeMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

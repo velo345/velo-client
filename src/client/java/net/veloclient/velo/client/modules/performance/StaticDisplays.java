@@ -1449,6 +1449,7 @@ public final class StaticDisplays {
 	/*	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("static displays", t);
 			on = false;
 			labelsOn = false;
 			current = null;
@@ -2144,6 +2145,7 @@ public final class StaticDisplays {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("static displays", t);
 			labelsOn = false;
 			blocksOn = false;
 			current = null;

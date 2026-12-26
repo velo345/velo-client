@@ -602,6 +602,7 @@ public final class EntityReplay {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("entity replay", t);
 			on = false;
 			SLOTS.clear();
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] entity replay failed - back to the normal path for this session", t);

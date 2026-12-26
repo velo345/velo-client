@@ -305,6 +305,7 @@ public final class HudCanvas {
 
 	private static void fail(String where, Throwable t) {
 		broken = true;
+		net.veloclient.velo.client.report.SessionEvents.gpuFailed("HUD canvas", t);
 		valid = false;
 		dirty = false;
 		LOG.warn("HUD canvas failed in {} - the HUD uses the plain replay cache for the rest of this session", where, t);
@@ -594,6 +595,7 @@ public final class HudCanvas {
 
 	private static void fail(String where, Throwable t) {
 		broken = true;
+		net.veloclient.velo.client.report.SessionEvents.gpuFailed("HUD canvas", t);
 		valid = false;
 		dirty = false;
 		LOG.warn("HUD canvas failed in {} - the HUD uses the plain replay cache for the rest of this session", where, t);

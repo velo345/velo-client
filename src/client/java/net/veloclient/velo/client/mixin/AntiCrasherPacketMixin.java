@@ -12,6 +12,7 @@ import net.minecraft.network.PacketListener;
 import net.minecraft.network.protocol.Packet;
 *///?}
 import net.veloclient.velo.client.modules.qol.AntiCrasherModule;
+import net.veloclient.velo.client.report.SessionEvents;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -29,6 +30,8 @@ public abstract class AntiCrasherPacketMixin {
 		// ConcurrentModificationException and could drop the player's packets
 		if (listener instanceof ClientCommonPacketListener && AntiCrasherModule.block(packet)) {
 			ci.cancel();
+		} else if (packet instanceof net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket && listener instanceof ClientCommonPacketListener) {
+			SessionEvents.positionCorrected();
 		}
 	}
 }
@@ -43,6 +46,8 @@ public abstract class AntiCrasherPacketMixin {
 		// ConcurrentModificationException and could drop the player's packets
 		if (listener instanceof ClientCommonPacketListener && AntiCrasherModule.block(packet)) {
 			ci.cancel();
+		} else if (packet instanceof net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket && listener instanceof ClientCommonPacketListener) {
+			SessionEvents.positionCorrected();
 		}
 	}
 }

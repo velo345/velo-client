@@ -177,6 +177,7 @@ public final class VeloClientMod implements ClientModInitializer {
 		net.veloclient.velo.client.util.FontWarmup.register();
 		net.veloclient.velo.client.util.StuckButtons.register();
 		net.veloclient.velo.client.report.FreezeWatchdog.register();
+		net.veloclient.velo.client.report.SessionEvents.register();
 		net.veloclient.velo.client.util.MemoryStatsRecorder.start();
 		CapeFeatureRenderer.register();
 		net.veloclient.velo.client.cosmetics.render.WingsFeatureRenderer.register();

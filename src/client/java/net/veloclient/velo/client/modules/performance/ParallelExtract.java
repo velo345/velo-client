@@ -363,6 +363,7 @@ public final class ParallelExtract {
 			return;
 		}
 		broken = true;
+		net.veloclient.velo.client.report.SessionEvents.gpuFailed("multi-core entity prep", t);
 		net.veloclient.velo.VeloClient.LOGGER.warn("Multi-core entity prep turned itself off for this session: {}", what, t);
 	}
 

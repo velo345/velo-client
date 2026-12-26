@@ -543,6 +543,7 @@ public final class TerrainOcclusion {
 	private static void switchOff(Throwable t) {
 		if (!broken) {
 			broken = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("terrain occlusion", t);
 			VeloClient.LOGGER.warn("Velo Turbo: hidden section culling switched off", t);
 		}
 	}

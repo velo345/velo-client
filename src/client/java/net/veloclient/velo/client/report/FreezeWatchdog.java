@@ -18,6 +18,9 @@ public final class FreezeWatchdog {
 	/** Bumped every frame and tick - one increment, no clock read; the watchdog compares it once a second. */
 	private static volatile int beats;
 	private static Thread renderThread;
+	/** The last freeze of this session for a report, cut to the threads that matter (the render thread comes first). */
+	private static volatile String lastDump;
+	private static final int REPORT_CHARS = 12_000;
 
 	private FreezeWatchdog() {
 	}
@@ -71,6 +74,11 @@ public final class FreezeWatchdog {
 		}
 	}
 
+	/** When the game last froze this session and where its threads were, or null. */
+	static String lastDump() {
+		return lastDump;
+	}
+
 	private static void dump(int stalled) {
 		StringBuilder b = new StringBuilder();
 		b.append("Velo freeze watchdog: the game hasn't drawn a frame or ticked for ").append(stalled)
@@ -94,6 +102,10 @@ public final class FreezeWatchdog {
 			append(b, t, e.getValue(), 25);
 		}
 		VeloClient.LOGGER.warn(b.toString());
+		int from = b.indexOf("\n") + 1;
+		int to = Math.min(b.length(), from + REPORT_CHARS);
+		lastDump = SessionEvents.time(System.currentTimeMillis()) + ", nothing drawn for " + stalled + " s or longer\n" + b.substring(from, to)
+				+ (to < b.length() ? "... (cut)\n" : "");
 	}
 
 	private static void append(StringBuilder b, Thread t, StackTraceElement[] stack, int max) {

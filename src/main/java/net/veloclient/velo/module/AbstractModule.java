@@ -3,6 +3,9 @@ package net.veloclient.velo.module;
 /** Base implementation handling the enabled/disabled bookkeeping every module needs. */
 public abstract class AbstractModule implements Module {
 
+	/** Told (id, on) when a module really changes; the client notes it for bug reports. */
+	public static volatile java.util.function.BiConsumer<String, Boolean> toggleListener;
+
 	private final String id;
 	private final String displayName;
 	private final String description;
@@ -75,6 +78,14 @@ public abstract class AbstractModule implements Module {
 	public void setEnabled(boolean enabled) {
 		if (enabled && (AccountGate.blocked() || ModuleLocks.locked(id))) {
 			return; // an offline account (AccountGate), or the server you're on switched this off (Velo Bridge)
+		}
+		var listener = toggleListener;
+		if (listener != null && enabled != this.enabled) {
+			try {
+				listener.accept(id, enabled);
+			} catch (RuntimeException ignored) {
+				// only a note
+			}
 		}
 		this.enabled = enabled;
 		if (enabled && !started) {
