@@ -44,7 +44,7 @@ public abstract class TurboEntityHeldMeshMixin {
 			java.util.List<net.minecraft.client.render.model.BakedQuad> quads, net.minecraft.client.render.RenderLayer layer,
 			net.minecraft.client.render.item.ItemRenderState.Glint glint,
 			com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
-		if (net.veloclient.velo.client.modules.performance.GpuHeldMeshes.firstPerson(context)
+		if (net.veloclient.velo.client.modules.performance.GpuHeldMeshes.firstPerson(context) && !Boolean.getBoolean("velo.fpAll")
 				|| !net.veloclient.velo.client.modules.performance.GpuHeldMeshes.record(matrices.peek(), light, overlay, tints, quads, layer, glint)) {
 			original.call(context, matrices, consumers, light, overlay, tints, quads, layer, glint);
 		}

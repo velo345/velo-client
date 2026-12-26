@@ -83,6 +83,10 @@ final class StudioTest {
 		return Studio.project.items.get(Integer.parseInt(at));
 	}
 
+	private static final java.util.List<Integer> BURST = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+	private static int burst;
+	private static int[] burstLast;
+
 	private static Object run(String[] a) throws Exception {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		return switch (a[0]) {
@@ -233,6 +237,62 @@ final class StudioTest {
 				}
 				yield ClientCompat.currentScreen();
 			}
+			case "cmd" -> { // a server command of the singleplayer world
+				String line = String.join(" ", java.util.Arrays.copyOfRange(a, 1, a.length));
+				var server = mc.getServer();
+				server.execute(() -> server.getCommandManager().parseAndExecute(server.getCommandSource(), line));
+				yield "";
+			}
+			case "burst" -> { // name, frames, left top right bottom in percent: which frames in a row look different there
+				int n = Integer.parseInt(a[2]);
+				BURST.clear();
+				burst = 0;
+				String[] more = new String[n + 2];
+				for (int k = 0; k < n; k++) {
+					more[k] = "burst1 " + a[1] + " " + a[3] + " " + a[4] + " " + a[5] + " " + a[6];
+				}
+				more[n] = "wait 20";
+				more[n + 1] = "burst2";
+				next(more);
+				yield "";
+			}
+			case "burst1" -> {
+				int k = burst++;
+				boolean took = net.veloclient.velo.client.clips.FrameCapture.grab((rgba, w, h) -> {
+					var px = rgba.duplicate().clear().order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer();
+					int x0 = w * Integer.parseInt(a[2]) / 100, y0 = h * Integer.parseInt(a[3]) / 100;
+					int x1 = w * Integer.parseInt(a[4]) / 100, y1 = h * Integer.parseInt(a[5]) / 100;
+					int[] now = new int[(x1 - x0) * (y1 - y0)];
+					var img = new java.awt.image.BufferedImage(x1 - x0, y1 - y0, java.awt.image.BufferedImage.TYPE_INT_RGB);
+					for (int y = y0; y < y1; y++) {
+						for (int x = x0; x < x1; x++) {
+							int c = px.get((h - 1 - y) * w + x);
+							now[(y - y0) * (x1 - x0) + x - x0] = c;
+							img.setRGB(x - x0, y - y0, (c & 0xFF) << 16 | c & 0xFF00 | c >> 16 & 0xFF);
+						}
+					}
+					net.veloclient.velo.client.clips.FrameCapture.release(rgba);
+					int[] before = burstLast;
+					burstLast = now;
+					int changed = 0;
+					for (int i = 0; k > 0 && before != null && i < Math.min(before.length, now.length); i++) {
+						int d = Math.abs((before[i] & 0xFF) - (now[i] & 0xFF)) + Math.abs((before[i] >> 8 & 0xFF) - (now[i] >> 8 & 0xFF))
+								+ Math.abs((before[i] >> 16 & 0xFF) - (now[i] >> 16 & 0xFF));
+						changed += d > 24 ? 1 : 0;
+					}
+					BURST.add(changed);
+					if (k < 2 || changed > 200 && BURST.stream().filter(b -> b > 200).count() < 6) {
+						try {
+							javax.imageio.ImageIO.write(img, "png", Path.of(DIR, a[1] + k + ".png").toFile());
+						} catch (java.io.IOException e) {
+							Studio.LOG.warn("Studio test: no picture", e);
+						}
+					}
+				}, 8192);
+				wait = 1;
+				yield took ? "" : "missed";
+			}
+			case "burst2" -> "changed pixels from frame to frame " + BURST;
 			case "shot" -> {
 				Path to = Path.of(DIR, a[1] + ".png");
 				var done = new java.util.concurrent.atomic.AtomicBoolean();
