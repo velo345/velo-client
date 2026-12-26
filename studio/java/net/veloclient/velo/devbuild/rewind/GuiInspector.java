@@ -259,8 +259,9 @@ final class GuiInspector {
 						r.gap(4);
 						Target t = StudioGui.tracks(i);
 						r.all(t, tracks("Playback", "World"), "Playback");
-						if (r.group("Show", false, i.clip.hideNames || i.clip.background != null, null)) {
+						if (r.group("Show", false, i.clip.hideNames || i.clip.hideParticles || i.clip.background != null, null)) {
 							r.toggle("Hide name tags", i.clip.hideNames, v -> i.clip.hideNames = v);
+							r.toggle("Hide particles", i.clip.hideParticles, v -> i.clip.hideParticles = v);
 							r.choice("Background", i.clip.background == null ? "World" : i.clip.background, RewindEdits.BACKGROUNDS,
 									v -> i.clip.background = v.equals("World") ? null : v);
 						}
@@ -980,6 +981,7 @@ final class GuiInspector {
 			}
 		});
 		r.toggle("Hide name tags", i.clip.hideNames, v -> i.clip.hideNames = v);
+		r.toggle("Hide particles", i.clip.hideParticles, v -> i.clip.hideParticles = v);
 		if (cut.stay == Cut.SKY && cut.back != Cut.WORLD) {
 			r.note("Only the sky is replaced.");
 		}

@@ -591,7 +591,7 @@ final class StudioType {
 		a[47] = Math.min(2000, Math.tan(half));
 		a[48] = v(l, "halo", now) * Math.min(1, light[1] / Math.max(0.01, v(l, "strength", now)));
 		a[49] = Math.max(0.05, v(l, "size", now));
-		if (kind == Lamps.FIRE) {
+		if (Lamps.energy(kind)) {
 			a[39] = wide;
 			a[40] = v(l, "thick", now) / 2;
 			a[45] = now * v(l, "speed", now) % 2000;

@@ -485,6 +485,424 @@ vec3 fire(vec2 w, vec3 at, vec3 n, bool sky, vec3 tint, float strength, float gr
     return c + glow * (1.0 - c * 0.7);
 }
 
+// ---- more things made of energy; all of them: 39 radius, 40 half the thickness, 41 how much the air swims, 45 time, 46 how
+// much of it is there, 47 height, 49 details ----
+
+// burns out to white, never to a flat edge
+vec3 shine(vec3 c, vec3 sum) {
+    vec3 glow = 1.0 - exp(-sum);
+    float white = max(0.0, max(sum.r, max(sum.g, sum.b)) - 1.6);
+    glow = mix(glow, vec3(1.0), 0.85 * (1.0 - exp(-white * 0.35)));
+    return c + glow * (1.0 - c * 0.7);
+}
+
+// light of one glowing point on a surface
+float lights(vec3 at, vec3 n, vec3 from, float size) {
+    vec3 to = from - at;
+    float d = length(to);
+    float edge = clamp(1.0 - pow(d / reach, 4.0), 0.0, 1.0);
+    return clamp((dot(n, to / max(d, 0.001)) + 0.2) / 1.2, 0.0, 1.0) * edge * edge / (size + d * d * 0.35);
+}
+
+vec3 litUp(vec3 c, vec3 light) {
+    return onto(c, (c * 1.5 + sqrt(max(c, vec3(0.0))) * 0.30) * light * 1.5 + light * 0.012);
+}
+
+// where a direction from the camera is on the picture
+vec2 seenAt(vec3 d) {
+    float k = dot(d, forward) / dot(forward, forward);
+    if (k < 0.001) {
+        return vec2(-1.0);
+    }
+    vec2 q = vec2(dot(d, right) / dot(right, right), -dot(d, up) / dot(up, up)) / k;
+    return vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5);
+}
+
+// the ray's distance to a line, and how far along the ray that is
+vec2 miss(vec3 o, vec3 d, vec3 a, vec3 b, float far) {
+    vec3 u = b - a;
+    vec3 w = o - a;
+    float e = dot(u, u);
+    float f = dot(d, u);
+    float g = dot(d, w);
+    float h = dot(u, w);
+    float m = max(e - f * f, 1.0e-6);
+    float s = clamp((h - f * g) / m, 0.0, 1.0);
+    float t = clamp(dot(a + u * s - o, d), 0.0, far);
+    s = clamp(dot(o + d * t - a, u) / max(e, 1.0e-6), 0.0, 1.0);
+    return vec2(length(o + d * t - a - u * s), t);
+}
+
+// a point of a bolt: k 0 (sky) .. 1 (where it hits)
+vec3 bolt(float k, vec3 top, vec3 end, float seed) {
+    float wild = sin(3.1415927 * pow(k, 0.75)) * length(end - top);
+    vec3 a = vec3(swell(vec3(k * 3.1, seed, 1.5)), 0.0, swell(vec3(k * 3.1, seed, 8.5)));
+    vec3 b = toss(vec3(floor(k * 31.0 + 0.5), seed, 4.0));
+    return mix(top, end, k) + a * wild * 0.24 + vec3(b.x, b.y * 0.4, b.z) * wild * 0.028;
+}
+
+vec3 storm(vec3 at, vec3 n, bool sky, vec3 tint, float strength) {
+    float r = P(39);
+    float w = P(40) * 0.06;
+    float t = P(45);
+    float tall = P(47);
+    float far = length(at);
+    vec3 dir = at / far;
+    vec3 o = -middle;
+    vec3 c = texture(InSampler, texCoord).rgb;
+    vec3 sum = vec3(0.0);
+    vec3 warmth = vec3(0.0);
+    float light = 0.0;
+    int many = int(1.5 + P(46) * 6.0);
+    for (int b = 0; b < many; b++) {
+        float life = t * (0.9 + 0.23 * fract(float(b) * 0.618)) + float(b) * 0.37;
+        float seed = floor(life) * 7.0 + float(b) * 31.0;
+        float age = fract(life);
+        // strikes, flickers twice, fades
+        float on = exp(-age * 4.5) * (0.55 + 0.45 * step(0.0, sin(age * 70.0))) + 0.9 * exp(-pow((age - 0.17) * 16.0, 2.0));
+        if (on < 0.01) {
+            continue;
+        }
+        vec3 x = toss(vec3(seed, 3.3, 9.1));
+        float turn = (float(b) + 0.4 * x.x) / float(many) * 6.2831853;
+        vec3 way = normal * cos(turn) + across * sin(turn);
+        vec3 end = way * r;
+        vec3 top = end * 0.55 + vec3(x.y * tall * 0.18, tall, x.z * tall * 0.18);
+        if (!sky) {
+            light += on * (lights(at, n, middle + end + vec3(0.0, 0.7, 0.0), 0.5) * 2.2 + lights(at, n, middle + mix(end, top, 0.4), 3.0) * 1.2);
+        }
+        vec3 mid = (end + top) * 0.5;
+        vec2 near = miss(o, dir, top, end, far);
+        if (near.x > tall * 0.42) {
+            continue;
+        }
+        float glow = 0.0;
+        float core_ = 0.0;
+        vec3 last = top;
+        for (int k = 1; k <= 22; k++) {
+            float q = float(k) / 22.0;
+            vec3 p = bolt(q, top, end, seed);
+            vec2 m = miss(o, dir, last, p, far);
+            float width = w * (1.0 + m.y * 0.03);
+            core_ = max(core_, exp(-m.x * m.x / (width * width)));
+            glow = max(glow, width * 2.2 / (m.x + width * 2.2));
+            last = p;
+        }
+        for (int j = 0; j < 4; j++) {
+            float from = 0.18 + 0.19 * float(j);
+            vec3 a = bolt(from, top, end, seed);
+            vec3 z = toss(vec3(seed, float(j) * 5.0, 2.7));
+            vec3 stop = a + vec3(z.x, -0.55 - 0.3 * abs(z.y), z.z) * tall * 0.24;
+            last = a;
+            for (int k = 1; k <= 7; k++) {
+                float q = float(k) / 7.0;
+                vec3 p = k == 7 ? stop : bolt(q, a, stop, seed + float(j) + 2.0);
+                vec2 m = miss(o, dir, last, p, far);
+                float width = w * 0.5 * (1.15 - q) * (1.0 + m.y * 0.03);
+                core_ = max(core_, 0.7 * (1.0 - 0.6 * q) * exp(-m.x * m.x / (width * width)));
+                glow = max(glow, 0.7 * (1.0 - 0.6 * q) * width * 2.2 / (m.x + width * 2.2));
+                last = p;
+            }
+        }
+        sum += on * (core_ * mix(tint, vec3(1.0), 0.75) * 7.0 + tint * (pow(glow, 1.7) * 2.6 + 0.05 * exp(-near.x * 1.1)));
+        // where it hits the ground
+        vec3 hit = end - o;
+        float along = clamp(dot(hit, dir), 0.0, far);
+        float d = length(hit - dir * along);
+        sum += on * tint * 0.10 / (0.02 + d * d) * smoothstep(1.6, 0.2, d);
+    }
+    if (!sky) {
+        c = litUp(c, mix(tint, vec3(1.0), 0.25) * light * strength * 2.4);
+    }
+    // small arcs run over the ground inside the circle
+    if (!sky && P(49) > 0.001) {
+        vec3 p = at - middle;
+        float d = length(p.xz);
+        float in_ = smoothstep(r * 1.5 + 0.8, r * 0.4, d) * smoothstep(0.18, 0.02, abs(p.y));
+        if (in_ > 0.001) {
+            float a = swell(vec3(p.xz * 1.3, floor(t * 9.0) * 0.37));
+            float b = swell(vec3(p.xz * 3.7, floor(t * 14.0) * 0.61));
+            float line = abs(a + 0.35 * b);
+            sum += P(49) * in_ * tint * (0.020 / (0.012 + line) - 0.10) * step(line, 0.19) * (0.4 + 0.6 * step(0.0, sin(t * 21.0 + a * 9.0)));
+        }
+    }
+    return shine(c, sum * strength);
+}
+
+// the glowing disk around the hole: colour and how solid
+vec4 disk(vec3 p, vec3 way, float rs, float r, float t, vec3 axisX, vec3 axisZ, vec3 tint) {
+    float d = length(p);
+    float f = (d - rs * 2.4) / (r - rs * 2.4);
+    if (f < 0.0 || f > 1.0) {
+        return vec4(0.0);
+    }
+    float a = atan(dot(p, axisZ), dot(p, axisX));
+    // the inside turns faster; two layers that take turns, so that it never winds itself up
+    float n = 0.0;
+    float whole = 0.0;
+    for (int k = 0; k < 2; k++) {
+        float cycle = fract(t * 0.12 + float(k) * 0.5);
+        float b = a + (cycle * 8.0 + 3.0) * 2.4 / pow(d / rs, 1.5) * 2.6 + float(k) * 2.0;
+        vec3 q = vec3(cos(b) * 2.2, sin(b) * 2.2, d / rs * 2.6 + float(k) * 7.0);
+        float m = 0.55 + 0.75 * swell(q) + 0.45 * swell(vec3(q.xy * 2.3, q.z * 3.1)) + 0.28 * swell(vec3(q.xy * 4.1, q.z * 8.3));
+        float part = 0.5 - 0.5 * cos(6.2831853 * cycle);
+        n += m * part;
+        whole += part;
+    }
+    n = max(0.0, n / whole);
+    float body = smoothstep(0.0, 0.05, f) * pow(1.0 - f, 1.5) * n * n * 1.6;
+    // the side that comes towards you is brighter
+    vec3 fly = normalize(axisZ * dot(p, axisX) - axisX * dot(p, axisZ));
+    float towards = 1.0 + 0.62 * dot(fly, way);
+    float hot = clamp(1.05 - f * 1.25 + 0.25 * (n - 0.6), 0.0, 1.0);
+    vec3 col = pow(max(tint, vec3(0.004)), vec3(mix(2.0, 0.42, hot))) * (0.35 + 4.6 * hot * hot) * towards * towards * towards;
+    return vec4(col * body, clamp(body * 1.1, 0.0, 0.94));
+}
+
+vec3 hole(vec2 w, vec3 at, vec3 n, bool sky, vec3 tint, float strength, float grain) {
+    float r = P(39) * max(P(46), 0.001);
+    float rs = r * 0.20;
+    float t = P(45);
+    float far = length(at);
+    vec3 dir = at / far;
+    vec3 c = texture(InSampler, texCoord).rgb;
+    if (P(46) < 0.004) {
+        return c;
+    }
+    if (!sky) {
+        c = litUp(c, mix(tint, vec3(1.0), 0.1) * strength * P(46) * (lights(at, n, middle, r * r * 0.35 + 0.4) * 2.6 * (1.0 + r * 0.35)));
+    }
+    float big = r * 1.75;
+    vec3 o = -middle;
+    float b = dot(o, dir);
+    float h = b * b - dot(o, o) + big * big;
+    if (h < 0.0) {
+        return c;
+    }
+    h = sqrt(h);
+    float start = max(0.0, -b - h);
+    if (start > far || -b + h < 0.0) {
+        return c;
+    }
+    vec3 p = o + dir * start;
+    vec3 v = dir;
+    float gone = 0.0;
+    float clear = 1.0;
+    vec3 sum = vec3(0.0);
+    float path = start;
+    float ring_ = 1.0e4;
+    bool stopped = false;
+    // light falls towards the hole: follow the ray in small steps
+    for (int k = 0; k < 96; k++) {
+        float d = length(p);
+        if (d < rs) {
+            gone = 1.0;
+            break;
+        }
+        if (d > big && dot(p, v) > 0.0) {
+            break;
+        }
+        ring_ = min(ring_, d);
+        float s = clamp((d - rs) * 0.20, rs * 0.045, big * 0.07);
+        if (k == 0) {
+            s *= 0.3 + 0.7 * grain;
+        }
+        vec3 turn = cross(p, v);
+        vec3 pull = -1.5 * rs * dot(turn, turn) * p / pow(d, 5.0) * smoothstep(big, big * 0.62, d);
+        v = normalize(v + pull * s);
+        vec3 q = p + v * s;
+        path += s;
+        if (path > far && start < far && !sky && far < dot(-o, dir) + r) {
+            stopped = true;
+            break;
+        }
+        float u0 = dot(p, upward);
+        float u1 = dot(q, upward);
+        if (u0 * u1 < 0.0) {
+            vec4 f = disk(mix(p, q, u0 / (u0 - u1)), -v, rs, r, t, normal, across, tint);
+            sum += clear * f.rgb;
+            clear *= 1.0 - f.a;
+        }
+        // thin glowing gas over the disk
+        float over = length(q - upward * u1);
+        float gas = exp(-abs(u1) / (rs * 0.22)) * smoothstep(rs * 2.2, rs * 3.2, over) * smoothstep(r, r * 0.35, over);
+        sum += clear * gas * s / r * tint * 0.9;
+        p = q;
+    }
+    vec3 behind = c;
+    if (gone < 0.5 && !stopped) {
+        vec2 q = seenAt(v);
+        if (q.x > -0.5 && dot(v - dir, v - dir) > 1.0e-8) {
+            q = 1.0 - abs(1.0 - abs(q));
+            if (away(vec2(q.x, 1.0 - q.y)) > max(start, dot(-o, dir))) {
+                behind = texture(InSampler, q).rgb;
+            }
+        }
+        // the ring of light right at the edge of the dark
+        float e = (ring_ - rs * 1.5) / (rs * 0.16);
+        sum += clear * mix(tint, vec3(1.0), 0.6) * exp(-e * e) * 1.6;
+    }
+    c = mix(behind, vec3(0.0), gone) * clear;
+    // a soft glow all around
+    float side = length(o + dir * -b);
+    sum += tint * 0.16 * smoothstep(big, 0.0, side) * (1.0 - gone * 0.9);
+    return shine(c, sum * strength);
+}
+
+float hexes(vec2 p, out vec2 cell) {
+    const vec2 s = vec2(1.0, 1.7320508);
+    vec4 h = floor(vec4(p, p - vec2(0.5, 1.0)) / s.xyxy) + 0.5;
+    vec4 q = vec4(p - h.xy * s, p - (h.zw + 0.5) * s);
+    bool a = dot(q.xy, q.xy) < dot(q.zw, q.zw);
+    cell = a ? h.xy : h.zw + 0.5;
+    vec2 d = abs(a ? q.xy : q.zw);
+    return 0.5 - max(dot(d, s * 0.5), d.x);
+}
+
+vec3 shield(vec3 at, vec3 n, bool sky, vec3 tint, float strength) {
+    float r = P(39);
+    float t = P(45);
+    float far = length(at);
+    vec3 dir = at / far;
+    vec3 o = -middle;
+    vec3 c = texture(InSampler, texCoord).rgb;
+    float there = P(46);
+    float line = mix(-1.05, 1.08, there);
+    if (!sky && there > 0.004) {
+        c = litUp(c, tint * strength * there * (lights(at, n, middle, r * r * 0.5 + 0.5) * 1.8 * (1.0 + 0.3 * r)));
+    }
+    float b = dot(o, dir);
+    float h = b * b - dot(o, o) + r * r;
+    vec3 sum = vec3(0.0);
+    if (h > 0.0) {
+        h = sqrt(h);
+        for (int side = 1; side >= 0; side--) {
+            float s = side == 0 ? -b - h : -b + h;
+            if (s < 0.05 || s > far) {
+                continue;
+            }
+            vec3 p = (o + dir * s) / r;
+            float grown = line - p.y;
+            if (grown < 0.0) {
+                continue;
+            }
+            float slant = 1.0 - abs(dot(p, dir));
+            float rim = pow(slant, 2.6);
+            if (side == 0 && P(41) > 0.001) {
+                // it bends what is behind it at its edge
+                vec3 bent = normalize(dir - p * P(41) * 0.10 * pow(slant, 2.0));
+                vec2 q = seenAt(bent);
+                if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0 && away(vec2(q.x, 1.0 - q.y)) > s) {
+                    c = mix(c, texture(InSampler, q).rgb, 0.85);
+                }
+            }
+            vec2 cell;
+            vec2 flat_ = p.xz / (1.0 + abs(p.y)) * 7.0;
+            float edge = hexes(flat_, cell);
+            float lines = smoothstep(0.075, 0.015, edge) + 0.25 * smoothstep(0.25, 0.0, edge);
+            vec3 x = toss(vec3(cell, 3.0)) * 0.5 + 0.5;
+            float pulse = pow(0.5 + 0.5 * sin(t * (0.8 + 1.8 * x.x) + x.y * 6.2831853), 6.0);
+            // waves from where something hit it
+            float waves = 0.0;
+            for (int k = 0; k < 3; k++) {
+                float life = t * 0.8 + float(k) * 0.333;
+                vec3 q = toss(vec3(floor(life) * 3.0, float(k) * 7.0, 1.0));
+                q.y = abs(q.y) * 0.8;
+                float d = acos(clamp(dot(normalize(q + 0.001), p), -1.0, 1.0));
+                float age = fract(life);
+                float ring_ = (d - age * 1.7) / 0.10;
+                waves += (exp(-ring_ * ring_) + 0.9 * exp(-d * d * 60.0) * exp(-age * 9.0)) * (1.0 - age) * (1.0 - age);
+            }
+            waves *= P(49);
+            float touch = sky ? 0.0 : exp(-max(0.0, far - s) * 5.0);
+            float front = exp(-grown * 14.0) * step(there, 0.995);
+            float flow = 0.75 + 0.6 * swell(vec3(p * 3.0 + vec3(0.0, -t * 0.6, 0.0)));
+            float bright = rim * 1.7 * flow + lines * (0.10 + 0.55 * rim + 1.5 * waves + 1.6 * front) + pulse * 0.16 * smoothstep(0.0, 0.2, edge)
+                    + waves * 0.35 + touch * 1.5 + front * 1.2 + 0.035;
+            sum += (side == 0 ? 1.0 : 0.45) * bright * mix(tint, vec3(1.0), clamp(waves * 0.4 * lines + front * 0.5 + touch * 0.35, 0.0, 1.0));
+        }
+    }
+    return shine(c, sum * strength);
+}
+
+vec3 slash(vec3 at, vec3 n, bool sky, vec3 tint, float strength, float grain) {
+    float r = P(39);
+    float wide = P(40) * 2.0;
+    float t = P(45);
+    float far = length(at);
+    vec3 dir = at / far;
+    vec3 o = -middle;
+    vec3 c = texture(InSampler, texCoord).rgb;
+    float go = P(46);
+    float span = 1.9;
+    float head = mix(-span - 0.1, span + 0.9, go);
+    vec3 sum = vec3(0.0);
+    float light = 0.0;
+    if (!sky) {
+        for (int k = 0; k < 7; k++) {
+            float a = (float(k) / 6.0 * 2.0 - 1.0) * span * 0.85;
+            float on = smoothstep(0.0, 0.25, head - a) * exp(-max(0.0, head - a) * 0.9);
+            light += on * lights(at, n, middle + (normal * cos(a) + across * sin(a)) * r * 0.95, 0.7);
+        }
+        c = litUp(c, mix(tint, vec3(1.0), 0.15) * light * strength * 0.9);
+    }
+    float down = dot(dir, upward);
+    // a few thin sheets make it a body
+    for (int k = 0; k < 9; k++) {
+        float lift = (float(k) + grain - 4.5) / 4.5;
+        float s = (lift * wide * 0.10 - dot(o, upward)) / (abs(down) < 1.0e-4 ? 1.0e-4 : down);
+        if (s < 0.05 || s > far) {
+            continue;
+        }
+        vec3 p = o + dir * s;
+        vec2 q = vec2(dot(p, normal), dot(p, across));
+        float d = length(q);
+        float a = atan(q.y, q.x);
+        float behind = head - a;
+        if (abs(a) > span || behind < -0.05) {
+            continue;
+        }
+        float taper = pow(max(0.0, 1.0 - pow(abs(a) / span, 2.4)), 0.8);
+        float in_ = (r - d) / max(0.02, wide * taper);
+        if (in_ > 1.6 || in_ < -0.8) {
+            continue;
+        }
+        float streak = 0.55 + 0.75 * swell(vec3(d * 9.0 / max(0.3, wide), a * 1.6 - t * 3.0, 2.0)) + 0.45 * swell(vec3(d * 26.0 / max(0.3, wide), a * 2.3 - t * 5.0, 7.0));
+        float tear = swell(vec3(q * 2.4, t * 1.5)) * 0.35;
+        float edge = exp(-pow(max(0.0, abs(in_ - 0.04) - 0.015) * 17.0, 2.0));
+        float body = smoothstep(-0.03, 0.03, in_) * pow(max(0.0, 1.0 - clamp(in_ + tear * in_, 0.0, 1.0)), 1.7) * max(0.0, streak);
+        float haze = exp(-abs(in_) * 4.2) * 0.22;
+        float tail = smoothstep(-0.05, 0.02, behind) * exp(-max(0.0, behind) * 0.55) * (1.0 + 2.2 * exp(-behind * behind * 14.0));
+        float sheet = exp(-lift * lift * 2.2) / 5.0;
+        sum += sheet * tail * taper * (tint * (body * 3.6 + haze) + mix(tint, vec3(1.0), 0.8) * edge * 5.0 + mix(tint, vec3(1.0), 0.5) * pow(body, 3.0) * 3.0);
+    }
+    // sparks fly off the edge
+    for (int k = 0; k < 60; k++) {
+        if (float(k) >= P(49) * 60.0) {
+            break;
+        }
+        vec3 x = toss(vec3(float(k) * 1.7, 4.4, 9.2)) * 0.5 + 0.5;
+        float a = (x.x * 2.0 - 1.0) * span * 0.9;
+        float age = (head - a) * 0.55 - x.y * 0.2;
+        if (age < 0.0 || age > 1.0) {
+            continue;
+        }
+        vec3 way = normal * cos(a) + across * sin(a);
+        vec3 fly = normalize(way + (across * cos(a) - normal * sin(a)) * 1.2 + upward * (x.z - 0.5) * 1.6);
+        vec3 p = way * r + fly * (1.0 - exp(-age * 3.0)) * (0.5 + 1.1 * x.z) * wide - vec3(0.0, age * age * 0.7, 0.0);
+        vec2 m = miss(o, dir, p - fly * 0.10 * (1.0 - age), p, far);
+        float size = 0.012 + m.y * 0.0008;
+        sum += (exp(-m.x * m.x / (size * size)) * 2.8 + 0.12 / (1.0 + m.x * m.x / (size * size) * 0.3) * smoothstep(size * 8.0, size * 2.0, m.x)) * (1.0 - age) * mix(tint, vec3(1.0), 0.45);
+    }
+    return shine(c, sum * strength);
+}
+
+vec3 energy(vec2 w, vec3 at, vec3 n, bool sky, vec3 tint, float strength, float grain) {
+    float k = P(35);
+    return k < 5.5 ? fire(w, at, n, sky, tint, strength, grain) : k < 6.5 ? storm(at, n, sky, tint, strength)
+            : k < 7.5 ? hole(w, at, n, sky, tint, strength, grain) : k < 8.5 ? shield(at, n, sky, tint, strength) : slash(at, n, sky, tint, strength, grain);
+}
+
 void main() {
     vec4 was = texture(InSampler, texCoord);
     vec2 w = vec2(texCoord.x, 1.0 - texCoord.y);
@@ -556,7 +974,7 @@ void main() {
     vec3 glow = texelFetch(ParamsSampler, ivec2(8, 0), 0).rgb;
     float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
     if (blaze) {
-        fragColor = vec4(clamp(fire(w, at, n, sky, glow, strength, grain), 0.0, 1.0), was.a);
+        fragColor = vec4(clamp(energy(w, at, n, sky, glow, strength, grain), 0.0, 1.0), was.a);
         return;
     }
     if (strength > 0.001 && own < 0.999 && !sky) {
