@@ -232,8 +232,8 @@ final class StudioTest {
 				yield "";
 			}
 			case "screen" -> {
-				if (a.length > 1) {
-					mc.setScreen(null);
+				if (a.length > 1) { // "screen menu" the pause menu, "screen null" none
+					mc.setScreen(a[1].equals("menu") ? new net.minecraft.client.gui.screen.GameMenuScreen(true) : null);
 				}
 				yield ClientCompat.currentScreen();
 			}
