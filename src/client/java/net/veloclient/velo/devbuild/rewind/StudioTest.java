@@ -27,13 +27,15 @@ final class StudioTest {
 		if (DIR == null) {
 			return;
 		}
+		filmFrame();
+		glide();
 		try {
 			Path f = Path.of(DIR, "do");
 			if (Files.exists(f)) {
 				TODO.addAll(Files.readAllLines(f));
 				Files.delete(f);
 			}
-			while (wait <= 0 && !TODO.isEmpty()) {
+			while (wait <= 0 && clock() >= until && !TODO.isEmpty()) {
 				if (TODO.peek().equals("done") && (StudioExport.busy() || Studio.project != null && (Studio.waiting || Studio.loading(Studio.time)))) {
 					if (System.nanoTime() - lastStatus > 5_000_000_000L) {
 						lastStatus = System.nanoTime();
@@ -54,6 +56,111 @@ final class StudioTest {
 			wait--;
 		} catch (Exception e) {
 			Studio.LOG.warn("Studio test", e);
+		}
+	}
+
+	private static long until;
+	private static double[] way; // from x y, to x y, start in ns, seconds
+	static boolean pointer;
+
+	private static long film; // while filming every frame is 1/60 s, however long it took
+	private static Process filming;
+	private static int filmed;
+	private static boolean rolling;
+
+	static long clock() {
+		return film != 0 ? film : System.nanoTime();
+	}
+
+	private static void film(String name) throws java.io.IOException {
+		if (name.equals("off")) {
+			film = 0;
+			Process p = filming;
+			filming = null;
+			until = 0;
+			if (p != null) {
+				FILM.execute(() -> {
+					try {
+						p.getOutputStream().close();
+						p.waitFor();
+						Studio.LOG.info("Studio test: film done {}", filmed);
+					} catch (java.io.IOException | InterruptedException e) {
+						Studio.LOG.warn("Studio test: film", e);
+					}
+				});
+			}
+			return;
+		}
+		filmed = 0;
+		filming = new ProcessBuilder("ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", ClientCompat.framebufferWidth() + "x" + ClientCompat.framebufferHeight(),
+				"-r", "60", "-i", "-", "-vf", "vflip", "-c:v", "hevc_nvenc", "-preset", "p4", "-cq", "14", "-pix_fmt", "yuv420p", name)
+				.redirectErrorStream(true).redirectOutput(Path.of(DIR, "film.log").toFile()).start();
+		film = System.nanoTime();
+	}
+
+	private static final java.util.concurrent.ExecutorService FILM = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+		Thread t = new Thread(r, "velo-studio-film");
+		t.setDaemon(true);
+		return t;
+	});
+	private static final java.util.concurrent.Semaphore WAITING = new java.util.concurrent.Semaphore(3);
+
+	/** One frame of the film; the clock only moves on when it was taken. */
+	private static void filmFrame() {
+		Process p = filming;
+		if (p == null || Studio.project != null && (Studio.waiting || Studio.loading(Studio.time)) || !WAITING.tryAcquire()) {
+			return;
+		}
+		boolean took = net.veloclient.velo.client.clips.FrameCapture.grab((rgba, w, h) -> FILM.execute(() -> {
+			try {
+				java.nio.channels.Channels.newChannel(p.getOutputStream()).write(rgba.duplicate().clear().limit(w * h * 4));
+				filmed++;
+			} catch (java.io.IOException e) {
+				Studio.LOG.warn("Studio test: film", e);
+			} finally {
+				net.veloclient.velo.client.clips.FrameCapture.release(rgba);
+				WAITING.release();
+			}
+		}), 8192);
+		if (took) {
+			film += 16_666_667L;
+			if (rolling) {
+				Studio.time = Math.min(Studio.project.length() - 0.02, Studio.time + 1 / 60.0);
+			}
+		} else {
+			WAITING.release();
+		}
+	}
+
+	/** The pointer on its way, by the clock and not by the frames. */
+	private static void glide() {
+		if (way == null || !StudioScreen.gui().ui.testing) {
+			return;
+		}
+		double u = Math.min(1, (clock() - way[4]) / 1e9 / way[5]);
+		double e = u * u * u * (u * (u * 6 - 15) + 10);
+		StudioScreen.gui().ui.mx = way[0] + (way[2] - way[0]) * e;
+		StudioScreen.gui().ui.my = way[1] + (way[3] - way[1]) * e;
+		if (u >= 1) {
+			way = null;
+		}
+	}
+
+	/** A pointer for recordings without a window. */
+	static void pointer(net.minecraft.client.gui.DrawContext c) {
+		if (!pointer) {
+			return;
+		}
+		Ui u = StudioScreen.gui().ui;
+		double s = u.c.s;
+		int x = (int) Math.round(u.mx * s), y = (int) Math.round(u.my * s), h = (int) Math.round((u.down[0] ? 25 : 29) * s);
+		for (int pass = 0; pass < 2; pass++) {
+			int b = pass == 0 ? (int) Math.ceil(1.6 * s) : 0;
+			for (int r = -b; r < h + b; r++) {
+				double k = r / (double) h;
+				int right = (int) (k < 0.72 ? k * h * 0.92 : Math.max(0, (1 - k) * h * 0.92 / 0.28 * 0.72 * 0.45));
+				c.fill(x - b, y + r, x + Math.max(0, right) + b, y + r + 1, pass == 0 ? 0xE0101014 : 0xFFFFFFFF);
+			}
 		}
 	}
 
@@ -341,6 +448,23 @@ final class StudioTest {
 				wait = 2;
 				yield "";
 			}
+			case "pointer" -> pointer = a[1].equals("on");
+			case "film" -> {
+				film(a[1]);
+				yield "";
+			}
+			case "roll" -> rolling = a[1].equals("on"); // plays in the film's own time
+			case "mark" -> System.currentTimeMillis();
+			case "ms" -> { // waits by the clock
+				until = clock() + Long.parseLong(a[1]) * 1_000_000;
+				yield "";
+			}
+			case "glide" -> { // x, y, ms
+				Ui u = StudioScreen.gui().ui;
+				way = new double[] {u.mx, u.my, Double.parseDouble(a[1]), Double.parseDouble(a[2]), clock(), Double.parseDouble(a[3]) / 1000};
+				until = clock() + Long.parseLong(a[3]) * 1_000_000;
+				yield "";
+			}
 			case "down", "up" -> {
 				Ui u = StudioScreen.gui().ui;
 				int b = a.length > 1 ? Integer.parseInt(a[1]) : 0;
@@ -572,10 +696,12 @@ final class StudioTest {
 				yield "";
 			}
 			case "clips" -> { // on | save: the normal clip recorder, which shares its frame reader with the exports
-				if (a[1].equals("on")) {
+				if (a[1].equals("hq")) {
+					net.veloclient.velo.client.clips.ProClipRecorder.configure(true, 60, 2160, 120, 90000, false);
+				} else if (a[1].equals("on")) {
 					net.veloclient.velo.client.clips.ClipRecorder.configure(true, 30, 720, 20, 0.85f);
 				} else {
-					net.veloclient.velo.client.clips.ClipRecorder.save("test", null, 0, f -> Studio.LOG.info("Studio test: clip {}", f));
+					net.veloclient.velo.client.clips.ClipRecorder.save("test", null, a.length > 2 ? Double.parseDouble(a[2]) : 0, f -> Studio.LOG.info("Studio test: clip {}", f));
 				}
 				yield net.veloclient.velo.client.clips.ClipRecorder.active() + " " + net.veloclient.velo.client.clips.ClipRecorder.bufferedSeconds();
 			}

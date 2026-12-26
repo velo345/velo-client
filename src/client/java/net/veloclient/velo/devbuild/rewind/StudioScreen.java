@@ -246,7 +246,8 @@ public final class StudioScreen extends Screen {
 		context.getMatrices().scale(k, k);
 		long from = System.nanoTime();
 		try {
-			g.frame(ClientCompat.framebufferWidth(), ClientCompat.framebufferHeight(), from / 1e9);
+			g.frame(ClientCompat.framebufferWidth(), ClientCompat.framebufferHeight(), StudioTest.clock() / 1e9);
+			StudioTest.pointer(context);
 			failures = 0;
 		} catch (RuntimeException | LinkageError | StackOverflowError e) {
 			// never the whole game: start the window over, and close it when that doesn't help

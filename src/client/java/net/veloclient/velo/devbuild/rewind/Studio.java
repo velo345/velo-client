@@ -613,7 +613,7 @@ public final class Studio {
 
 	private static void frame() {
 		net.veloclient.velo.client.clips.FrameCapture.poll();
-		long now = System.nanoTime();
+		long now = StudioTest.clock();
 		double dt = Math.min(0.1, (now - lastFrame) / 1e9);
 		lastFrame = now;
 		if (project == null) {

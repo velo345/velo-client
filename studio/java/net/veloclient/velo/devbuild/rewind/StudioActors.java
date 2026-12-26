@@ -114,7 +114,7 @@ public final class StudioActors {
 	static Scene.Actor find(String uuid) {
 		Scene s = Studio.project == null ? null : Studio.scene();
 		Scene.Actor a = s == null ? null : s.actors.get(uuid);
-		if (a == null && wanted != null && uuid.equals(wanted.uuid) && System.nanoTime() - wantedAt < 500_000_000L) {
+		if (a == null && wanted != null && uuid.equals(wanted.uuid) && System.nanoTime() - wantedAt < 3_000_000_000L) {
 			return wanted;
 		}
 		return a;
@@ -226,7 +226,7 @@ public final class StudioActors {
 			return;
 		}
 		Map<String, StudioPart> tree = tree(root);
-		boolean look = !p.seen && wanted != null && wanted.uuid != null && wanted.uuid.equals(p.actor.uuid) && System.nanoTime() - wantedAt < 500_000_000L;
+		boolean look = !p.seen && wanted != null && wanted.uuid != null && wanted.uuid.equals(p.actor.uuid) && System.nanoTime() - wantedAt < 3_000_000_000L;
 		Map<StudioPart, double[]> rest = null;
 		float[] v = new float[9];
 		if (p.still) {
@@ -404,7 +404,7 @@ public final class StudioActors {
 	static List<Joint> joints(Scene.Actor a) {
 		want(a);
 		Seen s = SEEN.get(a.uuid);
-		return s == null || System.nanoTime() - s.at > 400_000_000L ? List.of() : s.joints;
+		return s == null || System.nanoTime() - s.at > 3_000_000_000L ? List.of() : s.joints;
 	}
 
 	static Set<String> parts(Scene.Actor a) {
