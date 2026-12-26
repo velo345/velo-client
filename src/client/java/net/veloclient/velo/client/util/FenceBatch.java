@@ -39,7 +39,7 @@ public final class FenceBatch {
 			@Override
 			public boolean awaitCompletion(long timeout) {
 				insert(frame);
-				return frame.real == null || frame.real.awaitCompletion(timeout);
+				return frame.real == null || await(frame.real, timeout);
 			}
 
 			@Override
@@ -53,6 +53,26 @@ public final class FenceBatch {
 				}
 			}
 		};
+	}
+
+	private static boolean warned;
+
+	/**
+	 * Waits on the real fence. Some AMD drivers answer glClientWaitSync with GL_WAIT_FAILED and no GL error after a long
+	 * session (BUG-263, also seen in vanilla code on 26.3), which vanilla turns into a crash. The wait only guards buffer
+	 * reuse, so glFinish gives the same guarantee: everything sent so far, this fence included, is done.
+	 */
+	private static boolean await(GpuFence real, long timeout) {
+		try {
+			return real.awaitCompletion(timeout);
+		} catch (IllegalStateException e) {
+			if (!warned) {
+				warned = true;
+				net.veloclient.velo.VeloClient.LOGGER.warn("GPU fence wait failed ({}), waiting with glFinish instead", e.getMessage());
+			}
+			org.lwjgl.opengl.GL11.glFinish();
+			return true;
+		}
 	}
 
 	private static void insert(Frame frame) {
