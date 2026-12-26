@@ -14,7 +14,7 @@ use velo_core::launch::Listener;
 use velo_net::auth::session::MinecraftSession;
 use velo_system::instant_play::Account;
 use velo_system::running::RunningInstance;
-use velo_system::{game, log, running};
+use velo_system::{game, log, running, session};
 use velo_ui::prelude::*;
 
 pub fn account(session: &MinecraftSession) -> Account {
@@ -512,7 +512,11 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                     }
                 });
                 let stopped = running.was_stopped();
-                let started_millis = velo_net::auth::session::now_millis() - ran.as_millis() as i64;
+                let ran_millis = ran.as_millis() as i64;
+                session::ended(&env, &id, &result.run_id, exit, stopped, ran_millis);
+                // a waiting Instant Play game, and its log, began before the click
+                let recorded = session::load(&env.instance_dir(&id)).into_iter().find(|r| r.run_id == result.run_id).map(|r| r.started);
+                let started_millis = recorded.unwrap_or_else(|| velo_net::auth::session::now_millis() - ran_millis);
                 // the Doctor learns from every run: fixes that helped, crashes that came back
                 let (mut crash, mut log_text) = crate::screens::crash_report::texts(&env, &instance, started_millis, Some(result.log_file.as_path()));
                 // exit 0 with the render thread dead is a crash too (BUG-222: the player only saw "running" end); it
@@ -520,6 +524,7 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                 let silent_crash = exit == 0 && !stopped && log_text.as_deref().is_some_and(crate::screens::crash_report::uncaught_game_crash);
                 if silent_crash {
                     log::info(format!("[play] {name}: the game ended with 0 after an uncaught exception - treated as a crash"));
+                    session::ended(&env, &id, &result.run_id, 1, stopped, ran_millis);
                 }
                 let exit = if silent_crash { 1 } else { exit };
                 if exit == 0 {

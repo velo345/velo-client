@@ -11,6 +11,7 @@ use velo_core::data::server_profiles::{self, Check};
 use velo_core::instance::{paths, Instance};
 use velo_doctor::context::Context;
 use velo_doctor::diagnosis::Diagnosis;
+use velo_system::session::{self, Run};
 use velo_system::update_reports::redact_secrets;
 use velo_ui::prelude::*;
 
@@ -41,11 +42,15 @@ fn read_head(file: &Path, max: usize) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).chars().take(max).collect())
 }
 
-fn tail(file: &Path, count: usize) -> Option<String> {
-    let bytes = std::fs::read(file).ok()?;
-    let text = String::from_utf8_lossy(&bytes);
-    let all: Vec<&str> = text.lines().collect();
-    Some(all[all.len().saturating_sub(count)..].join("\n"))
+fn tail(file: &Path) -> Option<String> {
+    Some(session::log_tail(&session::read(file).ok()?, 3000, 400_000))
+}
+
+/// The record of the run that printed into `launcher_<run id>.log`.
+fn run_of(game: &Path, run_log: Option<&Path>) -> Option<Run> {
+    let name = run_log?.file_stem()?.to_string_lossy();
+    let id = name.strip_prefix("launcher_")?;
+    session::load(game).into_iter().find(|r| r.run_id == id)
 }
 
 /// A game that exited with 0 can still have crashed: when building vanilla's crash report fails too (a mod frame
@@ -61,32 +66,35 @@ pub fn uncaught_game_crash(log: &str) -> bool {
 /// `texts`: {crash report or None, game log tail or None} of the run that started at `started_at`.
 pub fn texts(env: &velo_core::env::Env, instance: &Instance, started_at: i64, run_log: Option<&Path>) -> (Option<String>, Option<String>) {
     let mut crash = crash_file(env, instance, started_at).and_then(|f| read_head(&f, 400_000));
-    let mut log = run_log.filter(|l| l.exists()).and_then(|l| tail(l, 3000));
+    let mut log = run_log.filter(|l| l.exists()).and_then(tail);
     let game = paths::game_dir(env, data::id_of(instance));
-    let latest = game.join("logs").join("latest.log");
-    if latest.exists() && modified(&latest) >= started_at {
-        log = tail(&latest, 3000);
+    let run = run_of(&game, run_log);
+    let ended = run.as_ref().and_then(|r| r.ended);
+    // started again since: latest.log is the newer game's by now
+    let latest = Some(game.join("logs").join("latest.log")).filter(|l| modified(l) >= started_at);
+    if let Some(own) = session::game_log(&game, started_at, ended).or(latest) {
+        log = tail(&own);
     }
     if crash.is_none() {
         // the JVM itself died: it leaves hs_err_pid*.log in the game folder instead
-        crash = newest_since(&game, started_at, |n| n.starts_with("hs_err_pid")).and_then(|f| read_head(&f, 200_000));
+        crash = session::hs_err(&game, run.map_or(0, |r| r.pid), started_at, ended).and_then(|f| read_head(&f, 200_000));
     }
     (crash, log)
 }
 
 fn mods(env: &velo_core::env::Env, instance: &Instance) -> Vec<String> {
     let Ok(dir) = std::fs::read_dir(env.mods_dir(data::id_of(instance))) else { return Vec::new() };
-    let mut names: Vec<String> = dir.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".jar")).collect();
+    let mut names: Vec<String> = dir.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".jar") || n.ends_with(".disabled")).collect();
     names.sort();
     names
 }
 
-fn system(env: &velo_core::env::Env, instance: &Instance, exit_code: i32, mods: &[String]) -> Vec<(String, String)> {
+fn system(env: &velo_core::env::EnvRef, instance: &Instance, exit_code: i32, mods: &[String], run: Option<&Run>, texts: [&str; 2]) -> Vec<(String, String)> {
     let mut map = vec![
         ("Velo Launcher".to_string(), env.app_version.clone()),
         ("Minecraft".into(), data::version_of(instance).to_string()),
         ("Profile".into(), data::name_of(instance).to_string()),
-        ("Exit code".into(), exit_code.to_string()),
+        ("Exit code".into(), session::describe_exit(exit_code)),
         ("OS".into(), crate::screens::bug_report::os_line()),
         ("Java (launcher)".into(), "none (Rust launcher)".into()),
         ("CPU cores".into(), std::thread::available_parallelism().map_or(1, |n| n.get()).to_string()),
@@ -100,10 +108,20 @@ fn system(env: &velo_core::env::Env, instance: &Instance, exit_code: i32, mods: 
     }
     for m in mods {
         let lower = m.to_lowercase();
-        if lower.starts_with("velo-client-") {
+        if lower.starts_with("velo-client-") && lower.ends_with(".jar") {
             let version = m["velo-client-".len()..].trim_end_matches(".jar").to_string();
             map.push(("Velo Client".into(), version));
         }
+    }
+    map.push(("OS build".into(), session::os_build()));
+    if let Some(run) = run {
+        map.extend(session::facts(run).into_iter().filter(|(k, _)| k != "Exit code"));
+    }
+    if let Some(gpu) = session::gpu(texts) {
+        map.push(("Graphics card".into(), gpu));
+    }
+    if let Some(changes) = velo_doctor::doctor::changes_since_good(&Context::new(env.clone()), instance) {
+        map.push(("Changed since it last ran well".into(), changes));
     }
     map
 }
@@ -131,6 +149,7 @@ struct Crash {
     system: Vec<(String, String)>,
     mods: Vec<String>,
     file: Option<PathBuf>,
+    run: Option<Run>,
     sent_once: Cell<bool>,
     panel: RefCell<Option<DoctorPanel>>,
     message: NodeId,
@@ -155,8 +174,22 @@ impl Crash {
             report.insert("modules".into(), json!(modules));
         }
         if ui.is_selected(self.include_log) {
-            report.insert("crash".into(), self.crash.as_deref().map(redact_secrets).map_or(Value::Null, Value::String));
-            report.insert("log".into(), self.log.as_deref().map(redact_secrets).map_or(Value::Null, Value::String));
+            // no crash report file: the JVM's own crash log is what `crash` holds
+            let native = self.crash.is_some() && self.file.is_none();
+            let crash = self.crash.as_deref().map(|c| redact_secrets(&if native { session::hs_err_excerpt(c, 100_000) } else { c.to_string() }));
+            report.insert("crash".into(), crash.map_or(Value::Null, Value::String));
+            let game = paths::game_dir(env, data::id_of(&self.instance));
+            let mut extras = self.run.as_ref().map(|run| session::crash_extras(&game, run, native)).unwrap_or_default();
+            let panics = velo_system::log::recent_panics(&env.app_dir().join("logs"), "");
+            if !panics.is_empty() {
+                extras.push_str(&format!("\n\n==== Launcher errors ====\n{panics}"));
+            }
+            // in front: the server keeps a log's end, and reads the cause from there
+            let log = match (&self.log, extras.trim_start()) {
+                (log, "") => log.clone(),
+                (log, extras) => Some(format!("{extras}\n\n==== Game log ====\n{}", log.as_deref().unwrap_or("(none)"))),
+            };
+            report.insert("log".into(), log.as_deref().map(redact_secrets).map_or(Value::Null, Value::String));
         }
         if let Some(panel) = self.panel.borrow().as_ref() {
             let ctx = Context::new(env.clone());
@@ -194,7 +227,8 @@ pub fn show(ui: &mut Ui, instance: Instance, exit_code: i32, started_at: i64, ru
         data::update_settings(&crate::app::app().env, |s| s.crash_telemetry = on);
     });
     let mods = mods(&env, &instance);
-    let system = system(&env, &instance, exit_code, &mods);
+    let run = run_of(&paths::game_dir(&env, data::id_of(&instance)), run_log.as_deref());
+    let system = system(&env, &instance, exit_code, &mods, run.as_ref(), [crash.as_deref().unwrap_or(""), log.as_deref().unwrap_or("")]);
     let mut sent = String::new();
     for (k, v) in &system {
         sent.push_str(&format!("{k}: {v}\n"));
@@ -250,6 +284,7 @@ pub fn show(ui: &mut Ui, instance: Instance, exit_code: i32, started_at: i64, ru
         system,
         mods,
         file,
+        run,
         sent_once: Cell::new(false),
         panel: RefCell::new(None),
         message,

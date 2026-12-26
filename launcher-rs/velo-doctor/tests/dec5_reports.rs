@@ -223,3 +223,24 @@ fn freeze_titles_where_it_hung() {
     // a crash report still wins
     assert!(cause_of(Some(HYDROGEN_CRASH), Some(FREEZE_LOG)).unwrap().starts_with("Render Frame: java.lang.IllegalArgumentException"));
 }
+
+#[test]
+fn a_report_names_what_changed_since_the_last_good_run() {
+    let (ctx, instance) = setup("changes", "1.21.11", &[("a-1.jar", "a", "Mod A"), ("b.jar", "b", "Mod B"), ("c.jar", "c", "Mod C")]);
+    assert_eq!(doctor::changes_since_good(&ctx, &instance), None, "never ran well");
+    on_game_exit(&ctx, &instance, 0, 60_000, false, None, None).unwrap();
+    assert_eq!(doctor::changes_since_good(&ctx, &instance), None);
+    let mods = ctx.env.mods_dir("p");
+    std::fs::remove_file(mods.join("a-1.jar")).unwrap();
+    jar(&mods.join("a-2.jar"), json!({"schemaVersion": 1, "id": "a", "name": "Mod A", "version": "2.0.0"}));
+    std::fs::rename(mods.join("b.jar"), mods.join("b.jar.disabled")).unwrap();
+    jar(&mods.join("d.jar"), json!({"schemaVersion": 1, "id": "d", "name": "Mod D", "version": "1.0.0"}));
+    on_game_exit(&ctx, &instance, -1, 60_000, false, None, Some("java.lang.IllegalStateException: x")).unwrap();
+    // turned off after the crash: not what the crashed game had
+    std::fs::remove_file(mods.join("c.jar")).unwrap();
+    let changes = doctor::changes_since_good(&ctx, &instance).unwrap();
+    for part in ["update Mod A (1.0.0 -> 2.0.0)", "disable Mod B", "install Mod D"] {
+        assert!(changes.contains(part), "{part} is missing in: {changes}");
+    }
+    assert!(!changes.contains("Mod C"), "{changes}");
+}

@@ -626,7 +626,7 @@ pub fn confirm_launch(ui: &mut Ui, instance: &Instance, diagnosis: Diagnosis, do
             let instance = instance.clone();
             Rc::new(move |ui, d| {
                 let data = doctor::report_data(&context(), &instance, Some(d));
-                crate::screens::bug_report::show(ui, Some(&format!("Doctor couldn't fix: {}", self::name(&instance))), None, Some(data));
+                crate::screens::bug_report::show_for(ui, Some(instance.clone()), Some(&format!("Doctor couldn't fix: {}", self::name(&instance))), None, Some(data));
             })
         },
         ..Default::default()

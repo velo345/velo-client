@@ -298,6 +298,26 @@ pub fn report_data(ctx: &Context, instance: &Instance, diagnosis: Option<&Diagno
     Value::Object(out)
 }
 
+/// Mods and settings that differ from the last run that ended well, one line for a report. None: nothing, or no such run.
+pub fn changes_since_good(ctx: &Context, instance: &Instance) -> Option<String> {
+    let memory = doctor_memory::load(ctx, instance_id(instance));
+    let good = memory.last_good?;
+    // what the crashed run had, not what was changed after it
+    let crashed = memory.last_failure.and_then(|f| f.before).filter(|b| b.at >= good.at);
+    let now = crashed.or_else(|| Snapshot::take(ctx, instance).ok().map(|s| doctor_memory::state(&s)))?;
+    let changes: Vec<String> = diff(&good, &now)
+        .iter()
+        .map(|c| {
+            let text = |key: &str| c.get(key).and_then(Value::as_str);
+            let what = text("name").or(text("value")).unwrap_or_default();
+            format!("{} {what}{}", text("op").unwrap_or_default(), text("note").map_or_else(String::new, |n| format!(" ({n})")))
+        })
+        .collect();
+    let more = changes.len().saturating_sub(100);
+    let line = changes[..changes.len() - more].join(", ");
+    (!line.is_empty()).then(|| if more > 0 { format!("{line} and {more} more") } else { line })
+}
+
 /// The game was just gone - no exception, no crash report. That's the graphics driver or memory nearly every time.
 fn sudden_exit(ctx: &Context, snapshot: &Snapshot, exit_code: i32) -> Issue {
     let mut fixes = Vec::new();

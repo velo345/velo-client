@@ -155,7 +155,12 @@ fn report(env: &velo_core::env::Env, failure: &Failure, message: &str, include_l
         "crash": failure.details,
     });
     if include_log {
-        report["log"] = json!(redact_secrets(&log_tail(env, 400)));
+        let mut log = log_tail(env, 400);
+        let panics = velo_system::log::recent_panics(&env.app_dir().join("logs"), &log);
+        if !panics.is_empty() {
+            log = format!("==== Earlier launcher errors ====\n{panics}\n\n==== Launcher log ====\n{log}");
+        }
+        report["log"] = json!(redact_secrets(&log));
     }
     report
 }

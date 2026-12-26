@@ -3,7 +3,8 @@
 use crate::{data, skeleton, widgets};
 use chrono::TimeZone;
 use serde_json::{json, Map, Value};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use velo_core::instance::Instance;
 use velo_system::update_reports::redact_secrets;
 use velo_ui::prelude::*;
 
@@ -18,6 +19,11 @@ const AREAS: [(&str, &str); 6] = [
 
 /// `BugReportDialog.show(owner, presetTitle, context, doctor)`.
 pub fn show(ui: &mut Ui, preset_title: Option<&str>, context: Option<Value>, doctor: Option<Value>) {
+    show_for(ui, None, preset_title, context, doctor);
+}
+
+/// `instance`: the profile it is about; None takes the one that ran last.
+pub fn show_for(ui: &mut Ui, instance: Option<Instance>, preset_title: Option<&str>, context: Option<Value>, doctor: Option<Value>) {
     let app = crate::app::app();
     let heading = widgets::label(ui, "Report a bug", &["error-dialog-title"]);
     let sub = widgets::label(ui, "Tell us what went wrong - it goes straight to the Velo team.", &["t-muted"]);
@@ -51,8 +57,8 @@ pub fn show(ui: &mut Ui, preset_title: Option<&str>, context: Option<Value>, doc
     ui.add_class(attached, "report-attached");
     for item in [
         "Launcher log (this run and the one before)",
-        "Game log, newest crash report and mod list of the last profile you played",
-        "System info: OS, Java, launcher version",
+        "Game logs, crash reports, mod list and how the game ended",
+        "System info: OS, memory, graphics card, Java, launcher version",
     ] {
         let line = widgets::label(ui, item, &["report-attached-line"]);
         let check = icons::icon_width(ui, "check", 12.0, Rgba::web("#7FEBBE"), 2.6);
@@ -95,14 +101,14 @@ pub fn show(ui: &mut Ui, preset_title: Option<&str>, context: Option<Value>, doc
         let with_log = ui.is_selected(include_log);
         let app = crate::app::app();
         let (env, news) = (app.env.clone(), app.net.news.clone());
-        let (context, doctor) = (context.clone(), doctor.clone());
+        let (instance, context, doctor) = (instance.clone(), context.clone(), doctor.clone());
         ui.set_disable(send, true);
         ui.set_text(status, "Sending...");
         widgets::background(
             ui,
             move || {
                 if with_log {
-                    attach_logs(&env, &mut report);
+                    attach_logs(&env, instance, &mut report);
                 }
                 if let Some(c) = context {
                     report.insert("context".into(), c);
@@ -249,7 +255,7 @@ fn first_line(text: &str) -> String {
 }
 
 /// System info, the launcher logs and the game side of the profile that ran last.
-fn attach_logs(env: &velo_core::env::Env, report: &mut Map<String, Value>) {
+fn attach_logs(env: &velo_core::env::EnvRef, instance: Option<Instance>, report: &mut Map<String, Value>) {
     let mut sys = Map::new();
     sys.insert("Velo Launcher".into(), json!(format!("{}{}", env.app_version, if env.dev { " (dev)" } else { "" })));
     sys.insert("OS".into(), json!(os_line()));
@@ -261,7 +267,12 @@ fn attach_logs(env: &velo_core::env::Env, report: &mut Map<String, Value>) {
         log.push_str("\n\n==== Previous launcher run (launcher.log.1) ====\n");
         log.push_str(&previous);
     }
-    last_game(env, report, &mut sys, &mut log);
+    let panics = velo_system::log::recent_panics(&logs, &log);
+    if !panics.is_empty() {
+        log.push_str(&format!("\n\n==== Earlier launcher errors ====\n{panics}"));
+    }
+    sys.insert("OS build".into(), json!(velo_system::session::os_build()));
+    last_game(env, instance, report, &mut sys, &mut log);
     report.insert("system".into(), Value::Object(sys));
     report.insert("log".into(), json!(redact_secrets(&log)));
 }
@@ -275,78 +286,37 @@ fn modified(p: &Path) -> Option<std::time::SystemTime> {
     p.metadata().and_then(|m| m.modified()).ok()
 }
 
-/// The newest `count` files ending in `suffix` changed within `days`, newest first.
-pub fn newest(dir: &Path, suffix: &str, count: usize, days: u64) -> Vec<PathBuf> {
-    let since = std::time::SystemTime::now() - std::time::Duration::from_secs(days * 86_400);
-    let Ok(files) = std::fs::read_dir(dir) else { return Vec::new() };
-    let mut found: Vec<(std::time::SystemTime, PathBuf)> = files
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.to_string_lossy().ends_with(suffix))
-        .filter_map(|p| modified(&p).filter(|t| *t >= since).map(|t| (t, p)))
-        .collect();
-    found.sort_by(|a, b| b.0.cmp(&a.0));
-    found.into_iter().take(count).map(|(_, p)| p).collect()
-}
-
-/// All lines of a log, .gz or not, never failing on its encoding.
-fn lines(file: &Path) -> std::io::Result<Vec<String>> {
-    let mut bytes = std::fs::read(file)?;
-    if file.to_string_lossy().ends_with(".gz") {
-        let mut out = Vec::new();
-        std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(&bytes[..]), &mut out)?;
-        bytes = out;
-    }
-    Ok(String::from_utf8_lossy(&bytes).lines().map(str::to_string).collect())
-}
-
 fn tail(file: &Path, count: usize, max_chars: usize) -> Option<String> {
     if !file.exists() {
         return None;
     }
-    Some(match lines(file) {
-        Ok(all) => {
-            let text = all[all.len().saturating_sub(count)..].join("\n");
-            let n = text.chars().count();
-            if n > max_chars {
-                text.chars().skip(n - max_chars).collect()
-            } else {
-                text
-            }
-        }
+    Some(match velo_system::session::read(file) {
+        Ok(text) => velo_system::session::log_tail(&text, count, max_chars),
         Err(e) => format!("(couldn't read {}: {e})", file.file_name().unwrap_or_default().to_string_lossy()),
     })
 }
 
-fn head(file: &Path, count: usize, max_chars: usize) -> String {
-    match lines(file) {
-        Ok(all) => all[..count.min(all.len())].join("\n").chars().take(max_chars).collect(),
-        Err(e) => format!("(couldn't read {}: {e})", file.file_name().unwrap_or_default().to_string_lossy()),
-    }
-}
-
-fn last_game(env: &velo_core::env::Env, report: &mut Map<String, Value>, sys: &mut Map<String, Value>, log: &mut String) {
+fn last_game(env: &velo_core::env::EnvRef, instance: Option<Instance>, report: &mut Map<String, Value>, sys: &mut Map<String, Value>, log: &mut String) {
     use velo_core::instance::paths;
-    let newest_instance = data::instances(env)
-        .into_iter()
-        .filter_map(|i| modified(&paths::game_dir(env, data::id_of(&i)).join("logs").join("latest.log")).map(|t| (t, i)))
-        .max_by_key(|(t, _)| *t);
-    let Some((_, instance)) = newest_instance else { return };
+    let last_played = || {
+        data::instances(env)
+            .into_iter()
+            .filter_map(|i| modified(&paths::game_dir(env, data::id_of(&i)).join("logs").join("latest.log")).map(|t| (t, i)))
+            .max_by_key(|(t, _)| *t)
+            .map(|(_, i)| i)
+    };
+    let Some(instance) = instance.or_else(last_played) else { return };
     let dir = paths::game_dir(env, data::id_of(&instance));
     sys.insert("Profile".into(), json!(data::name_of(&instance)));
     sys.insert("Minecraft".into(), json!(data::version_of(&instance)));
-    log.push_str(&format!("\n\n==== Game log of \"{}\" (latest.log) ====\n", data::name_of(&instance)));
-    log.push_str(&tail(&dir.join("logs").join("latest.log"), 1500, 220_000).unwrap_or_default());
-    // the start before: the broken start is often not the last one
-    if let Some(previous) = newest(&dir.join("logs"), ".log.gz", 1, 7).first() {
-        log.push_str(&format!("\n\n==== Previous game log ({}) ====\n", previous.file_name().unwrap_or_default().to_string_lossy()));
-        log.push_str(&tail(previous, 600, 90_000).unwrap_or_default());
+    let (facts, game) = velo_system::session::bug_report(&dir, data::name_of(&instance));
+    for (name, value) in facts {
+        sys.insert(name, json!(value));
     }
-    // the two newest crash reports of the last week, from the top - that's where the exception is
-    for crash in newest(&dir.join("crash-reports"), ".txt", 2, 7) {
-        log.push_str(&format!("\n\n==== Crash report ({}) ====\n", crash.file_name().unwrap_or_default().to_string_lossy()));
-        log.push_str(&head(&crash, 300, 60_000));
+    if let Some(changes) = velo_doctor::doctor::changes_since_good(&velo_doctor::context::Context::new(env.clone()), &instance) {
+        sys.insert("Changed since it last ran well".into(), json!(changes));
     }
+    log.push_str(&game);
     if let Ok(files) = std::fs::read_dir(dir.join("mods")) {
         let mut mods: Vec<String> =
             files.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".jar") || n.ends_with(".disabled")).collect();

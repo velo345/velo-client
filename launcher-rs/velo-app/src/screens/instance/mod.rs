@@ -271,7 +271,7 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
                             let ctx = velo_doctor::context::Context::new(crate::app::app().env.clone());
                             let data = velo_doctor::doctor::report_data(&ctx, &reported, Some(d));
                             let subject = d.issues.first().map_or_else(|| data::name_of(&reported).to_string(), |i| i.title.clone());
-                            crate::screens::bug_report::show(ui, Some(&format!("Doctor couldn't fix: {subject}")), None, Some(data));
+                            crate::screens::bug_report::show_for(ui, Some(reported.clone()), Some(&format!("Doctor couldn't fix: {subject}")), None, Some(data));
                         }),
                     };
                     crate::screens::doctor_panel::section(ui, instance, host)
