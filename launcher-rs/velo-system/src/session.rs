@@ -356,6 +356,19 @@ fn output_end(dir: &Path, run_id: &str) -> Option<String> {
     (!end.trim().is_empty()).then(|| last_chars(&end, 6000).to_string())
 }
 
+/// What the player did in that run (screens, worlds, settings, shader packs), written by the mod's SessionEventsFile.
+pub fn events(dir: &Path, run: &Run) -> Option<String> {
+    // named <start in ms>-<process id>.txt; in a sandbox the game sees another process id than the launcher
+    let started = |p: &PathBuf| named(p).split('-').next().and_then(|n| n.parse::<i64>().ok()).unwrap_or(0);
+    let of_run = |p: &PathBuf| started(p) >= run.started - 2000 && run.ended.is_none_or(|e| started(p) <= e);
+    let all: Vec<PathBuf> = files(&dir.join("logs").join("velo-events"), |n| n.ends_with(".txt")).into_iter().filter(of_run).collect();
+    let own = format!("-{}.txt", run.pid);
+    let file = all.iter().find(|p| named(p).ends_with(&own)).cloned().or_else(|| all.into_iter().min_by_key(started))?;
+    let text = read(&file).ok()?;
+    let (about, events) = text.trim().split_once('\n')?;
+    Some(format!("{about}\n{}", last_chars(events, 20_000)))
+}
+
 fn part(out: &mut String, title: &str, text: &str) {
     if !text.trim().is_empty() {
         out.push_str(&format!("\n\n==== {title} ====\n{text}"));
@@ -371,6 +384,7 @@ pub fn crash_extras(dir: &Path, run: &Run, crash_is_hs_err: bool) -> String {
     if let Some(end) = output_end(dir, &run.run_id) {
         part(&mut out, "Last output of the game's process", &end);
     }
+    part(&mut out, "Session events before the crash", &events(dir, run).unwrap_or_default());
     out
 }
 
@@ -422,6 +436,12 @@ pub fn bug_report(dir: &Path, name: &str) -> (Vec<(String, String)>, String) {
     if let Some(end) = crashed.and_then(|r| output_end(dir, &r.run_id)) {
         part(&mut log, "Last output of the crashed game's process", &end);
     }
+    if let Some(events) = earlier.and_then(|r| events(dir, r)) {
+        part(&mut log, "Session events of the run that crashed", &events);
+    }
+    if let Some(events) = last.and_then(|r| events(dir, r)) {
+        part(&mut log, "Session events of the last run", &events);
+    }
     if let Some(gpu) = gpu(texts.iter().map(String::as_str)) {
         facts.push(("Graphics card".into(), gpu));
     }
@@ -444,7 +464,7 @@ mod tests {
         fn new(name: &str) -> Profile {
             let dir = std::env::temp_dir().join(format!("velo-session-{}-{name}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(dir.join("logs")).unwrap();
+            std::fs::create_dir_all(dir.join("logs").join("velo-events")).unwrap();
             std::fs::create_dir_all(dir.join("crash-reports")).unwrap();
             Profile(dir)
         }
@@ -545,6 +565,8 @@ mod tests {
         p.file("logs/latest.log", &line(second + 4000, "all good"), now);
         p.file("hs_err_pid4711.log", HS_ERR, first + 900_000);
         p.file("logs/launcher_r1.log", "atio6axx assertion failed\n", first + 900_000);
+        p.file(&format!("logs/velo-events/{}-4711.txt", first + 20_000), "Session of A\n12:00:00 Shader pack: none -> BSL.zip\n12:00:01 Joined: Server 203.0.113.7\n", first + 890_000);
+        p.file(&format!("logs/velo-events/{}-4712.txt", second + 20_000), "Session of B\n12:30:00 Game closed\n", now);
         let run = Run {
             run_id: "r1".into(),
             pid: 4711,
@@ -560,7 +582,7 @@ mod tests {
             ram_free_end_mb: 5000,
             ..Run::default()
         };
-        let good = Run { run_id: "r2".into(), started: second, exit: Some(0), ended: Some(now), played_ms: 600_000, ..run.clone() };
+        let good = Run { run_id: "r2".into(), pid: 4712, started: second, exit: Some(0), ended: Some(now), played_ms: 600_000, ..run.clone() };
         let waiting = Run { run_id: "r3".into(), started: now, parked: true, ..Run::default() };
         change(&p.0, |runs| runs.extend([run, good, waiting]));
         let (facts, log) = bug_report(&p.0, "Main");
@@ -574,7 +596,9 @@ mod tests {
         for kept in ["(latest.log)", "all good", "Game log of the run that crashed (a-1.log.gz)", "JVM crash log (hs_err_pid4711.log", "Problematic frame:", "atio6axx assertion failed"] {
             assert!(log.contains(kept), "{kept} is missing in: {log}");
         }
-        assert!(!log.contains("hello there") && !log.contains("s3cret-token") && !log.contains("john"));
+        assert!(log.contains("Session events of the run that crashed ====\nSession of A\n12:00:00 Shader pack: none -> BSL.zip"), "{log}");
+        assert!(log.contains("Session events of the last run ====\nSession of B\n"), "{log}");
+        assert!(!log.contains("203.0.113.7") && !log.contains("hello there") && !log.contains("s3cret-token") && !log.contains("john"));
     }
 
     #[test]
@@ -587,6 +611,22 @@ mod tests {
         assert_eq!(name(1, now - 600_000, Some(now)), Some("hs_err_pid1.log".into()));
         assert_eq!(name(9, now - 600_000, Some(now)), Some("hs_err_pid2.log".into()));
         assert_eq!(name(9, now - 300_000, None), None);
+    }
+
+    #[test]
+    fn session_events_of_the_right_run() {
+        let now = crate::platform::now_millis();
+        let p = Profile::new("events");
+        p.file(&format!("logs/velo-events/{}-7.txt", now - 480_000), &format!("Session of X\n{}12:00:09 last\n", "12:00:00 Screen ChatScreen opened\n".repeat(2000)), now - 400_000);
+        let run = Run { pid: 7, started: now - 500_000, ended: Some(now - 390_000), ..Run::default() };
+        let text = events(&p.0, &run).unwrap();
+        assert!(text.starts_with("Session of X\n") && text.ends_with("12:00:09 last") && text.chars().count() < 20_100);
+        assert!(crash_extras(&p.0, &run, false).contains("Session events before the crash ====\nSession of X"));
+        // a sandboxed game's own process id is another one
+        assert!(events(&p.0, &Run { pid: 8, ..run.clone() }).is_some());
+        // other runs that had the same process id
+        assert_eq!(events(&p.0, &Run { started: now - 300_000, ended: None, ..run.clone() }), None);
+        assert_eq!(events(&p.0, &Run { started: now - 900_000, ended: Some(now - 800_000), ..run }), None);
     }
 
     #[test]

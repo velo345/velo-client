@@ -21,8 +21,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * What happened this session, for bug reports: the last {@link #MAX} events (screens, worlds, window, options, Velo
- * modules and settings, GPU paths that gave up). In memory only, sent only with a report. Watched once a tick with plain
- * compares; something is written only when it changed.
+ * modules and settings, GPU paths that gave up). In memory and, for after a crash, in a small file
+ * ({@link SessionEventsFile}); sent only with a report. Watched once a tick with plain compares; something is noted only
+ * when it changed.
  */
 public final class SessionEvents {
 
@@ -59,6 +60,7 @@ public final class SessionEvents {
 				// only a note for a report: never worth a crash
 			}
 		});
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(client -> add(SessionEventsFile.CLOSED));
 	}
 
 	/** Notes something that happened. The same line twice in a row is counted, not repeated. */
@@ -68,7 +70,11 @@ public final class SessionEvents {
 
 	// key non-null: replaces the last event if that has the same key (a dragged slider is one event)
 	private static void put(String key, String from, String line) {
-		String clean = ReportScrubber.line(line, 240);
+		note(key, from, ReportScrubber.line(line, 240));
+		SessionEventsFile.changed();
+	}
+
+	private static void note(String key, String from, String clean) {
 		synchronized (EVENTS) {
 			Event last = EVENTS.peekLast();
 			if (last != null && key != null && key.equals(last.key)) {
@@ -122,6 +128,8 @@ public final class SessionEvents {
 	private static boolean reloading;
 	private static long reloadSince;
 	private static boolean shaders;
+	private static String shaderPack;
+	private static boolean onDisk;
 	private static boolean veloShaders;
 	private static boolean worldSeen;
 
@@ -152,7 +160,16 @@ public final class SessionEvents {
 			shaders = nowShaders;
 			veloShaders = nowVelo;
 			add("Game started, window " + width + "x" + height + (fullscreen ? " fullscreen" : "") + (shaders ? ", shader pack on" : ""));
+			shaderPack = IrisPack.name();
+			if (shaderPack != null) {
+				add("Shader pack: " + packName(shaderPack));
+			}
 			started = true;
+		}
+		if (!onDisk && !net.veloclient.velo.client.util.ParkedGame.waiting()) { // a waiting game nobody sees leaves no file
+			onDisk = true;
+			SessionEventsFile.start("Minecraft " + BugReporter.version("minecraft") + ", Velo Client " + BugReporter.version("velo-client")
+					+ ", " + net.veloclient.velo.client.util.GpuInfo.full());
 		}
 		if (nowWorld != world) {
 			worldChanged(nowWorld);
@@ -184,14 +201,24 @@ public final class SessionEvents {
 				add("Resource reload done (" + seconds(reloadSince) + ")");
 			}
 		}
+		String nowPack = IrisPack.name();
+		if (!Objects.equals(nowPack, shaderPack)) {
+			String before = shaderPack;
+			shaderPack = nowPack;
+			add("Shader pack: " + packName(before) + " -> " + packName(nowPack));
+		}
 		if (nowShaders != shaders) {
 			shaders = nowShaders;
-			add(shaders ? "Shader pack on" : "Shader pack off");
+			add(shaders ? "Shader pack drawing" : "Shader pack stopped drawing");
 		}
 		if (nowVelo != veloShaders) {
 			veloShaders = nowVelo;
 			add(veloShaders ? "Velo Shaders on" : "Velo Shaders off");
 		}
+	}
+
+	static String packName(String name) {
+		return name == null ? "none" : ReportScrubber.line(name, 80);
 	}
 
 	private static String seconds(long since) {
@@ -239,7 +266,10 @@ public final class SessionEvents {
 		}
 	}
 
-	/** The class name; the usual vanilla screens by their readable name (classes are obfuscated before 26.1). */
+	/**
+	 * The class name. Before 26.1 vanilla's are obfuscated: the usual ones by their readable name, a container by its type,
+	 * others by the translation key of their title (never the title itself: a server or player can have written that).
+	 */
 	static String screenName(Screen s) {
 		if (s == null) {
 			return "none";
@@ -259,11 +289,29 @@ public final class SessionEvents {
 					: s instanceof net.minecraft.client.gui.screen.option.VideoOptionsScreen ? "VideoOptionsScreen"
 					: s instanceof net.minecraft.client.gui.screen.ingame.InventoryScreen ? "InventoryScreen"
 					: s instanceof net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen ? "CreativeInventoryScreen"
-					: s instanceof net.minecraft.client.gui.screen.ingame.HandledScreen ? "container " + name : name;
+					: s instanceof net.minecraft.client.gui.screen.ingame.HandledScreen<?> container ? "container " + containerType(container, name)
+					: titleKey(s) != null ? titleKey(s) + " (" + name + ")" : name;
 		}
 		//?}
 		return name;
 	}
+
+	//? if <26.1 {
+	private static String containerType(net.minecraft.client.gui.screen.ingame.HandledScreen<?> s, String name) {
+		try {
+			return String.valueOf(net.minecraft.registry.Registries.SCREEN_HANDLER.getId(s.getScreenHandler().getType()));
+		} catch (RuntimeException e) {
+			return name; // the few without a type say so with an exception
+		}
+	}
+
+	/** Null when the title is no translation the game knows (a server may put any text where the key belongs). */
+	private static String titleKey(Screen s) {
+		return s.getTitle() != null && s.getTitle().getContent() instanceof net.minecraft.text.TranslatableTextContent t
+				&& t.getKey().length() <= 80 && t.getKey().matches("[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)+")
+				&& net.minecraft.client.resource.language.I18n.hasTranslation(t.getKey()) ? t.getKey() : null;
+	}
+	//?}
 
 	private static String shortName(String className) {
 		return className.substring(className.lastIndexOf('.') + 1);

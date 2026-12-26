@@ -57,7 +57,7 @@ pub fn show_for(ui: &mut Ui, instance: Option<Instance>, preset_title: Option<&s
     ui.add_class(attached, "report-attached");
     for item in [
         "Launcher log (this run and the one before)",
-        "Game logs, crash reports, mod list and how the game ended",
+        "Game logs, crash reports, what was opened and changed in the game, mod list and how it ended",
         "System info: OS, memory, graphics card, Java, launcher version",
     ] {
         let line = widgets::label(ui, item, &["report-attached-line"]);
