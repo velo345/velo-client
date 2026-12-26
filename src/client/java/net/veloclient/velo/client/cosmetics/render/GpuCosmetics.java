@@ -313,6 +313,7 @@ public final class GpuCosmetics {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("cosmetics", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU cosmetics failed - back to the CPU path for this session", t);
 		}
 	}
@@ -544,6 +545,7 @@ public final class GpuCosmetics {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("cosmetics", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU cosmetics failed - back to the CPU path for this session", t);
 		}
 	}
@@ -772,6 +774,7 @@ public final class GpuCosmetics {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("cosmetics", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU cosmetics failed - back to the CPU path for this session", t);
 		}
 	}
@@ -1058,6 +1061,7 @@ public final class GpuCosmetics {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("cosmetics", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU cosmetics failed - back to the CPU path for this session", t);
 		}
 	}

@@ -215,6 +215,7 @@ public final class SpikeRecorder {
 
 	public static void frame() {
 		FreezeWatchdog.beat();
+		FrameTimes.frame();
 		if (!recording) {
 			return;
 		}

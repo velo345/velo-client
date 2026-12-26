@@ -2,6 +2,7 @@ package net.veloclient.velo.client.profile;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.veloclient.velo.VeloClient;
+import net.veloclient.velo.client.report.SessionEvents;
 import net.veloclient.velo.client.hud.HudModule;
 import net.veloclient.velo.module.Module;
 import net.veloclient.velo.module.ModuleRegistry;
@@ -38,6 +39,15 @@ public final class VeloProfileStore {
 	}
 
 	public static void applyToLive(VeloProfile profile) {
+		SessionEvents.profileStarts();
+		try {
+			apply(profile);
+		} finally {
+			SessionEvents.profileApplied(ModuleStateStore.captureAll());
+		}
+	}
+
+	private static void apply(VeloProfile profile) {
 		ModuleStateStore.applyAll(profile.moduleStates());
 		for (HudModule hud : layoutElements()) {
 			HudLayoutEntry entry = profile.hudLayout().get(hud.id());
@@ -73,7 +83,9 @@ public final class VeloProfileStore {
 		}
 		String name = VeloProfileManager.activeName();
 		// captured here (the live modules), written on a background thread
-		VeloProfileManager.saveLater(captureCurrent(name));
+		VeloProfile now = captureCurrent(name);
+		SessionEvents.settingsSaved(now.moduleStates());
+		VeloProfileManager.saveLater(now);
 	}
 
 	/**
@@ -120,7 +132,10 @@ public final class VeloProfileStore {
 				String name = VeloProfileManager.activeName();
 				VeloProfileManager.loadByName(name).ifPresentOrElse(
 						VeloProfileStore::applyToLive,
-						() -> VeloClient.LOGGER.info("No saved profile named '{}' yet - starting with module defaults.", name));
+						() -> {
+							VeloClient.LOGGER.info("No saved profile named '{}' yet - starting with module defaults.", name);
+							SessionEvents.settingsSaved(defaults.moduleStates());
+						});
 				// Modules that are on by default and stayed on never went through setEnabled's off->on
 				// transition, so their startup (onEnable) still has to run - now that the client is up.
 				for (Module module : ModuleRegistry.all()) {

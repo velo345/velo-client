@@ -909,6 +909,7 @@ public final class GpuBlockDisplays {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("block displays", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU block displays failed - back to the normal path for this session", t);
 		}
 	}
@@ -1755,6 +1756,7 @@ public final class GpuBlockDisplays {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("block displays", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU block displays failed - back to the normal path for this session", t);
 		}
 	}
@@ -2592,6 +2594,7 @@ public final class GpuBlockDisplays {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("block displays", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU block displays failed - back to the normal path for this session", t);
 		}
 	}
@@ -3243,6 +3246,7 @@ public final class GpuBlockDisplays {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("block displays", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU block displays failed - back to the normal path for this session", t);
 		}
 	}
@@ -3965,6 +3969,7 @@ public final class GpuBlockDisplays {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("block displays", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("[Velo] GPU block displays failed - back to the normal path for this session", t);
 		}
 	}

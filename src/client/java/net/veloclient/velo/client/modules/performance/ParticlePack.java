@@ -90,6 +90,7 @@ public final class ParticlePack {
 	static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("particles", t);
 			VeloClient.LOGGER.error("[Velo] GPU particles failed - back to the normal path for this session", t);
 		}
 	}

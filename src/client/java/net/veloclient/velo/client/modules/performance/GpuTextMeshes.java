@@ -1012,6 +1012,7 @@ public final class GpuTextMeshes {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("labels", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU text failed - back to the normal path for this session", t);
 		}
 	}
@@ -1837,6 +1838,7 @@ public final class GpuTextMeshes {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("labels", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU text failed - back to the normal path for this session", t);
 		}
 	}
@@ -2717,6 +2719,7 @@ public final class GpuTextMeshes {
 	private static void fail(Throwable t) {
 		if (!failed) {
 			failed = true;
+			net.veloclient.velo.client.report.SessionEvents.gpuFailed("labels", t);
 			net.veloclient.velo.VeloClient.LOGGER.error("Velo GPU text failed - back to the normal path for this session", t);
 		}
 	}

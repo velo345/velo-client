@@ -216,6 +216,12 @@ public final class BugReporter {
 	/** {@code spikes} non-null: a lag spike analysis ({@link SpikeRecorder}), added at the end of the log. */
 	public static void send(String kind, String title, String message, Map<String, String> system, boolean includeLogs, Path crashFile,
 			String spikes, Consumer<String> onSent, Consumer<String> onError) {
+		send(kind, title, message, system, includeLogs, crashFile, spikes, null, onSent, onError);
+	}
+
+	/** {@code details} non-null: {@link ReportDetails}, collected on the render thread; also at the end of the log. */
+	public static void send(String kind, String title, String message, Map<String, String> system, boolean includeLogs, Path crashFile,
+			String spikes, String details, Consumer<String> onSent, Consumer<String> onError) {
 		List<String> mods = mods();
 		List<String> modules = enabledModules();
 		//? if <26.1 {
@@ -244,6 +250,12 @@ public final class BugReporter {
 					if (crashFile != null) {
 						report.addProperty("crash", Files.readString(crashFile, StandardCharsets.UTF_8));
 					}
+				}
+				if (details != null) {
+					String log = report.has("log") ? report.get("log").getAsString() + "\n\n" : "";
+					String freeze = includeLogs ? FreezeWatchdog.lastDump() : null;
+					report.addProperty("log", log + details + (freeze == null ? "" : "\n-- Last freeze --\n" + ReportScrubber.clean(freeze)));
+					sys.addProperty("Diagnostics", "attached (end of the log)");
 				}
 				if (spikes != null) {
 					// at the end: the server trims an oversized log from the front
