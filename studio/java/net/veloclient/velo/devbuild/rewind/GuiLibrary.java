@@ -906,8 +906,8 @@ final class GuiLibrary {
 		Lamps.apply(p, l.props);
 		int kind = p.values().get("kind").intValue();
 		double[] cam = StudioWorld.camera();
-		put(l, at[0], at[1] + (kind == Lamps.SPOT ? 5 : kind == Lamps.SUN ? 3 : 1.5), at[2]);
-		if (kind != Lamps.POINT && kind != Lamps.SUN && cam != null) {
+		put(l, at[0], at[1] + (kind == Lamps.SPOT ? 5 : kind == Lamps.SUN ? 3 : kind == Lamps.FIRE ? 0 : 1.5), at[2]);
+		if (kind != Lamps.POINT && kind != Lamps.SUN && kind != Lamps.FIRE && cam != null) {
 			// shines the way the camera looks; a panel towards it
 			l.props.base.put("yaw", (double) Math.round(kind == Lamps.AREA ? cam[3] + 180 : kind == Lamps.TUBE ? cam[3] + 90 : cam[3]));
 		}

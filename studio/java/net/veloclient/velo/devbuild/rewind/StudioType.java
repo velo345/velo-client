@@ -497,6 +497,9 @@ final class StudioType {
 			// the ones that matter least to the picture stay out
 			lamps.sort(java.util.Comparator.comparingDouble((double[] a) -> a[35] > 3.5 ? -1e9 : Math.sqrt(a[9] * a[9] + a[10] * a[10] + a[11] * a[11]) - a[3] * 2));
 		}
+		// flames come last: nothing else lights them
+		lamps = new ArrayList<>(lamps.subList(0, Math.min(lamps.size(), StudioPass.LIGHTS)));
+		lamps.sort(java.util.Comparator.comparingInt((double[] a) -> a[35] > 4.5 ? 1 : 0));
 		for (double[] a : lamps) {
 			StudioPass.light(a[44] == 1 ? pattern(of.get(a)) : null, a);
 		}
@@ -588,6 +591,14 @@ final class StudioType {
 		a[47] = Math.min(2000, Math.tan(half));
 		a[48] = v(l, "halo", now) * Math.min(1, light[1] / Math.max(0.01, v(l, "strength", now)));
 		a[49] = Math.max(0.05, v(l, "size", now));
+		if (kind == Lamps.FIRE) {
+			a[39] = wide;
+			a[40] = v(l, "thick", now) / 2;
+			a[45] = now * v(l, "speed", now) % 2000;
+			a[46] = v(l, "lit", now);
+			a[47] = v(l, "tall", now);
+			a[49] = v(l, "sparks", now);
+		}
 		if (a[44] == 1 && pattern(l) == null) {
 			a[44] = 0;
 		}

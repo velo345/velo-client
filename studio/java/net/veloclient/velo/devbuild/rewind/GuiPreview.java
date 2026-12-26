@@ -819,7 +819,7 @@ final class GuiPreview {
 			}
 		}
 		// size
-		Param size = target.param("scale") != null ? target.param("scale") : !lamp ? null : kind == Lamps.AREA || kind == Lamps.TUBE ? target.param("wide") : kind == Lamps.SPOT ? target.param("cone")
+		Param size = target.param("scale") != null ? target.param("scale") : !lamp ? null : kind == Lamps.AREA || kind == Lamps.TUBE || kind == Lamps.FIRE ? target.param("wide") : kind == Lamps.SPOT ? target.param("cone")
 				: kind == Lamps.POINT ? target.param(value(t, "halo", now) > 0 ? "size" : "reach") : null;
 		if (size != null) {
 			double sx = o[0] + 34;
@@ -844,6 +844,10 @@ final class GuiPreview {
 		double reach = value(l, "reach", now);
 		double[][] a = Lamps.axes(at[3], at[4], value(l, "roll", now));
 		double[] d = a[0];
+		if (kind == Lamps.FIRE) {
+			circle(at, new double[] {1, 0, 0}, new double[] {0, 0, 1}, value(l, "wide", now) / 2, col);
+			return;
+		}
 		if (kind == Lamps.POINT) {
 			circle(at, new double[] {1, 0, 0}, new double[] {0, 0, 1}, reach, Ui.alpha(col, 0.5));
 			return;
