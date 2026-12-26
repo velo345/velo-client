@@ -90,6 +90,7 @@ final class StudioTest {
 	private static Object run(String[] a) throws Exception {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		return switch (a[0]) {
+			case "report" -> net.veloclient.velo.client.report.ReportDetails.collect(); // what a bug report gets attached now
 			case "wait" -> wait = Integer.parseInt(a[1]);
 			case "done" -> "time " + Studio.time + " " + Studio.message + " | " + StudioPass.problem + " | " + StudioExport.state + " " + StudioExport.message
 					+ " " + StudioExport.framesDone() + "/" + StudioExport.framesTotal() + " " + StudioExport.output;
@@ -239,8 +240,13 @@ final class StudioTest {
 			}
 			case "cmd" -> { // a server command of the singleplayer world
 				String line = String.join(" ", java.util.Arrays.copyOfRange(a, 1, a.length));
+				//? if <26.1 {
 				var server = mc.getServer();
 				server.execute(() -> server.getCommandManager().parseAndExecute(server.getCommandSource(), line));
+				//?} else {
+				/*var server = mc.getSingleplayerServer();
+				server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), line));
+				*///?}
 				yield "";
 			}
 			case "burst" -> { // name, frames, left top right bottom in percent: which frames in a row look different there
