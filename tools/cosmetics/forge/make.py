@@ -32,10 +32,9 @@ CLOAKS = {
 	"overvolt": (None, 0.0, "#060606", "#1a1a1a"),
 	"longsword": (None, 0.0, "#060606", "#1a1a1a"),
 	"viper": (None, 0.0, "#060606", "#1a1a1a"),
-	"seraph": (None, 0.0, "#060606", "#1a1a1a"),
-	"mortis": (None, 0.0, "#060606", "#1a1a1a"),
 	"thorn": (None, 0.0, "#060606", "#1a1a1a"),
-	"scorpion": (None, 0.0, "#060606", "#1a1a1a"),
+	"bloom": (None, 0.0, "#060606", "#1a1a1a"),
+	"reaper": (None, 0.0, "#060606", "#1a1a1a"),
 	"totality": (None, 0.15, "#080706", "#1c1813"),
 	"mercury": ("liquid", 0.0, "#070708", "#17181b"),
 	"razorwire": (None, 0.0, "#0a0304", "#2a0a0f"),
@@ -72,12 +71,14 @@ def finish(path, bloom):
 	return Image.fromarray((a * 255).round().astype(np.uint8)).resize((10 * PX, 16 * PX), Image.BOX)
 
 
-def to_texture(face, inside):
-	"""Outside + inside art -> the 64 x 32 cape layout; every edge continues the art next to it."""
+def to_texture(face, inside, plain=False):
+	"""Outside + inside art -> the 64 x 32 cape layout; every edge continues the art next to it, or stays black if plain."""
 	tex = Image.new("RGB", (64 * PX, 32 * PX))
 	w, h = face.size
 	tex.paste(face, (PX, PX))
 	tex.paste(inside, (12 * PX, PX))
+	if plain:
+		return tex
 	flip, flop = Image.FLIP_LEFT_RIGHT, Image.FLIP_TOP_BOTTOM
 	tex.paste(face.crop((0, 0, PX, h)).transpose(flip), (0, PX))
 	tex.paste(face.crop((w - PX, 0, w, h)).transpose(flip), (11 * PX, PX))
@@ -118,7 +119,7 @@ def make(name, reuse):
 	else:
 		faces = traced(name, sim, bloom, reuse)
 	inside = lining(base, ink)
-	frames = quantise([to_texture(f, inside) for f in faces])
+	frames = quantise([to_texture(f, inside, name in solo.ART) for f in faces])
 	path = SEED / f"{name}.gif"
 	frames[0].save(path, save_all=True, append_images=frames[1:], duration=DELAY_MS, loop=0, disposal=1, optimize=False)
 	PREVIEW.mkdir(parents=True, exist_ok=True)

@@ -2327,55 +2327,42 @@
 			}
 		},
 		{
-			"id": "cape_seraph",
-			"type": "cape",
-			"name": "Seraph",
-			"description": "A seraph winds around the Velo mark, scale by scale in white on black.",
-			"price": 1700,
-			"status": "testing",
-			"collection": "velo_originals",
-			"accent": "#f1f0ec",
-			"files": {
-				"gif": "capes/seraph.gif"
-			}
-		},
-		{
-			"id": "cape_mortis",
-			"type": "cape",
-			"name": "Mortis",
-			"description": "A mortis winds around the Velo mark, scale by scale in white on black.",
-			"price": 1700,
-			"status": "testing",
-			"collection": "velo_originals",
-			"accent": "#f1f0ec",
-			"files": {
-				"gif": "capes/mortis.gif"
-			}
-		},
-		{
 			"id": "cape_thorn",
 			"type": "cape",
 			"name": "Thorn",
-			"description": "A thorn winds around the Velo mark, scale by scale in white on black.",
+			"description": "A red rose on a thorned stem, swaying slowly.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "velo_originals",
-			"accent": "#f1f0ec",
+			"accent": "#c9152f",
 			"files": {
 				"gif": "capes/thorn.gif"
 			}
 		},
 		{
-			"id": "cape_scorpion",
+			"id": "cape_bloom",
 			"type": "cape",
-			"name": "Scorpion",
-			"description": "A scorpion winds around the Velo mark, scale by scale in white on black.",
+			"name": "Bloom",
+			"description": "An ornamented skull with a pink blossom at its temple that lets a petal fall.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "velo_originals",
-			"accent": "#f1f0ec",
+			"accent": "#ff70b0",
 			"files": {
-				"gif": "capes/scorpion.gif"
+				"gif": "capes/bloom.gif"
+			}
+		},
+		{
+			"id": "cape_reaper",
+			"type": "cape",
+			"name": "Reaper",
+			"description": "A white reaper in a torn cloak. Only the eyes are red.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#f0142f",
+			"files": {
+				"gif": "capes/reaper.gif"
 			}
 		},
 		{
