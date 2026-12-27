@@ -1,11 +1,12 @@
-"""Thorn, Bloom and Reaper: single motifs without the mark, drawn as flat shapes with black lines on black cloth.
+"""Thorn, Bloom, Reaper, Koi, Torii and Pierced: single motifs without the mark, drawn as flat shapes with black lines on black cloth.
 
-No light and no shading: every part is one flat colour, form comes from the lines cut into it.
+No light and no shading: every part is a flat colour or two, form comes from the lines cut into it.
 """
 import numpy as np
 import skia
 from scipy import ndimage
 
+import prep
 from relief import H, INK, N, TAU, U, W, XX, YY, around, draw, mirror, out, rgb, shape, smoothstep, spline
 
 
@@ -65,6 +66,12 @@ def moved(a, x, y):
 	return np.stack([ndimage.map_coordinates(a[..., c], at, order=1, mode="constant") for c in range(3)], -1)
 
 
+def seat(scale, y, turn=0.0):
+	"""Where each point of the cape looks into a drawing that is scaled, moved down by y and turned (radians)."""
+	x, v = (XX - 5) / scale, (YY - 8 - y) / scale
+	return 5 + x * np.cos(turn) + v * np.sin(turn), 8 - x * np.sin(turn) + v * np.cos(turn)
+
+
 def leaf(a, root, tip, w, light, dark):
 	root, tip = np.array(root, float), np.array(tip, float)
 	n = np.linalg.norm(tip - root)
@@ -83,8 +90,9 @@ def leaf(a, root, tip, w, light, dark):
 # ---- rose ----
 
 class Thorn:
-	SCALE = 0.84
-	RED = ("#7d0b20", "#c9152f", "#ee3a4f")      # depth, petal, rolled lip
+	SCALE, DOWN = 0.70, 1.7
+	RED = ("#7d0b20", "#c9152f", "#f0374a")      # depth, petal, rolled lip
+	FLAT = ((0.0, "#c4121f"), (0.21, "#ff5a14"), (0.50, "#ffc42e"))
 	GREEN = ("#2f9e55", "#1d7340")
 
 	def __init__(self):
@@ -107,9 +115,45 @@ class Thorn:
 			for k in range(n):
 				self.petals.append((TAU * (k / n + ring * 0.31) + rng.uniform(-0.12, 0.12), r, size, rng.uniform(0, 9), ring))
 
+	def fuel(self, w, h):
+		"""What burns in prep.burn(): the blossom, never the stem."""
+		x, y = seat(self.SCALE, self.DOWN)
+		return ndimage.zoom(np.clip((3.3 - np.hypot(x - 5, y - 4.55)) * 20, 0, 1), (h / H, w / W), order=1)
+
+	# flames in front of the petals: root x, height, half width, phase, turns per loop
+	TONGUES = ((1.75, 4.6, 0.62, 0.10, 2), (2.95, 3.1, 0.80, 0.55, 3), (4.35, 2.3, 0.78, 0.00, 2), (5.65, 2.9, 0.80, 0.70, 3), (7.05, 2.5, 0.78, 0.30, 2), (8.25, 4.9, 0.62, 0.85, 2))
+
+	def lick(self, p):
+		"""Fat curling tongues that grow out of the lower rim of the blossom and run together at their roots."""
+		x, y = seat(self.SCALE, self.DOWN)
+		total = np.zeros_like(x)
+		for bx, tall, half, ph, k in self.TONGUES:
+			by = 4.55 + np.sqrt(max(3.55 ** 2 - (bx - 5) ** 2, 0)) + 0.1
+			tall = tall * (1 + 0.20 * np.sin(TAU * (k * p + ph)))
+			t = (by - y) / tall
+			c = np.clip(t, 0, 1)
+			mid = bx + (5 - bx) * 0.10 * c + 0.62 * c ** 1.2 * np.sin(TAU * (k * p + ph - 0.62 * c))
+			wide = half * (1 + 0.35 * np.sin(np.pi * np.clip(c * 1.5, 0, 1))) * (1 - c ** 1.25)
+			f = np.where(t < 1, wide - np.abs(x - mid), -1) - 0.8 * np.clip(-t * tall - 0.1, 0, 9)
+			total += np.exp(np.clip(f, -1.5, 2) * 9)
+		f = np.log(total) / 9
+		f = np.minimum(f, 3.62 + 0.06 * np.sin(5 * x + TAU * p) - np.hypot(x - 5, np.maximum(y - 4.55, 0)) + 0.25 * np.clip(4.55 - y, 0, 9))
+		high = np.clip((8.2 - y) / 4.5, 0, 1)
+		return [(self.FLAT[k][1], np.clip((f - level - lift * high) * self.SCALE * U + 0.5, 0, 1)) for k, level, lift in ((0, 0.0, 0.0), (1, 0.13, 0.05), (2, 0.36, 0.25))]
+
+	def fire(self, i):
+		f = np.minimum(np.load(prep.OUT / f"burn_{i:03d}.npy").astype(np.float32), 1.1)
+		f = ndimage.gaussian_filter(f, (5.0, 3.6))
+		h, w = f.shape
+		f = ndimage.map_coordinates(f, (YY / 16 * h, XX / 10 * w), order=3, mode="nearest")
+		up = np.clip((6.0 - YY) / 6.0, 0, 1)
+		f = f - 0.17 - 0.22 * up - 0.9 * smoothstep(3.6, 4.7, np.abs(XX - 5)) - 0.5 * smoothstep(0.9, 0.2, YY)
+		return [(colour, smoothstep(-0.006, 0.006, f - level * (1 + 0.45 * up))) for level, colour in self.FLAT]
+
 	def frame(self, i):
 		p = i / N
 		a = self.stem.copy()
+		body = np.clip(a.max(-1) * 8, 0, 1)
 		for ang, r, size, seed, ring in self.petals:
 			r = r * (1 + (0.045 - 0.006 * ring) * np.sin(TAU * p - ring * 0.7))
 			d = np.array([np.cos(ang), np.sin(ang)])
@@ -121,14 +165,22 @@ class Thorn:
 			q = np.hypot(u * 1.12, v * 0.92) / edge
 			side = lambda level: np.clip((level - q) * size * U + 0.5, 0, 1)
 			put(a, self.RED[2], side(1.0), 0.06)
+			body = np.maximum(body, side(1.0))
 			put(a, self.RED[1], side(0.84), 0)
 			# one flat shadow where the next ring sits on the petal
 			deep = np.clip((0.80 - np.hypot(u + 0.62 * size, v * 0.85) / size) * size * U + 0.5, 0, 1)
 			put(a, self.RED[0], deep * side(0.84), 0)
 		put(a, "#000000", dots((4.93, 4.5, 0.10)), 0)
-		x, y = (XX - 5) / self.SCALE + 5, (YY - 8) / self.SCALE + 8
+		x, y = seat(self.SCALE, self.DOWN)
 		x = x - 0.10 * np.sin(TAU * p) * np.clip((15.5 - y) / 11, 0, 1) ** 1.5
-		return out(moved(a, x, y))
+		body = moved(np.repeat(np.maximum(body, around(body, 0.09))[..., None], 3, -1), x, y)
+		back = np.zeros((H, W, 3), np.float32)
+		for colour, cov in self.fire(i):
+			put(back, colour, cov, 0)
+		a = back * (1 - body) + moved(a, x, y)
+		for k, (colour, cov) in enumerate(self.lick(p)):
+			put(a, colour, cov, 0 if k else 0.05)
+		return out(a)
 
 
 # ---- skull with a blossom ----
@@ -151,15 +203,13 @@ def blossom(a, c, r, turn, pinks, open_=1.0):
 class Bloom:
 	PINK = ("#d6317f", "#ff70b0", "#ffb3d5")
 
-	def __init__(self):
-		a = np.zeros((H, W, 3), np.float32)
-		ink, black = INK, "#000000"
-		jaw = both((5, 10.6), ((6.85, 10.5),), ((7.1, 10.2), (7.35, 9.9), (7.65, 9.2)), ((7.72, 10.4), (7.45, 11.5), (6.85, 12.4)), ((6.45, 13.0), (5.85, 13.3), (5, 13.3)))
-		put(a, ink, jaw)
-		head = both((5, 2.3), ((7.0, 2.3), (8.5, 3.8), (8.45, 5.8)), ((8.42, 6.6), (8.02, 7.0), (8.02, 7.45)), ((8.02, 7.85), (8.25, 8.05), (8.12, 8.55)), ((7.95, 9.2), (7.15, 9.25), (6.92, 9.8)), ((6.82, 10.1), (6.85, 10.4), (6.7, 10.75)), ((6.1, 10.9), (5.5, 10.95), (5, 10.95)))
-		put(a, ink, head, 0.10)
-		# mouth: a calm closed row of teeth
-		put(a, black, both((5, 10.02), ((5.7, 10.02), (6.3, 9.95), (6.62, 9.82)), ((6.85, 10.3), (6.85, 11.0), (6.55, 11.45)), ((6.1, 11.7), (5.5, 11.8), (5, 11.8))), 0)
+	SCALE, DOWN, TILT = 0.80, 0.25, 0.10
+	TURN = 0.25      # the head looks a little to the left
+
+	def face(self):
+		"""Eyes, nose, teeth and ornament drawn from the front: (black, white on top of it)."""
+		mouth = both((5, 10.02), ((5.7, 10.02), (6.3, 9.95), (6.62, 9.82)), ((6.85, 10.3), (6.85, 11.0), (6.55, 11.45)), ((6.1, 11.7), (5.5, 11.8), (5, 11.8)))
+		teeth = np.zeros_like(mouth)
 		x = 0.0
 		for w in (0.44, 0.40, 0.38, 0.34):
 			for s in (-1, 1):
@@ -167,59 +217,82 @@ class Bloom:
 				lift = 0.035 * (x + w / 2) ** 2
 				for y0, y1 in ((10.12, 10.86), (10.94, 11.62)):
 					q = (np.abs(XX - cx) / (w / 2 - 0.03)) ** 4 + (np.abs(YY - (y0 + y1) / 2 + lift * 1.4) / ((y1 - y0) / 2 - 0.03 * x)) ** 4
-					put(a, ink, np.clip((1 - q) * 8, 0, 1), 0)
+					teeth = np.maximum(teeth, np.clip((1 - q) * 8, 0, 1))
 			x += w
-		# eyes and nose: soft and round, a little sad
-		put(a, black, both((5.62, 7.35), ((5.68, 6.55), (6.3, 6.15), (6.95, 6.3)), ((7.6, 6.45), (7.82, 7.15), (7.6, 7.75)), ((7.35, 8.35), (6.55, 8.55), (6.08, 8.25)), ((5.75, 8.05), (5.6, 7.75), (5.62, 7.35))), 0)
-		put(a, black, both((5.05, 8.5), ((5.3, 8.45), (5.5, 8.95), (5.6, 9.25)), ((5.68, 9.55), (5.4, 9.62), (5.25, 9.5)), ((5.12, 9.42), (5.05, 9.3), (5.05, 9.1))), 0)
-		lines = [
-			(((7.95, 8.75), (7.35, 8.95), (6.75, 9.45)), 0.13), (((7.5, 9.25), (7.15, 9.45), (6.95, 9.8)), 0.08),                      # under the cheekbone
-			(((7.45, 10.3), (7.35, 11.2), (6.9, 12.1)), 0.09), (((7.2, 10.9), (7.05, 11.5), (6.75, 12.0)), 0.06),                       # jaw
-			(((8.22, 5.0), (8.12, 5.9), (7.75, 6.6)), 0.10), (((8.0, 5.1), (7.9, 5.7), (7.6, 6.2)), 0.06),                              # temple
-			(((6.0, 6.25), (6.6, 5.88), (7.3, 6.0)), 0.07),                                                                             # brow
-			# ornament on the forehead and the chin
-			(curl(5.95, 4.75, 0.42, 0.4, -1.35, ((5.75, 5.6), (5.25, 6.15), (5.06, 6.9))), 0.10),
-			(curl(6.75, 4.95, 0.27, 2.6, 1.25, ((6.75, 5.45), (6.2, 5.6), (5.75, 5.75))), 0.075),
-			(curl(5.55, 3.72, 0.24, 1.2, -1.2, ((5.65, 4.2), (5.25, 4.35), (5.08, 4.75))), 0.075),
-			(curl(5.72, 12.55, 0.22, 3.4, 1.2, ((5.75, 12.95), (5.35, 12.95), (5.08, 12.6))), 0.07),
-		]
-		put(a, black, slivers(*twin(lines)), 0)
+		eyes = both((5.62, 7.35), ((5.68, 6.55), (6.3, 6.15), (6.95, 6.3)), ((7.6, 6.45), (7.82, 7.15), (7.6, 7.75)), ((7.35, 8.35), (6.55, 8.55), (6.08, 8.25)), ((5.75, 8.05), (5.6, 7.75), (5.62, 7.35)))
+		nose = both((5.05, 8.5), ((5.3, 8.45), (5.5, 8.95), (5.6, 9.25)), ((5.68, 9.55), (5.4, 9.62), (5.25, 9.5)), ((5.12, 9.42), (5.05, 9.3), (5.05, 9.1)))
+		lines = slivers(*twin([
+			(((6.0, 6.25), (6.6, 5.88), (7.3, 6.0)), 0.08),
+			(curl(5.95, 4.75, 0.42, 0.4, -1.35, ((5.75, 5.6), (5.25, 6.15), (5.06, 6.9))), 0.11),
+			(curl(6.75, 4.95, 0.27, 2.6, 1.25, ((6.75, 5.45), (6.2, 5.6), (5.75, 5.75))), 0.085),
+			(curl(5.55, 3.72, 0.24, 1.2, -1.2, ((5.65, 4.2), (5.25, 4.35), (5.08, 4.75))), 0.085),
+			(curl(5.72, 12.4, 0.22, 3.4, 1.2, ((5.75, 12.8), (5.35, 12.8), (5.08, 12.45))), 0.08),
+		]))
 		drop = lambda y, h, w: both((5, y), ((5 + w, y + h * 0.45), (5 + w, y + h), (5, y + h)))
-		put(a, black, np.maximum(np.maximum(drop(4.95, 0.85, 0.24), drop(2.75, 0.55, 0.15)), drop(12.05, 0.42, 0.13)), 0)
-		ring = [(6.72 + 1.32 * np.cos(q), 7.32 + 1.32 * np.sin(q), 0.055) for q in np.radians((-62, -38, -14, 10, 34, 58))]
-		row = [(5 + 0.42 * k, 3.30 + 0.05 * k * k, 0.05 + 0.012 * (k % 2)) for k in (1, 2, 3)]
-		pts = [q for q in ring if q[0] < 7.95] + row + [(6.3, 12.35, 0.05), (6.5, 12.1, 0.04)]
-		put(a, black, dots(*pts, *[(10 - x, y, r) for x, y, r in pts]), 0)
-		# leaves behind the blossom
-		for r, t, w in (((7.9, 4.6), (9.55, 6.55), 0.42), ((7.4, 3.6), (5.9, 1.55), 0.46), ((7.9, 3.4), (9.6, 1.75), 0.44)):
-			leaf(a, r, t, w, INK, INK)
+		pts = [(6.72 + 1.32 * np.cos(q), 7.32 + 1.32 * np.sin(q), 0.06) for q in np.radians((-62, -38, 34, 58))]
+		pts += [(5 + 0.42 * k, 3.30 + 0.05 * k * k, 0.055 + 0.012 * (k % 2)) for k in (1, 2, 3)]
+		spots = dots(*pts, *[(10 - x, y, r) for x, y, r in pts])
+		black = np.max([mouth, eyes, nose, lines, spots, drop(4.95, 0.85, 0.24), drop(2.75, 0.55, 0.15), drop(12.0, 0.42, 0.13)], 0)
+		return black, teeth
+
+	def __init__(self):
+		a = np.zeros((H, W, 3), np.float32)
+		put(a, INK, shape(((2.45, 10.0), ((2.25, 11.0), (2.4, 11.9), (2.9, 12.6)), ((3.3, 13.25), (4.0, 13.4), (4.6, 13.4)), ((5.6, 13.4), (6.7, 12.7), (7.2, 11.6)), ((7.5, 10.8), (7.65, 9.8), (7.6, 8.7)), ((6.9, 8.7),), ((6.75, 9.7), (6.5, 10.3), (5.9, 10.6)))))
+		head = shape(((5.2, 2.1), ((7.5, 2.0), (8.95, 3.6), (8.9, 5.7)), ((8.87, 6.8), (8.35, 7.4), (8.15, 7.9)), ((8.1, 8.5), (7.95, 9.0), (7.5, 9.15)), ((7.0, 9.25), (6.45, 9.4), (6.3, 10.0)), ((6.25, 10.3), (6.2, 10.5), (6.05, 10.8)), ((4.9, 11.05), (3.6, 11.0), (2.75, 10.75)),
+		              ((2.65, 10.3), (2.65, 10.0), (2.45, 9.7)), ((1.95, 9.35), (1.7, 8.75), (1.75, 8.25)), ((1.82, 7.9), (1.92, 7.7), (1.8, 7.3)), ((1.55, 6.9), (1.5, 6.5), (1.52, 6.0)), ((1.45, 3.8), (2.9, 2.1), (5.2, 2.1))))
+		put(a, INK, head, 0.10)
+		# the front drawing is wrapped round the head and turned with it
+		black, teeth = self.face()
+		r = 3.45 - 0.5 * smoothstep(8.6, 11.5, YY)
+		ang = np.arcsin(np.clip((XX - 5) / r, -1, 1)) + self.TURN
+		x = np.where((np.abs(XX - 5) < r) & (ang < np.pi / 2), 5 + r * np.sin(ang), -9)
+		at = (YY * U - 0.5, x * U - 0.5)
+		solid = (a.max(-1) > 0.5) | (YY > 9.7) & (YY < 11.9)
+		put(a, "#000000", ndimage.map_coordinates(black, at, order=1) * solid, 0)
+		put(a, INK, ndimage.map_coordinates(teeth, at, order=1), 0)
+		put(a, "#000000", slivers(
+			(((7.75, 8.6), (7.0, 8.75), (6.3, 9.35)), 0.13), (((7.1, 9.0), (6.7, 9.25), (6.45, 9.65)), 0.08),      # under the cheekbone
+			(((8.6, 5.3), (8.5, 6.3), (8.0, 7.1)), 0.11), (((8.3, 5.5), (8.2, 6.2), (7.8, 6.8)), 0.07),             # temple
+			(((7.3, 9.9), (7.25, 10.9), (6.75, 11.9)), 0.10), (((7.0, 10.5), (6.9, 11.2), (6.45, 11.9)), 0.07),     # jaw
+			(((2.55, 11.2), (2.65, 11.9), (3.05, 12.4)), 0.07),
+		), 0)
+		for r_, t, w in (((7.4, 5.2), (9.0, 7.0), 0.44), ((6.6, 3.6), (5.0, 1.75), 0.46), ((7.6, 3.4), (9.4, 1.9), 0.46)):
+			leaf(a, r_, t, w, INK, INK)
 		self.skull = a
 
 	def frame(self, i):
 		p = i / N
 		a = self.skull.copy()
 		sway = np.sin(TAU * p)
-		# one petal lets go and falls past the face, it is gone before the loop closes
+		# one petal lets go and falls past the head, it is gone before the loop closes
 		k = p * 1.12
 		if k < 1:
-			c = (8.1 + 0.55 * np.sin(TAU * 1.5 * k) + 0.4 * k, 4.6 + 12.4 * k ** 1.25)
+			c = (7.6 + 0.55 * np.sin(TAU * 1.5 * k) + 1.6 * k, 4.6 + 13.5 * k ** 1.25)
 			t, fold = 1.2 + 2.2 * np.sin(TAU * 1.5 * k + 0.6), 0.55 + 0.35 * np.cos(TAU * 2 * k)
-			f = lambda x, y: (c[0] + 0.62 * (x * np.cos(t) - y * fold * np.sin(t)), c[1] + 0.62 * (x * np.sin(t) + y * fold * np.cos(t)))
+			f = lambda x, y: (c[0] + 0.66 * (x * np.cos(t) - y * fold * np.sin(t)), c[1] + 0.66 * (x * np.sin(t) + y * fold * np.cos(t)))
 			for s, col, gap in ((1.0, self.PINK[2], 0.06), (0.72, self.PINK[1], 0)):
 				put(a, col, shape((f(-0.6, 0), (f(-0.3 * s, -0.7 * s), f(0.5 * s, -0.7 * s), f(0.55 * s, -0.12)), (f(0.45 * s, 0),), (f(0.55 * s, 0.12),), (f(0.5 * s, 0.7 * s), f(-0.3 * s, 0.7 * s), f(-0.6, 0)))), gap)
-		blossom(a, (8.4, 5.5), 0.85, 0.5 - 0.10 * sway, self.PINK)
-		blossom(a, (7.75, 3.65), 1.72, -0.25 + 0.06 * sway, self.PINK)
-		return out(a)
+		blossom(a, (8.05, 6.0), 0.9, 0.5 - 0.10 * sway, self.PINK)
+		blossom(a, (7.15, 4.0), 1.8, -0.25 + 0.06 * sway, self.PINK)
+		return out(moved(a, *seat(self.SCALE, self.DOWN, self.TILT)))
 
 
 # ---- reaper ----
 
 class Reaper:
 	RED = "#f0142f"
+	DARK = "#1e1e23"
+	SCALE, DOWN = 0.84, 0.1
+
+	def cloth(self, a, cov, split, gap=0.09):
+		"""Black cloth with a white edge; only what lies left of split is caught by the light."""
+		put(a, INK, cov, gap)
+		put(a, self.DARK, np.clip(1 - around(1 - cov, 0.065), 0, 1) * np.clip((XX - split) * U + 0.5, 0, 1), 0)
 
 	def __init__(self):
 		self.blade = shape(((8.75, 1.25), ((6.6, 0.05), (2.6, 0.1), (0.55, 3.35)), ((2.7, 1.75), (5.6, 1.6), (8.6, 2.35))))
-		self.bevel = slivers((((1.2, 2.55), (3.2, 1.22), (5.6, 1.12), (8.3, 1.75)), 0.09))
+		edge, _ = spline(((0.4, 3.2), (1.2, 2.45), (3.2, 1.30), (5.6, 1.18), (8.9, 1.75)), 300)
+		self.back = np.clip(1 - around(1 - self.blade, 0.065), 0, 1) * np.clip((np.interp(XX, edge[:, 0], edge[:, 1]) - YY) * U + 0.5, 0, 1)
 		d = np.array([7.75 - 8.45, 15.5 - 0.95])
 		n = np.linalg.norm(d)
 		d /= n
@@ -227,8 +300,8 @@ class Reaper:
 		half = 0.15 + 0.05 * (np.abs(u - 0.95) < 0.42)
 		self.pole = np.clip((half - np.abs(v)) * U + 0.5, 0, 1) * (u > 0.6) * (u < n)
 		self.grain = np.clip(0.5 - (np.abs(v + 0.045) - 0.018) * U, 0, 1) * (np.sin(u * 2.3) + np.sin(u * 5.1) > -0.5)
-		self.hood = both((5, 2.55), ((6.2, 2.65), (7.15, 3.9), (7.25, 5.4)), ((7.32, 6.5), (7.05, 7.5), (6.55, 8.35)), ((6.0, 8.75), (5.5, 8.95), (5, 9.05)))
-		self.face = both((5, 3.75), ((5.85, 3.85), (6.4, 4.75), (6.35, 5.75)), ((6.3, 6.8), (5.75, 7.6), (5, 8.15)))
+		self.hood = both((5, 2.05), ((5.55, 2.75), (7.05, 3.5), (7.25, 5.4)), ((7.32, 6.5), (7.05, 7.5), (6.55, 8.35)), ((6.0, 8.75), (5.5, 8.95), (5, 9.05)))
+		self.face = both((5, 3.55), ((5.55, 3.95), (6.4, 4.65), (6.35, 5.75)), ((6.3, 6.8), (5.75, 7.6), (5, 8.15)))
 		self.folds = slivers(*twin([(((5.12, 2.85), (6.15, 3.45), (6.75, 4.7), (6.85, 6.0)), 0.10), (((6.95, 5.2), (6.98, 6.4), (6.6, 7.6)), 0.09),
 		                            (((6.55, 6.3), (6.35, 7.3), (5.6, 8.2)), 0.11), (((6.6, 7.4), (6.2, 8.1), (5.5, 8.6)), 0.08), (((5.3, 3.35), (5.95, 3.75), (6.4, 4.5)), 0.06)]))
 
@@ -251,17 +324,17 @@ class Reaper:
 		p = i / N
 		a = np.zeros((H, W, 3), np.float32)
 		cov, cuts = self.cloak(p)
-		put(a, INK, cov * (1 - cuts), 0)
+		self.cloth(a, cov * (1 - cuts), 3.75 - 0.10 * (YY - 8), 0)
 		# left sleeve hangs, right one reaches for the pole
-		put(a, INK, shape(((2.75, 8.2), ((2.0, 8.7), (1.35, 10.0), (1.05, 11.9)), ((1.5, 11.65), (1.7, 12.0), (2.05, 11.75)), ((2.4, 12.1), (2.7, 11.8), (3.1, 12.0)), ((3.0, 10.6), (3.2, 9.6), (3.6, 8.9)))), 0.09)
+		self.cloth(a, shape(((2.75, 8.2), ((2.0, 8.7), (1.35, 10.0), (1.05, 11.9)), ((1.5, 11.65), (1.7, 12.0), (2.05, 11.75)), ((2.4, 12.1), (2.7, 11.8), (3.1, 12.0)), ((3.0, 10.6), (3.2, 9.6), (3.6, 8.9)))), 2.35 - 0.12 * (YY - 10))
 		put(a, "#000000", slivers((((2.6, 8.8), (2.0, 10.0), (1.75, 11.5)), 0.12), (((3.0, 9.0), (2.6, 10.2), (2.5, 11.7)), 0.10)), 0)
-		put(a, INK, self.hood, 0.10)
+		self.cloth(a, self.hood, 3.95 + 0.07 * (YY - 5.4) ** 2, 0.10)
 		put(a, "#000000", np.maximum(self.face, self.folds), 0)
 		put(a, INK, self.pole, 0.09)
 		put(a, "#000000", self.grain * self.pole, 0)
-		put(a, INK, self.blade, 0.09)
-		put(a, "#000000", self.bevel, 0)
-		put(a, INK, shape(((6.5, 8.3), ((7.0, 8.4), (7.4, 8.7), (7.75, 9.0)), ((7.6, 9.6), (7.65, 10.3), (7.45, 11.3)), ((7.1, 10.95), (6.95, 11.2), (6.6, 10.9)), ((6.3, 11.0), (6.1, 10.7), (5.9, 10.75)), ((6.2, 10.0), (6.1, 9.3), (6.5, 8.3)))), 0.09)
+		self.cloth(a, self.blade, 99)
+		put(a, self.DARK, self.back, 0)
+		self.cloth(a, shape(((6.5, 8.3), ((7.0, 8.4), (7.4, 8.7), (7.75, 9.0)), ((7.6, 9.6), (7.65, 10.3), (7.45, 11.3)), ((7.1, 10.95), (6.95, 11.2), (6.6, 10.9)), ((6.3, 11.0), (6.1, 10.7), (5.9, 10.75)), ((6.2, 10.0), (6.1, 9.3), (6.5, 8.3)))), 0)
 		put(a, "#000000", slivers((((6.75, 8.8), (6.75, 9.7), (6.45, 10.6)), 0.11), (((7.25, 9.1), (7.2, 10.0), (7.0, 10.8)), 0.11)), 0)
 		for k in range(4):      # finger bones round the pole
 			y = 9.02 + 0.30 * k
@@ -274,10 +347,194 @@ class Reaper:
 		lid = (0.85 + 0.15 * np.cos(TAU * p)) * (1 - 0.95 * np.exp(-((p - 0.42) / 0.028) ** 2))
 		f = lambda x, y: (5 + x, 5.75 + (y - 0.1) * lid)
 		put(a, self.RED, both(f(0.24, 0.22), (f(0.42, 0.0), f(0.70, -0.16), f(0.98, -0.20)), (f(0.95, 0.16), f(0.60, 0.42), f(0.24, 0.22))), 0)
+		return out(moved(a, *seat(self.SCALE, self.DOWN)))
+
+
+# ---- two carps ----
+
+class Koi:
+	RED = "#ff4a1f"
+	DARK = Reaper.DARK
+	R, ARC = 2.45, 2.16      # ring they swim on, angle from nose to root of the tail
+
+	def __init__(self):
+		self.base = (XX - 5, YY - 8)
+
+	def fish(self, a, turn, sway, light):
+		"""One carp bent round the middle: s runs from the nose (0) to the root of the tail (1), v points outwards."""
+		c, n = np.cos(turn), np.sin(turn)
+		x, y = self.base[0] * c + self.base[1] * n, -self.base[0] * n + self.base[1] * c
+		s = ((np.arctan2(y, x) + np.pi) % TAU) / self.ARC
+		bend = lambda q: 0.20 * np.sin(TAU * (sway - 0.75 * q)) * np.clip(q, 0, 2) ** 1.4
+		v = np.hypot(x, y) - self.R - bend(s)
+		skin, line = (INK, "#000000") if light else (rgb(self.DARK), INK)
+
+		def spot(q, w):      # (s, v) back onto the cape, for the parts drawn as outlines
+			t, d = q * self.ARC - np.pi, self.R + w + bend(q)
+			px, py = d * np.cos(t), d * np.sin(t)
+			return 5 + px * c - py * n, 8 + px * n + py * c
+
+		def part(cov, gap=0.08):
+			put(a, INK, cov, gap)
+			if not light:
+				put(a, skin, 1 - around(1 - cov, 0.055), 0)
+
+		def fin(*path, ribs=()):
+			f = shape((spot(*path[0]), *[tuple(spot(*q) for q in seg) for seg in path[1:]]))
+			part(f)
+			put(a, line, f * slivers(*[(tuple(spot(*q) for q in rib), 0.055) for rib in ribs]), 0)
+
+		wag = 0.05 * np.sin(TAU * sway)
+		fin((0.96, 0.10), ((1.08, 0.30), (1.22, 0.85 + wag), (1.42, 0.95 + wag)), ((1.34, 0.55), (1.26, 0.25), (1.22, 0.05)), ((1.28, -0.2), (1.36, -0.45), (1.40, -0.85 + wag)), ((1.22, -0.8 + wag), (1.08, -0.3), (0.96, -0.10)),
+		    ribs=(((1.02, 0.05), (1.16, 0.32), (1.32, 0.74)), ((1.02, 0.0), (1.12, 0.12), (1.20, 0.25)), ((1.02, -0.05), (1.16, -0.28), (1.31, -0.66)), ((1.02, 0.0), (1.12, -0.10), (1.20, -0.2))))
+		for q in (1, -1):
+			fin((0.27, 0.55 * q), ((0.30, 1.05 * q), (0.42, (1.45 + wag) * q), (0.52, (1.40 + wag) * q)), ((0.53, 1.05 * q), (0.45, 0.65 * q), (0.38, 0.5 * q)),
+			    ribs=(((0.31, 0.65 * q), (0.38, 0.95 * q), (0.47, 1.22 * q)), ((0.34, 0.62 * q), (0.41, 0.82 * q), (0.485, 1.02 * q))))
+			fin((0.66, 0.38 * q), ((0.70, 0.70 * q), (0.77, 0.88 * q), (0.82, 0.86 * q)), ((0.82, 0.65 * q), (0.78, 0.45 * q), (0.75, 0.3 * q)), ribs=(((0.69, 0.42 * q), (0.735, 0.58 * q), (0.785, 0.72 * q)),))
+		k = np.clip(s, 0, 1)
+		half = 0.74 * np.clip(k / 0.20, 0, 1) ** 0.5 * (1 - 0.86 * smoothstep(0.24, 1.08, k)) * np.where(k < 0.2, 0.80 + 0.2 * smoothstep(0, 0.2, k), 1)
+		body = np.clip((half - np.abs(v)) * U + 0.5, 0, 1) * (s > 0) * (s < 1.0)
+		part(body, 0.09)
+		inside = np.clip((half - 0.06 - np.abs(v)) * U + 0.5, 0, 1) * (s > 0.008) * (s < 1.0)
+		blot = np.full_like(v, 9.0)
+		for bs, bv, rs, rv in ((0.10, 0.0, 0.055, 0.30), (0.36, 0.22, 0.095, 0.52), (0.60, -0.16, 0.080, 0.42), (0.82, 0.05, 0.055, 0.30)):
+			t = np.arctan2((v - bv) / rv, (s - bs) / rs)
+			blot = np.minimum(blot, (np.hypot((s - bs) / rs, (v - bv) / rv) - 1 - 0.13 * np.sin(3 * t + 9 * bs) - 0.07 * np.sin(5 * t)) * rv)
+		put(a, self.RED, inside * np.clip(0.5 - blot * U, 0, 1), 0)
+		# scales: staggered arcs that open towards the tail
+		ps, pv = 0.072, 0.30
+		best = np.full_like(v, 9.0)
+		for o in (0, 1):
+			ds = ((s / ps - o * 0.5) % 1) * ps * self.ARC * self.R
+			dv = ((v / pv + o * 0.5 + 0.5) % 1 - 0.5) * pv
+			best = np.minimum(best, np.abs(np.hypot(ds - 0.12, dv * 1.35) - 0.20) + 9 * (ds < 0.12))
+		put(a, line, inside * np.clip((0.018 - best) * U + 0.5, 0, 1) * (s > 0.27) * (s < 0.95) * (np.abs(v) < half - 0.1), 0)
+		gill = np.abs(s - 0.235 + 0.10 * (v / 0.74) ** 2) * self.ARC * self.R
+		put(a, line, inside * np.clip((0.03 - gill) * U + 0.5, 0, 1) * (np.abs(v) < half - 0.08), 0)
+		eyes = [(*spot(0.105, 0.40 * q), 0.085) for q in (1, -1)]
+		put(a, line, dots(*eyes), 0)
+		put(a, INK, slivers(*[(tuple(spot(*w) for w in ((0.02, 0.18 * q), (-0.02, 0.36 * q), (-0.015, 0.58 * q))), 0.07) for q in (1, -1)]), 0)
+
+	def frame(self, i):
+		p = i / N
+		a = np.zeros((H, W, 3), np.float32)
+		d = np.hypot(*self.base)
+		th = np.arctan2(self.base[1], self.base[0])
+		for r0, w, off in ((4.15, 0.045, 0.0), (4.45, 0.03, 1.1)):      # broken rings on the water
+			put(a, INK, np.clip((w * np.clip(1.2 * np.sin(2 * th + off + 0.25 * np.sin(TAU * p)), 0, 1) - np.abs(d - r0 - 0.05 * np.sin(TAU * p + off))) * U + 0.5, 0, 1) * (np.sin(2 * th + off + 0.25 * np.sin(TAU * p)) > 0.02), 0)
+		self.fish(a, 0.6, p, True)
+		self.fish(a, 0.6 + np.pi, p + 0.5, False)
 		return out(a)
 
 
-ART = {"thorn": Thorn, "bloom": Bloom, "reaper": Reaper}
+# ---- gate before the moon ----
+
+class Torii:
+	RED = ("#d8152a", "#8e0c1c")
+	SCALE = 0.88
+
+	def __init__(self):
+		a = np.zeros((H, W, 3), np.float32)
+		beam = lambda y, h, w, lift: both((5, y), ((5 + w * 0.5, y), (5 + w * 0.8, y - lift * 0.35), (5 + w, y - lift)), ((5 + w * 0.97, y + h - lift),), ((5 + w * 0.78, y + h - lift * 0.35), (5 + w * 0.5, y + h), (5, y + h)))
+		box = lambda x0, x1, y0, y1, lean=0.0: both((5 + x0, y0), ((5 + x1, y0),), ((5 + x1 + lean, y1),), ((5 + x0 + lean, y1),), ((5 + x0, y0),))
+		light, dark = self.RED
+		put(a, light, box(0.0, 3.05, 7.35, 7.85))                      # tie beam
+		put(a, dark, box(0.0, 3.05, 7.68, 7.85), 0)
+		put(a, light, box(0.0, 0.26, 6.2, 7.4))                        # plaque
+		put(a, light, box(2.0, 2.52, 6.0, 13.2, 0.28))
+		put(a, dark, box(2.34, 2.52, 6.0, 13.2, 0.28), 0)
+		put(a, dark, box(1.92, 2.62, 7.95, 8.12, 0.0), 0.05)
+		put(a, light, beam(5.72, 0.50, 3.55, 0.35))
+		put(a, INK, beam(5.12, 0.50, 4.15, 0.62))                      # roof
+		self.gate = a
+		self.solid = np.clip(a.max(-1) * 8, 0, 1)
+		self.black = np.maximum(self.solid, around(self.solid, 0.09))
+		self.moon = np.clip((3.05 - np.hypot(XX - 5, YY - 5.9)) * U + 0.5, 0, 1)
+
+	def bank(self, a, x, y, parts):
+		"""A flat bank of cloud from round-ended bars."""
+		cov = np.zeros((H, W), np.float32)
+		for dx, dy, half, r in parts:
+			cov = np.maximum(cov, np.clip((r - np.hypot(np.maximum(np.abs(XX - x - dx) - half, 0), YY - y - dy)) * U + 0.5, 0, 1))
+		put(a, INK, cov, 0.09)
+
+	def frame(self, i):
+		p = i / N
+		a = np.zeros((H, W, 3), np.float32)
+		put(a, INK, self.moon, 0)
+		drift = 0.22 * np.sin(TAU * p)
+		self.bank(a, 7.5 + drift, 3.75, ((0, 0, 1.0, 0.15), (0.45, 0.32, 0.95, 0.15), (-0.35, 0.64, 0.6, 0.15)))
+		self.bank(a, 2.3 - drift, 8.3, ((0, 0, 0.9, 0.15), (-0.35, 0.32, 0.8, 0.15), (0.4, 0.64, 0.7, 0.15)))
+		a = a * (1 - self.black)[..., None] + self.gate
+		# water: rows of ringed scales sliding against each other, cut to a round bowl
+		bowl = np.clip((4.25 - np.hypot(XX - 5, YY - 10.3)) * U + 0.5, 0, 1)
+		for row in range(6):
+			yc, per = 12.3 + 0.44 * row, 1.12
+			u = ((XX - 5 - per * (row % 2) / 2 - per * p * (1 if row % 2 else -1)) / per % 1 - 0.5) * per
+			d = np.hypot(u, YY - yc)
+			clip = np.clip((0.66 - d) * U + 0.5, 0, 1) * ((YY < yc) | (np.abs(YY - yc) < 0.44)) * bowl
+			put(a, "#000000", clip, 0)
+			ring = np.max([np.clip((w - np.abs(d - q)) * U + 0.5, 0, 1) for q, w in ((0.55, 0.055), (0.355, 0.05), (0.16, 0.055))], 0)
+			put(a, INK, clip * ring, 0)
+		return out(moved(a, *seat(self.SCALE, -0.1)))
+
+
+# ---- heart and dagger ----
+
+class Pierced:
+	RED = ("#8e0c1c", "#d8152a", "#ff4d5a")
+	DARK = Reaper.DARK
+
+	def __init__(self):
+		a = np.zeros((H, W, 3), np.float32)
+		blade = both((5, 14.6), ((5.30, 13.6),), ((5.52, 12.4),), ((5.56, 4.0),), ((5, 4.0),))
+		put(a, INK, blade, 0.09)
+		put(a, self.DARK, blade * np.clip((XX - 5) * U + 0.5, 0, 1) * (1 - around(1 - blade, 0.06)), 0)
+		self.blade = a.copy()
+		put(a, INK, both((5, 1.95), ((5.22, 1.95),), ((5.30, 2.5), (5.30, 3.0), (5.20, 3.65)), ((5, 3.65),)), 0.08)      # grip
+		put(a, "#000000", slivers(*[(((4.68, y + 0.09), (5.0, y + 0.02), (5.32, y - 0.09)), 0.085) for y in (2.25, 2.55, 2.85, 3.15, 3.42)]), 0)
+		put(a, INK, dots((5, 1.62, 0.36)), 0.08)
+		put(a, self.RED[1], dots((5, 1.62, 0.18)), 0.05)
+		put(a, INK, both((5, 3.58), ((5.6, 3.62), (6.2, 3.75), (6.75, 3.35)), ((7.1, 3.2), (7.25, 3.65), (6.95, 3.85)), ((6.5, 4.25), (5.7, 4.25), (5, 4.45))), 0.08)
+		put(a, "#000000", slivers(*twin([(((5.3, 3.95), (5.9, 4.02), (6.6, 3.75)), 0.07)])), 0)
+		put(a, self.RED[1], both((5, 3.78), ((5.17, 4.0),), ((5, 4.22),)), 0.05)
+		self.dagger = a
+		self.over = np.clip(a.max(-1) * 8, 0, 1)
+
+	def heart(self, a, k):
+		f = lambda x, y: (5 + (x - 5) * k, 8.8 + (y - 8.8) * k)
+		m = lambda *path: (f(*path[0]), *[tuple(f(*q) for q in seg) for seg in path[1:]])
+		full = m((5, 6.75), ((5.7, 5.0), (8.55, 5.0), (8.55, 7.65)), ((8.55, 9.8), (6.2, 10.9), (5, 12.75)))
+		body = both(*full)
+		put(a, self.RED[1], body, 0.10)
+		core = shape(m((8.0, 5.9), ((8.4, 8.6), (6.6, 9.9), (3.9, 11.3)), ((5, 13.5),), ((9.5, 11),), ((9.5, 5.9),), ((8.0, 5.9),)))
+		put(a, self.RED[0], body * core, 0)
+		put(a, self.RED[2], shape(m((2.05, 7.7), ((2.0, 6.7), (2.7, 6.1), (3.5, 6.2)), ((2.95, 6.45), (2.55, 6.9), (2.45, 7.75)), ((2.4, 8.0), (2.1, 8.0), (2.05, 7.7)))), 0)
+		put(a, self.RED[2], dots((*f(2.38, 8.45), 0.15 * k)), 0)
+
+	def frame(self, i):
+		p = i / N
+		a = self.dagger.copy()
+		beat = lambda t: np.exp(-(((p - t + 0.5) % 1 - 0.5) / 0.045) ** 2)
+		k = 1 + 0.045 * (beat(0.12) + 0.65 * beat(0.28) + beat(0.62) + 0.65 * beat(0.78))
+		self.heart(a, k)
+		# the blade goes in at the front: its upper part lies over the heart down to the cut
+		cut = np.clip((8.05 - 0.35 * np.sqrt(np.clip(1 - ((XX - 5) / 0.8) ** 2, 0, 1)) + 0.35 - YY) * U + 0.5, 0, 1)
+		put(a, "#000000", np.clip((1 - np.hypot((XX - 5) / 0.86, (YY - 8.12) / 0.24)) * 24, 0, 1), 0)
+		top = self.over * cut
+		black = np.maximum(top, around(top, 0.08) * cut)
+		a = a * (1 - black[..., None]) + self.dagger * top[..., None]
+		# blood gathers at the tip and falls twice per loop
+		for t in (0.0, 0.5):
+			q = (p - t) % 1
+			grow, fall = smoothstep(0.0, 0.45, q), np.clip((q - 0.5) / 0.3, 0, 1)
+			y, r = 14.62 + 2.6 * fall ** 2, 0.17 * grow
+			if r > 0.02 and fall < 1:
+				put(a, self.RED[1], shape(((5, y - r * 2.1), ((5 + r * 0.5, y - r), (5 + r, y - r * 0.4), (5 + r, y + r * 0.1)), ((5 + r, y + r * 1.3), (5 - r, y + r * 1.3), (5 - r, y + r * 0.1)), ((5 - r, y - r * 0.4), (5 - r * 0.5, y - r), (5, y - r * 2.1)))), 0.05)
+		return out(moved(a, *seat(0.84, 0.0, 0.16)))
+
+
+ART = {"thorn": Thorn, "bloom": Bloom, "reaper": Reaper, "koi": Koi, "torii": Torii, "pierced": Pierced}
 _made = {}
 
 

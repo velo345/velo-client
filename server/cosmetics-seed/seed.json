@@ -2330,7 +2330,7 @@
 			"id": "cape_thorn",
 			"type": "cape",
 			"name": "Thorn",
-			"description": "A red rose on a thorned stem, swaying slowly.",
+			"description": "A red rose whose blossom stands in flames.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "velo_originals",
@@ -2343,7 +2343,7 @@
 			"id": "cape_bloom",
 			"type": "cape",
 			"name": "Bloom",
-			"description": "An ornamented skull with a pink blossom at its temple that lets a petal fall.",
+			"description": "An ornamented skull, head tilted, with a pink blossom that lets a petal fall.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "velo_originals",
@@ -2356,13 +2356,52 @@
 			"id": "cape_reaper",
 			"type": "cape",
 			"name": "Reaper",
-			"description": "A white reaper in a torn cloak. Only the eyes are red.",
+			"description": "A reaper in a torn black cloak, half in the light. Only the eyes are red.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "velo_originals",
 			"accent": "#f0142f",
 			"files": {
 				"gif": "capes/reaper.gif"
+			}
+		},
+		{
+			"id": "cape_koi",
+			"type": "cape",
+			"name": "Twin Koi",
+			"description": "Two carps circle each other, one white, one black, both with orange patches.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff4a1f",
+			"files": {
+				"gif": "capes/koi.gif"
+			}
+		},
+		{
+			"id": "cape_torii",
+			"type": "cape",
+			"name": "Torii",
+			"description": "A red gate before a full moon, waves sliding at its feet.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#d8152a",
+			"files": {
+				"gif": "capes/torii.gif"
+			}
+		},
+		{
+			"id": "cape_pierced",
+			"type": "cape",
+			"name": "Pierced",
+			"description": "A beating heart with a dagger through it.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#d8152a",
+			"files": {
+				"gif": "capes/pierced.gif"
 			}
 		},
 		{

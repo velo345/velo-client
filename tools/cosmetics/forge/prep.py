@@ -91,10 +91,10 @@ def noise(shape, sigma, seed):
 	return (n / n.std()).astype(np.float32)
 
 
-def fire(n=48, extra=12, warm=70, w=400, h=640):
+def fire(n=48, extra=12, warm=70, w=400, h=640, source=None, name="fire"):
 	"""Real burning: fuel seeps from the edges of the mark, heat rises, cools, tears into tongues. -> fire_###.png"""
 	sim = Fluid(w + 80, h + 160)
-	mark = np.pad(raster((w, h), w * 0.86, w / 2, h * 0.61875), ((80, 80), (40, 40)))
+	mark = np.pad(raster((w, h), w * 0.86, w / 2, h * 0.61875) if source is None else source(w, h), ((80, 80), (40, 40)))
 	edge = np.clip(ndimage.gaussian_filter(mark, 4) * 2, 0, 1) * (1 - 0.75 * (ndimage.minimum_filter(mark, 9)))
 	T = np.zeros_like(sim.u)
 	grain = [noise(T.shape, s, s) for s in (5, 14)]
@@ -116,7 +116,13 @@ def fire(n=48, extra=12, warm=70, w=400, h=640):
 		if i >= warm:
 			keep.append(T[80:-80, 40:-40].copy())
 	for i, f in enumerate(loop(keep, n)):
-		np.save(OUT / f"fire_{i:03d}.npy", f.astype(np.float16))
+		np.save(OUT / f"{name}_{i:03d}.npy", f.astype(np.float16))
+
+
+def burn():
+	"""The same fire on the blossom of ink.Thorn. -> burn_###.npy"""
+	import ink
+	fire(source=ink.Thorn().fuel, name="burn")
 
 
 def smoke(n=48, extra=14, warm=60, w=500, h=800):
