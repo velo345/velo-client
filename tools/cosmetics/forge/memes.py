@@ -485,53 +485,70 @@ class Capybara(Toon):
 
 
 class Think(Toon):
-	"""A monkey deep in thought, tapping its chin."""
+	"""A macaque seen from below, eyes to the sky, dark hand at the chin."""
 	def draw(self, i, p):
-		k, fur, dark, face, lite = self.k, "#b9824a", "#7a4e2a", "#f4c9a0", "#e2b67c"
+		k = self.k
+		fur, lite, deep, skin, rose, dark, hand = "#c9a262", "#ecd6a0", "#94683a", "#ecc0a2", "#d2967e", "#4a3226", "#3a2822"
 		tap = max(0, np.sin(TAU * 4 * p)) ** 0.7
-		look = np.sin(TAU * p)
-		for q in range(4):                                       # questions rise
+		look, br = np.sin(TAU * p), 0.07 * np.sin(TAU * 2 * p)
+		for q in range(4):                                       # questions rise behind the head
 			t = (p + q / 4) % 1
 			k.save()
-			k.translate((1.5, 8.3, 3.4, 6.7)[q] + 0.25 * np.sin(TAU * (t + q / 4)), 5.4 - 3.9 * t)
-			k.rotate((-14, 12, 8, -10)[q])
-			self.text("?", 0, 0, 0.05 + (1.7, 1.9, 1.3, 1.4)[q] * np.sin(np.pi * t) ** 0.6, ("#ffc93c", "#4cc8f0", "#ff6b7c", "#7ee08a")[q])
+			k.translate((1.5, 8.4, 3.7, 6.5)[q] + 0.25 * np.sin(TAU * (t + q / 4)), 5.6 - 3.6 * t)
+			k.rotate((-14, 12, -6, 9)[q])
+			self.text("?", 0, 0, 0.05 + (2.1, 2.3, 1.9, 2.0)[q] * np.sin(np.pi * t) ** 0.6, ("#ffc93c", "#4cc8f0", "#ff6b7c", "#7ee08a")[q])
 			k.restore()
-		self.part(smooth((3.2, 11.2), (6.8, 11.2), (8.3, 12.4), (8.9, 14.4), (9.0, 17.5), (1.0, 17.5), (1.1, 14.4), (1.7, 12.4)), fur,
-		          (smooth((3.4, 12.6), (5, 12.2), (6.6, 12.6), (7.0, 15), (6.6, 18), (3.4, 18), (3.0, 15)), lite), (smooth((7.6, 11.8), (7.9, 14), (8.0, 18), (10, 18), (10, 11.8)), dark))
+		self.part(smooth((2.6, 9.6 + br), (1.3, 10.9 + br), (0.5, 13), (0.2, 17.5), (9.6, 17.5), (9.3, 13), (8.3, 10.8 + br), (7.0, 9.6 + br)), fur,
+		          (smooth((0.0, 11), (1.5, 11.3), (1.3, 14), (1.5, 18), (-1, 18)), lite),
+		          (smooth((3.3, 12.9), (5, 12.5), (6.8, 13.2), (7.4, 18), (2.6, 18), (2.5, 15)), lite),
+		          (smooth((2.2, 10.6), (3.4, 11.6), (5, 11.9), (6.8, 11.5), (7.6, 10.4), (7.0, 12.2), (5, 12.7), (3.0, 12.3)), deep))
 		k.save()
-		k.translate(0, 0.08 * np.cos(TAU * 2 * p))
-		k.rotate(-5 + 3 * look, 5, 11.5)
-		for q in (-1, 1):                                        # ears
-			self.part(oval(5 + q * 3.45, 7.9, 0.95, 1.1), fur, (oval(5 + q * 3.5, 7.95, 0.52, 0.66), face))
-		self.part(smooth((5, 4.3), (6.9, 4.7), (8.1, 6.2), (8.3, 8.4), (7.7, 10.6), (6.4, 11.9), (5, 12.2), (3.6, 11.9), (2.3, 10.6), (1.7, 8.4), (1.9, 6.2), (3.1, 4.7)), fur,
-		          (smooth((7.3, 4), (7.5, 7), (7.1, 10), (6.2, 12.6), (9, 12.6), (9, 4)), dark), (smooth((2.5, 6.6), (3.0, 5.6), (3.8, 5.0), (3.5, 5.8), (2.9, 7.0)), lite))
-		self.part(smooth((5, 6.75), (6.0, 6.15), (7.1, 6.6), (7.4, 7.7), (6.8, 8.7), (7.0, 10.0), (6.3, 11.2), (5, 11.6), (3.7, 11.2), (3.0, 10.0), (3.2, 8.7), (2.6, 7.7), (2.9, 6.6), (4.0, 6.15)), face,
-		          (smooth((3.0, 10.6), (5, 11.1), (7.0, 10.6), (6.4, 12), (3.6, 12)), "#dca47a"), w=0.16)
+		k.translate(0, 0.07 * np.cos(TAU * 2 * p))
+		k.rotate(-4 + 3 * look, 4.8, 10.5)
+		self.part(smooth((4.9, 3.5), (6.5, 3.9), (7.6, 5.2), (7.9, 7.0), (7.95, 8.8), (7.4, 10.4), (6.2, 11.4), (4.7, 11.7), (3.2, 11.3), (2.0, 10.2), (1.6, 8.7), (1.8, 7.0), (2.1, 5.2), (3.2, 3.9)), fur,
+		          (smooth((1.2, 7.4), (2.3, 7.8), (2.9, 9.4), (4.7, 10.7), (6.8, 9.8), (7.4, 8.2), (8.6, 8), (8, 12.5), (1.5, 12.5)), lite),
+		          (smooth((1.5, 5.4), (2.5, 3.9), (4.9, 3.0), (7.2, 3.6), (8.6, 5.6), (8.5, 7.9), (7.3, 7.7), (7.0, 5.6), (5.9, 4.6), (4.8, 4.75), (3.7, 4.55), (2.6, 5.3), (2.1, 6.6)), deep))
+		for q in (-1, 1):                                        # grey cheeks, pale eye hollows
+			self.fill(smooth(*((4.8 + q * x, y) for x, y in ((0.4, 6.2), (1.5, 6.5), (2.45, 6.3), (2.5, 7.4), (2.0, 8.4), (1.3, 8.8), (0.8, 7.6)))), "#8a6a50")
+			self.fill(smooth(*((4.8 + q * x, y) for x, y in ((0.2, 5.3), (1.1, 4.85), (2.1, 5.2), (2.4, 6.0), (1.9, 6.75), (1.0, 6.8), (0.3, 6.4)))), skin)
+		self.part(smooth((4.8, 6.3), (5.5, 6.8), (6.0, 7.9), (6.25, 9.0), (5.9, 10.2), (4.8, 10.7), (3.7, 10.2), (3.35, 9.0), (3.6, 7.9), (4.1, 6.8)), skin,
+		          (smooth((3.2, 9.8), (4.8, 10.25), (6.4, 9.8), (6, 11), (3.6, 11)), rose), w=0.14)
+		self.part(smooth((4.8, 5.3), (5.25, 6.0), (5.95, 7.2), (6.3, 8.6), (5.75, 7.9), (5.2, 7.1), (4.8, 6.95), (4.4, 7.1), (3.85, 7.9), (3.3, 8.6), (3.65, 7.2), (4.35, 6.0)), dark, w=0.06)
 		shut = max(0, 1 - abs(p * 48 - 40) / 2.2)
-		for q in (-1, 1):                                        # eyes wander along the ceiling
-			x = 5 + q * 1.1
+		for q in (-1, 1):                                        # small brown eyes under heavy lids
+			x = 4.8 + q * 1.2
 			if shut > 0.5:
-				self.line(smooth((x - 0.55, 7.6), (x, 7.8), (x + 0.55, 7.6), closed=False), w=0.17)
+				self.line(smooth((x - 0.5, 5.95), (x, 6.12), (x + 0.5, 5.95), closed=False), w=0.16)
 			else:
-				self.part(oval(x, 7.55, 0.68, 0.74), "#ffffff", w=0.14)
-				self.fill(oval(x + 0.3 * look, 7.2 + 0.06 * abs(look), 0.31), LINE)
-				self.fill(oval(x + 0.3 * look - 0.1, 7.1 + 0.06 * abs(look), 0.1), "#ffffff")
-			up = 0.35 if q > 0 else 0.0
-			self.line(smooth((x - 0.65, 6.45 - up + 0.12 * q), (x, 6.2 - up), (x + 0.65, 6.45 - up - 0.12 * q), closed=False), dark, 0.3)
-		for q in (-1, 1):
-			self.fill(oval(5 + q * 0.27, 9.0, 0.15, 0.2), dark)
-		self.line(smooth((4.0, 10.15), (4.6, 9.98), (5.3, 10.05), (5.9, 9.85), closed=False), w=0.17)
+				gx, gy = x + 0.2 + 0.07 * look, 5.72 - 0.03 * look
+				eye = smooth((x - 0.58, 5.95 + 0.07 * q), (x - 0.25, 5.56 + 0.03 * q), (x + 0.25, 5.56 - 0.03 * q), (x + 0.58, 5.95 - 0.07 * q), (x, 6.3))
+				self.part(eye, "#ffffff", (oval(gx, gy, 0.33), "#5c3018"), (oval(gx, gy, 0.19), LINE), w=0.15)
+				self.fill(oval(gx - 0.09, gy - 0.02, 0.07), "#ffffff")
+			if q < 0:                                            # one brow down, the other one up
+				self.line(smooth((x - 0.75, 5.1), (x, 5.12), (x + 0.65, 5.42), closed=False), dark, 0.32)
+			else:
+				h = 0.1 * max(0, look)
+				self.line(smooth((x - 0.6, 4.95 - h), (x + 0.1, 4.5 - h), (x + 0.85, 4.85 - h), closed=False), dark, 0.32)
+		self.fill(smooth((4.8, 7.2), (5.3, 7.4), (5.35, 7.85), (4.8, 8.05), (4.25, 7.85), (4.3, 7.4)), rose)
+		for q in (-1, 1):                                        # nostrils from below
+			self.fill(oval(4.8 + q * 0.27, 7.68, 0.14, 0.2), LINE)
+		self.line(smooth((4.05, 8.88), (4.5, 9.0), (5.0, 8.96), (5.7, 8.84), closed=False), w=0.15)
+		self.line(smooth((4.3, 9.24), (4.75, 9.3), (5.2, 9.24), closed=False), rose, 0.13)
 		k.restore()
-		y = 11.5 - 0.35 * tap                                    # arm up, finger on the chin
-		self.part(smooth((8.5, 17.5), (9.1, 15.2), (8.3, 13.4), (7.3, y + 0.75), (6.2, y + 1.3), (6.5, 14.2), (6.6, 15.6), (6.2, 17.5)), fur, (smooth((8.0, 13), (8.4, 15.2), (7.8, 18), (10, 18), (10, 13)), dark))
-		for x, d in ((7.05, 0.35), (6.55, 0.62), (6.05, 0.86)):  # curled fingers
-			self.part(slab(x - 0.42, y + d - 0.15, 1.15, 0.85, 0.4), "#5c3a22", w=0.14)
-		k.save()
-		k.translate(6.75, y + 0.65)
-		k.rotate(-42)
-		self.part(slab(-0.36, -1.75, 0.74, 2.1, 0.37), "#5c3a22", (slab(-0.18, -1.5, 0.16, 1.0, 0.08), "#8a6040"), w=0.14)
-		k.restore()
+		y = 0.1 * np.cos(TAU * 2 * p)                            # forearm up from the elbow
+		self.part(smooth((9.6, 17.5), (9.9, 14.8), (9.3, 12.7), (8.3, 10.8 + y), (7.3, 9.9 + y), (6.2, 11.4 + y), (6.7, 12.6), (7.4, 14.0), (7.7, 15.4), (7.4, 17.5)), dark,
+		          (smooth((6.2, 11.9), (7.2, 12.1), (8.4, 13.7), (8.9, 15.2), (8.7, 18), (7, 18), (7.2, 15)), fur))
+		self.part(smooth((6.8, 9.2 + y), (7.7, 9.7 + y), (8.4, 10.9 + y), (7.7, 12.2 + y), (6.5, 12.3 + y), (5.8, 11.5 + y), (6.5, 10.4 + y)), hand, w=0.16)
+		# index finger at the corner of the mouth, the next ones at and below the chin
+		for pts in (((7.0, 11.75), (6.3, 11.7), (5.85, 11.35)), ((7.1, 10.95), (6.3, 10.75), (5.6, 10.6)),
+		            ((7.35, 10.1), (6.95, 9.3 - 0.3 * tap), (6.35, 8.85 - 0.3 * tap), (5.65, 8.98 - 0.12 * tap))):
+			f = smooth(*((x, v + y) for x, v in pts), closed=False)
+			self.line(f, w=0.84)
+			self.line(f, hand, 0.68)
+			self.k.save()
+			self.k.translate(0, -0.14)
+			self.line(smooth(*((x, v + y) for x, v in pts[-2:]), closed=False), "#6a4a3e", 0.13)
+			self.k.restore()
 
 
 class Reverse(Toon):
