@@ -1,0 +1,134 @@
+"""Builds the Forge cloaks: stencil prints (relief.py) or path traced drafts (scenes.py in Blender) -> cape GIFs.
+
+    python tools/cosmetics/forge/make.py [--reuse] [cloak ...]
+
+Needs Blender 4.5+ on PATH and numpy, scipy, pillow, imagequant. Writes server/cosmetics-seed/capes/<id>.gif and
+build/cape-previews/forge-<id>.png; --reuse keeps already rendered frames (build/forge/render).
+"""
+import subprocess
+import sys
+from multiprocessing import Pool
+from pathlib import Path
+
+import imagequant
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+import prep
+import relief
+
+ROOT = Path(__file__).resolve().parents[3]
+WORK = ROOT / "build/forge"
+SEED = ROOT / "server/cosmetics-seed/capes"
+PREVIEW = ROOT / "build/cape-previews"
+FRAMES, DELAY_MS, PX = 48, 60, 32
+MAX_BYTES = 8_000_000   # RemoteCapeCache refuses more than 8 MB
+
+# id: (simulation, lens bloom, lining colour, lining mark colour)
+CLOAKS = {
+	"hellfire": ("fire", 0.0, "#060606", "#1a1a1a"),
+	"overvolt": (None, 0.0, "#060606", "#1a1a1a"),
+	"longsword": (None, 0.0, "#060606", "#1a1a1a"),
+	"viper": (None, 0.0, "#060606", "#1a1a1a"),
+	"totality": (None, 0.15, "#080706", "#1c1813"),
+	"mercury": ("liquid", 0.0, "#070708", "#17181b"),
+	"razorwire": (None, 0.0, "#0a0304", "#2a0a0f"),
+	"shatter": (None, 0.12, "#0b0204", "#2e0810"),
+	"wraith": ("smoke", 0.0, "#070708", "#18181b"),
+	"seraph": (None, 0.0, "#060709", "#151820"),
+	"frostbane": (None, 0.30, "#04070b", "#0f1c2a"),
+}
+
+PRINTS = ("hellfire", "overvolt", "longsword", "viper")   # relief.py; the rest are unreviewed Blender drafts
+
+
+def rgb(v):
+	return tuple(int(v[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def lining(base, ink):
+	"""Inside of the cloak: small tonal Velo marks."""
+	w, h = 10 * PX, 16 * PX
+	m = np.zeros((h, w), np.float32)
+	for row in range(-1, 9):
+		for k in range(-1, 5):
+			m = np.maximum(m, prep.raster((w, h), 1.25 * PX, (k * 2.9 + (row % 2) * 1.45 + 0.7) * PX, (row * 2.05 + 0.8) * PX))
+	a, b = np.array(rgb(base)), np.array(rgb(ink))
+	return Image.fromarray((a + (b - a) * m[..., None]).round().astype(np.uint8))
+
+
+def finish(path, bloom):
+	"""Lens bloom from the brightest parts only, then down to texture size."""
+	a = np.asarray(Image.open(path).convert("RGB"), np.float32) / 255
+	if bloom:
+		hot = np.clip(a - 0.72, 0, 1) / 0.28 * a
+		halo = sum(ndimage.gaussian_filter(hot, (s, s, 0)) * k for s, k in ((4, 0.7), (14, 0.7), (42, 0.6)))
+		a = 1 - (1 - a) * (1 - np.clip(halo * bloom, 0, 1))
+	return Image.fromarray((a * 255).round().astype(np.uint8)).resize((10 * PX, 16 * PX), Image.BOX)
+
+
+def to_texture(face, inside):
+	"""Outside + inside art -> the 64 x 32 cape layout; every edge continues the art next to it."""
+	tex = Image.new("RGB", (64 * PX, 32 * PX))
+	w, h = face.size
+	tex.paste(face, (PX, PX))
+	tex.paste(inside, (12 * PX, PX))
+	flip, flop = Image.FLIP_LEFT_RIGHT, Image.FLIP_TOP_BOTTOM
+	tex.paste(face.crop((0, 0, PX, h)).transpose(flip), (0, PX))
+	tex.paste(face.crop((w - PX, 0, w, h)).transpose(flip), (11 * PX, PX))
+	tex.paste(face.crop((0, 0, w, PX)).transpose(flop), (PX, 0))
+	tex.paste(face.crop((0, h - PX, w, h)).transpose(flop), (11 * PX, 0))
+	return tex
+
+
+def quantise(frames):
+	"""One palette for the whole loop and no dithering, so still areas never shimmer."""
+	w, h = frames[0].size
+	pick = frames[::4]
+	strip = Image.new("RGB", (w, h * len(pick)))
+	for i, f in enumerate(pick):
+		strip.paste(f, (0, i * h))
+	pal = imagequant.quantize_pil_image(strip, dithering_level=0.0, max_colors=255)
+	return [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in frames]
+
+
+def traced(name, sim, bloom, reuse):
+	shots = [WORK / "render" / name / f"{i:03d}.png" for i in range(FRAMES)]
+	todo = [i for i, p in enumerate(shots) if not (reuse and p.exists())]
+	if todo:
+		if sim and not reuse:
+			getattr(prep, sim)()
+		subprocess.run(["blender", "-b", "--factory-startup", "--python-exit-code", "3", "-P", str(Path(__file__).with_name("scenes.py")),
+		                "--", name, ",".join(map(str, todo))], check=True, stdout=subprocess.DEVNULL)
+	return [finish(p, bloom) for p in shots]
+
+
+def make(name, reuse):
+	sim, bloom, base, ink = CLOAKS[name]
+	if name in PRINTS:
+		if sim and not (reuse and (WORK / f"{sim}_{FRAMES - 1:03d}.npy").exists()):
+			getattr(prep, sim)()
+		with Pool(6) as pool:
+			faces = pool.starmap(relief.frame, [(name, i) for i in range(FRAMES)], chunksize=8)
+	else:
+		faces = traced(name, sim, bloom, reuse)
+	inside = lining(base, ink)
+	frames = quantise([to_texture(f, inside) for f in faces])
+	path = SEED / f"{name}.gif"
+	frames[0].save(path, save_all=True, append_images=frames[1:], duration=DELAY_MS, loop=0, disposal=1, optimize=False)
+	PREVIEW.mkdir(parents=True, exist_ok=True)
+	sheet = Image.new("RGB", (8 * 330, 520), (40, 40, 46))
+	for i in range(8):
+		sheet.paste(faces[i * 6], (i * 330 + 5, 4))
+	sheet.save(PREVIEW / f"forge-{name}.png")
+	size = path.stat().st_size
+	print(f"{name}: {size // 1024} KB{'  TOO BIG' if size > MAX_BYTES else ''}", flush=True)
+
+
+if __name__ == "__main__":
+	WORK.mkdir(parents=True, exist_ok=True)
+	if not (WORK / "logo.npz").exists():
+		prep.logo()
+	for cloak in [a for a in sys.argv[1:] if not a.startswith("--")] or PRINTS:
+		make(cloak, "--reuse" in sys.argv)

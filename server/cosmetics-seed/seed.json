@@ -2275,6 +2275,58 @@
 			}
 		},
 		{
+			"id": "cape_hellfire",
+			"type": "cape",
+			"name": "Hellfire",
+			"description": "Flames in flat red, orange and yellow burn up from behind the Velo mark.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff6a1e",
+			"files": {
+				"gif": "capes/hellfire.gif"
+			}
+		},
+		{
+			"id": "cape_overvolt",
+			"type": "cape",
+			"name": "Overvolt",
+			"description": "White lightning with an electric blue outline strikes the blue Velo mark.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#1f4dff",
+			"files": {
+				"gif": "capes/overvolt.gif"
+			}
+		},
+		{
+			"id": "cape_longsword",
+			"type": "cape",
+			"name": "Longsword",
+			"description": "A gothic longsword behind the Velo mark, cut in white on black.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#f1f0ec",
+			"files": {
+				"gif": "capes/longsword.gif"
+			}
+		},
+		{
+			"id": "cape_viper",
+			"type": "cape",
+			"name": "Viper",
+			"description": "A viper winds around the Velo mark, scale by scale in white on black.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#f1f0ec",
+			"files": {
+				"gif": "capes/viper.gif"
+			}
+		},
+		{
 			"id": "wear_sneakers",
 			"rev": 4,
 			"hash": "5327e411075efae8",
