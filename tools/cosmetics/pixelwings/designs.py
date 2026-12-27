@@ -519,52 +519,71 @@ def raven():
     return m
 
 
-# ---- 9. Frostshard: long ice crystals, light glides through them ------------------------------------------------------------------------
+# ---- 9. Frostshard: a glacier's worth of crystals with the northern lights caught inside ------------------------------------------------
 def frost():
-    m = Wing("frostshard", "Frostshard Wings", "Grown overnight out of packed ice. Every shard rings a little when you turn.", "#8fe4ff", ms=90)
-    ice = pal("#1c459c", "#2c68c4", "#4590e0", "#6cb6f4", "#a4dcfc", "#ecfbff")
+    m = Wing("frostshard", "Frostshard Wings", "Broken out of a glacier under the northern lights. They never went out inside the ice.", "#5cf0d0", ms=100)
+    ice = pal("#0a1738", "#12295c", "#1d4688", "#3474bc", "#6cb4e8", "#c4ecff")
+    lights = [pal(*p) for p in (("#0c5c6c", "#1cc0a0", "#8cffd4"), ("#14548c", "#28a4e8", "#a4e8ff"), ("#40309c", "#8c5cf4", "#d8b8ff"), ("#7c2488", "#e058d0", "#ffc0f0"))]
 
-    def shard(w, h, seed, shift):
+    def shard(w, h, seed, late, wild=True):
+        """Dark clear ice with bright edges; a curtain of light waves along the inside and changes its colour on the way."""
         x, y = grid(w, h)
-        mid = h / 2
-        half = np.minimum(np.minimum(1.0 + x * .30, mid), (w - x) * .42 + .25)
-        ridge = mid - .6 + .5 * np.sin(x / w * 3)
+        mid, s = h / 2, x / w
+        half = np.minimum(np.minimum(1.2 + x * .34, mid), (w - x) * .5 + .25)
+        if wild:                                            # small crystals break out of the lower edge
+            saw = np.mod(x + seed * 2, 6) / 6
+            half = np.where((y > mid) & (s > .15) & (s < .85), half - 1.6 * saw, half)
         mask = np.abs(y - mid) < half
         r = np.random.RandomState(seed)
-        facet = np.floor((x + (y - mid) * 1.5) / 6.0).astype(int)
+        facet = np.floor((x + (y - mid) * 1.5) / 5).astype(int)
         step = r.rand(facet.max() - facet.min() + 1)[facet - facet.min()]
-        v = np.where(y < ridge, .58, .26) + (step - .5) * .24 + .16 * x / w
+        v = np.where(y < mid - .5, .48, .20) + (step - .5) * .26 + .10 * s
         e = rim(mask)
-        v[e & (y < mid)] += .22
-        v[e & (y > mid)] -= .16
         c, g = blank(w, h)
         for f in range(FRAMES):
-            band = np.clip(1 - wrap((x - y * 1.2) / 32 - f / FRAMES + shift) * 9, 0, 1)
-            k = np.floor(band * 3) / 3
-            col = tone(np.clip(v + .5 * k, 0, .999), ice)
+            t = f / FRAMES
+            wave = mid + mid * .42 * np.sin(TAU * (x / 24 - t + late))
+            curtain = np.clip(1 - np.abs(y - wave) / (1.4 + 1.2 * np.sin(TAU * (x / 16 + t + late)) ** 2), 0, 1)
+            fall = curtain * (.74 + .26 * np.sin(TAU * (x / 14 + t + seed * .3)))
+            hue = np.clip(s * 3.2 + .7 * np.sin(TAU * (t + late)), 0, 3.99).astype(int)
+            col = tone(np.clip(v, 0, .999), ice)
             c[f, ..., :3] = col
+            for i, ramp in enumerate(lights):
+                on = mask & ~e & (hue == i) & (fall > .16)
+                light = tone(np.clip(fall, 0, .999), ramp)
+                c[f][on, :3] = light[on]
+                g[f][on, :3] = (light * (.25 + .40 * fall)[..., None])[on]
+            glint = np.clip(1 - wrap((x + y) / 48 - t + late) * 14, 0, 1)
+            up = e & (y < mid)
+            c[f][up, :3] = tone(np.clip(.80 + .19 * glint, 0, .999), ice)[up]
+            g[f][up, :3] = (ice[5] * (.04 + .5 * glint)[..., None])[up]
             c[f][mask, 3] = 255
-            g[f][mask, :3] = (col * (.05 + .32 * k + .10 * (x / w) ** 2)[..., None])[mask]
         return done(c, g)
 
-    m.box("root", (5, 6, 3), solid(ice, 3, .4), 2.4, .6, .7, (0, 0, 25))
-    m.box("root", (8, 3.4, 2.8), solid(ice, 5, .5), 6.4, 4, .9, (0, 0, 42))
-    #        length height  at        angle  z   thickness, then a short crystal growing beside it: length, angle, how far out
-    for i, (w, h, at, a, z, thick, (sw, sa, so)) in enumerate((
-            (25, 6, (7.5, 5.5), 66, 1.6, 2.2, (10, 92, 7)), (27, 7, (8, 4.6), 40, 1.0, 2.4, (12, 62, 10)), (24, 6, (7, 3), 14, .4, 2.0, (10, 34, 10)),
-            (19, 6, (5.5, 1), -14, -.2, 1.8, (8, 8, 8)), (14, 5, (3.5, -1), -42, -.7, 1.6, (6, -20, 6)))):
-        b = m.bone(f"shard{i}", pivot=(at[0], at[1], z), axis="y", bend=.08 + .13 * i, amp=.02, hz=.2, phase=i * .15)
-        m.extrude(b, shard(w, h, 5 + i, i * .09), at[0], at[1], z, thick, (0, -2 * i, a), (1, h / 2))
-        q = math.radians(a)
-        m.extrude(b, shard(sw, 4, 15 + i, .3 + i * .09), at[0] + math.cos(q) * so, at[1] + math.sin(q) * so, z + .2, thick * .7, (0, -2 * i, sa), (1, 2))
-    # snow
-    c, g = blank(28, 32)
-    for i, (x0, off) in enumerate(((4, 0), (10, 9), (15, 4), (20, 13), (25, 6), (7, 12))):
+    m.box("root", (5, 6, 3), solid(ice, 3, .4), 2.2, .6, .7, (0, 0, 25))
+    arm = m.bone("arm", pivot=(1, 0, .8), axis="y", bend=.12, amp=.02, hz=.2)
+    m.box(arm, (12, 3.6, 3), solid(ice, 5, .55), 6.4, 5.2, .9, (0, 0, 48))
+    m.box(arm, (4.4, 4.4, 3.4), solid(ice, 9, .7), 10.4, 9.8, .9, (0, 0, 20))
+    for i, (w, h, a, thick) in enumerate(((27, 7, 72, 2.0), (31, 8, 50, 2.2), (31, 8, 28, 2.1), (28, 8, 7, 2.0), (25, 7, -14, 1.8), (21, 7, -35, 1.6), (17, 6, -56, 1.5), (13, 5, -76, 1.4))):
+        x0, y0 = 10.6 - i * 1.15, 11 - i * 1.55
+        b = m.bone(f"shard{i}", arm, (x0, y0, .8), "y", .05 + .08 * i, .025, .2, i * .1)
+        m.extrude(b, shard(w, h, 5 + i, i * .09), x0, y0, 1.8 - i * .42, thick, (0, -2 * i, a), (1, h / 2))
+    for i, (w, a) in enumerate(((13, 84), (14, 58), (14, 34), (13, 8), (12, -20), (10, -46))):      # a second, shorter row in front
+        m.extrude(arm, shard(w, 5, 25 + i, .4 + i * .09, False), 10.4 - i * 1.5, 10.6 - i * 1.9, 3.0 - i * .12, 1.4, (0, 0, a), (1, 2.5))
+    for i, (w, x0, y0) in enumerate(((8, 9.6, 7.4), (6, 7.2, 4.8), (5, 5.0, 2.4))):                  # icicles under the arm
+        m.extrude(arm, shard(w, 4, 40 + i, i * .2, False), x0, y0, 2.4, 1.2, (0, 0, -92), (1, 2))
+    # real snowflakes: small crosses that turn while they fall
+    c, g = blank(34, 36)
+    for i, (x0, off) in enumerate(((5, 0), (14, 9), (22, 4), (29, 12))):
         for f in range(FRAMES):
             k = (f + off) % FRAMES
-            c[f, 2 * k, min(27, x0 + (k // 3) % 2)] = [*ice[5 if i % 2 else 4], 255]
-            g[f, 2 * k, min(27, x0 + (k // 3) % 2)] = [*(ice[4] * .5), 255]
-    m.card("root", done(c, g), 2, 16, 3)
+            y0 = 2 + 2 * k
+            arms = ((1, 0), (-1, 0), (0, 1), (0, -1)) if k // 2 % 2 else ((1, 1), (-1, -1), (1, -1), (-1, 1))
+            for dx, dy, l in ((0, 0, 1), *((dx, dy, .6) for dx, dy in arms)):
+                if 0 <= y0 + dy < 36:
+                    c[f, y0 + dy, x0 + dx] = [*(ice[5] * (.6 + .4 * l)), 255]
+                    g[f, y0 + dy, x0 + dx] = [*(ice[5] * .3 * l), 255]
+    m.card("root", done(c, g), 2, 20, 4)
     return m
 
 

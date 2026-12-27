@@ -231,104 +231,126 @@ def empyrean():
     return m
 
 
-# ---- 15. Ossuary (white): the bare bones of a wing, cold light creeps through the cracks -----------------------------------------------
-def bones():
-    m = Wing("ossuary", "Ossuary Wings", "Whatever wore these before you has no use for them any more. Something in the marrow is still awake.", "#bfe9ff", ms=95)
-    bone = pal("#5c5c68", "#8a8a96", "#b6b6c0", "#d8d8de", "#f0f0f4", "#ffffff")
-    soul = pal("#3a7c9c", "#6cc4e4", "#c4f4ff")
+# ---- 15. Ashen Crane (white): white feathers that burn away to black, a glowing seam between the two ------------------------------------------
+def crane():
+    m = Wing("ashen_crane", "Ashen Crane Wings", "Still white where the fire has not been. It creeps, it glows, it never quite arrives.", "#ff3b4e", ms=90)
+    white = pal("#848da8", "#adb6cb", "#d0d7e4", "#e8ecf3", "#f8f9fc", "#ffffff")
+    coal = pal("#07070b", "#0f0f16", "#1a1a24", "#282834", "#3c3c4c")
+    seam = pal("#5c0818", "#b01028", "#f42c3c", "#ff7a68", "#fff0e0")
 
-    def finger(w, h, pts, thick, joints, seed, late):
-        d, s, side = along(w, h, path(pts))
-        ww = thick * (1 - .55 * s)
-        for j in joints:
-            ww = ww + .95 * np.clip(1 - np.abs(s - j) * 13, 0, 1)
-        ww = np.where(s > .9, thick * np.clip((1.02 - s) * 6, 0, 1) * .6, ww)
-        mask = d < np.maximum(ww, .55 * (s < .99))
-        q = side * d / np.maximum(ww, .4)
-        v = .62 - .34 * q + (noise(w, h, seed, 2) - .5) * .25
-        r = np.random.RandomState(seed)
-        crack = np.zeros_like(mask)
-        for at in r.uniform(.12, .85, 3):
-            crack |= (np.abs(s - at + q * .03) < .022) & (d < 1.6)
-        crack |= (d < .5) & (np.sin(s * 23 + seed) > .15) & (s < .85)
-        crack &= mask
-        c, g = blank(w, h)
-        for f in range(FRAMES):
-            k = np.clip(1 - wrap(s * .7 + late - f / FRAMES) * 3.4, 0, 1)
-            col = tone(np.clip(k, 0, .999), soul)
-            c[f, ..., :3] = tone(np.clip(v, 0, .999), bone)
-            c[f][crack, :3] = (bone[0] * .8 * (1 - k[..., None]) + col * k[..., None])[crack]
-            c[f][mask, 3] = 255
-            g[f][crack, :3] = (col * (k * .5)[..., None])[crack]
-        return done(c, g)
-
-    arm = m.bone("arm", pivot=(1, 0, .8), axis="y", bend=.12, amp=.02, hz=.2)
-    m.box("root", (4.6, 5, 2.8), solid(bone, 7, .55), 1.8, .2, .7, (0, 0, 20))
-    m.box(arm, (12, 2.4, 2.4), solid(bone, 3, .65), 6, 5.4, .9, (0, 0, 52))
-    m.box(arm, (3.8, 3.8, 3.4), solid(bone, 9, .7), 9.8, 10.4, .9, (0, 0, 20))
-    m.box(arm, (8, 2.2, 2.2), solid(bone, 5, .7), 14, 12.2, .9, (0, 0, 22))
-    m.box(arm, (3.2, 3.2, 3), solid(bone, 11, .7), 17.8, 13.8, .9, (0, 0, 45))
-    # a claw on the wrist, then the long fingers
-    m.extrude(arm, finger(9, 9, [(1, 8), (3, 3), (8, 1)], 1.2, (), 2, 0), 17.6, 14.4, 1.4, 1.2, (0, 0, 24), (1, 8))
-    for i, (w, h, pts, at, a) in enumerate((
-            (24, 12, [(1, 9), (9, 3), (17, 4), (23, 10)], (17.6, 13.6), -14), (27, 12, [(1, 8), (10, 3), (19, 4), (26, 10)], (17, 13), -40),
-            (26, 11, [(1, 7), (9, 3), (18, 4), (25, 9)], (16, 12.6), -62), (23, 10, [(1, 6), (9, 3), (16, 4), (22, 8)], (13, 11.6), -80))):
-        b = m.bone(f"finger{i}", arm, (at[0], at[1], .8), "y", .14 + .12 * i, .03, .22, i * .12)
-        m.extrude(b, finger(w, h, pts, 1.5 - i * .08, (.33, .66), 5 + i, i * .1), at[0], at[1], 1.5 - i * .5, 1.5, (0, -2 * i, a), pts[0])
-    # short ribs along the arm
-    for i, (l, a) in enumerate(((13, -74), (11, -80), (8, -86))):
-        b = m.bone(f"rib{i}", arm, (8 - i * 2.4, 8 - i * 2.8, 0), "y", .4, .03, .22, .5 + i * .1)
-        m.extrude(b, finger(l, 7, [(1, 5), (l * .5, 2), (l - 1, 4)], 1.1, (), 12 + i, .4 + i * .06), 8.4 - i * 2.5, 8 - i * 2.9, .2, 1.1, (0, 0, a), (1, 5))
-    return m
-
-
-# ---- 16. Pearl Fairy (white): four slender wings of fine white lace, mother-of-pearl shimmers between the veins -----------------------------
-def fairy():
-    m = Wing("pearl_fairy", "Pearl Fairy Wings", "Woven from spider silk and morning dew. Weighs nothing, tears never.", "#f2e8ff", ms=90)
-    pearl = pal("#fde2f0", "#eee4fd", "#dfecfd", "#e2faf4", "#ffffff")
-    lace = pal("#a4a8c8", "#c6cae0", "#ffffff")
-
-    def lobe(w, h, thin, seed):
-        """A long drop, narrow at the root on the left, round at the end."""
-        x, y = grid(w, h)
-        mid = h / 2
-        s = x / w
-        half = mid * np.clip(np.sin(np.pi * np.clip(s, 0, 1) ** thin), 0, 1) ** .75 + .3
-        mask = np.abs(y - mid) < half
-        q = (y - mid) / np.maximum(half, .5)
-        edge = rim(mask, True)
-        # long veins that follow the outline
-        veins = np.zeros_like(mask)
-        for a in (-.45, 0, .45):
-            veins |= (np.abs(y - mid - a * half) < .5) & (s < .82 - abs(a) * .3)
-        veins &= mask & ~edge
-        n = noise(w, h, seed, 3)
+    def feather(w, h, seed, late, burnt, ragged=True):
+        """``burnt``: where the black begins, 0..1 along the feather. The seam creeps to and fro around it."""
+        mask, x, y, s, q = quill(w, h, 1.3, .5, sharp=True)
+        if ragged:                                                  # the burnt part is torn on its lower side
+            mask &= ~((s > burnt + .10) & (q > .15) & (np.mod(x + seed, 4) < 1.2) & (s < .93))
+        n = noise(w, h, seed, 2)
+        v = np.clip(.82 - .20 * q - .18 * (s < .22) + (n - .5) * .08, 0, .999)
+        v[rim(mask) & (q > 0)] -= .30
+        v[(np.abs(q) < 1.2 / h) & (s < .8)] -= .14
+        crack = (np.abs(np.mod(x * .8 + np.abs(y - h / 2) * 1.6 + seed, 6) - 3) < .6) | (np.abs(q) < 1.2 / h)      # fire in the vanes
         c, g = blank(w, h)
         for f in range(FRAMES):
             t = f / FRAMES
-            k = np.clip(1 - wrap((x + y * .8) / 36 - t) * 5, 0, 1)
-            hue = np.floor(np.mod(s * 1.3 + q * .25 + n * .5 - t, 1) * 4).astype(int)
-            film = mask & ~edge & ~veins
-            c[f][film, :3] = pearl[hue][film]
-            c[f][film, :3] += (255 - c[f][film, :3]) * (k * .5)[film][:, None]
-            c[f][veins, :3] = lace[1]
-            c[f][edge, :3] = lace[2]
-            c[f][edge & (y > mid), :3] = lace[1]
-            c[f][film | veins | edge, 3] = 255
-            g[f][film, :3] = (pearl[hue] * .10 * k[..., None])[film]
-            g[f][veins | edge, :3] = (lace[2] * .12 * k[..., None])[veins | edge]
+            line = burnt + .055 * np.sin(TAU * (t + late)) + (n - .5) * .16 - .07 * np.abs(q)
+            far = (s - line) * w                                    # pixels behind the seam
+            wave = np.clip(1 - wrap(s * .8 + late - t) * 4, 0, 1)
+            col = tone(np.clip(v - .34 * (far > -2.4), 0, .999), white)
+            black = far >= 0
+            col[black] = tone(np.clip(.52 - .24 * q + (n - .5) * .3, 0, .999), coal)[black]
+            heat = np.where(black, 1 - far / 2.7, 1 - np.abs(far) / 1.1) * (.82 + .3 * np.sin(TAU * (t * 2 + n * 2)))
+            inner = black & crack & (far > 1.5)
+            heat = np.where(inner, np.maximum(heat, .55 * wave * np.clip(1.2 - (s - burnt) * 1.6, 0, 1)), heat)
+            hot = (heat > .12) & mask
+            fire = tone(np.clip(heat, 0, .999), seam)
+            col[hot] = fire[hot]
+            c[f, ..., :3] = col
+            c[f][mask, 3] = 255
+            g[f][hot, :3] = (fire * (.18 + .42 * np.clip(heat, 0, 1))[..., None])[hot]
         return done(c, g)
 
-    m.box("root", (3, 7, 2.2), solid(lace, 3, .7), 1.4, .2, .6, (0, 0, -6))
-    for i, (w, h, thin, at, a, bend, z) in enumerate(((34, 12, 1.5, (1.5, 2.5), 48, .22, 1.7), (31, 11, 1.5, (2, 1.2), 14, .40, 1.0),
-                                                     (24, 10, 1.4, (1.8, -.6), -24, .60, .3), (18, 8, 1.3, (1.4, -2), -58, .80, -.4))):
-        b = m.bone(f"lobe{i}", pivot=(1, at[1], z), axis="y", bend=bend, amp=.07, hz=.5, phase=i * .2)
-        m.card(b, lobe(w, h, thin, 3 + i), at[0], at[1], z, (0, -2 * i, a), (0, h / 2), gap=.35)
-    drift(m, "root", [pearl[0], pearl[4], pearl[2]], 28, 30, (3, 18, 2.6), ((3, 0), (9, 9), (15, 4), (20, 13), (25, 7)), lit=.8)
+    arm = m.bone("arm", pivot=(1, 0, .8), axis="y", bend=.13, amp=.02, hz=.2)
+    m.box("root", (5, 6, 2.6), solid(white, 7, .75), 2, .4, .7, (0, 0, 28))
+    m.box(arm, (15, 3.6, 2.8), solid(white, 3, .9), 6.8, 6.4, .9, (0, 0, 50))
+    m.box(arm, (7, 3.2, 2.6), solid(white, 5, .95), 13.4, 12, .9, (0, 0, 4))
+    for i, (w, a) in enumerate(((27, 47), (31, 29), (32, 11), (31, -7), (28, -24), (25, -41))):
+        b = m.bone(f"prime{i}", arm, (13.5, 11.6, .8), "y", .06 + .07 * i, .04, .22, i * .1)
+        m.extrude(b, feather(w, 6, 20 + i, i * .08, .50 + i * .02), 14.6 - i * 1.0, 13.2 - i * .9, 1.7 - i * .4, .9, (0, -2 * i, a), (0, 3))
+    for i, (w, a) in enumerate(((24, -55), (22, -67), (19, -78), (15, -88))):
+        b = m.bone(f"second{i}", arm, (9 - i * 2, 8 - i * 2, 0), "y", .42, .03, .22, .5 + i * .08)
+        m.extrude(b, feather(w, 6, 30 + i, .5 + i * .06, .60 + i * .02), 10.4 - i * 2.4, 9.4 - i * 2.3, -.7 - i * .28, .9, (0, 0, a), (0, 3))
+    for i, (w, a) in enumerate(((16, 34), (17, 12), (17, -12), (16, -34), (15, -52), (13, -66), (10, -78))):
+        m.extrude(arm, feather(w, 5, 40 + i, .3 + i * .07, .66, False), 14.2 - i * 1.8, 12.8 - i * 1.75, 2.5 - i * .08, .8, (0, 0, a), (0, 2.5))
+    for i, (w, a) in enumerate(((8, 6), (8, -22), (8, -46), (7, -62))):
+        m.extrude(arm, feather(w, 4, 50 + i, i * .05, 1.6, False), 13 - i * 2.8, 12.4 - i * 2.6, 3.3 - i * .06, .7, (0, 0, a), (0, 2))
+
+    # ash: flakes rise from the burnt ends, tumble and break up
+    c, g = blank(34, 40)
+    for i, (x0, off) in enumerate(((3, 3), (9, 11), (15, 6), (20, 0), (25, 13), (30, 8))):
+        for f in range(FRAMES):
+            k = (f + off) % FRAMES
+            y0, x1 = 37 - int(k * 2.3), x0 + (0, 1, 1, 0)[(k // 3) % 4]
+            shape = ((0, 0), (1, 0), (0, 1)) if k < 5 else ((0, 0), (1, 1)) if k < 11 else ((0, 0),)
+            for j, (dx, dy) in enumerate(shape):
+                if 0 <= y0 + dy < 40:
+                    ember = k < 6 and j == 0
+                    c[f, y0 + dy, x1 + dx] = [*(seam[2] if ember else coal[4]), 255]
+                    if ember:
+                        g[f, y0 + dy, x1 + dx] = [*(seam[2] * .4), 255]
+    m.card("root", done(c, g), 10, 34, 3.6)
     return m
 
 
-# ---- 17. Overgrowth (plants): big jungle leaves on a vine, red berries hang off it ------------------------------------------------------
+# ---- 16. Opal (white): sharp white plumes, colours roll through them like through an opal -------------------------------------
+def opal():
+    m = Wing("opal", "Opal Wings", "White, until it moves. Then it is every colour you can think of.", "#d9a8ff", ms=95)
+    white = pal("#8b88b4", "#b6b3d4", "#d8d6ea", "#efeef8", "#ffffff")
+    ring = np.array([rgb(k) for k in ("#ff7ec8", "#e07cff", "#a07cff", "#6c9cff", "#5cd8ff", "#62f4d4", "#a8b8ff", "#ff98e0")])
+
+    def paint(mask, s, q, seed, late, start):
+        """White at the root; from ``start`` on the colours come in as slanted bands that travel outwards."""
+        h, w = mask.shape
+        n = noise(w, h, seed, 3)
+        v = .84 - .20 * q + (n - .5) * .10
+        e = rim(mask)
+        v[e & (q > 0)] -= .30
+        lead = e & (q < 0)
+        c, g = blank(w, h)
+        for f in range(FRAMES):
+            t = f / FRAMES
+            phase = np.mod(s * .9 + q * .10 + late - t + (n - .5) * .12, 1)
+            hue = ring[(phase * len(ring)).astype(int) % len(ring)]
+            much = np.floor(np.clip((s - start) * 2.6 + (n - .5) * .3, 0, 1) * 4) / 4 * .92
+            shine = np.floor(np.clip(1 - wrap(s * .9 - q * .15 + late * 2 - t) * 9, 0, 1) * 2) / 2
+            col = tone(np.clip(v, 0, .999), white)
+            col = col * (1 - much[..., None]) + hue * (.62 + .46 * np.clip(v, 0, 1))[..., None] * much[..., None]
+            col = col + (255 - col) * (.75 * shine + .35 * lead * (shine == 0))[..., None]
+            c[f, ..., :3] = col
+            c[f][mask, 3] = 255
+            g[f][mask, :3] = (np.minimum(col, 255) * (.05 + .20 * much + .16 * shine)[..., None])[mask]
+        return done(c, g)
+
+    def plume(w, h, seed, late, start=.22):
+        """A blade with two barbs cut into its lower side."""
+        mask, x, y, s, q = quill(w, h, 1.2, .42, sharp=True)
+        for at in (.52, .74):
+            mask &= ~((q > .1) & (np.abs(x - w * at - (y - h / 2) * .9) < .9))
+        return paint(mask, s, q, seed, late, start)
+
+    arm = m.bone("arm", pivot=(1, 0, .8), axis="y", bend=.13, amp=.02, hz=.2)
+    m.box("root", (5, 6, 2.6), solid(white, 7, .6), 2, .4, .7, (0, 0, 30))
+    m.box(arm, (13, 3.4, 2.8), solid(white, 3, .8), 6.2, 5.8, .9, (0, 0, 50))
+    for i, (w, a) in enumerate(((30, 66), (34, 49), (34, 32), (32, 15), (28, -2), (23, -19))):
+        b = m.bone(f"prime{i}", arm, (10.5, 10.4, .8), "y", .06 + .07 * i, .045, .22, i * .1)
+        m.extrude(b, plume(w, 6, 20 + i, i * .09), 11.2 - i * .7, 11.6 - i * 1.1, 1.7 - i * .4, .9, (0, -2 * i, a), (0, 3))
+    for i, (w, a) in enumerate(((15, 58), (16, 36), (16, 13), (14, -10), (12, -34))):
+        m.extrude(arm, plume(w, 5, 40 + i, .4 + i * .09, .45), 10.8 - i * 1.6, 11 - i * 1.8, 2.6 - i * .08, .8, (0, 0, a), (0, 2.5))
+    for i, (w, a) in enumerate(((27, -38), (28, -54), (26, -68), (21, -81))):
+        b = m.bone(f"second{i}", arm, (8 - i * 1.7, 7.4 - i * 1.9, 0), "y", .42, .035, .22, .5 + i * .08)
+        m.extrude(b, plume(w, 6, 30 + i, .5 + i * .07), 8.8 - i * 2.0, 8.4 - i * 2.2, -.8 - i * .28, .9, (0, 0, a), (0, 3))
+    return m
+
+
+# ---- 17. Overgrowth (plants): jungle leaves at night, light runs through their veins ---------------------------------------------------------------------
 LEAF = pal("#12301a", "#1c4a22", "#2a6a2c", "#3f8c38", "#62b048", "#9cd668")
 
 
@@ -365,39 +387,78 @@ def vine(w, h, pts, thick, palette, seed):
 
 
 def overgrowth():
-    m = Wing("overgrowth", "Overgrowth Wings", "Left alone in a lush cave for one summer. The berries are ripe, the leaves still growing.", "#5fc24a", ms=100)
-    wood = pal("#24180f", "#382616", "#503820", "#6c4e2c")
-    berry = pal("#5c0c1c", "#a01828", "#dc3040", "#ff8c88")
-    arm = m.bone("arm", pivot=(1, 0, .8), axis="y", bend=.12, amp=.02, hz=.2)
-    m.box("root", (5, 5, 2.6), solid(wood, 3, .5), 2, .4, .6, (0, 0, 25))
-    m.extrude(arm, vine(26, 21, [(1, 19), (6, 12), (13, 5), (24, 2)], 1.9, wood, 4), 1.5, .5, .8, 2.0, (0, 0, 0), (1, 19))
-    #                     size       at           angle  z   cuts
-    for i, (w, h, at, a, z, cut) in enumerate((
-            (19, 9, (19, 17), 38, 1.0, 5), (22, 10, (20, 16.5), 6, 1.7, 5), (23, 10, (17, 15.5), -24, 1.1, 5), (22, 10, (13, 13.4), -46, .5, 5),
-            (19, 9, (9.5, 10), -62, 0, 5), (14, 8, (5.6, 5.4), -76, -.5, 0), (12, 7, (11, 13), 74, .4, 0), (10, 6, (6, 7.6), 100, .3, 0))):
-        b = m.bone(f"leaf{i}", arm, (at[0], at[1], z), "y", .10 + .06 * min(i, 5), .05, .24, i * .13)
-        m.extrude(b, leaf(w, h, 7 + i, cut, .05 * (i % 3) - .05), at[0], at[1], z, .8, (0, -2 * i, a), (0, h / 2))
-    for i, (w, h, at, a) in enumerate(((11, 6, (16, 16), -8), (12, 6, (12.4, 13), -36), (11, 6, (8, 9), -50), (8, 5, (4.4, 4.4), -58))):
-        m.extrude(arm, leaf(w, h, 20 + i, 0, .14), at[0], at[1], 2.5, .8, (0, 0, a), (0, h / 2))
+    m = Wing("overgrowth", "Overgrowth Wings", "By day a few leaves. By night the whole jungle lights up.", "#8be860", ms=100)
+    wood = pal("#1a120c", "#2b1d12", "#3f2b1a", "#573d25")
+    leafy = pal("#0a2210", "#123518", "#1c4c20", "#2a6829", "#3f8a34")
+    tips = pal("#1c4c20", "#2f722b", "#4c9a38", "#74c04a", "#a6e068")
+    vein = pal("#3f8a34", "#74cc50", "#b4f47c", "#efffd0")
+    bright = pal("#74c04a", "#aaec70", "#d8ffa4", "#f6ffe4")
 
-    def berries(n, seed):
-        c, g = blank(5, n)
-        for y in range(n):
-            x0 = 2 + (y // 3 + seed) % 2 * (y > 1)
-            c[:, y, x0] = [*LEAF[2 + (y + seed) % 2], 255]
-            if y % 4 == 2:
-                c[:, y, max(0, min(4, x0 + (1 if y % 8 == 2 else -1)))] = [*LEAF[4], 255]
-        for k, y in enumerate((n - 2, n // 2)):
-            for f in range(FRAMES):
-                p = .5 + .5 * math.cos(TAU * (f / FRAMES + k * .4 + seed * .3))
-                for dx, dy, l in ((1, 0, 2), (2, 0, 1), (1, 1, 1), (2, 1, 0)):
-                    col = berry[min(3, l + (p > .6))]
-                    c[f, y + dy, dx] = [*col, 255]
-                    g[f, y + dy, dx] = [*(col * (.10 + .25 * p)), 255]
+    def frond(w, h, seed, late):
+        """A jungle leaf with a toothed edge. Light runs from the root through the vein and out into the side veins."""
+        x, y = grid(w, h)
+        c0, s = h / 2, x / w
+        half = np.minimum(c0, c0 * np.clip(np.sin(np.pi * s ** .66), 0, 1) ** .8 + .4)
+        half = half - 1.5 * (np.mod(x + np.abs(y - c0) * .6, 4) < 1.2) * (s > .15) * (s < .9)
+        mask = np.abs(y - c0) < np.maximum(half, .55)
+        n = noise(w, h, seed, 2)
+        v = np.where(y < c0, .66, .40) + (n - .5) * .2
+        v[rim(mask) & (y > c0)] -= .2
+        young = s + (n - .5) * .25 > .70
+        main = (np.abs(y - c0) < .6) & (s < .93)
+        side = (np.mod(x - np.abs(y - c0) * 1.3 + 1, 5) < 1) & (s > .10) & (s < .86) & ~main & ~rim(mask)
+        c, g = blank(w, h)
+        for f in range(FRAMES):
+            t = f / FRAMES
+            # the pulse reaches a side vein's end later than its start
+            k = np.clip(1 - wrap(s * .55 + np.abs(y - c0) * .035 + late - t) * 3.4, 0, 1)
+            c[f, ..., :3] = np.where(young[..., None], tone(np.clip(v, 0, .999), tips), tone(np.clip(v + .18 * k, 0, .999), leafy))
+            for lines, base, power in ((main, .26, .28), (side, .05, .34)):
+                on = lines & mask
+                for zone, ramp in ((~young, vein), (young, bright)):
+                    z = on & zone
+                    lit = tone(np.clip(base + .62 * k, 0, .999), ramp)
+                    c[f][z, :3] = lit[z]
+                    g[f][z, :3] = (lit * (.08 + power * k)[..., None])[z]
+            c[f][mask, 3] = 255
         return done(c, g)
-    for i, (n, at) in enumerate(((13, (22, 15)), (16, (15.4, 13)), (12, (8.6, 8.6)))):
-        b = m.bone(f"berries{i}", arm, (at[0], at[1], 2.8), "z", 0, .07, .3, i * .3)
-        m.card(b, berries(n, i), at[0], at[1], 3.4, (0, 0, 0), (2, 0))
+
+    def hanging(n, seed):
+        """A vine with small leaves and a glowing bell at its end."""
+        c, g = blank(7, n)
+        for f in range(FRAMES):
+            p = .5 + .5 * math.cos(TAU * (f / FRAMES - seed * .3))
+            for y in range(n - 4):
+                x0 = 3 + (1 if (y // 3 + seed) % 2 else 0)
+                c[f, y, x0] = [*leafy[3 + y % 2], 255]
+                if y % 4 == 2:
+                    for dx in (1, 2):
+                        c[f, y, x0 + (dx if y % 8 == 2 else -dx)] = [*leafy[5 - dx], 255]
+            for y, half, l in ((n - 4, 0, 1), (n - 3, 1, 1), (n - 2, 1, 2), (n - 1, 2, 0)):
+                for dx in range(-half, half + 1):
+                    if half == 2 and dx % 2:
+                        continue
+                    col = bright[min(3, l + (dx == 0) * (p > .5))]
+                    c[f, y, 3 + dx] = [*col, 255]
+                    g[f, y, 3 + dx] = [*(col * (.05 + .20 * p)), 255]
+        return done(c, g)
+
+    arm = m.bone("arm", pivot=(1, 0, .8), axis="y", bend=.12, amp=.02, hz=.2)
+    m.box("root", (5, 5, 2.4), solid(wood, 3, .5), 2, .4, .6, (0, 0, 25))
+    m.extrude(arm, vine(27, 23, [(1, 21), (5, 13), (12, 6), (19, 4), (25, 1)], 1.9, wood, 4), 1.5, .4, .9, 2.2, (0, 0, 0), (1, 21))
+    for i, (w, a) in enumerate(((24, 52), (28, 33), (30, 14), (29, -5), (27, -24), (23, -42))):
+        b = m.bone(f"prime{i}", arm, (14, 13, .8), "y", .08 + .08 * i, .05, .24, i * .12)
+        m.extrude(b, frond(w, 9, 20 + i, i * .06), 17 - i * 1.6, 16.4 - i * .9, 1.7 - i * .42, .9, (0, -2 * i, a), (0, 4.5))
+    for i, (w, a) in enumerate(((21, -57), (18, -70), (15, -83))):
+        b = m.bone(f"second{i}", arm, (7 - i * 1.6, 9 - i * 2.4, 0), "y", .42, .04, .24, .5 + i * .1)
+        m.extrude(b, frond(w, 8, 30 + i, .36 + i * .06), 8.4 - i * 1.9, 11 - i * 3, -.8 - i * .28, .9, (0, 0, a), (0, 4))
+    for i, (w, a) in enumerate(((13, 40), (15, 12), (15, -14), (14, -38), (11, -60))):
+        b = m.bone(f"cover{i}", arm, (13 - i * 2.4, 14 - i * 2.4, 2), "y", 0, .04, .24, .2 + i * .1)
+        m.extrude(b, frond(w, 7, 40 + i, i * .06), 15.4 - i * 2.7, 15.4 - i * 2.4, 2.6 - i * .08, .8, (0, 0, a), (0, 3.5))
+    for i, (n, x0, y0) in enumerate(((17, 21, 16.5), (20, 13, 13.5), (15, 6.4, 8))):
+        b = m.bone(f"vine{i}", arm, (x0, y0, 3.4), "z", 0, .08, .28, i * .3)
+        m.card(b, hanging(n, i), x0, y0, 3.8, (0, 0, 0), (3, 0))
+    drift(m, "root", [vein[2], bright[1], vein[1]], 30, 30, (3, 20, 4), ((3, 0), (10, 9), (17, 4), (24, 12), (27, 6)), down=False, lit=.5)
     return m
 
 
@@ -500,4 +561,4 @@ def eagle():
     return m
 
 
-MORE = [nightfall, shadow, morpho, empyrean, bones, fairy, overgrowth, bloom, eagle]
+MORE = [nightfall, shadow, morpho, empyrean, crane, opal, overgrowth, bloom, eagle]
