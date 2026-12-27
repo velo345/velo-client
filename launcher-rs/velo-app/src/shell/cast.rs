@@ -66,9 +66,15 @@ pub fn set_staged(on: bool) {
     STAGED.set(on);
 }
 
+/// Whether the figures are gone from the place: a game starts or runs, and no Locker or Store page needs you to try
+/// things on (BUG-265: the Locker showed no player while the game was running).
+pub fn away() -> bool {
+    AWAY.get() && !STAGED.get()
+}
+
 /// While a game starts or runs you are over there: the figures leave the place, and arrive again afterwards.
 pub fn set_away(ui: &mut Ui, on: bool) {
-    if AWAY.replace(on) == on {
+    if AWAY.replace(on) == on || STAGED.get() {
         return;
     }
     // what floats around a figure (aura, name tag) goes and comes with it, not left hanging in the air
@@ -181,7 +187,7 @@ fn start(ui: &mut Ui, place: &PlaceView) {
     place.set_live(
         ui,
         Some(Rc::new(move |ui: &mut Ui| {
-            let members = if AWAY.get() { Vec::new() } else { CAST.with(|c| c.borrow().clone()) };
+            let members = if away() { Vec::new() } else { CAST.with(|c| c.borrow().clone()) };
             let mut actors = Vec::new();
             let began = *since.get_or_init(Instant::now);
             for m in &members {
@@ -211,7 +217,7 @@ fn start(ui: &mut Ui, place: &PlaceView) {
             }
             // on pages without a viewer of you (and between two that have one) you stay, still breathing, your pet too
             let you = members.iter().any(|m| m.slot == 0 && actors.iter().any(|a| a.id == m.id));
-            if !you && !AWAY.get() {
+            if !you && !away() {
                 if let Some(mut last) = LAST.with(|l| l.borrow().clone()) {
                     if let Some(figure) = DOUBLE.with(|d| d.borrow().as_ref().map(|(u, floor)| u.figure(floor))) {
                         last.figure = figure;
@@ -221,7 +227,7 @@ fn start(ui: &mut Ui, place: &PlaceView) {
                 }
             }
             // and so does your party
-            if !AWAY.get() {
+            if !away() {
                 STANDINS.with(|s| {
                     for standin in s.borrow().values() {
                         if !actors.iter().any(|a| a.id == standin.actor.id) {

@@ -113,6 +113,10 @@ fn stand(ui: &mut Ui, node: NodeId, tag: Option<NodeId>) -> bool {
     cast::join(ui, node, 0, tag);
     if let Some(tag) = tag.filter(|t| ui.exists(*t)) {
         ui.set_opacity(tag, 0.0);
+        // back on Home while the game runs: the tag comes with you once the game ends (`cast::set_away`)
+        if cast::away() {
+            return true;
+        }
         let fade = ui.fade(320.0, tag, None, Some(1.0));
         ui.set_delay(fade, 1500.0);
         ui.play(fade);
