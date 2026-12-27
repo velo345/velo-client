@@ -1142,7 +1142,7 @@ public final class StoreScreen extends VeloWindow {
 		VeloDraw.fillRounded(context, cx, y, cw, h, 10, 0xFF18181E);
 		int tx = cx + 18;
 		int top = y + 18;
-		VeloBadge.draw(context, tx, top + 4, true);
+		VeloBadge.draw(context, tx, top + 3, true);
 		MenuKit.text(context, this.textRenderer, MenuKit.displayLg("Velo+"), tx + VeloBadge.width(VeloBadge.PLUS) + 8, top, MenuKit.TEXT);
 		String status = StoreClient.plus()
 				? "Active until " + java.time.LocalDate.ofInstant(java.time.Instant.ofEpochMilli(StoreClient.plusUntil()), java.time.ZoneId.systemDefault())

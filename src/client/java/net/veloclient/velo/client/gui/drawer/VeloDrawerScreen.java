@@ -3458,9 +3458,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			int place = pick.place().getAsInt();
 			int kind = net.veloclient.velo.client.gui.VeloBadge.kindOfId(pick.id());
 			if (kind >= 0) {
-				net.veloclient.velo.client.gui.VeloBadge.draw(c, Math.round(x), Math.round(y + 7f), kind);
+				net.veloclient.velo.client.gui.VeloBadge.draw(c, Math.round(x), Math.round(y + 6f), kind);
 			}
-			text(c, fit(f.label(), false, w * 0.6f), x + 14f, y + 6f, place > 0 ? WHITE : TEXT_1, a);
+			text(c, fit(f.label(), false, w * 0.6f), x + 16f, y + 6f, place > 0 ? WHITE : TEXT_1, a);
 			float cx = x + w - 9f;
 			float cy = y + 10f;
 			if (place > 0) {

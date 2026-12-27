@@ -64,8 +64,7 @@ public abstract class PlayerListHudMixin {
 		// (TabNames measured the column with it), vertically centered against the font height.
 		int[] kinds = (int[]) row[2];
 		int shift = net.veloclient.velo.client.gui.TabNames.badgeShift(kinds);
-		int badgeY = y + (textRenderer.fontHeight - VeloBadge.SIZE) / 2;
-		VeloBadge.draw(context, x, badgeY, kinds);
+		VeloBadge.drawBeside(context, x, y, kinds);
 		velo$draw(context, textRenderer, text, x + shift, y, color, room - shift, plain);
 		net.veloclient.velo.client.voice.VoiceIndicators.tabRow(context, textRenderer, text, x + shift, y, room == Integer.MAX_VALUE ? room : room - shift);
 	}

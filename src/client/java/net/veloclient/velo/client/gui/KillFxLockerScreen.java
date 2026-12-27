@@ -328,15 +328,7 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 			VeloDraw.fillRounded(context, x, y, tile, tile, 8, 0x55000000);
 			net.veloclient.velo.client.gui.widget.StoreCard.priceTag(context, this.textRenderer, KillFxManager.ITEM_PREFIX + id, x + tile - 3, y + tile - 15);
 		}
-		// a long name is set a little smaller, never cut
-		net.minecraft.text.Text name = MenuKit.ui(KillFxManager.name(id.isEmpty() ? null : id));
-		int nameW = this.textRenderer.getWidth(name);
-		float fit = Math.min(1f, tile / (float) Math.max(1, nameW));
-		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(x + (tile - nameW * fit) / 2f, y + tile + 3);
-		context.getMatrices().scale(fit, fit);
-		context.drawTextWithShadow(this.textRenderer, name, 0, 0, owned ? 0xFFE8E8F0 : 0xFF8A8A95);
-		context.getMatrices().popMatrix();
+		MenuKit.tileName(context, this.textRenderer, KillFxManager.name(id.isEmpty() ? null : id), x, y + tile + 1, tile, owned ? 0xFFE8E8F0 : 0xFF8A8A95);
 		int top = Math.max(y, clipTop);
 		hits.add(new Hit(x, top, tile, Math.max(0, y + tile + 14 - top), () -> select(id)));
 	}

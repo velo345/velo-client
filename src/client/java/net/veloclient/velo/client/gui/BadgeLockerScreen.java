@@ -107,7 +107,7 @@ public final class BadgeLockerScreen extends VeloWindow implements net.veloclien
 		context.getMatrices().pushMatrix();
 		context.getMatrices().translate(px + (pw - nameW * scale) / 2f, y + 35 - 4 * scale);
 		context.getMatrices().scale(scale, scale);
-		VeloBadge.draw(context, 0, 1, kinds);
+		VeloBadge.drawBeside(context, 0, 0, kinds);
 		context.drawTextWithShadow(this.textRenderer, name, badgesW, 0, 0xFFFFFFFF);
 		context.getMatrices().popMatrix();
 
@@ -144,7 +144,7 @@ public final class BadgeLockerScreen extends VeloWindow implements net.veloclien
 		VeloDraw.fillRounded(context, x + 3, y + 3, w - 6, TILE_H - nameH - 4, 5, hovered ? 0x14000000 : 0x22000000);
 		VeloDraw.strokeRounded(context, x, y, w, TILE_H, 7, place > 0 ? MenuKit.GREEN : hovered ? 0x40FFFFFF : 0x14FFFFFF);
 		int kind = VeloBadge.kindOfId(id);
-		float scale = 4f;
+		float scale = 3f;
 		float badgeX = x + (w - VeloBadge.width(kind) * scale) / 2f;
 		float badgeY = y + 3 + (TILE_H - nameH - 4 - VeloBadge.SIZE * scale) / 2f;
 		context.getMatrices().pushMatrix();
@@ -155,7 +155,7 @@ public final class BadgeLockerScreen extends VeloWindow implements net.veloclien
 		if (place > 0) {
 			Text n = MenuKit.uiBold(String.valueOf(place));
 			VeloDraw.fillRounded(context, x + w - 17, y + 5, 12, 12, 6, MenuKit.GREEN);
-			MenuKit.text(context, this.textRenderer, n, x + w - 11 - this.textRenderer.getWidth(n) / 2, y + 7, 0xFF10131A);
+			MenuKit.text(context, this.textRenderer, n, x + w - 11 - this.textRenderer.getWidth(n) / 2, y + 8, 0xFF10131A);
 		}
 		MenuKit.tileName(context, this.textRenderer, may ? WornBadges.title(id) : "Comes with Velo+", x + 4, y + TILE_H - nameH + 1, w - 8, may ? 0xFFF4F4F6 : 0xFFA9A9B3);
 		int top = Math.max(y, clipTop);
