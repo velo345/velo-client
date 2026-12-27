@@ -283,7 +283,7 @@ pub fn play_emote(ui: &mut Ui, id: &str) {
     }
 }
 
-/// A backflip (the Konami code, and when a game starts).
+/// A backflip (the Konami code).
 pub fn backflip(ui: &mut Ui) {
     if let Some(node) = node(ui) {
         emote_wheel::play(ui, node, "backflip");

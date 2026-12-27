@@ -138,10 +138,11 @@ const WINDOW_MARKERS: [&str; 6] =
 
 /// `LauncherApp.minimizeWhenGameWindowOpens` without the window: blocks until the game's window is about to be
 /// up (at most 150 s). True: still running - minimize the launcher now.
-pub fn wait_for_game_window(result: &LaunchResult) -> bool {
+pub fn wait_for_game_window(result: &LaunchResult, opening: impl FnOnce()) -> bool {
     if !wait_for_line(result, &WINDOW_MARKERS, &mut 0, Duration::from_secs(150)) {
         return false;
     }
+    opening();
     std::thread::sleep(Duration::from_millis(700)); // the window maps a moment after the line
     result.process.is_alive()
 }

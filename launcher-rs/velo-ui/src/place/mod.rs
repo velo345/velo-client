@@ -182,9 +182,8 @@ pub struct Actor {
 const BUILD_PACE: f32 = 2.2;
 const SWAP: f32 = 1.75;
 
-/// While a game starts: how long one wave runs over the blocks, and how long until the next one (seconds).
-const WAVE: f32 = 2.6;
-const WAVE_EVERY: f32 = 3.4;
+/// How long the camera takes to close in on the player (seconds).
+const ZOOM: f32 = 0.65;
 
 /// How long a figure takes to come and to go (seconds).
 const ARRIVE: f32 = 0.95;
@@ -219,10 +218,8 @@ struct State {
     since: Instant,
     shot: Shot,
     goal: Shot,
-    /// pushing in while a game starts: where it is and where it goes (0 = the normal view, 1 = close up)
-    dive: (f32, f32),
-    /// when the wave over the blocks leaves the player (a moment ahead at first); None = none on its way
-    wave: Option<Instant>,
+    /// closing in on the player right before the launcher minimizes: where it is and where it goes (0 = the normal view, 1 = close up)
+    zoom: (f32, f32),
     /// dragged by the user: around the player (radians) and up (blocks)
     orbit: (f32, f32),
     orbit_goal: (f32, f32),
@@ -282,8 +279,7 @@ impl PlaceView {
             since: now,
             shot: HOME,
             goal: HOME,
-            dive: (0.0, 0.0),
-            wave: None,
+            zoom: (0.0, 0.0),
             orbit: (0.0, 0.0),
             orbit_goal: (0.0, 0.0),
             pull: (1.0, 0.0),
@@ -315,8 +311,8 @@ impl PlaceView {
                     return;
                 }
                 // full rate while something moves, else the sway of water and clouds is enough at 20 fps
-                let changing = s.swap.is_some() || s.wave.is_some_and(|w| w.elapsed().as_secs_f32() < WAVE) || s.cast.iter().any(|t| t.gone.is_some() || t.born.is_none_or(|b| b.elapsed().as_secs_f32() < ARRIVE));
-                let moving = changing || s.since.elapsed().as_secs_f32() < s.mesh.as_ref().map_or(0.0, |m| m.built_after) || !s.shot.near(s.goal) || (s.dive.0 - s.dive.1).abs() > 0.004 || (s.orbit.0 - s.orbit_goal.0).abs() > 0.002 || (s.orbit.1 - s.orbit_goal.1).abs() > 0.004;
+                let changing = s.swap.is_some() || s.cast.iter().any(|t| t.gone.is_some() || t.born.is_none_or(|b| b.elapsed().as_secs_f32() < ARRIVE));
+                let moving = changing || s.since.elapsed().as_secs_f32() < s.mesh.as_ref().map_or(0.0, |m| m.built_after) || !s.shot.near(s.goal) || s.zoom.0 != s.zoom.1 || (s.orbit.0 - s.orbit_goal.0).abs() > 0.002 || (s.orbit.1 - s.orbit_goal.1).abs() > 0.004;
                 let idle = if s.live.is_some() { 33.0 } else { 50.0 };
                 p.set(if moving { 16.0 } else { idle });
                 // beside a running game only real movement is drawn; the margin: pulses come a little early, and a tight limit
@@ -472,19 +468,48 @@ impl PlaceView {
         ui.request_paint(canvas);
     }
 
-    /// A game starts: the camera comes a little closer and around, and waves of light run from the player over the
-    /// blocks as long as `on`; the first one after `delay` seconds. Off, a last wave runs out and the camera pulls back.
-    pub fn set_dive(&self, ui: &mut Ui, on: bool, delay: f32) {
+    /// The camera closes in on the player (`ZOOM` seconds), or goes back the same way.
+    pub fn zoom(&self, ui: &mut Ui, on: bool) {
+        self.zoom_to(ui, if on { 1.0 } else { 0.0 }, false);
+    }
+
+    /// The normal view again at once, for when nobody sees it.
+    pub fn reset_zoom(&self, ui: &mut Ui) {
+        self.zoom_to(ui, 0.0, true);
+    }
+
+    fn zoom_to(&self, ui: &mut Ui, goal: f32, at_once: bool) {
         let canvas = {
             let mut s = self.state.borrow_mut();
-            s.dive.1 = if on { 1.0 } else { 0.0 };
-            if on {
-                s.wave = Some(Instant::now() + std::time::Duration::from_secs_f32(delay));
+            s.zoom.1 = goal;
+            if at_once {
+                s.zoom.0 = goal;
             }
             s.dirty = true;
             s.canvas
         };
         ui.request_paint(canvas);
+        if at_once {
+            return;
+        }
+        // on a timer of its own: the usual one rests as soon as the game window takes the focus
+        let (state, began, own) = (self.state.clone(), Instant::now(), Rc::new(Cell::new(None)));
+        let id = own.clone();
+        let timer = ui.animation_timer(move |ui, _| {
+            let done = {
+                let mut s = state.borrow_mut();
+                s.dirty = true;
+                s.zoom.0 == s.zoom.1
+            };
+            ui.request_paint(canvas);
+            if done || began.elapsed().as_secs_f32() > ZOOM * 3.0 {
+                if let Some(t) = own.get() {
+                    ui.dispose_timer(t);
+                }
+            }
+        });
+        id.set(Some(timer));
+        ui.start_timer(timer);
     }
 
     /// Turns the camera around the player by a drag of `dx`, `dy` logical pixels.
@@ -801,14 +826,7 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
         s.orbit.1 += (s.orbit_goal.1 - s.orbit.1) * k * 1.4;
 
         // the camera: the shot, turned around the player, kept out of the blocks
-        let speed = if s.dive.1 > s.dive.0 { 0.7 } else { 3.5 };
-        s.dive.0 += (s.dive.1 - s.dive.0) * (1.0 - (-dt * speed).exp());
-        let mut shot = s.shot;
-        let d = s.dive.0;
-        for i in 0..3 {
-            shot.eye[i] += (shot.to[i] - shot.eye[i]) * 0.24 * d;
-        }
-        shot.fov += 3.0 * d;
+        let shot = s.shot;
         let mut eye = place_at(&mesh, shot.eye[0], shot.eye[1], shot.eye[2]);
         let mut to = place_at(&mesh, shot.to[0], shot.to[1], shot.to[2]);
         let spot = mesh.spot;
@@ -823,7 +841,7 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                 }
             }
         }
-        let (sin, cos) = (-s.orbit.0 - 0.3 * d).sin_cos();
+        let (sin, cos) = (-s.orbit.0).sin_cos();
         for v in [&mut eye, &mut to] {
             let (x, z) = (v[0] - spot[0], v[2] - spot[2]);
             v[0] = spot[0] + x * cos + z * sin;
@@ -878,6 +896,17 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
             eye = [0, 1, 2].map(|i| was_eye[i] + (eye[i] - was_eye[i]) * a);
             to = [0, 1, 2].map(|i| was_to[i] + (to[i] - was_to[i]) * a);
             fov = w.fov + (fov - w.fov) * a;
+        }
+        // right before the launcher minimizes: straight in on the player's face
+        let step = dt / ZOOM;
+        s.zoom.0 += (s.zoom.1 - s.zoom.0).clamp(-step, step);
+        if s.zoom.0 > 0.0 {
+            let d = s.zoom.0 * s.zoom.0 * (3.0 - 2.0 * s.zoom.0);
+            let face = [you[0], you[1] + 1.45, you[2]];
+            for i in 0..3 {
+                eye[i] += (face[i] - eye[i]) * 0.62 * d;
+                to[i] += (face[i] - to[i]) * d;
+            }
         }
         s.used = Some((eye, to, fov, pw as f32 / ph as f32));
 
@@ -976,13 +1005,6 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                 *began = Instant::now();
             }
         }
-        // one wave after the other while the game starts
-        let now = Instant::now();
-        if let Some(at) = s.wave.filter(|at| now.saturating_duration_since(*at).as_secs_f32() > if s.dive.1 > 0.0 { WAVE_EVERY } else { WAVE }) {
-            s.wave = (s.dive.1 > 0.0).then(|| now.max(at));
-        }
-        let wave = s.wave.and_then(|at| now.checked_duration_since(at)).map_or(-1.0, |t| t.as_secs_f32()).min(WAVE);
-        let wave = if wave < WAVE { wave } else { -1.0 };
         let swap = s.swap.as_ref().map(|(w, began)| gl::Swap { time: began.elapsed().as_secs_f32(), ..w.clone() });
         let info = skia_safe::ImageInfo::new((pw, ph), skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul, None);
         if !s.surface.as_ref().is_some_and(|x| (x.width(), x.height()) == (pw, ph)) {
@@ -994,7 +1016,7 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
         ctx.flush_and_submit();
         touched = true;
         let began = crate::perf::enabled().then(Instant::now);
-        let params = gl::FrameParams { swap, eye, to, fov, time, wave, actors: &vertices, draws: &draws };
+        let params = gl::FrameParams { swap, eye, to, fov, time, actors: &vertices, draws: &draws };
         let drawn = gl::draw(&mesh, &params, texture.id, pw, ph);
         if let Some(began) = began {
             crate::perf::mark(format!("place {}", began.elapsed().as_micros()));

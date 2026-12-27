@@ -572,20 +572,41 @@ fn relaunch_after_fix(ui: &mut Ui, instance: Instance) {
     with_bar(&app, ui, fresh, server);
 }
 
+/// The game window is about to open and the launcher to minimize: the camera closes in on the player.
+fn before_minimize(ui: &mut Ui) {
+    let app = app();
+    if data::settings(&app.env).minimize_on_launch && crate::screens::home_player::node(ui).is_some() {
+        app.shell().place.zoom(ui, true);
+    }
+}
+
+/// Minimizes, and once the launcher is out of sight the camera is back at its normal place for when it opens again.
+fn minimize(ui: &mut Ui) {
+    ui.set_iconified(app().shell().win, true);
+    let handle = ui.handle();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(400));
+        handle.run_later(|ui| app().shell().place.reset_zoom(ui));
+    });
+}
+
 /// From the process to the game on screen: the bar says "Starting Minecraft" until the window is there and "Joining ..."
 /// while the game connects, both read from the game's own log.
 fn follow(ui: &mut Ui, result: game::LaunchResult, start: Arc<Start>, server: Option<String>) {
     let watched = result.clone();
+    let handle = ui.handle();
     widgets::background(
         ui,
-        move || game::wait_for_game_window(&watched),
+        move || game::wait_for_game_window(&watched, move || handle.run_later(before_minimize)),
         move |ui, open| {
             start.window.store(open, Ordering::SeqCst);
             if open {
                 velo_ui::place::set_game_running(true);
             }
             if open && data::settings(&app().env).minimize_on_launch {
-                ui.set_iconified(app().shell().win, true);
+                minimize(ui);
+            } else {
+                app().shell().place.zoom(ui, false);
             }
             let Some(server) = server.filter(|_| open && !start.cancelled()) else { return start.finish(ui) };
             widgets::background(
@@ -616,12 +637,13 @@ fn follow(ui: &mut Ui, result: game::LaunchResult, start: Arc<Start>, server: Op
 fn dry_launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<String>, id: String) {
     let start = Start::new();
     start.show(ui, &instance, server.as_deref());
-    let steps: [(u64, &'static str, Option<f64>); 6] = [
+    let steps: [(u64, &'static str, Option<f64>); 7] = [
         (1500, "Downloading assets", Some(0.2)),
         (500, "Downloading assets", Some(0.55)),
         (500, "Downloading assets", Some(0.9)),
         (500, "Starting Minecraft", None),
-        (1800, "", None),
+        (1100, "opening", None),
+        (700, "", None),
         (3500, "closed", None),
     ];
     let handle = ui.handle();
@@ -634,14 +656,19 @@ fn dry_launch(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                 let app = crate::app::app();
                 let Some(bar) = app.launch_bar() else { return };
                 match stage {
+                    "opening" => before_minimize(ui),
                     "" => {
+                        minimize(ui);
                         app.starting.borrow_mut().remove(&id);
                         if !start.cancelled() {
                             bar.set_running(ui, Some(velo_net::auth::session::now_millis()), None, None, false);
                             start.finish(ui);
                         }
                     }
-                    "closed" => bar.set_running(ui, None, None, None, false),
+                    "closed" => {
+                        bar.set_running(ui, None, None, None, false);
+                        ui.set_iconified(app.shell().win, false);
+                    }
                     _ => start.stage(ui, stage, "", fraction),
                 }
             });

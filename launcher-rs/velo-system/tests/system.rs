@@ -466,11 +466,11 @@ fn the_game_window_watcher_sees_a_marker_split_between_two_looks() {
         std::thread::sleep(Duration::from_millis(600));
         std::fs::OpenOptions::new().append(true).open(log).unwrap().write_all(b"ne started\n").unwrap();
     });
-    assert!(velo_system::game::wait_for_game_window(&result));
+    assert!(velo_system::game::wait_for_game_window(&result, || {}));
     writer.join().unwrap();
     result.process.destroy_forcibly();
     result.process.wait();
-    assert!(!velo_system::game::wait_for_game_window(&result), "a game that ended minimizes nothing");
+    assert!(!velo_system::game::wait_for_game_window(&result, || {}), "a game that ended minimizes nothing");
 }
 
 #[test]
