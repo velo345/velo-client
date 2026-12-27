@@ -26,6 +26,30 @@ final class AuraMesh implements AuraEffects.Out {
 		return this;
 	}
 
+	private long[] order = new long[0];
+	private float[] sorted = new float[0];
+
+	/** Puts the quads far to near, seen from the viewer: nothing writes depth, so boxes behind others would show through them. */
+	void sort() {
+		int quads = size / 48;
+		if (order.length < quads) {
+			order = new long[quads + 256];
+			sorted = new float[(quads + 256) * 48];
+		}
+		for (int q = 0; q < quads; q++) {
+			int o = q * 48;
+			// (the middle between two opposite corners)
+			float dx = (data[o] + data[o + 12]) / 2 - camX, dy = (data[o + 1] + data[o + 13]) / 2 - camY, dz = (data[o + 2] + data[o + 14]) / 2 - camZ;
+			order[q] = (long) Float.floatToRawIntBits(dx * dx + dy * dy + dz * dz) << 32 | (quads - q);
+		}
+		java.util.Arrays.sort(order, 0, quads);
+		for (int q = 0; q < quads; q++) {
+			int from = quads - (int) (order[quads - 1 - q] & 0xFFFFFFFFL);
+			System.arraycopy(data, from * 48, sorted, q * 48, 48);
+		}
+		System.arraycopy(sorted, 0, data, 0, quads * 48);
+	}
+
 	void vertex(float x, float y, float z, float u, float v, int color) {
 		if (size + 6 > data.length) {
 			data = java.util.Arrays.copyOf(data, data.length * 2);

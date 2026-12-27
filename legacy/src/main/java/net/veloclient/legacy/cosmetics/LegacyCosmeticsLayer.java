@@ -398,6 +398,9 @@ public final class LegacyCosmeticsLayer implements EntityRenderLayer<ClientPlaye
 		float dt = emitter.tick(System.nanoTime());
 		emitter.update(dt, worn.aura.settings(), x, y, z);
 		emitter.draw(worn.aura.settings(), x, y, z, MESH);
+		if (AuraEffects.voxel(kind)) {
+			MESH.sort();
+		}
 		if (MESH.size == 0) {
 			GlStateManager.popMatrix();
 			return;

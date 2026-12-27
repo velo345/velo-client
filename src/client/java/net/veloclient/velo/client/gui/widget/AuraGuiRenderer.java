@@ -67,6 +67,9 @@ public final class AuraGuiRenderer {
 			AuraFeatureRenderer.Mesh mesh = frame.mesh.reset();
 			viewer(mesh, yaw, PITCH);
 			emitter.draw(settings, 0, 0, 0, mesh);
+			if (AuraEffects.voxel(emitter.kind())) {
+				mesh.sort();
+			}
 			ModelScene scene = new ModelScene(yaw, PITCH);
 			scene.player(ModelScene.BODY, 255);
 			scene.effect(ATLAS, mesh.data, mesh.size);

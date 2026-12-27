@@ -73,7 +73,7 @@ public final class AuraEffects {
 		CHRONO,
 		/** Bedtime: a crescent moon rocking over your head, a ring of stars twinkling round it, sleepy Zzz floating up, little clouds at your feet. */
 		PYJAMA,
-		/** LuckySMP: lucky blocks circling you, each popping now and then in a shower of spinning gold coins, over a golden glow. */
+		/** LuckySMP: lucky blocks circling you, solid voxel ones, each hopping now and then and throwing out gold coins and becoming the next tier. */
 		LUCKY,
 		/** Voxel: pixel banknotes fluttering down around you and a few winding round you. */
 		PAYDAY,
@@ -90,7 +90,37 @@ public final class AuraEffects {
 		/** Voxel: a ring of dominoes round your feet toppling one after another, the wave running round, then standing up again behind it. */
 		DOMINOES,
 		/** Voxel: tiny floating islands with grass tops bobbing round your feet, one with a tree, crumbs falling. */
-		ISLES
+		ISLES,
+		/** Voxel: striped bees round you, dipping down to a ring of flowers. */
+		BEES,
+		/** Voxel: a mine train on a loop of rails, up and down round your legs. */
+		COASTER,
+		/** Voxel: bookshelves round your feet, signs flying up into an open book over your head. */
+		LIBRARY,
+		/** Voxel: the ten hearts of the health bar round you, taking a hit and filling up again. */
+		HEARTS,
+		/** The bubbles of the breath bar rising round you and popping. */
+		BUBBLES,
+		/** Voxel: corals and kelp at your feet, shoals of pixel fish round you. */
+		REEF,
+		/** Voxel: three little blazes floating round you, rods turning. */
+		BLAZE,
+		/** Voxel: big pixel snowflakes turning round you in falling snow. */
+		SNOWFLAKES,
+		/** Voxel: diamonds, emeralds and amethysts floating round you. */
+		GEMS,
+		/** Voxel: a little block dragon winding round you, wings beating, breathing sparks. */
+		WYRM,
+		/** Voxel: six block swords hovering round you, flipping over, now and then whirling as a star. */
+		ARMORY,
+		/** Voxel: pixel butterflies fluttering round you both ways. */
+		MONARCHS,
+		/** Voxel: a long red and gold Chinese dragon coiled round you, chasing a pearl over little clouds. */
+		IMPERIAL,
+		/** Voxel: a jukebox and note blocks jumping to the beat between level bars. */
+		JUKEBOX,
+		/** Voxel: glowing orbs filling a bar round your feet, then a level-up burst. */
+		LEVELUP
 	}
 
 	/** Sprite shapes: a soft glowing ball, a four-pointed star, a flat glow on the ground plane, a heart, a leaf. */
@@ -132,28 +162,22 @@ public final class AuraEffects {
 	 * above the feet, and a few auras float higher (Pyjama's moon).
 	 */
 	public static float previewDrop(Kind kind) {
-		return kind == Kind.PYJAMA ? 0.35f : 0f;
+		return kind == Kind.PYJAMA ? 0.35f : kind == Kind.LIBRARY ? 0.25f : 0f;
 	}
 
 	/** A crescent moon (horns to the right) and a sleepy "Z", for Pyjama. */
 	public static final int MOON = 27;
 	public static final int SNOOZE = 28;
-	/** An isometric lucky block (tint it gold) and its "?" marks and studs (tint them lavender, drawn on top). */
-	public static final int LUCKY_BLOCK = 29;
-	public static final int LUCKY_MARKS = 30;
 	/**
 	 * The voxel auras' pixel-art sprites (tools/cosmetics/aura_pixel_art.py), in atlas order from {@link #PIXEL_SHAPES}:
-	 * a block face and a pixel glint (both tinted), a banknote, a cash bundle's face, a ringed planet, a moon, a spiral
-	 * galaxy, six runes (tinted), four rune block faces, a slime face, a drip and a puddle (tinted), the banknote again in grey (tinted).
+	 * a block face and a pixel glint (both tinted), a banknote, a cash bundle's face, six
+	 * runes (tinted), four rune block faces, a slime face, a drip and a puddle (tinted), the banknote again in grey (tinted).
 	 */
 	public static final int PIXEL_SHAPES = 40;
 	public static final int BLOCK = 40;
 	public static final int PSPARK = 41;
 	public static final int BILL = 42;
 	public static final int CASH_FACE = 43;
-	public static final int PLANET = 44;
-	public static final int MOONLET = 45;
-	public static final int SPIRAL = 46;
 	public static final int RUNE = 47;
 	public static final int RUNE_FACE = 53;
 	public static final int SLIME_FACE = 57;
@@ -161,6 +185,63 @@ public final class AuraEffects {
 	public static final int SPLAT = 59;
 	/** The banknote in grey, for a chosen colour. */
 	public static final int BILL_TINT = 60;
+
+	/** The block-model auras' small textures (tools/cosmetics/aura_mini_art.py): shapes from here on. */
+	public static final int MINI_SHAPES = 100;
+	// Faces of a box: front, right (low x), left, back, top, underside; -1 for none. ITEM_EDGES: (side << 15 | line << 10 | start << 5 | length, colour) ...
+	// mini textures: written by aura_mini_art.py
+	private static final int M_WHITE = 100;
+	private static final int M_SCALES = 101;
+	private static final int M_WING = 102;
+	private static final int M_BATWING = 103;
+	private static final int M_LUCKY = 104;
+	private static final int M_BOOKS = 111;
+	private static final int M_JUKE = 113;
+	private static final int M_RAILS = 115;
+	private static final int M_FLOWER = 116;
+	private static final int M_CORAL = 121;
+	private static final int M_KELP = 126;
+	private static final int M_ITEM = 128;
+	private static final int ITEMS = 7;
+	private static final int M_AIR = 142;
+	private static final int M_HEART = 146;
+	private static final int HEARTS = 5;
+	private static final int M_NOTE = 156;
+	private static final int M_ORB = 157;
+	private static final int M_SMOKE = 160;
+	private static final int M_SGA = 168;
+	private static final int M_BUBBLE = 174;
+	private static final int M_NECTAR = 175;
+	private static final int[] BLAZE_HEAD = {176, 177, 178, 179, 180, 181};
+	private static final int[] BLAZE_ROD = {182, 183, 184, 185, 186, 187};
+	private static final int[] BEE_BODY = {188, 189, 190, 191, 192, 193};
+	private static final int[] BEE_STING = {-1, 194, 194, -1, -1, -1};
+	private static final int[] BEE_FEELER = {-1, 195, 196, -1, -1, -1};
+	private static final int[] BEE_WING_R = {-1, -1, -1, -1, 197, 198};
+	private static final int[] BEE_WING_L = {-1, -1, -1, -1, 199, 200};
+	private static final int[] BEE_LEGS_0 = {201, -1, -1, 201, -1, -1};
+	private static final int[] BEE_LEGS_1 = {202, -1, -1, 202, -1, -1};
+	private static final int[] BEE_LEGS_2 = {202, -1, -1, 202, -1, -1};
+	private static final int[] CART_FLOOR = {203, 204, 204, 205, 206, 207};
+	private static final int[] CART_WALL = {208, 209, 210, 211, 212, -1};
+	private static final int[] BOOK_LID_L = {213, -1, -1, 214, -1, -1};
+	private static final int[] BOOK_LID_R = {215, -1, -1, 216, -1, -1};
+	private static final int[] BOOK_SEAM = {217, -1, -1, 218, -1, -1};
+	private static final int[] BOOK_PAGES_L = {219, 220, 221, 222, 223, 223};
+	private static final int[] BOOK_PAGES_R = {224, 220, 221, 225, 223, 223};
+	private static final int[] BOOK_FLIP = {219, -1, -1, 222, -1, -1};
+	private static final int[] FISH_BODY_0 = {226, 227, 228, 229, 230, 231};
+	private static final int[] FISH_TAIL_0 = {-1, 232, 233, -1, -1, -1};
+	private static final int[] FISH_FIN_R_0 = {234, -1, -1, 235, -1, -1};
+	private static final int[] FISH_FIN_L_0 = {235, -1, -1, 234, -1, -1};
+	private static final int[] FISH_FIN_T_0 = {-1, 236, 237, -1, -1, -1};
+	private static final int[] FISH_BODY_1 = {238, 239, 240, 241, 242, 243};
+	private static final int[] FISH_TAIL_1 = {-1, 244, 245, -1, -1, -1};
+	private static final int[] FISH_FIN_R_1 = {246, -1, -1, 247, -1, -1};
+	private static final int[] FISH_FIN_L_1 = {247, -1, -1, 246, -1, -1};
+	private static final int[] FISH_FIN_T_1 = {-1, 248, 249, -1, -1, -1};
+	private static final int[][] ITEM_EDGES = {{2244, 1143418, 3233, 1143418, 3393, 1143418, 4225, 1143418, 4449, 1334867, 5217, 1143418, 5505, 1334867, 7233, 1143418, 7585, 1334867, 43073, 1143418, 43425, 1334867, 45153, 1334867, 45441, 1334867, 46209, 1334867, 46433, 1334867, 47270, 1334867, 67812, 1143418, 68770, 1143418, 68962, 1334867, 69761, 1143418, 70049, 1334867, 70753, 1143418, 71105, 1334867, 71745, 1143418, 107585, 1143418, 108641, 1143418, 108993, 1334867, 109697, 1334867, 109985, 1334867, 110754, 1334867, 110946, 1334867, 111844, 1334867}, {2244, 21248, 3233, 21248, 3393, 21248, 4225, 21248, 4449, 11520, 5217, 21248, 5505, 11520, 43105, 21248, 43393, 11520, 44161, 21248, 44385, 11520, 45217, 21248, 45377, 11520, 46276, 11520, 68774, 21248, 69761, 21248, 69985, 21248, 70753, 21248, 71041, 21248, 71745, 21248, 72097, 11520, 107585, 21248, 107937, 11520, 108641, 21248, 108929, 11520, 109697, 11520, 109921, 11520, 110758, 11520}, {2341, 7294891, 3329, 7294891, 4321, 7294891, 5313, 7294891, 6305, 7294891, 7297, 7294891, 8289, 7294891, 9281, 7294891, 39329, 5519754, 40321, 5519754, 41313, 5519754, 42305, 5519754, 43297, 5519754, 44289, 5519754, 45121, 5519754, 45281, 5519754, 46177, 5519754, 46273, 7294891, 47234, 7294891, 67873, 7294891, 67907, 5519754, 68865, 7294891, 69025, 5519754, 69857, 7294891, 70081, 7294891, 70849, 7294891, 71841, 7294891, 72833, 7294891, 73825, 7294891, 74817, 7294891, 103873, 7294891, 104865, 7294891, 105857, 5519754, 106849, 5519754, 107841, 5519754, 108833, 5519754, 109825, 5519754, 110817, 5519754, 111681, 7294891, 111716, 5519754}, {3237, 2171169, 4163, 2171169, 4419, 2171169, 5153, 2171169, 5537, 2171169, 6145, 2171169, 6593, 2171169, 41985, 2171169, 42433, 2171169, 43041, 1118481, 43425, 1118481, 44099, 1118481, 44355, 1118481, 45221, 1118481, 65732, 2171169, 66721, 2171169, 66881, 1118481, 67713, 2171169, 67937, 1118481, 70753, 2171169, 71041, 1118481, 107617, 2171169, 107905, 1118481, 110721, 2171169, 110945, 1118481, 111777, 2171169, 111937, 1118481, 112836, 2171169}, {3237, 2171169, 4163, 2171169, 4419, 2171169, 5153, 2171169, 5537, 2171169, 6145, 2171169, 6593, 2171169, 41985, 2171169, 42433, 2171169, 43041, 1118481, 43425, 1118481, 44099, 1118481, 44355, 1118481, 45221, 1118481, 65732, 2171169, 66721, 2171169, 66881, 1118481, 67713, 2171169, 67937, 1118481, 70753, 2171169, 71041, 1118481, 107617, 2171169, 107905, 1118481, 110721, 2171169, 110945, 1118481, 111777, 2171169, 111937, 1118481, 112836, 2171169}, {3237, 2171169, 4163, 2171169, 4419, 2171169, 5153, 2171169, 5537, 2171169, 6145, 2171169, 6593, 2171169, 41985, 2171169, 42433, 2171169, 43041, 1118481, 43425, 1118481, 44099, 1118481, 44355, 1118481, 45221, 1118481, 65732, 2171169, 66721, 2171169, 66881, 1118481, 67713, 2171169, 67937, 1118481, 70753, 2171169, 71041, 1118481, 107617, 2171169, 107905, 1118481, 110721, 2171169, 110945, 1118481, 111777, 2171169, 111937, 1118481, 112836, 2171169}, {419, 4473924, 1409, 4473924, 2401, 4473924, 3393, 4473924, 4385, 4473924, 5377, 4473924, 6210, 4473924, 6369, 4473924, 7297, 4473924, 7361, 4473924, 8353, 1579032, 11361, 4797973, 11521, 1579032, 12353, 4797973, 12577, 1579032, 13314, 4473924, 35297, 1579032, 36289, 1579032, 37281, 1579032, 38273, 1579032, 39265, 1579032, 40001, 4473924, 40257, 1579032, 41249, 1579032, 42081, 4473924, 42241, 1579032, 44193, 1579032, 45185, 2629131, 45250, 1579032, 46177, 2629131, 46338, 1579032, 48131, 1579032, 65954, 4473924, 66017, 1579032, 67778, 4473924, 67969, 4797973, 68866, 4473924, 68961, 4797973, 69953, 4473924, 71905, 4473924, 72065, 1579032, 72897, 4473924, 73889, 4473924, 74145, 1579032, 74881, 4473924, 75873, 4473924, 76865, 4473924, 77857, 4473924, 78849, 4473924, 100802, 1579032, 101569, 4473924, 101793, 2629131, 102625, 4473924, 102785, 2629131, 105793, 1579032, 106785, 1579032, 106849, 1579032, 107777, 1579032, 107906, 1579032, 108769, 1579032, 109761, 1579032, 110753, 1579032, 111745, 1579032, 112737, 1579032, 113665, 4473924, 113698, 1579032}};
+	// mini textures end
 
 	/** Added to a shape: only its ground-plane quad (a ring lying flat) / only its two upright quads (a flame standing up). */
 	public static final int FLAT = 1 << 8;
@@ -175,7 +256,7 @@ public final class AuraEffects {
 	/** Atlas layout: {@link #ATLAS_COLUMNS} x {@link #ATLAS_ROWS} cells of {@link #ATLAS_CELL} pixels. */
 	public static final int ATLAS_CELL = 256;
 	public static final int ATLAS_COLUMNS = 8;
-	public static final int ATLAS_ROWS = 8;
+	public static final int ATLAS_ROWS = 9;
 
 	/**
 	 * Cells from here on are pixel-art sub-cells: the atlas as a 16 x 16 grid of {@link #PIXEL_CELL_SIZE} px squares,
@@ -190,19 +271,42 @@ public final class AuraEffects {
 	 */
 	public static final int ONE_SIDED = 1 << 16;
 
+	/** Cells from here on are the {@link #MINI_SHAPES} textures: {@link #MINI_SIZE} px each, {@link #MINI_STEP} px apart in the atlas' last row. */
+	public static final int MINI_CELLS = 1024;
+	public static final int MINI_STEP = 50;
+	public static final int MINI_SIZE = 48;
+	private static final int MINI_COLUMNS = 40;
+	private static final int MINI_TOP = 2048;
+
 	/** Left edge (atlas pixels) of what {@code cell} shows; {@link #cellY} its top, {@link #cellSize} its width and height. */
 	public static int cellX(int cell) {
 		int c = cell & 0xFFFF;
+		if (c >= MINI_CELLS) {
+			return (c - MINI_CELLS) % MINI_COLUMNS * MINI_STEP + 1;
+		}
 		return c >= PIXEL_CELLS ? ((c - PIXEL_CELLS) % 16) * PIXEL_CELL_SIZE + (PIXEL_CELL_SIZE - PIXEL_ART_SIZE) / 2 : (c % ATLAS_COLUMNS) * ATLAS_CELL;
 	}
 
 	public static int cellY(int cell) {
 		int c = cell & 0xFFFF;
+		if (c >= MINI_CELLS) {
+			return MINI_TOP + (c - MINI_CELLS) / MINI_COLUMNS * MINI_STEP + 1;
+		}
 		return c >= PIXEL_CELLS ? ((c - PIXEL_CELLS) / 16) * PIXEL_CELL_SIZE + (PIXEL_CELL_SIZE - PIXEL_ART_SIZE) / 2 : (c / ATLAS_COLUMNS) * ATLAS_CELL;
 	}
 
 	public static int cellSize(int cell) {
-		return (cell & 0xFFFF) >= PIXEL_CELLS ? PIXEL_ART_SIZE : ATLAS_CELL;
+		int c = cell & 0xFFFF;
+		return c >= MINI_CELLS ? MINI_SIZE : c >= PIXEL_CELLS ? PIXEL_ART_SIZE : ATLAS_CELL;
+	}
+
+	/** The auras built from boxes and pixel art: their quads have to be drawn far to near, and the launcher's cards show them closer up. */
+	public static boolean voxel(Kind kind) {
+		return switch (kind) {
+			case LUCKY, PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> true;
+			case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP -> true;
+			default -> false;
+		};
 	}
 
 	/** Atlas cells (8 x 8 grid, see tools/cosmetics/make_aura_atlas.py) for {@link Out#panel}. */
@@ -348,6 +452,9 @@ public final class AuraEffects {
 
 	/** The atlas cell a sprite shape (with or without {@link #FLAT} / {@link #UPRIGHT}) is drawn with. */
 	public static int cell(int shape) {
+		if ((shape & 0xFF) >= MINI_SHAPES) {
+			return MINI_CELLS + (shape & 0xFF) - MINI_SHAPES;
+		}
 		int n = (shape & 0xFF) - PIXEL_SHAPES;
 		if (n >= 0) {
 			// the free cells 50-63 as sub-cells: the right 12 of sub-rows 12-13, then sub-rows 14-15
@@ -381,8 +488,6 @@ public final class AuraEffects {
 			case BIRD_WING -> 45;
 			case MOON -> 46;
 			case SNOOZE -> 47;
-			case LUCKY_BLOCK -> 48;
-			case LUCKY_MARKS -> 49;
 			default -> 0;
 		};
 	}
@@ -444,6 +549,21 @@ public final class AuraEffects {
 			case "satellite" -> Kind.SATELLITE;
 			case "dominoes" -> Kind.DOMINOES;
 			case "isles" -> Kind.ISLES;
+			case "bees" -> Kind.BEES;
+			case "coaster" -> Kind.COASTER;
+			case "library" -> Kind.LIBRARY;
+			case "hearts" -> Kind.HEARTS;
+			case "bubbles" -> Kind.BUBBLES;
+			case "reef" -> Kind.REEF;
+			case "blaze" -> Kind.BLAZE;
+			case "snowflakes" -> Kind.SNOWFLAKES;
+			case "gems" -> Kind.GEMS;
+			case "wyrm" -> Kind.WYRM;
+			case "armory" -> Kind.ARMORY;
+			case "monarchs" -> Kind.MONARCHS;
+			case "imperial" -> Kind.IMPERIAL;
+			case "jukebox" -> Kind.JUKEBOX;
+			case "levelup" -> Kind.LEVELUP;
 			default -> null;
 		};
 	}
@@ -490,6 +610,21 @@ public final class AuraEffects {
 			case SATELLITE -> new int[] {0x7FE3FF, 0x2F6BD9};
 			case DOMINOES -> new int[] {0x35D6F2, 0xB06BFF};
 			case ISLES -> new int[] {0x6CC24A, 0x3F9E3A};
+			case BEES -> new int[] {0xFFD23F, 0xF08A1C};
+			case COASTER -> new int[] {0xFFD23F, 0xA8743E};
+			case LIBRARY -> new int[] {0xD9A6FF, 0x7A3FC2};
+			case HEARTS -> new int[] {0xFF1313, 0xFFC8C8};
+			case BUBBLES -> new int[] {0x0094FF, 0x56B8FF};
+			case REEF -> new int[] {0x8FF0FF, 0x2F7BD9};
+			case BLAZE -> new int[] {0xFFC02E, 0xFF6A1E};
+			case SNOWFLAKES -> new int[] {0xFFFFFF, 0xA8D4FF};
+			case GEMS -> new int[] {0x4FE3DC, 0xB46BF5};
+			case WYRM -> new int[] {0xE86BFF, 0x5A3F8C};
+			case ARMORY -> new int[] {0xE4E8F0, 0x8C94A3};
+			case MONARCHS -> new int[] {0xFFC23A, 0xFF5A1C};
+			case IMPERIAL -> new int[] {0xFFC83A, 0xD8302A};
+			case JUKEBOX -> new int[] {0xFF8AD0, 0x7A5CFF};
+			case LEVELUP -> new int[] {0xE8F53A, 0x4FC92A};
 		};
 	}
 
@@ -611,6 +746,12 @@ public final class AuraEffects {
 		private float arcDebt;
 		private int emitted;
 		private long lastNanos;
+		/** 1 while the player stands still, 0 while they move: what stands on the ground sinks away instead of sliding along. */
+		private float still = 1f;
+		private boolean placed;
+		private double lastX;
+		private double lastY;
+		private double lastZ;
 
 		public Emitter(Kind kind) {
 			this.kind = kind;
@@ -642,6 +783,17 @@ public final class AuraEffects {
 
 		/** Advances the animation by {@code dt} real seconds; the player's feet are at (px, py, pz). */
 		public void update(float dt, Settings s, double px, double py, double pz) {
+			if (dt > 0) {
+				double mx = px - lastX;
+				double my = py - lastY;
+				double mz = pz - lastZ;
+				boolean moving = placed && Math.sqrt(mx * mx + my * my + mz * mz) > 0.5 * dt;
+				still = moving ? Math.max(0f, still - dt * 6f) : Math.min(1f, still + dt * 2.5f);
+				placed = true;
+				lastX = px;
+				lastY = py;
+				lastZ = pz;
+			}
 			float t = dt * s.speed();
 			time += t;
 			if (t <= 0) {
@@ -684,6 +836,11 @@ public final class AuraEffects {
 				case PYJAMA -> emitPyjama(t, s, px, py, pz);
 				case LUCKY -> emitLucky(t, s, px, py, pz);
 				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> emitVoxel(t, s, px, py, pz);
+				case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP -> {
+					float before = voxelLast;
+					voxelLast = time;
+					emitModels(t, s, before, px, py, pz);
+				}
 			}
 			for (int i = particles.size() - 1; i >= 0; i--) {
 				P p = particles.get(i);
@@ -1140,6 +1297,7 @@ public final class AuraEffects {
 				case PYJAMA -> drawPyjama(s, out);
 				case LUCKY -> drawLucky(s, out);
 				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> drawVoxel(s, out);
+				case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP -> drawModels(s, out);
 			}
 			for (P p : particles) {
 				float f = p.age / p.life;
@@ -1989,6 +2147,13 @@ public final class AuraEffects {
 					}
 				}
 				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> moveVoxel(p, t, px, pz);
+				case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP -> {
+					if (p.shape == ROLE_VBIT) {
+						p.vy -= 5.5f * t;
+					} else {
+						moveModels(p, t, px, pz);
+					}
+				}
 				default -> {
 				}
 			}
@@ -2078,14 +2243,9 @@ public final class AuraEffects {
 				case CHRONO -> out.sprite(x, y, z, p.size, color(kind, s, p.seed, p.seed, time), fade(p, 3, 1.5f) * twinkle(p, 9), p.shape);
 				case LUCKY -> {
 					if (p.shape == COIN) {
-						// A coin flipping as it flies: its width follows the spin, so it really turns over.
-						float flip = Math.abs(cos(p.rot));
-						int c = s.color() == 0 ? mix(0xFFB21C, 0xFFE36A, 0.5f + 0.5f * sin(p.rot)) : color(kind, s, 0.2f, p.seed, time);
-						float a = fade(p, 12, 2.5f);
-						out.sprite(x, y, z, p.size * (0.35f + 0.65f * flip), c, a, COIN | FACING, p.seed * 2);
-						out.sprite(x, y, z, p.size * 1.6f, c, a * 0.18f, GLOW);
+						coin(out, x, y, z, p.rot, p.size * Math.min(1f, (1 - f) * 5), paint(s, 0xFFC531, 0.2f, p.seed));
 					} else {
-						out.sprite(x, y, z, p.size, color(kind, s, 0.1f + 0.3f * p.seed, p.seed, time), fade(p, 4, 1.5f) * twinkle(p, 10), SPARKLE);
+						drawModelParticle(p, s, x, y, z, f, out);
 					}
 				}
 				case PYJAMA -> {
@@ -2100,6 +2260,7 @@ public final class AuraEffects {
 					}
 				}
 				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> drawVoxelParticle(p, s, x, y, z, f, out);
+				case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP -> drawModelParticle(p, s, x, y, z, f, out);
 				default -> {
 				}
 			}
@@ -2794,21 +2955,20 @@ public final class AuraEffects {
 			}
 		}
 
-		private static final int LUCKY_BLOCKS = 3;
-		private static final float LUCKY_POP = 2.6f;
+		private static final int LUCKY_BLOCKS = 5;
+		private static final float LUCKY_POP = 3.2f;
 		private float luckyLast;
 
 		/** Where lucky block {@code i} is at {@code at} seconds (player space, feet at 0). */
 		private float[] luckyPos(int i, float at, float sz) {
-			float a = at * 0.55f + i * TAU / LUCKY_BLOCKS;
-			float r = 0.82f * sz;
-			return new float[] {r * cos(a), 1.12f + 0.13f * sin(at * 1.5f + i * 2.1f), r * sin(a)};
+			float a = at * 0.5f + i * TAU / LUCKY_BLOCKS;
+			float r = 0.74f * sz;
+			return new float[] {r * cos(a), 1.1f + 0.17f * (i * 2 % 5 % 3) + 0.06f * sin(at * 1.5f + i * 2.1f), r * sin(a)};
 		}
 
 		/** 0 right after block {@code i} pops, rising to 1 by its next pop. */
 		private float luckyCycle(int i, float at) {
-			float c = at / LUCKY_POP + i / (float) LUCKY_BLOCKS;
-			return c - (float) Math.floor(c);
+			return frac(at / LUCKY_POP + i / (float) LUCKY_BLOCKS);
 		}
 
 		private void emitLucky(float t, Settings s, double px, double py, double pz) {
@@ -2819,57 +2979,51 @@ public final class AuraEffects {
 				if (before <= 0 || luckyCycle(i, time) >= luckyCycle(i, before)) {
 					continue;
 				}
-				// Block i just popped: a shower of coins out and up, a few sparkles.
+				// Block i just popped: coins out of its top, a few gold crumbs.
 				float[] b = luckyPos(i, time, sz);
-				int coins = Math.max(3, Math.round(7 * s.density()));
+				int coins = Math.max(3, Math.round(6 * s.density()));
 				for (int k = 0; k < coins; k++) {
-					float a = rnd(0, TAU);
-					float out = rnd(0.5f, 1.1f) * sz;
-					P p = spawn(px + b[0], py + b[1] + 0.12f * sz, pz + b[2], rnd(0.8f, 1.05f), rnd(0.065f, 0.085f) * sz, COIN);
-					p.vx = cos(a) * out + b[0] * 0.6f;
-					p.vz = sin(a) * out + b[2] * 0.6f;
-					p.vy = rnd(1.6f, 2.4f) * (0.7f + 0.3f * sz);
-					p.spin = rnd(9f, 14f) * (random.nextBoolean() ? 1 : -1);
+					float a = k * TAU / coins + rnd(0, 0.6f);
+					float out = rnd(0.35f, 0.7f) * sz;
+					P p = spawn(px + b[0], py + b[1] + 0.13f * sz, pz + b[2], rnd(0.85f, 1.05f), 0.011f * sz, COIN);
+					p.vx = cos(a) * out + b[0] * 0.5f;
+					p.vz = sin(a) * out + b[2] * 0.5f;
+					p.vy = rnd(1.7f, 2.3f) * (0.7f + 0.3f * sz);
+					p.spin = rnd(7f, 11f);
 					p.rot = rnd(0, TAU);
 				}
 				for (int k = 0; k < 6; k++) {
-					P p = spawn(px + b[0] + rnd(-0.2f, 0.2f) * sz, py + b[1] + rnd(-0.15f, 0.25f) * sz, pz + b[2] + rnd(-0.2f, 0.2f) * sz,
-							rnd(0.5f, 0.8f), rnd(0.04f, 0.07f) * sz, SPARKLE);
-					p.vy = rnd(0.3f, 0.7f);
+					P p = bit(px + b[0], py + b[1] + 0.13f * sz, pz + b[2], rnd(0.4f, 0.6f), rnd(0.012f, 0.02f) * sz, paint(s, k % 3 == 0 ? 0xD9C7FF : 0xFFC531, 0.2f, 0), false);
+					p.vx = rnd(-0.6f, 0.6f);
+					p.vy = rnd(0.2f, 0.8f);
+					p.vz = rnd(-0.6f, 0.6f);
 				}
 			}
-			// Gold dust rising round you.
-			for (int k = count(t, 3.5f * s.density(), 0); k > 0; k--) {
-				float a = rnd(0, TAU);
-				float r = rnd(0.35f, 0.9f) * sz;
-				P p = spawn(px + Math.cos(a) * r, py + rnd(0.1f, 1.4f), pz + Math.sin(a) * r, rnd(1.2f, 1.8f), rnd(0.03f, 0.05f) * sz, SPARKLE);
-				p.vy = rnd(0.25f, 0.45f);
-			}
+		}
+
+		/** A coin of three boxes, standing upright and turned by {@code yaw}. */
+		private void coin(Out out, float x, float y, float z, float yaw, float unit, int gold) {
+			float[] m = model(x, y, z, yaw, 0, unit);
+			part(out, m, 0, 0, 0, 3.6f, 2.2f, 0.8f, BLOCK, gold);
+			part(out, m, 0, 2.9f, 0, 2.2f, 0.7f, 0.8f, BLOCK, mix(gold, 0xFFFFFF, 0.25f));
+			part(out, m, 0, -2.9f, 0, 2.2f, 0.7f, 0.8f, BLOCK, mix(0x000000, gold, 0.85f));
 		}
 
 		private void drawLucky(Settings s, Out out) {
 			float sz = s.size();
-			int gold = s.color() == 0 ? 0xFFC531 : color(kind, s, 0.3f, 0, time);
-			int marks = s.color() == 0 ? 0xD9C7FF : mix(color(kind, s, 0f, 0, time), 0xFFFFFF, 0.55f);
-			// A golden glow and a slowly turning ring of coins at your feet.
-			out.sprite(0, 0.03f, 0, 1.2f * sz, gold, 0.22f, DISC);
-			out.sprite(0, 0.04f, 0, 0.95f * sz, gold, 0.35f + 0.1f * sin(time * 2), HALO | FLAT);
-			for (int i = 0; i < 10; i++) {
-				float a = i * TAU / 10 + time * 0.35f;
-				float r = 0.7f * sz;
-				out.sprite(r * cos(a), 0.06f, r * sin(a), 0.07f * sz, mix(gold, 0xFFFFFF, 0.2f), 0.8f, COIN | FLAT, -a - TAU / 4);
-			}
 			for (int i = 0; i < LUCKY_BLOCKS; i++) {
 				float[] b = luckyPos(i, time, sz);
-				float c = luckyCycle(i, time);
-				// Pops: a quick swell and flash right after the coins fly, and a little wind-up shake before the next.
-				float swell = (float) Math.exp(-c * 14) * 0.28f;
-				float shake = c > 0.85f ? sin(time * 60) * 0.12f * (c - 0.85f) / 0.15f : 0;
-				float size = 0.26f * sz * (1 + swell);
-				float rock = 0.12f * sin(time * 1.3f + i * 2) + shake;
-				out.sprite(b[0], b[1], b[2], size * 1.9f, gold, 0.22f + swell * 1.6f, GLOW);
-				out.sprite(b[0], b[1], b[2], size, gold, 0.97f, LUCKY_BLOCK | FACING, rock);
-				out.sprite(b[0], b[1], b[2], size, marks, 0.95f, LUCKY_MARKS | FACING, rock);
+				float v = luckyCycle(i, time);
+				// Every pop makes it the next tier; a chosen colour goes on the white one.
+				int tier = M_LUCKY + (s.color() == 0 ? (i + (int) Math.floor(time / LUCKY_POP + i / (float) LUCKY_BLOCKS)) % 7 : 1);
+				// Crouches before it pops, then jumps and stretches.
+				float crouch = v > 0.86f ? ease((v - 0.86f) / 0.14f) : 0f;
+				float jump = v < 0.12f ? hop(v / 0.12f) : 0f;
+				float h = 0.115f * sz;
+				float wide = h * (1 + 0.14f * crouch - 0.08f * jump);
+				float high = h * (1 - 0.24f * crouch + 0.14f * jump);
+				float yaw = time * 0.9f + i * 1.3f + (v < 0.25f ? ease(v / 0.25f) * TAU / 2 : 0f);
+				box(out, b[0], b[1] - h + high + 0.09f * sz * jump, b[2], wide, high, wide, yaw, 0, tier, tier, tier, tier, tier, paint(s, 0xFFFFFF, i / 4f, i / 5f), 1f);
 			}
 		}
 
@@ -3345,6 +3499,897 @@ public final class AuraEffects {
 				}
 				default -> {
 				}
+			}
+		}
+
+		// ---- The block-model auras: little models made of boxes with 8 x 8 textures ----
+
+		/** A box like {@link #cube} with its own texture on the front, right, left, back and top (and bottom). */
+		private static void box(Out out, float x, float y, float z, float hx, float hy, float hz, float yaw, float tilt, int front, int right, int left, int back, int top,
+				int rgb, float alpha) {
+			if (alpha <= 0.01f || hx <= 0 || hy <= 0 || hz <= 0) {
+				return;
+			}
+			float cy = cos(yaw);
+			float sy = sin(yaw);
+			float ct = cos(tilt);
+			float st = sin(tilt);
+			float ax = cy * hx;
+			float az = -sy * hx;
+			float bx = sy * st * hy;
+			float by = ct * hy;
+			float bz = cy * st * hy;
+			float cx = sy * ct * hz;
+			float cyy = -st * hz;
+			float cz = cy * ct * hz;
+			face(out, x, y, z, cx, cyy, cz, ax, 0, az, bx, by, bz, cell(front), rgb, alpha);
+			face(out, x, y, z, ax, 0, az, -cx, -cyy, -cz, bx, by, bz, cell(right), rgb, alpha);
+			face(out, x, y, z, -cx, -cyy, -cz, -ax, 0, -az, bx, by, bz, cell(back), rgb, alpha);
+			face(out, x, y, z, -ax, 0, -az, cx, cyy, cz, bx, by, bz, cell(left), rgb, alpha);
+			face(out, x, y, z, bx, by, bz, ax, 0, az, -cx, -cyy, -cz, cell(top), rgb, alpha);
+			face(out, x, y, z, -bx, -by, -bz, ax, 0, az, cx, cyy, cz, cell(top), rgb, alpha);
+		}
+
+		/** An upright block, one texture round its sides and one on top. */
+		private static void block(Out out, float x, float y, float z, float half, float yaw, int side, int top, int rgb) {
+			box(out, x, y, z, half, half, half, yaw, 0, side, side, side, side, top, rgb, 1f);
+		}
+
+		/** A model's place in the world: its origin, where its front points (yaw), how far it is pitched and how big one unit is. */
+		private static float[] model(float x, float y, float z, float yaw, float tilt, float unit) {
+			return new float[] {x, y, z, yaw, tilt, unit};
+		}
+
+		/** A point of a model (units to the right, up, forward) in the world. */
+		private static float[] at(float[] m, float lx, float ly, float lz) {
+			float cy = cos(m[3]);
+			float sy = sin(m[3]);
+			float ct = cos(m[4]);
+			float st = sin(m[4]);
+			float u = m[5];
+			return new float[] {m[0] + (cy * lx + sy * st * ly + sy * ct * lz) * u, m[1] + (ct * ly - st * lz) * u, m[2] + (-sy * lx + cy * st * ly + cy * ct * lz) * u};
+		}
+
+		/** One box of a model: its middle and half sizes in the model's units. */
+		private static void part(Out out, float[] m, float lx, float ly, float lz, float hx, float hy, float hz, int shape, int rgb) {
+			skin(out, m, lx, ly, lz, hx, hy, hz, shape, shape, shape, shape, shape, rgb);
+		}
+
+		private static void skin(Out out, float[] m, float lx, float ly, float lz, float hx, float hy, float hz, int front, int right, int left, int back, int top, int rgb) {
+			float[] c = at(m, lx, ly, lz);
+			float u = m[5];
+			box(out, c[0], c[1], c[2], hx * u, hy * u, hz * u, m[3], m[4], front, right, left, back, top, rgb, 1f);
+		}
+
+		/** A limb hanging from a joint of a model, swung forward and back by {@code swing}. */
+		private static void limb(Out out, float[] m, float lx, float ly, float lz, float hx, float hy, float hz, float swing, int shape, int rgb) {
+			float[] c = at(m, lx, ly, lz);
+			float[] n = model(c[0], c[1], c[2], m[3], m[4] + swing, m[5]);
+			part(out, n, 0, -hy, 0, hx, hy, hz, shape, rgb);
+		}
+
+		/** A wing: a flat card hinged on a model's side ({@code side} 1 right, -1 left), raised by {@code lift}, its texture's left edge at the hinge. */
+		private static void wing(Out out, float[] m, float lx, float ly, float lz, float side, float lift, float span, float chord, int shape, int rgb, float alpha) {
+			float[] f = at(m, side * lx, ly, lz + chord / 2);
+			float[] b = at(m, side * lx, ly, lz - chord / 2);
+			float ox = side * cos(lift) * span;
+			float oy = sin(lift) * span;
+			float[] g = at(m, side * lx + ox, ly + oy, lz + chord / 2);
+			float[] h = at(m, side * lx + ox, ly + oy, lz - chord / 2);
+			out.quad(new float[] {f[0], f[1], f[2], b[0], b[1], b[2], h[0], h[1], h[2], g[0], g[1], g[2]}, cell(shape), rgb, alpha);
+		}
+
+		/**
+		 * A place to put Minecraft's own model parts into: {origin, x axis, y axis, z axis}. {@code way} 0 is a block's or item's (y up,
+		 * front to the south), 1 a mob's (y down, front to the north), 2 the minecart's (y down, driving along x).
+		 */
+		private static float[] frame(float[] m, int way) {
+			float[] r = at(m, 1, 0, 0);
+			float[] u = at(m, 0, 1, 0);
+			float[] f = at(m, 0, 0, 1);
+			float[] b = new float[12];
+			for (int i = 0; i < 3; i++) {
+				float right = r[i] - m[i];
+				float up = u[i] - m[i];
+				float front = f[i] - m[i];
+				b[i] = m[i];
+				b[3 + i] = way == 2 ? front : right;
+				b[6 + i] = way == 0 ? up : -up;
+				b[9 + i] = way == 0 ? front : way == 1 ? -front : right;
+			}
+			return b;
+		}
+
+		/** A model part hanging in another one: its pivot and turns, in the order the game applies them. */
+		private static float[] bend(float[] b, float px, float py, float pz, float pitch, float yaw, float roll) {
+			float sa = sin(pitch);
+			float ca = cos(pitch);
+			float sb = sin(yaw);
+			float cb = cos(yaw);
+			float sc = sin(roll);
+			float cc = cos(roll);
+			float[] o = new float[12];
+			for (int i = 0; i < 3; i++) {
+				float x = b[3 + i];
+				float y = b[6 + i];
+				float z = b[9 + i];
+				o[i] = b[i] + x * px + y * py + z * pz;
+				o[3 + i] = x * cc * cb + y * sc * cb - z * sb;
+				o[6 + i] = x * (cc * sb * sa - sc * ca) + y * (sc * sb * sa + cc * ca) + z * cb * sa;
+				o[9 + i] = x * (cc * sb * ca + sc * sa) + y * (sc * sb * ca - cc * sa) + z * cb * ca;
+			}
+			return o;
+		}
+
+		/** Four corners in a part's own units (top-left, bottom-left, bottom-right, top-right from outside), shaded by where they face. */
+		private static void side(Out out, float[] b, float x0, float y0, float z0, float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3,
+				int cell, int rgb, float alpha, boolean shade) {
+			float[] l = {x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3};
+			float[] q = new float[12];
+			for (int i = 0; i < 12; i++) {
+				int c = i / 3 * 3;
+				int k = i % 3;
+				q[i] = b[k] + b[3 + k] * l[c] + b[6 + k] * l[c + 1] + b[9 + k] * l[c + 2];
+			}
+			int lit = rgb;
+			if (shade) {
+				float ax = q[6] - q[3];
+				float ay = q[7] - q[4];
+				float az = q[8] - q[5];
+				float bx = q[0] - q[3];
+				float by = q[1] - q[4];
+				float bz = q[2] - q[5];
+				float nx = ay * bz - az * by;
+				float ny = az * bx - ax * bz;
+				float nz = ax * by - ay * bx;
+				float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+				if (len < 1e-12f) {
+					return;
+				}
+				lit = mix(0x000000, rgb, Math.max(0.45f, Math.min(1f, 0.72f + 0.28f * ny / len + 0.12f * nx / len)));
+			}
+			out.quad(q, cell, lit, alpha);
+		}
+
+		/** A box of a model part the way the game builds it, from corner 0 to corner 1; corners swapped show its inside. */
+		private static void bone(Out out, float[] b, float x0, float y0, float z0, float x1, float y1, float z1, int[] tex, int rgb, boolean shade) {
+			if (tex[0] >= 0) {
+				side(out, b, x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0, cell(tex[0]) | ONE_SIDED, rgb, 1f, shade);
+			}
+			if (tex[1] >= 0) {
+				side(out, b, x0, y0, z1, x0, y1, z1, x0, y1, z0, x0, y0, z0, cell(tex[1]) | ONE_SIDED, rgb, 1f, shade);
+			}
+			if (tex[2] >= 0) {
+				side(out, b, x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1, cell(tex[2]) | ONE_SIDED, rgb, 1f, shade);
+			}
+			if (tex[3] >= 0) {
+				side(out, b, x1, y0, z1, x1, y1, z1, x0, y1, z1, x0, y0, z1, cell(tex[3]) | ONE_SIDED, rgb, 1f, shade);
+			}
+			if (tex[4] >= 0) {
+				side(out, b, x0, y0, z1, x0, y0, z0, x1, y0, z0, x1, y0, z1, cell(tex[4]) | ONE_SIDED, rgb, 1f, shade);
+			}
+			if (tex[5] >= 0) {
+				side(out, b, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, cell(tex[5]) | ONE_SIDED, rgb, 1f, shade);
+			}
+		}
+
+		/** Item {@code n} of M_ITEM as it lies on the ground: its picture with every pixel one deep, its middle at the origin. */
+		private static void item(Out out, float[] b, int n, int rgb) {
+			int front = cell(M_ITEM + n);
+			side(out, b, -8, 8, 0.5f, -8, -8, 0.5f, 8, -8, 0.5f, 8, 8, 0.5f, front | ONE_SIDED, rgb, 1f, true);
+			side(out, b, 8, 8, -0.5f, 8, -8, -0.5f, -8, -8, -0.5f, -8, 8, -0.5f, cell(M_ITEM + ITEMS + n) | ONE_SIDED, rgb, 1f, true);
+			int[] edges = ITEM_EDGES[n];
+			int white = cell(M_WHITE) | ONE_SIDED;
+			for (int i = 0; i < edges.length; i += 2) {
+				int way = edges[i] >> 15;
+				float line = (edges[i] >> 10) & 31;
+				float from = (edges[i] >> 5) & 31;
+				float to = from + (edges[i] & 31);
+				int c = times(edges[i + 1], rgb);
+				if (way == 0) {
+					side(out, b, from - 8, 8 - line, -0.5f, from - 8, 8 - line, 0.5f, to - 8, 8 - line, 0.5f, to - 8, 8 - line, -0.5f, white, c, 1f, true);
+				} else if (way == 1) {
+					side(out, b, from - 8, 7 - line, 0.5f, from - 8, 7 - line, -0.5f, to - 8, 7 - line, -0.5f, to - 8, 7 - line, 0.5f, white, c, 1f, true);
+				} else if (way == 2) {
+					side(out, b, line - 8, 8 - from, -0.5f, line - 8, 8 - to, -0.5f, line - 8, 8 - to, 0.5f, line - 8, 8 - from, 0.5f, white, c, 1f, true);
+				} else {
+					side(out, b, line - 7, 8 - from, 0.5f, line - 7, 8 - to, 0.5f, line - 7, 8 - to, -0.5f, line - 7, 8 - from, -0.5f, white, c, 1f, true);
+				}
+			}
+		}
+
+		private static int times(int a, int b) {
+			return ((a >> 16 & 255) * (b >> 16 & 255) / 255) << 16 | ((a >> 8 & 255) * (b >> 8 & 255) / 255) << 8 | (a & 255) * (b & 255) / 255;
+		}
+
+		/** The colour the game gives the note of a pitch (0..1). */
+		private static int noteColor(float f) {
+			int r = (int) (255 * Math.max(0f, sin(f * TAU) * 0.65f + 0.35f));
+			int g = (int) (255 * Math.max(0f, sin((f + 1 / 3f) * TAU) * 0.65f + 0.35f));
+			int b = (int) (255 * Math.max(0f, sin((f + 2 / 3f) * TAU) * 0.65f + 0.35f));
+			return r << 16 | g << 8 | b;
+		}
+
+		/** An experience orb's colour, running between green and yellow like the game's. */
+		private int orbColor(Settings s, float seed) {
+			if (s.color() != 0) {
+				return color(kind, s, seed, seed, time);
+			}
+			float g = time * 10 + seed * 20;
+			return (int) ((sin(g) + 1) * 127.5f) << 16 | 0xFF00 | (int) ((sin(g + 4.1887903f) + 1) * 25.5f);
+		}
+
+		/** A plant like Minecraft's: two crossed cards standing on y, stretched to the block's corners. */
+		private static void plant(Out out, float x, float y, float z, float half, float yaw, int shape, int rgb) {
+			for (int k = 0; k < 2; k++) {
+				float cx = cos(yaw + k * TAU / 4) * half * 1.27f;
+				float cz = sin(yaw + k * TAU / 4) * half * 1.27f;
+				out.quad(new float[] {x - cx, y + half * 2, z - cz, x - cx, y, z - cz, x + cx, y, z + cz, x + cx, y + half * 2, z + cz}, cell(shape), rgb, 1f);
+			}
+		}
+
+		/** A piece of a flat band round you between two angles, its texture running along it. */
+		private static void band(Out out, float a, float b, float inner, float outer, float ya, float yb, int shape, int rgb, float alpha) {
+			out.quad(new float[] {inner * cos(b), yb, inner * sin(b), inner * cos(a), ya, inner * sin(a), outer * cos(a), ya, outer * sin(a), outer * cos(b), yb, outer * sin(b)},
+					cell(shape), rgb, alpha);
+		}
+
+		/** The texture's own colours (or {@code own} for a grey one), unless a colour was chosen. */
+		private int paint(Settings s, int own, float f, float hueSeed) {
+			return s.color() == 0 ? own : color(kind, s, f, hueSeed, time);
+		}
+
+		/** A loose little cube: {@code falls} makes it drop, else it drifts along. */
+		private P bit(double x, double y, double z, float life, float size, int rgb, boolean falls) {
+			P p = spawn(x, y, z, life, size, falls ? ROLE_VBIT : BLOCK);
+			p.tint = rgb;
+			return p;
+		}
+
+		private static float hop(float f) {
+			return 4 * f * (1 - f);
+		}
+
+		/** Whether something that happens every {@code period} seconds (shifted by {@code shift}) happened since {@code before}. */
+		private boolean struck(float before, float period, float shift) {
+			return before > 0 && Math.floor(time / period + shift) > Math.floor(before / period + shift);
+		}
+
+		/** Bee {@code i}: {x, y, z, angle, how far down at a flower (0..1)}. */
+		private static float[] bee(int i, float at, float sz) {
+			float a = i * TAU / 5 + at * 0.75f + 0.25f * sin(at * 1.1f + i * 2f);
+			float v = frac(at / 5f + i * 0.4f);
+			float dip = v < 0.4f ? sin(v / 0.4f * TAU / 2) : 0f;
+			dip = ease(dip);
+			float r = (0.62f + 0.1f * dip + 0.05f * sin(at * 1.7f + i * 1.3f)) * sz;
+			float high = 0.85f + 0.2f * i + 0.07f * sin(at * 2.3f + i * 2.4f);
+			return new float[] {r * cos(a), high + (0.36f * sz - high) * dip, r * sin(a), a, dip};
+		}
+
+		private static float railY(float a, float sz) {
+			return (0.5f + 0.27f * sin(a) + 0.12f * sin(2 * a + 1f)) * sz;
+		}
+
+		/** The front cart's angle: slow over the top, fast through the valley. */
+		private static float trainAt(float at) {
+			float o = at * 1.25f;
+			return o + 0.5f * cos(o);
+		}
+
+		/** The dragon's way round you: height at angle {@code a}. */
+		private static float wyrmY(float a) {
+			return 1.02f + 0.5f * sin(a * 0.62f);
+		}
+
+		private void emitModels(float t, Settings s, float before, double px, double py, double pz) {
+			float sz = s.size();
+			switch (kind) {
+				case BEES -> {
+					for (int k = count(t, 3f * s.density()); k > 0; k--) {
+						float[] at = bee(random.nextInt(5), time, sz);
+						P p = spawn(px + at[0], py + at[1] - 0.06, pz + at[2], rnd(0.8f, 1.2f), 0.028f * sz, M_NECTAR);
+						p.tint = paint(s, 0xEBC7B8, 0.2f, 0.2f);
+					}
+				}
+				case COASTER -> {
+					// Sparks off the wheels in the fast part.
+					float a = trainAt(time);
+					if (sin(a) < 0.2f) {
+						for (int k = count(t, 26 * s.density()); k > 0; k--) {
+							float b = a - rnd(0, 0.55f);
+							P p = bit(px + 0.7f * sz * cos(b), py + railY(b, sz) + 0.02, pz + 0.7f * sz * sin(b), rnd(0.2f, 0.4f), rnd(0.006f, 0.011f) * sz,
+									paint(s, random.nextBoolean() ? 0xFFD84D : 0xFF8A1F, 0.1f, 0.1f), true);
+							p.vx = rnd(-0.4f, 0.4f) + sin(b) * 0.5f;
+							p.vy = rnd(0.4f, 1.1f);
+							p.vz = rnd(-0.4f, 0.4f) - cos(b) * 0.5f;
+						}
+					}
+				}
+				case LIBRARY -> {
+					for (int k = count(t, 6 * s.density()); k > 0; k--) {
+						float a = random.nextInt(10) * TAU / 10;
+						P p = spawn(px + 0.72f * sz * cos(a), py + 0.3f * sz, pz + 0.72f * sz * sin(a), 1.7f, 0.045f * sz, M_SGA + random.nextInt(6));
+						p.spin = (float) (py + 2.12);
+					}
+				}
+				case REEF -> {
+					for (int k = count(t, 7 * s.density()); k > 0; k--) {
+						float a = rnd(0, TAU);
+						float r = rnd(0.5f, 0.8f) * sz;
+						P p = spawn(px + r * cos(a), py + 0.1, pz + r * sin(a), rnd(1.6f, 2.6f), rnd(0.025f, 0.045f) * sz, M_BUBBLE);
+						p.tint = paint(s, 0xFFFFFF, 0f, 0f);
+						p.vy = rnd(0.5f, 0.8f);
+					}
+				}
+				case BLAZE -> {
+					for (int k = count(t, 6 * s.density()); k > 0; k--) {
+						float[] f = floating(random.nextInt(3), 3, 0.4f, sz);
+						P p = spawn(px + f[1] + rnd(-0.13f, 0.13f) * sz, py + f[2] + rnd(-0.2f, 0.2f) * sz, pz + f[3] + rnd(-0.13f, 0.13f) * sz, rnd(0.7f, 1.1f), rnd(0.04f, 0.06f) * sz, M_SMOKE);
+						p.tint = mix(0x000000, 0xFFFFFF, rnd(0.05f, 0.3f));
+						p.vy = rnd(0.15f, 0.35f);
+					}
+				}
+				case SNOWFLAKES -> {
+					for (int k = count(t, 13 * s.density()); k > 0; k--) {
+						float a = rnd(0, TAU);
+						float r = rnd(0.45f, 0.95f) * sz;
+						P p = bit(px + r * cos(a), py + rnd(1.7f, 2.1f), pz + r * sin(a), rnd(2.2f, 2.9f), rnd(0.009f, 0.017f) * sz, paint(s, 0xFFFFFF, 0f, 0f), false);
+						p.vy = -rnd(0.6f, 0.8f);
+					}
+				}
+				case GEMS -> {
+					for (int k = count(t, 7 * s.density()); k > 0; k--) {
+						int i = random.nextInt(6);
+						float[] f = floating(i, 6, 0.4f, sz);
+						P p = bit(px + f[1] + rnd(-0.1f, 0.1f) * sz, py + f[2] + rnd(-0.1f, 0.1f) * sz, pz + f[3] + rnd(-0.1f, 0.1f) * sz, rnd(0.6f, 1f), rnd(0.008f, 0.014f) * sz,
+								mix(paint(s, GEM_COLORS[i % 3], (i % 3) / 2f, i / 6f), 0xFFFFFF, 0.4f), false);
+						p.vy = -rnd(0.1f, 0.3f);
+					}
+				}
+				case WYRM -> {
+					// It breathes for a moment every few seconds.
+					if (frac(time / 5f) < 0.24f) {
+						float a = time * 1.5f + 0.24f;
+						for (int k = count(t, 60 * s.density()); k > 0; k--) {
+							P p = bit(px + 0.64f * sz * cos(a), py + wyrmY(a), pz + 0.64f * sz * sin(a), rnd(0.35f, 0.65f), rnd(0.012f, 0.028f) * sz,
+									paint(s, k % 3 == 0 ? 0xFFFFFF : random.nextBoolean() ? 0xE86BFF : 0xA23BFF, 0.1f, 0.1f), false);
+							p.vx = -sin(a) * rnd(1.3f, 1.9f) + rnd(-0.25f, 0.25f);
+							p.vy = rnd(-0.25f, 0.25f);
+							p.vz = cos(a) * rnd(1.3f, 1.9f) + rnd(-0.25f, 0.25f);
+						}
+					}
+				}
+				case MONARCHS -> {
+					for (int k = count(t, 5 * s.density()); k > 0; k--) {
+						float a = rnd(0, TAU);
+						P p = bit(px + 0.6f * sz * cos(a), py + rnd(0.5f, 1.8f), pz + 0.6f * sz * sin(a), rnd(0.8f, 1.3f), rnd(0.006f, 0.01f) * sz, paint(s, 0xFFD27A, 0.2f, 0.2f), false);
+						p.vy = -rnd(0.1f, 0.25f);
+					}
+				}
+				case IMPERIAL -> {
+					// Sparks trailing off the pearl.
+					float[] at = coil(-3f, time, sz);
+					for (int k = count(t, 11 * s.density()); k > 0; k--) {
+						P p = bit(px + at[1] * cos(at[0]), py + at[2] + 0.05f * sz, pz + at[1] * sin(at[0]), rnd(0.5f, 0.9f), rnd(0.008f, 0.015f) * sz,
+								paint(s, random.nextBoolean() ? 0xFFD84D : 0xBFF4FF, 0f, 0f), false);
+						p.vx = rnd(-0.15f, 0.15f);
+						p.vy = rnd(-0.2f, 0.2f);
+						p.vz = rnd(-0.15f, 0.15f);
+					}
+				}
+				case JUKEBOX -> {
+					for (int i = 0; i < 4; i++) {
+						if (struck(before, 1.92f, i / 4f)) {
+							float a = time * 0.45f + i * TAU / 4;
+							P p = spawn(px + 0.78f * sz * cos(a), py + recordY(i) + 0.2f * sz, pz + 0.78f * sz * sin(a), 1.5f, 0.085f * sz, M_NOTE);
+							p.vy = 0.5f;
+							p.tint = paint(s, noteColor(random.nextFloat()), random.nextFloat(), random.nextFloat());
+						}
+					}
+				}
+				case LEVELUP -> {
+					for (int k = count(t, 9 * s.density()); k > 0; k--) {
+						float a = rnd(0, TAU);
+						P p = spawn(px + 0.95f * sz * cos(a), py + rnd(0.3f, 1.7f), pz + 0.95f * sz * sin(a), rnd(0.9f, 1.2f), rnd(0.035f, 0.06f) * sz, M_ORB + random.nextInt(3));
+						p.spin = (float) (py + 0.95);
+					}
+				}
+				default -> {
+				}
+			}
+		}
+
+		private void moveModels(P p, float t, double px, double pz) {
+			if (kind == Kind.LIBRARY || kind == Kind.LEVELUP) {
+				// Drawn in, swirling: signs into the book over your head, orbs into you.
+				float in = kind == Kind.LIBRARY ? 0f : 0.3f;
+				float dx = (float) (px - p.x);
+				float dy = p.spin - (float) p.y;
+				float dz = (float) (pz - p.z);
+				float d = Math.max(0.05f, (float) Math.sqrt(dx * dx + dz * dz));
+				float pull = kind == Kind.LIBRARY ? (p.age < 0.9f ? 0f : 1.4f) : (d - in) * 2.2f;
+				p.vx = dx / d * pull - dz / d * 0.6f;
+				p.vy = dy * (kind == Kind.LIBRARY ? 1.9f : 2.4f);
+				p.vz = dz / d * pull + dx / d * 0.6f;
+			} else if (kind == Kind.BEES) {
+				p.vy = Math.max(-1.2f, p.vy - 1.6f * t);
+			} else if (kind == Kind.SNOWFLAKES || kind == Kind.REEF) {
+				p.vx = 0.12f * sin(p.age * 3 + p.seed * 20);
+				p.vz = 0.12f * cos(p.age * 2.6f + p.seed * 13);
+			} else if (kind == Kind.WYRM) {
+				float drag = Math.max(0f, 1f - 1.8f * t);
+				p.vx *= drag;
+				p.vy *= drag;
+				p.vz *= drag;
+			}
+		}
+
+		private void drawModelParticle(P p, Settings s, float x, float y, float z, float f, Out out) {
+			if (p.shape == ROLE_VBIT || p.shape == BLOCK) {
+				float shrink = Math.min(1f, (1 - f) * 3);
+				cube(out, x, y, z, p.size * shrink, p.seed * 6 + (p.shape == BLOCK ? 0 : p.age * 6), 0, BLOCK, p.tint, 1f);
+			} else if (p.shape == M_SMOKE) {
+				out.sprite(x, y, z, p.size, p.tint, 1f, (M_SMOKE + 7 - Math.min(7, (int) (f * 8))) | FACING);
+			} else if (p.shape == M_NECTAR || p.shape == M_BUBBLE) {
+				out.sprite(x, y, z, p.size, p.tint, 1f, p.shape | FACING);
+			} else if (p.shape == M_NOTE) {
+				out.sprite(x, y, z, p.size, p.tint, 1f, M_NOTE | FACING);
+			} else if (kind == Kind.LEVELUP) {
+				out.sprite(x, y, z, p.size, orbColor(s, p.seed), fade(p, 8, 5), p.shape | FACING);
+			} else if (kind == Kind.LIBRARY) {
+				int c = mix(0x000000, 0xE6E6FF, 0.4f + 0.6f * p.seed);
+				out.sprite(x, y, z, p.size, s.color() == 0 ? c : color(kind, s, p.seed, p.seed, time), 1f, p.shape | FACING);
+			} else {
+				out.sprite(x, y, z, p.size, color(kind, s, p.seed, p.seed, time), fade(p, 5, 3), p.shape | FACING);
+			}
+		}
+
+		private void drawModels(Settings s, Out out) {
+			switch (kind) {
+				case BEES -> drawBees(s, out);
+				case COASTER -> drawCoaster(s, out);
+				case LIBRARY -> drawLibrary(s, out);
+				case HEARTS -> drawHearts(s, out);
+				case BUBBLES -> drawBubbles(s, out);
+				case REEF -> drawReef(s, out);
+				case BLAZE -> drawBlazes(s, out);
+				case SNOWFLAKES -> drawSnowflakes(s, out);
+				case GEMS -> drawGems(s, out);
+				case WYRM -> drawWyrm(s, out);
+				case ARMORY -> drawArmory(s, out);
+				case MONARCHS -> drawMonarchs(s, out);
+				case IMPERIAL -> drawImperial(s, out);
+				case JUKEBOX -> drawJukebox(s, out);
+				case LEVELUP -> drawLevelUp(s, out);
+				default -> {
+				}
+			}
+		}
+
+		private void drawBees(Settings s, Out out) {
+			float sz = s.size();
+			float up = ease(still);
+			int c = wash(s, 0.2f, 0);
+			for (int i = 0; i < 10 && up > 0.02f; i++) {
+				float a = i * TAU / 10 + 0.12f * hash(i, 1);
+				float r = (0.7f + 0.08f * hash(i, 2)) * sz;
+				plant(out, r * cos(a), 0, r * sin(a), (0.13f + 0.02f * hash(i, 3)) * sz * up, a, M_FLOWER + i % 5, c);
+			}
+			for (int i = 0; i < 5; i++) {
+				float[] at = bee(i, time, sz);
+				float[] m = model(at[0], at[1], at[2], -at[3] + 0.3f * sin(time * 1.7f + i), 0.3f * at[4], 0.0175f * sz);
+				float age = time * 20 + i * 37;
+				float sway = cos(age * 0.18f);
+				float[] b = bend(frame(m, 1), 0, -sway * 0.9f, 0, 0.1f + sway * TAU * 0.0125f, 0, 0);
+				bone(out, b, -3.5f, -4, -5, 3.5f, 3, 5, BEE_BODY, c, true);
+				bone(out, b, 0, -1, 5, 0, 0, 7, BEE_STING, c, true);
+				float[] h = bend(b, 0, -2, -5, sway * TAU * 0.015f, 0, 0);
+				bone(out, h, 1.5f, -2, -3, 1.5f, 0, 0, BEE_FEELER, c, true);
+				bone(out, h, -1.5f, -2, -3, -1.5f, 0, 0, BEE_FEELER, c, true);
+				float beat = cos(age * 2.1f) * TAU * 0.075f;
+				bone(out, bend(b, -1.5f, -4, -3, 0, 0, beat), -9, 0, 0, 0, 0, 6, BEE_WING_R, c, true);
+				bone(out, bend(b, 1.5f, -4, -3, 0, 0, -beat), 0, 0, 0, 9, 0, 6, BEE_WING_L, c, true);
+				bone(out, bend(b, 1.5f, 3, -2, TAU / 16 - sway * TAU * 0.05f, 0, 0), -5, 0, 0, 2, 2, 0, BEE_LEGS_0, c, true);
+				bone(out, bend(b, 1.5f, 3, 0, TAU / 8, 0, 0), -5, 0, 0, 2, 2, 0, BEE_LEGS_1, c, true);
+				bone(out, bend(b, 1.5f, 3, 2, TAU / 8 - sway * TAU * 0.025f, 0, 0), -5, 0, 0, 2, 2, 0, BEE_LEGS_2, c, true);
+			}
+		}
+
+		private void drawCoaster(Settings s, Out out) {
+			float sz = s.size();
+			float r = 0.72f * sz;
+			int c = wash(s, 0.3f, 0);
+			// Blocks a fifth of their size: rails one block wide and long, carts to match.
+			for (int i = 0; i < 22; i++) {
+				float a = i * TAU / 22;
+				float b = (i + 1) * TAU / 22;
+				band(out, a, b, r - 0.1f * sz, r + 0.1f * sz, railY(a, sz), railY(b, sz), M_RAILS, c, 1f);
+			}
+			float front = trainAt(time);
+			for (int k = 0; k < 3; k++) {
+				float a = front - k * 0.42f;
+				float slope = (railY(a + 0.05f, sz) - railY(a - 0.05f, sz)) / (0.1f * r);
+				float[] b = bend(frame(model(r * cos(a), railY(a, sz), r * sin(a), -a, (float) -Math.atan2(slope, 1), 0.0125f * sz), 2), 0, -6, 0, 0, 0, 0);
+				bone(out, bend(b, 0, 4, 0, TAU / 4, 0, 0), -10, -8, -1, 10, 8, 1, CART_FLOOR, c, true);
+				bone(out, bend(b, -9, 4, 0, 0, TAU * 0.75f, 0), -8, -9, -1, 8, -1, 1, CART_WALL, c, true);
+				bone(out, bend(b, 9, 4, 0, 0, TAU / 4, 0), -8, -9, -1, 8, -1, 1, CART_WALL, c, true);
+				bone(out, bend(b, 0, 4, -7, 0, TAU / 2, 0), -8, -9, -1, 8, -1, 1, CART_WALL, c, true);
+				bone(out, bend(b, 0, 4, 7, 0, 0, 0), -8, -9, -1, 8, -1, 1, CART_WALL, c, true);
+			}
+		}
+
+		private void drawLibrary(Settings s, Out out) {
+			float sz = s.size();
+			int c = wash(s, 0.3f, 0);
+			float up = ease(still);
+			for (int i = 0; i < 10 && up > 0.02f; i++) {
+				float a = i * TAU / 10;
+				float r = 0.72f * sz;
+				float half = 0.095f * sz * up;
+				float yaw = TAU / 4 - a;
+				block(out, r * cos(a), half, r * sin(a), half, yaw, M_BOOKS, M_BOOKS + 1, c);
+				if (i % 5 < 2) {
+					block(out, r * cos(a), half * 3, r * sin(a), half, yaw, M_BOOKS, M_BOOKS + 1, c);
+				}
+			}
+			// The enchanting table's book, open over your head, leafing on every few seconds.
+			float tick = time * 20;
+			float[] b = bend(frame(model(0, 2.12f + 0.2f * sin(tick * 0.1f) * 0.1f, 0, time * 0.5f, 0, 0.025f * sz), 0), 0, 0, 0, 0, 0, TAU * 80 / 360f);
+			float open = sin(tick * 0.02f) * 0.1f + 1.25f;
+			float leaf = (float) Math.floor(time / 2.4f) + ease(Math.min(1f, frac(time / 2.4f) * 2));
+			float one = Math.max(0f, Math.min(1f, frac(leaf + 0.25f) * 1.6f - 0.3f));
+			float two = Math.max(0f, Math.min(1f, frac(leaf + 0.75f) * 1.6f - 0.3f));
+			float in = sin(open);
+			bone(out, bend(b, 0, 0, -1, 0, TAU / 2 + open, 0), -6, -5, 0, 0, 5, 0, BOOK_LID_L, c, true);
+			bone(out, bend(b, 0, 0, 1, 0, -open, 0), 0, -5, 0, 6, 5, 0, BOOK_LID_R, c, true);
+			bone(out, bend(b, 0, 0, 0, 0, TAU / 4, 0), -1, -5, 0, 1, 5, 0, BOOK_SEAM, c, true);
+			bone(out, bend(b, in, 0, 0, 0, open, 0), 0, -4, -0.99f, 5, 4, 0.01f, BOOK_PAGES_L, c, true);
+			bone(out, bend(b, in, 0, 0, 0, -open, 0), 0, -4, -0.01f, 5, 4, 0.99f, BOOK_PAGES_R, c, true);
+			bone(out, bend(b, in, 0, 0, 0, open - open * 2 * one, 0), 0, -4, 0, 5, 4, 0, BOOK_FLIP, c, true);
+			bone(out, bend(b, in, 0, 0, 0, open - open * 2 * two, 0), 0, -4, 0, 5, 4, 0, BOOK_FLIP, c, true);
+		}
+
+		/** Thing {@code i} of {@code n} floating round you at chest height: its angle, x, y and z. */
+		private float[] floating(int i, int n, float speed, float sz) {
+			float a = time * speed + i * TAU / n;
+			return new float[] {a, 0.76f * sz * cos(a), 1.08f + 0.27f * sin(i * 2.4f) + 0.04f * sin(time * 1.6f + i * 1.9f), 0.76f * sz * sin(a)};
+		}
+
+		private void drawHearts(Settings s, Out out) {
+			float sz = s.size();
+			// 20 health in game ticks: regenerating, a hit for three hearts, flashing for a second, healing half a heart at a time
+			int tick = (int) (time * 20) % 160;
+			int health = tick < 90 ? 20 : Math.min(20, 14 + Math.max(0, tick - 114) / 6);
+			boolean flash = tick >= 90 && tick < 110 && (tick - 90) / 3 % 2 == 0;
+			for (int i = 0; i < 10; i++) {
+				float a = TAU / 4 - i * TAU / 10 + time * 0.35f;
+				int state = health >= i * 2 + 2 ? 0 : health == i * 2 + 1 ? 1 : 2;
+				if (flash) {
+					state = state == 0 ? 3 : 4;
+				}
+				// the wave regeneration sends through the bar: one heart at a time, two pixels up
+				float up = tick < 90 && tick % 25 == i ? 2 / 9f : 0f;
+				float half = 0.085f * sz;
+				out.sprite(0.68f * sz * cos(a), 1.12f + 0.03f * sin(time * 1.6f) + up * half * 2, 0.68f * sz * sin(a), half, paint(s, 0xFFFFFF, i / 9f, i / 10f), 1f,
+						(M_HEART + state + (s.color() == 0 ? 0 : HEARTS)) | FACING);
+			}
+		}
+
+		/** Not particles: those would stay behind as soon as you walk. */
+		private void drawBubbles(Settings s, Out out) {
+			float sz = s.size();
+			int n = Math.max(6, Math.round(16 * s.density()));
+			for (int i = 0; i < n; i++) {
+				float w = time / (2f + 0.9f * hash(i, 61)) + hash(i, 62);
+				int id = i + ((int) w) % 512 * 7;
+				w = frac(w);
+				float a = (i + 0.7f * hash(id, 63)) * TAU / n + 0.25f * sin(time * 1.4f + i);
+				float r = (0.55f + 0.22f * hash(id, 64) + 0.12f * w + 0.03f * sin(time * 2.3f + i * 1.7f)) * sz;
+				float y = 0.1f + 0.5f * hash(id, 65) + 1.35f * w;
+				float size = (0.045f + 0.06f * hash(id, 66)) * sz * Math.min(1f, 0.3f + w * 6);
+				// whole until just before its end, then the frame the breath bar shows when one bursts
+				int shape = (s.color() == 0 ? M_AIR : M_AIR + 2) + (w > 0.93f ? 1 : 0);
+				out.sprite(r * cos(a), y, r * sin(a), size, paint(s, 0xFFFFFF, hash(i, 67), hash(i, 68)), 1f, shape | FACING);
+			}
+		}
+
+		private void drawReef(Settings s, Out out) {
+			float sz = s.size();
+			float up = ease(still);
+			int c = wash(s, 0.5f, 0);
+			for (int i = 0; i < 9 && up > 0.02f; i++) {
+				float a = i * TAU / 9 + 0.15f * hash(i, 21);
+				float r = (0.68f + 0.1f * hash(i, 22)) * sz;
+				float x = r * cos(a);
+				float z = r * sin(a);
+				if (i % 3 == 0) {
+					for (int k = 0; k < 3; k++) {
+						plant(out, x, 0.2f * k * sz * up, z, 0.1f * sz * up, a, k < 2 ? M_KELP : M_KELP + 1, c);
+					}
+				} else {
+					plant(out, x, 0, z, (0.12f + 0.02f * hash(i, 23)) * sz * up, a + 0.4f, M_CORAL + (i - i / 3) % 5, c);
+				}
+			}
+			for (int i = 0; i < 9; i++) {
+				// two shoals and a loner, going round both ways
+				float dir = i < 4 ? 1 : -1;
+				float row = i < 4 ? i : i - 4;
+				float a = dir * (time * (i == 8 ? 1.3f : 0.8f) - row * 0.33f) + (i < 4 ? 0 : 2f);
+				float r = (0.62f + 0.07f * (i % 3)) * sz;
+				float y = (i < 4 ? 0.95f : i == 8 ? 0.65f : 1.45f) + 0.09f * ((i * 2) % 3) + 0.08f * sin(time * 1.2f + i * 0.8f);
+				float swim = sin(0.6f * (time * 20 + i * 9));
+				float[] m = model(r * cos(a), y, r * sin(a), (dir > 0 ? -a : TAU / 2 - a) + 0.075f * swim, 0, (i == 8 ? 0.028f : 0.022f) * sz);
+				boolean clown = i < 4 || i == 8;
+				float[] b = frame(m, 1);
+				bone(out, b, -1, -1.5f, -3, 1, 1.5f, 3, clown ? FISH_BODY_0 : FISH_BODY_1, c, true);
+				bone(out, bend(b, 0, 0, 3, 0, -0.45f * swim, 0), 0, -1.5f, 0, 0, 1.5f, 6, clown ? FISH_TAIL_0 : FISH_TAIL_1, c, true);
+				bone(out, bend(b, -1, 0.5f, 0, 0, TAU / 8, 0), -2, -1, 0, 0, 1, 0, clown ? FISH_FIN_R_0 : FISH_FIN_R_1, c, true);
+				bone(out, bend(b, 1, 0.5f, 0, 0, -TAU / 8, 0), 0, -1, 0, 2, 1, 0, clown ? FISH_FIN_L_0 : FISH_FIN_L_1, c, true);
+				bone(out, bend(b, 0, -1.5f, -3, 0, 0, 0), 0, -3, 0, 0, 0, 6, clown ? FISH_FIN_T_0 : FISH_FIN_T_1, c, true);
+			}
+		}
+
+		private void drawBlazes(Settings s, Out out) {
+			float sz = s.size();
+			int c = wash(s, 0.1f, 0f);
+			for (int i = 0; i < 3; i++) {
+				float[] f = floating(i, 3, 0.4f, sz);
+				float[] b = frame(model(f[1], f[2] + 0.12f * sz, f[3], TAU / 4 - f[0] + 0.35f * sin(time * 0.9f + i * 2.3f), 0, 0.0205f * sz), 1);
+				bone(out, b, -4, -4, -4, 4, 4, 4, BLAZE_HEAD, c, true);
+				// its rods, three rings of four
+				float age = time * 20 + i * 50;
+				for (int k = 0; k < 12; k++) {
+					int ring = k / 4;
+					float a = k % 4 * TAU / 4 + (ring == 0 ? -age * TAU * 0.05f : ring == 1 ? TAU / 8 + age * TAU * 0.015f : 0.47123894f - age * TAU * 0.025f);
+					float r = ring == 0 ? 9 : ring == 1 ? 7 : 5;
+					float y = ring == 0 ? -2 + cos((k * 2 + age) * 0.25f) : ring == 1 ? 2 + cos((k * 2 + age) * 0.25f) : 11 + cos((k * 1.5f + age) * 0.5f);
+					bone(out, bend(b, cos(a) * r, y, sin(a) * r, 0, 0, 0), 0, 0, 0, 2, 8, 2, BLAZE_ROD, c, true);
+				}
+			}
+		}
+
+		private void drawSnowflakes(Settings s, Out out) {
+			float sz = s.size();
+			int ice = paint(s, 0xBFE6FF, 0.6f, 0f);
+			int white = mix(ice, 0xFFFFFF, 0.7f);
+			for (int i = 0; i < 5; i++) {
+				float[] f = floating(i, 5, 0.35f, sz);
+				float[] m = model(f[1], f[2], f[3], TAU / 4 - f[0] + 0.8f * sin(time * 0.8f + i * 2), 0, (i % 2 == 0 ? 0.021f : 0.016f) * sz);
+				part(out, m, 0, 0, 0, 6.5f, 0.5f, 0.5f, BLOCK, white);
+				part(out, m, 0, 0, 0, 0.5f, 6.5f, 0.5f, BLOCK, white);
+				part(out, m, 0, 0, 0, 1.5f, 1.5f, 0.7f, BLOCK, ice);
+				for (int k = -1; k <= 1; k += 2) {
+					part(out, m, k * 4f, 0, 0, 0.5f, 1.5f, 0.6f, BLOCK, ice);
+					part(out, m, 0, k * 4f, 0, 1.5f, 0.5f, 0.6f, BLOCK, ice);
+					for (int j = -1; j <= 1; j += 2) {
+						part(out, m, k * 2.5f, j * 2.5f, 0, 0.5f, 0.5f, 0.5f, BLOCK, white);
+						part(out, m, k * 3.5f, j * 3.5f, 0, 0.5f, 0.5f, 0.5f, BLOCK, white);
+					}
+				}
+			}
+		}
+
+		private static final int[] GEM_COLORS = {0x4FE3DC, 0x2FD45F, 0xB46BF5};
+
+		private void drawGems(Settings s, Out out) {
+			float sz = s.size();
+			for (int i = 0; i < 6; i++) {
+				float[] f = floating(i, 6, 0.4f, sz);
+				item(out, frame(model(f[1], f[2], f[3], time * 1.1f + i, 0, 0.0185f * sz), 0), i % 3, s.color() == 0 ? 0xFFFFFF : wash(s, (i % 3) / 2f, i / 6f));
+			}
+		}
+
+		private void drawWyrm(Settings s, Out out) {
+			float sz = s.size();
+			float head = time * 1.5f;
+			int dark = paint(s, 0x3B2A5C, 1f, 0.1f);
+			int hide = s.color() == 0 ? 0x5A3F8C : mix(dark, 0xFFFFFF, 0.15f);
+			int glow = paint(s, 0xE86BFF, 0f, 0.4f);
+			for (int k = 13; k >= 0; k--) {
+				float a = head - 0.05f - k * 0.18f;
+				float r = (0.64f + 0.02f * sin(k * 0.9f - time * 4)) * sz;
+				float slope = (wyrmY(a + 0.05f) - wyrmY(a - 0.05f)) / (0.1f * r);
+				float[] m = model(r * cos(a), wyrmY(a), r * sin(a), -a, (float) -Math.atan2(slope, 1), 0.0195f * sz);
+				if (k == 0) {
+					part(out, m, 0, 0.4f, 0, 3.2f, 2.8f, 3.2f, M_SCALES, hide);
+					part(out, m, 0, 0f, 5f, 2.3f, 1.2f, 2f, M_SCALES, hide);
+					float jaw = frac(time / 5f) < 0.24f ? 0.55f : 0.1f + 0.08f * sin(time * 3);
+					float[] j = at(m, 0, -1.6f, 2.6f);
+					part(out, model(j[0], j[1], j[2], m[3], m[4] + jaw, m[5]), 0, -0.4f, 2f, 2f, 0.5f, 2.2f, M_SCALES, dark);
+					for (int w = -1; w <= 1; w += 2) {
+						part(out, m, w * 2.9f, 1.3f, 1.7f, 0.5f, 0.6f, 0.9f, BLOCK, glow);
+						part(out, m, w * 1.9f, 3.9f, -1.8f, 0.6f, 0.7f, 1.9f, BLOCK, 0xCFC6DD);
+						part(out, m, w * 1.9f, 4.7f, -4.2f, 0.45f, 0.6f, 1.2f, BLOCK, 0xCFC6DD);
+					}
+					continue;
+				}
+				float big = k == 1 ? 1.7f : k < 6 ? 2.7f - 0.1f * (k - 2) : Math.max(0.7f, 2.4f - 0.23f * (k - 5));
+				part(out, m, 0, 0, 0, big, big, 2.75f, M_SCALES, k % 2 == 0 ? hide : mix(hide, dark, 0.45f));
+				part(out, m, 0, big + 0.7f, 0, 0.45f, 0.8f, 1f, BLOCK, glow);
+				if (k == 3) {
+					float beat = 0.35f + 0.6f * sin(time * 6.5f);
+					for (int w = -1; w <= 1; w += 2) {
+						// the arm of the wing, then the skin hanging behind it
+						wing(out, m, 2f, 1.6f, 0f, w, beat, 13f, 13f, M_BATWING, hide, 1f);
+					}
+				} else if (k == 13) {
+					part(out, m, 0, 0, -3.6f, 1.9f, 0.4f, 1.6f, BLOCK, glow);
+				} else if (k == 2 || k == 6) {
+					for (int w = -1; w <= 1; w += 2) {
+						limb(out, m, w * 2.4f, -1.4f, 0, 0.7f, 1.7f, 0.7f, 0.6f + 0.25f * sin(time * 5 + k), M_SCALES, dark);
+					}
+				}
+			}
+		}
+
+		private void drawArmory(Settings s, Out out) {
+			float sz = s.size();
+			// Every seven seconds all six level out into a star and whirl round once.
+			float v = frac(time / 7f) * 7f;
+			float star = v < 5f ? 0f : v < 5.4f ? ease((v - 5f) / 0.4f) : v < 6.6f ? 1f : 1f - ease((v - 6.6f) / 0.4f);
+			float whirl = v < 5.2f ? 0f : ease(Math.min(1f, (v - 5.2f) / 1.5f)) * TAU;
+			for (int i = 0; i < 6; i++) {
+				float a = time * 0.55f + i * TAU / 6 + whirl;
+				float r = (0.64f + 0.08f * star) * sz;
+				// otherwise one after another flips over
+				float turn = frac(time / 7f * 1.4f - i / 7f) * 5f;
+				float flip = star > 0 || turn >= 1f || v > 4.6f ? 0f : ease(turn) * TAU;
+				float y = 1.1f + (1 - star) * 0.06f * sin(time * 2 + i * TAU / 3) + (flip > 0 ? 0.16f * hop(turn) : 0f);
+				float[] m = model(r * cos(a), y, r * sin(a), TAU / 4 - a, -star * TAU / 4 - flip, 0.0245f * sz);
+				// an iron sword, its picture turned so the blade hangs down
+				item(out, bend(frame(m, 0), 0, -3, 0, 0, 0, -TAU * 0.375f), 6, wash(s, i / 5f, i / 6f));
+			}
+		}
+
+		private void drawMonarchs(Settings s, Out out) {
+			float sz = s.size();
+			for (int i = 0; i < 11; i++) {
+				float dir = i % 2 == 0 ? 1 : -1;
+				float a = dir * time * (0.55f + 0.2f * hash(i, 41)) + i * TAU / 11 + 0.3f * sin(time * 1.3f + i * 2);
+				float r = (0.6f + 0.1f * sin(time * 0.9f + i * 1.9f)) * sz;
+				float y = 0.35f + 0.145f * i + 0.12f * sin(time * 1.6f + i * 2.7f) + 0.025f * sin(time * 11 + i);
+				float yaw = (dir > 0 ? -a : TAU / 2 - a) + 0.5f * sin(time * 1.9f + i);
+				float[] m = model(r * cos(a), y, r * sin(a), yaw, -0.85f, (0.0185f + 0.006f * hash(i, 42)) * sz);
+				part(out, m, 0, 0, 0, 0.5f, 0.55f, 3f, BLOCK, 0x2A1C18);
+				// a few beats, then a glide
+				float beat = sin(time * 1.1f + i * 1.7f) > 0.55f ? 0.35f + 0.1f * sin(time * 5) : 0.45f + 0.8f * sin(time * 15 + i * 2);
+				int c = paint(s, i % 4 == 3 ? 0x4DA8FF : i % 4 == 1 ? 0xFFC23A : 0xFF7A1C, i / 10f, i / 11f);
+				for (int w = -1; w <= 1; w += 2) {
+					part(out, m, w * 0.6f, 0.8f, 3.6f, 0.2f, 0.2f, 1f, BLOCK, 0x2A1C18);
+					wing(out, m, 0.3f, 0.4f, 0, w, beat, 7f, 8.4f, M_WING, c, 1f);
+				}
+			}
+		}
+
+		/** The Chinese dragon {@code k} body pieces behind its head: {angle, radius, height}. */
+		private static float[] coil(float k, float at, float sz) {
+			float a = at * 0.95f - k * 0.2f;
+			return new float[] {a, (0.67f + 0.035f * sin(k * 0.62f - at * 3.2f)) * sz, 1.5f - k * 0.041f + 0.085f * sin(k * 0.48f - at * 2.6f)};
+		}
+
+		/** A model standing on the dragon's path, looking along it. */
+		private static float[] onCoil(float k, float at, float sz, float unit) {
+			float[] c = coil(k, at, sz);
+			float[] n = coil(k - 0.5f, at, sz);
+			float[] l = coil(k + 0.5f, at, sz);
+			float dx = n[1] * cos(n[0]) - l[1] * cos(l[0]);
+			float dy = n[2] - l[2];
+			float dz = n[1] * sin(n[0]) - l[1] * sin(l[0]);
+			return model(c[1] * cos(c[0]), c[2], c[1] * sin(c[0]), (float) Math.atan2(dx, dz), (float) -Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)), unit);
+		}
+
+		private void drawImperial(Settings s, Out out) {
+			float sz = s.size();
+			int red = paint(s, 0xD8302A, 0.9f, 0.1f);
+			int gold = s.color() == 0 ? 0xFFC83A : mix(paint(s, 0, 0f, 0.5f), 0xFFFFFF, 0.35f);
+			int dark = mix(0x000000, red, 0.72f);
+			int ivory = 0xFFF3D6;
+			for (int k = 27; k >= 1; k--) {
+				float[] m = onCoil(k, time, sz, 0.0185f * sz);
+				float big = k < 3 ? 2.3f : k < 17 ? 2.8f : 2.8f - 0.2f * (k - 16);
+				part(out, m, 0, 0.35f, 0, big, big * 0.85f, 3.9f, M_SCALES, k % 2 == 0 ? red : mix(dark, red, 0.55f));
+				part(out, m, 0, -big * 0.85f, 0, big * 0.72f, big * 0.32f, 3.7f, BLOCK, k % 2 == 0 ? gold : mix(0x000000, gold, 0.84f));
+				part(out, m, 0, big + 1f, -0.4f, 0.5f, 1.1f, 1.7f, BLOCK, gold);
+				if (k == 6 || k == 16) {
+					for (int w = -1; w <= 1; w += 2) {
+						float swing = 0.75f + 0.35f * sin(time * 2.6f + k + w);
+						limb(out, m, w * 3f, -0.6f, 0, 0.9f, 2.1f, 0.9f, swing, M_SCALES, red);
+						float[] foot = at(m, w * 3f, -0.6f - 4.4f * cos(swing), -4.4f * sin(swing));
+						part(out, model(foot[0], foot[1], foot[2], m[3], m[4], m[5]), 0, 0, 0.6f, 1.4f, 0.6f, 1.5f, BLOCK, gold);
+					}
+				}
+				if (k == 27) {
+					// the tail's tuft of flames
+					float wag = 0.3f * sin(time * 3.4f);
+					part(out, m, wag, 0.4f, -5.2f, 0.7f, 1.9f, 2f, BLOCK, gold);
+					part(out, m, wag * 3, 1.3f, -8f, 0.5f, 1.3f, 1.6f, BLOCK, mix(gold, 0xFFFFFF, 0.35f));
+					part(out, m, wag * 3, -0.9f, -7.4f, 0.5f, 0.9f, 1.4f, BLOCK, mix(red, gold, 0.6f));
+				}
+			}
+			float[] h = onCoil(-0.3f, time, sz, 0.0225f * sz);
+			h[4] += 0.12f * sin(time * 1.7f);
+			part(out, h, 0, 0.6f, 0, 3.2f, 2.7f, 3f, M_SCALES, red);
+			part(out, h, 0, 0.1f, 5f, 2.3f, 1.4f, 2.6f, M_SCALES, red);
+			part(out, h, 0, 1.7f, 7f, 1.7f, 0.7f, 0.9f, BLOCK, gold);
+			float[] j = at(h, 0, -1.6f, 2.2f);
+			float[] jaw = model(j[0], j[1], j[2], h[3], h[4] + 0.28f + 0.16f * sin(time * 2.1f), h[5]);
+			part(out, jaw, 0, -0.4f, 2.4f, 2f, 0.55f, 2.6f, BLOCK, dark);
+			part(out, jaw, 0, -1.9f, 3.4f, 1.1f, 1.2f, 0.9f, BLOCK, gold);
+			for (int w = -1; w <= 1; w += 2) {
+				part(out, h, w * 2.7f, 1.9f, 2.6f, 0.9f, 0.9f, 0.9f, BLOCK, 0xFFFFFF);
+				part(out, h, w * 3f, 1.9f, 3.1f, 0.75f, 0.5f, 0.6f, BLOCK, 0x1A1416);
+				part(out, h, w * 2.6f, 3.2f, 2.4f, 1f, 0.45f, 1.3f, BLOCK, gold);
+				part(out, h, w * 1.5f, -1.5f, 6.6f, 0.4f, 0.8f, 0.4f, BLOCK, ivory);
+				// antlers sweeping back, each with a branch
+				part(out, h, w * 1.8f, 4.6f, -0.8f, 0.5f, 1.7f, 0.5f, BLOCK, ivory);
+				part(out, h, w * 2.1f, 6.4f, -2.4f, 0.5f, 0.5f, 2f, BLOCK, ivory);
+				part(out, h, w * 2.4f, 7.6f, -4.2f, 0.45f, 1.3f, 0.5f, BLOCK, ivory);
+				part(out, h, w * 2.1f, 7.7f, -1.2f, 0.4f, 1f, 0.4f, BLOCK, ivory);
+				// the mane
+				part(out, h, w * 3.4f, 1.6f, -2.2f, 0.7f, 1.7f, 2f, BLOCK, gold);
+				part(out, h, w * 3.8f, -0.6f, -2.8f, 0.6f, 1.3f, 2.4f, BLOCK, mix(red, gold, 0.6f));
+				// long whiskers, waving
+				for (int q = 0; q < 5; q++) {
+					float wave = sin(time * 3 - q * 0.8f + w);
+					part(out, h, w * (2.5f + q * 0.95f), 0.3f + 0.35f * q * wave, 6.6f - q * 1.7f, 0.32f, 0.32f, 1.05f, BLOCK, gold);
+				}
+			}
+			part(out, h, 0, 3.7f, -2.4f, 1.5f, 1.2f, 1.9f, BLOCK, gold);
+			// The pearl it is after, just out of reach.
+			float[] p = coil(-3f - 0.3f * sin(time * 1.4f), time, sz);
+			float[] m = model(p[1] * cos(p[0]), p[2] + 0.05f * sz, p[1] * sin(p[0]), time * 1.6f, 0, 0.018f * sz);
+			int pearl = s.color() == 0 ? 0xBFF4FF : mix(gold, 0xFFFFFF, 0.6f);
+			part(out, m, 0, 0, 0, 2.6f, 1.7f, 1.7f, BLOCK, pearl);
+			part(out, m, 0, 0, 0, 1.7f, 2.6f, 1.7f, BLOCK, mix(pearl, 0xFFFFFF, 0.5f));
+			part(out, m, 0, 0, 0, 1.7f, 1.7f, 2.6f, BLOCK, pearl);
+		}
+
+		/** Height of the jukebox (0) and the records behind it, each jumping in the moment its note comes out. */
+		private float recordY(int i) {
+			float v = frac(time / 1.92f + i / 4f) * 1.92f;
+			return 1.12f + 0.16f * sin(i * TAU / 4 + 0.6f) + 0.04f * sin(time * 1.5f + i * 1.9f) + (v < 0.3f ? 0.07f * hop(v / 0.3f) : 0f);
+		}
+
+		private void drawJukebox(Settings s, Out out) {
+			float sz = s.size();
+			float r = 0.78f * sz;
+			for (int i = 0; i < 4; i++) {
+				float a = time * 0.45f + i * TAU / 4;
+				float y = recordY(i);
+				if (i == 0) {
+					float h = 0.125f * sz;
+					box(out, r * cos(a), y, r * sin(a), h, h, h, TAU / 4 - a, 0, M_JUKE, M_JUKE, M_JUKE, M_JUKE, M_JUKE + 1, s.color() == 0 ? 0xFFFFFF : wash(s, 0.3f, 0), 1f);
+					continue;
+				}
+				// a record standing upright, turning like a dropped item
+				item(out, frame(model(r * cos(a), y, r * sin(a), TAU / 4 - a + 0.7f * sin(time * 1.1f + i * 2f), 0, 0.02f * sz), 0), 2 + i, wash(s, i / 3f, i / 3f));
+			}
+		}
+
+		private void drawLevelUp(Settings s, Out out) {
+			float sz = s.size();
+			// Orbs stream into you; every six seconds they add up and rings of them shoot up round you.
+			float v = frac(time / 6f) * 6f;
+			if (v > 4.8f) {
+				float u = (v - 4.8f) / 1.2f;
+				for (int ring = 0; ring < 3; ring++) {
+					float w = u * 1.35f - ring * 0.16f;
+					if (w <= 0 || w >= 1) {
+						continue;
+					}
+					for (int i = 0; i < 14; i++) {
+						float a = i * TAU / 14 + ring * 0.22f + w * 1.4f;
+						float r = (0.6f + 0.1f * hop(w)) * sz;
+out.sprite(r * cos(a), 0.4f + 1.6f * ease(w), r * sin(a), 0.045f * sz * Math.min(1f, (1 - w) * 3), orbColor(s, i / 14f), 1f, (M_ORB + ring) | FACING);
+					}
+				}
+			}
+			// Loose orbs winding up round you.
+			for (int i = 0; i < 9; i++) {
+				float a = time * 0.9f + i * 2.4f;
+				float y = 0.35f + 1.35f * frac(time * 0.11f + i / 9f);
+				float r = (0.6f + 0.05f * sin(time * 2 + i)) * sz;
+				out.sprite(r * cos(a), y, r * sin(a), (0.05f + 0.02f * hash(i, 51)) * sz, orbColor(s, i / 9f), 1f, (M_ORB + i % 3) | FACING);
 			}
 		}
 	}

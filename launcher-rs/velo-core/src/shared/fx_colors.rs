@@ -50,7 +50,7 @@ impl Settings {
 }
 
 /// The aura ids the game can draw (`AuraEffects.kind`) with each one's two own colours.
-const AURAS: [(&str, [i32; 2]); 37] = [
+const AURAS: [(&str, [i32; 2]); 52] = [
     ("orbit", [0x7CC8FF, 0xB47CFF]),
     ("ember", [0xFFD36B, 0xFF4A1C]),
     ("frost", [0xDFF4FF, 0x7CC8FF]),
@@ -88,6 +88,21 @@ const AURAS: [(&str, [i32; 2]); 37] = [
     ("satellite", [0x7FE3FF, 0x2F6BD9]),
     ("dominoes", [0x35D6F2, 0xB06BFF]),
     ("isles", [0x6CC24A, 0x3F9E3A]),
+    ("bees", [0xFFD23F, 0xF08A1C]),
+    ("coaster", [0xFFD23F, 0xA8743E]),
+    ("library", [0xD9A6FF, 0x7A3FC2]),
+    ("hearts", [0xFF1313, 0xFFC8C8]),
+    ("bubbles", [0x0094FF, 0x56B8FF]),
+    ("reef", [0x8FF0FF, 0x2F7BD9]),
+    ("blaze", [0xFFC02E, 0xFF6A1E]),
+    ("snowflakes", [0xFFFFFF, 0xA8D4FF]),
+    ("gems", [0x4FE3DC, 0xB46BF5]),
+    ("wyrm", [0xE86BFF, 0x5A3F8C]),
+    ("armory", [0xE4E8F0, 0x8C94A3]),
+    ("monarchs", [0xFFC23A, 0xFF5A1C]),
+    ("imperial", [0xFFC83A, 0xD8302A]),
+    ("jukebox", [0xFF8AD0, 0x7A5CFF]),
+    ("levelup", [0xE8F53A, 0x4FC92A]),
 ];
 
 const KILL_FX: [(&str, [i32; 2]); 20] = [

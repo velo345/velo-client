@@ -501,6 +501,9 @@ fn cell_image(env: &EnvRef, cell: i32, rgb: i32) -> Rc<Picture> {
 fn pixel_cell_image(env: &EnvRef, cell: i32, rgb: i32) -> Picture {
     let atlas = crate::wings3d::atlas(env);
     let (width, src) = (atlas.0, &atlas.1);
+    if cell >= aura::MINI_CELLS {
+        return mini_cell_image(src, width, cell, rgb);
+    }
     let n = (aura::cell_size(cell) / 2) as usize;
     let (ox, oy) = (aura::cell_x(cell) as usize, aura::cell_y(cell) as usize);
     let tint = [((rgb >> 16) & 0xF0 | 8) as u32, ((rgb >> 8) & 0xF0 | 8) as u32, (rgb & 0xF0 | 8) as u32];
@@ -521,6 +524,21 @@ fn pixel_cell_image(env: &EnvRef, cell: i32, rgb: i32) -> Picture {
                 let part = |i: usize| (c[i] / a * tint[i] / 255).min(255);
                 px[y * n + x] = (a / 4) << 24 | part(0) << 16 | part(1) << 8 | part(2);
             }
+        }
+    }
+    Picture::from_argb(n, n, px)
+}
+
+/// An 8 x 8 block texture in its own colours times `rgb`, at the atlas' size: its texels are 5 px, halving would blur them.
+fn mini_cell_image(src: &[u32], width: usize, cell: i32, rgb: i32) -> Picture {
+    let n = aura::cell_size(cell) as usize;
+    let (ox, oy) = (aura::cell_x(cell) as usize, aura::cell_y(cell) as usize);
+    let mut px = vec![0u32; n * n];
+    for y in 0..n {
+        for x in 0..n {
+            let p = src.get((oy + y) * width + ox + x).copied().unwrap_or(0);
+            let part = |shift: u32| ((p >> shift) & 255) * (((rgb as u32 >> shift) & 0xF0) | 8) / 255;
+            px[y * n + x] = (p & 0xFF00_0000) | part(16) << 16 | part(8) << 8 | part(0);
         }
     }
     Picture::from_argb(n, n, px)
@@ -751,7 +769,9 @@ fn drop_of(kind: aura::Kind, height: f64) -> f64 {
 fn card_zoom(kind: aura::Kind) -> f64 {
     use aura::Kind;
     match kind {
-        Kind::PAYDAY | Kind::COSMOS | Kind::RUNES | Kind::TOXIC | Kind::STACKER | Kind::SATELLITE | Kind::DOMINOES | Kind::ISLES => 1.5,
+        // (LuckySMP's blocks and the enchanter's book need the whole figure's height)
+        Kind::LUCKY | Kind::LIBRARY => 1.2,
+        kind if aura::voxel(kind) => 1.5,
         _ => 1.0,
     }
 }
