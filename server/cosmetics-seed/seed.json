@@ -3047,19 +3047,6 @@
 			}
 		},
 		{
-			"id": "cape_thinking_monkey",
-			"type": "cape",
-			"name": "Thinking Monkey",
-			"description": "Hmm. Deep in thought, no answer yet.",
-			"price": 1700,
-			"status": "testing",
-			"collection": "memes",
-			"accent": "#b9824a",
-			"files": {
-				"gif": "capes/think.gif"
-			}
-		},
-		{
 			"id": "cape_no_u",
 			"type": "cape",
 			"name": "No U",
