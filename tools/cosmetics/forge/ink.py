@@ -61,9 +61,42 @@ def curl(cx, cy, r, start, turns, tail):
 	return np.vstack([p, q[2:]])
 
 
-def moved(a, x, y):
+def moved(a, x, y, paper=(0, 0, 0)):
 	at = (y * U - 0.5, x * U - 0.5)
-	return np.stack([ndimage.map_coordinates(a[..., c], at, order=1, mode="constant") for c in range(3)], -1)
+	return np.stack([ndimage.map_coordinates(a[..., c], at, order=1, mode="constant", cval=float(paper[c])) for c in range(3)], -1)
+
+
+PAPER = rgb("#fbfaf8")
+
+
+def sheet():
+	"""White cloth. The gap that put() leaves round a shape becomes its black outline here."""
+	return np.ones((H, W, 3), np.float32) * PAPER
+
+
+def limb(pts, w0, w1, knots=0.0):
+	"""A branch: thick at the first point, thin at the last."""
+	p, _ = spline(pts, 200)
+	k = np.linspace(0, 1, len(p))
+	d = np.gradient(p, axis=0)
+	d /= np.linalg.norm(d, axis=1, keepdims=True)
+	half = (w0 + (w1 - w0) * k ** 0.8) / 2
+	left, right = half * (1 + knots * np.sin(k * 23)), half * (1 + knots * np.sin(k * 31 + 2))
+	n = np.stack([-d[:, 1], d[:, 0]], 1)
+	line = np.vstack([p + n * left[:, None], (p - n * right[:, None])[::-1]])
+	return draw(lambda c, paint: c.drawPath(_poly(line), paint))
+
+
+def _poly(pts):
+	s = skia.Path()
+	s.addPoly([skia.Point(*map(float, q)) for q in pts], True)
+	return s
+
+
+def petal(a, c, size, turn, fold, pinks, gap=0.06):
+	f = lambda x, y: (c[0] + size * (x * np.cos(turn) - y * fold * np.sin(turn)), c[1] + size * (x * np.sin(turn) + y * fold * np.cos(turn)))
+	for s, col, g in ((1.0, pinks[2], gap), (0.72, pinks[1], 0)):
+		put(a, col, shape((f(-0.6, 0), (f(-0.3 * s, -0.7 * s), f(0.5 * s, -0.7 * s), f(0.55 * s, -0.12)), (f(0.45 * s, 0),), (f(0.55 * s, 0.12),), (f(0.5 * s, 0.7 * s), f(-0.3 * s, 0.7 * s), f(-0.6, 0)))), g)
 
 
 def seat(scale, y, turn=0.0):
@@ -268,10 +301,7 @@ class Bloom:
 		k = p * 1.12
 		if k < 1:
 			c = (7.6 + 0.55 * np.sin(TAU * 1.5 * k) + 1.6 * k, 4.6 + 13.5 * k ** 1.25)
-			t, fold = 1.2 + 2.2 * np.sin(TAU * 1.5 * k + 0.6), 0.55 + 0.35 * np.cos(TAU * 2 * k)
-			f = lambda x, y: (c[0] + 0.66 * (x * np.cos(t) - y * fold * np.sin(t)), c[1] + 0.66 * (x * np.sin(t) + y * fold * np.cos(t)))
-			for s, col, gap in ((1.0, self.PINK[2], 0.06), (0.72, self.PINK[1], 0)):
-				put(a, col, shape((f(-0.6, 0), (f(-0.3 * s, -0.7 * s), f(0.5 * s, -0.7 * s), f(0.55 * s, -0.12)), (f(0.45 * s, 0),), (f(0.55 * s, 0.12),), (f(0.5 * s, 0.7 * s), f(-0.3 * s, 0.7 * s), f(-0.6, 0)))), gap)
+			petal(a, c, 0.66, 1.2 + 2.2 * np.sin(TAU * 1.5 * k + 0.6), 0.55 + 0.35 * np.cos(TAU * 2 * k), self.PINK)
 		blossom(a, (8.05, 6.0), 0.9, 0.5 - 0.10 * sway, self.PINK)
 		blossom(a, (7.15, 4.0), 1.8, -0.25 + 0.06 * sway, self.PINK)
 		return out(moved(a, *seat(self.SCALE, self.DOWN, self.TILT)))
@@ -534,7 +564,157 @@ class Pierced:
 		return out(moved(a, *seat(0.84, 0.0, 0.16)))
 
 
-ART = {"thorn": Thorn, "bloom": Bloom, "reaper": Reaper, "koi": Koi, "torii": Torii, "pierced": Pierced}
+# ---- on white cloth: fox mask, cherry branch, ace of spades ----
+
+class Kitsune:
+	RED, DEEP, GOLD, SHADE = "#e0182d", "#9c0f1f", "#ffc02e", "#d6d3cb"
+
+	def __init__(self):
+		a = np.zeros((H, W, 3), np.float32)
+		face = both((5, 5.45), ((5.6, 5.4), (6.15, 5.3), (6.5, 5.0)), ((6.95, 4.1), (7.45, 3.2), (8.15, 2.3)), ((8.7, 3.8), (8.75, 5.2), (8.4, 6.5)), ((8.5, 7.7), (8.0, 8.7), (7.2, 9.45)), ((6.6, 10.0), (6.45, 10.6), (6.15, 11.1)), ((5.85, 11.65), (5.4, 11.8), (5, 11.8)))
+		put(a, "#ffffff", face, 0.0)
+		# one flat shadow down the right side
+		put(a, self.SHADE, face * shape(((8.3, 2.0), ((8.0, 4.6), (7.75, 5.8), (7.75, 6.7)), ((7.7, 8.3), (6.6, 9.1), (6.1, 10.1)), ((5.8, 10.8), (5.6, 11.3), (5.2, 12.2)), ((9.5, 12.2),), ((9.5, 2.0),), ((8.3, 2.0),))), 0)
+		red, black = self.RED, "#000000"
+		put(a, red, both((7.05, 5.15), ((7.3, 4.5), (7.65, 3.8), (7.98, 3.3)), ((8.22, 4.3), (8.2, 5.1), (7.98, 5.95)), ((7.75, 5.6), (7.4, 5.3), (7.05, 5.15))), 0.05)
+		put(a, red, both((5.55, 8.55), ((5.95, 7.7), (6.9, 7.3), (8.05, 6.45)), ((7.95, 7.5), (7.35, 8.4), (6.6, 8.55)), ((6.2, 8.65), (5.85, 8.6), (5.55, 8.55))), 0)
+		put(a, black, both((5.85, 8.38), ((6.2, 7.85), (6.8, 7.6), (7.55, 7.15)), ((7.3, 7.9), (6.95, 8.25), (6.5, 8.35)), ((6.25, 8.42), (6.05, 8.42), (5.85, 8.38))), 0)
+		drop = lambda y, h, w: both((5, y), ((5 + w * 0.3, y + h * 0.4), (5 + w, y + h * 0.55), (5 + w, y + h * 0.8)), ((5 + w, y + h), (5 + w * 0.4, y + h), (5, y + h)))
+		put(a, red, drop(5.75, 1.25, 0.24), 0)
+		put(a, red, both((5.28, 6.95), ((5.62, 6.7), (5.72, 6.25), (5.62, 5.8)), ((5.98, 6.25), (5.95, 6.95), (5.28, 6.95))), 0)
+		pts = [(6.15 + 0.32 * k, 6.72 - 0.17 * k, 0.085 - 0.012 * k) for k in range(4)]
+		put(a, red, dots(*pts, *[(10 - x, y, r) for x, y, r in pts]), 0)
+		put(a, red, slivers(*twin([(((6.35, 9.35), (6.95, 9.15), (7.65, 8.55)), 0.16), (((6.25, 9.75), (6.75, 9.65), (7.2, 9.3)), 0.13)])), 0)
+		put(a, black, both((5, 10.25), ((5.25, 10.25), (5.5, 10.3), (5.5, 10.45)), ((5.45, 10.68), (5.2, 10.8), (5, 10.85))), 0)
+		put(a, black, slivers(*twin([(((5.0, 10.8), (5.2, 11.15), (5.75, 11.0)), 0.08), (((5.35, 9.0), (5.42, 9.5), (5.35, 9.95)), 0.06)])), 0)
+		self.face, self.solid = a, face
+
+	def frame(self, i):
+		p = i / N
+		a = sheet()
+		put(a, self.RED, dots((5, 6.9, 3.75)), 0)
+		for side in (-1, 1):
+			sway = lambda q: 0.16 * np.sin(TAU * (p - 0.22 * q) + (0.6 if side > 0 else 0)) * q ** 1.3
+			at = lambda q, dx=0.0: (5 + side * (3.32 + 0.28 * np.sin(2.2 * q)) + sway(q) + dx, 7.0 + 3.15 * q)
+			line = [at(q) for q in np.linspace(0, 1.45, 9)]
+			put(a, self.RED, limb(line, 0.16, 0.16), 0.07)
+			x, y = at(1.45)
+			lean = 0.9 * (at(1.45)[0] - at(1.25)[0])
+			put(a, self.RED, shape(((x - 0.17, y), ((x - 0.24, y + 0.5), (x - 0.34 + lean, y + 1.0), (x - 0.40 + lean, y + 1.55)), ((x - 0.1 + lean, y + 1.66), (x + 0.1 + lean, y + 1.66), (x + 0.40 + lean, y + 1.55)), ((x + 0.34 + lean, y + 1.0), (x + 0.24, y + 0.5), (x + 0.17, y)))), 0.07)
+			put(a, "#000000", slivers(*[(((x + d * 0.4, y + 0.35), (x + d * 0.7 + lean * 0.5, y + 0.9), (x + d + lean, y + 1.5)), 0.05) for d in (-0.2, 0.0, 0.2)]), 0)
+			put(a, self.GOLD, shape(((x - 0.24, y - 0.12), ((x + 0.24, y - 0.12),), ((x + 0.26, y + 0.2),), ((x - 0.26, y + 0.2),))), 0.06)
+			bx, by = at(0.62)
+			put(a, self.GOLD, dots((bx, by, 0.30)), 0.07)
+			put(a, "#000000", np.maximum(slivers((((bx - 0.28, by - 0.02), (bx, by + 0.04), (bx + 0.28, by - 0.02)), 0.06)), dots((bx, by + 0.15, 0.065))), 0)
+		a = a * (1 - around(self.solid, 0.10))[..., None]
+		a = a * (1 - self.solid)[..., None] + self.face * self.solid[..., None]
+		# eyes: a gold slit that opens and narrows
+		lid = (0.75 + 0.25 * np.cos(TAU * p)) * (1 - 0.95 * np.exp(-((p - 0.6) / 0.03) ** 2))
+		f = lambda x, y: (x, 8.02 - (x - 6.6) * 0.42 + y * lid)
+		put(a, self.GOLD, both(f(6.25, 0.05), (f(6.4, -0.20), f(6.75, -0.22), f(7.05, 0.02)), (f(6.8, 0.17), f(6.45, 0.18), f(6.25, 0.05))), 0)
+		return out(moved(a, *seat(0.86, 0.1), PAPER))
+
+
+class Sakura:
+	PINK = Bloom.PINK
+	FLOWERS = ((3.15, 4.15, 1.25, 0.2), (5.55, 5.35, 1.45, 1.0), (7.75, 3.85, 1.0, 0.5), (2.35, 6.95, 0.95, 0.9), (6.35, 8.35, 1.15, 0.1))
+	BUDS = ((4.55, 2.35, -1.3), (8.95, 5.5, -0.5), (1.35, 5.05, -2.5), (8.15, 9.0, 0.3), (6.55, 2.7, -1.2))
+
+	def __init__(self):
+		a = sheet()
+		put(a, "#ffd0e2", dots((5, 6.4, 3.7)), 0)
+		main = ((6.9, 13.6), (6.0, 11.6), (4.6, 9.6), (4.55, 7.6), (3.6, 5.8), (2.9, 4.4))
+		wood = [limb(main, 0.95, 0.22, 0.10)]
+		for pts, w in (
+			(((4.6, 8.0), (5.4, 6.6), (6.4, 5.4), (7.8, 4.0)), 0.42), (((5.3, 10.6), (6.2, 9.6), (7.0, 9.1), (8.05, 9.0)), 0.36), (((4.4, 7.4), (3.4, 7.3), (2.4, 6.9)), 0.28),
+			(((6.6, 5.2), (7.6, 5.3), (8.85, 5.52)), 0.20), (((3.3, 5.2), (2.4, 5.3), (1.45, 5.08)), 0.20), (((3.9, 6.2), (4.4, 4.4), (4.5, 2.5)), 0.24), (((6.9, 4.9), (6.8, 3.8), (6.55, 2.85)), 0.18)):
+			wood.append(limb(pts, w, 0.09, 0.08))
+		wood = np.max(wood, 0)
+		put(a, "#000000", wood, 0)
+		put(a, INK, slivers((((6.55, 13.0), (5.8, 11.6), (4.75, 10.2)), 0.09), (((6.35, 12.2), (5.9, 11.5), (5.35, 10.9)), 0.06), (((4.45, 9.0), (4.42, 8.2), (4.25, 7.6)), 0.07), (((5.0, 7.4), (5.6, 6.5), (6.3, 5.7)), 0.05)) * wood, 0)
+		for x, y, t in self.BUDS:
+			petal(a, (x, y), 0.62, t, 0.85, self.PINK)
+			put(a, "#000000", dots((x - 0.34 * np.cos(t), y - 0.34 * np.sin(t), 0.13)), 0)
+		self.tree = a
+
+	def frame(self, i):
+		p = i / N
+		x, y = XX, YY
+		x = x - 0.10 * np.sin(TAU * p) * np.clip((13.6 - y) / 10, 0, 1) ** 1.5
+		a = self.tree.copy()
+		for k, (cx, cy, r, t) in enumerate(self.FLOWERS):
+			blossom(a, (cx, cy), r, t + 0.06 * np.sin(TAU * p + k * 1.3), self.PINK)
+		a = moved(a, x, y, PAPER)
+		# petals: each falls once per loop, small when it leaves and small when it lands
+		for k, (sx, sy, size, late) in enumerate(((3.0, 5.0, 0.50, 0.0), (7.9, 4.8, 0.46, 0.36), (6.4, 9.0, 0.42, 0.68), (2.3, 7.6, 0.40, 0.52))):
+			q = (p + late) % 1
+			grow = smoothstep(0, 0.10, q) * smoothstep(1.0, 0.88, q)
+			if grow > 0.05:
+				w = TAU * (1.5 * q + 0.2 * k)
+				petal(a, (sx + 0.55 * np.sin(w) - 0.5 * q, sy + (14.2 - sy) * q ** 1.15), size * grow, 1.0 + 1.6 * np.sin(w + 0.7), 0.6 + 0.3 * np.cos(w * 1.3), self.PINK)
+		return out(moved(a, *seat(0.86, -0.1), PAPER))
+
+
+class Ace:
+	RED = "#e0182d"
+
+	@staticmethod
+	def spade(cx, cy, k, flip=1):
+		f = lambda x, y: (cx + flip * k * x, cy + flip * k * y)
+		half = ((0, -4.6), ((0.6, -3.0), (3.45, -1.5), (3.45, 1.0)), ((3.45, 2.95), (1.45, 3.4), (0.42, 2.0)), ((0.5, 3.4), (0.95, 4.3), (1.7, 4.75)), ((0, 4.75),))
+		m = lambda q: tuple(f(*w) for w in q)
+		left = [tuple((-x, y) for x, y in seg) for seg in half[1:]]
+		return shape((f(*half[0]), *[m(q) for q in half[1:]]), (f(*half[0]), *[m(q) for q in left]))
+
+	def __init__(self):
+		a = sheet()
+		big = self.spade(5, 8.0, 0.90)
+		put(a, "#000000", big, 0)
+		deep = ndimage.distance_transform_edt(big > 0.5) / U
+		put(a, INK, np.clip((0.028 - np.abs(deep - 0.22)) * U + 0.5, 0, 1), 0)
+		put(a, INK, slivers(*twin([
+			(curl(6.15, 6.35, 0.34, 1.9, -1.3, ((5.75, 5.9), (5.3, 5.5), (5.06, 4.9))), 0.10),
+			(curl(7.15, 9.75, 0.34, -1.2, 1.3, ((6.7, 10.1), (6.0, 9.95), (5.2, 9.6))), 0.10),
+			(curl(6.0, 10.05, 0.0001, 0, 0.1, ((5.6, 10.6), (5.2, 11.0), (5.08, 11.6))), 0.08),
+			(((6.6, 6.75), (7.1, 7.0), (7.45, 7.6)), 0.09),
+			(((5.35, 12.0), (5.7, 12.05), (6.0, 12.0)), 0.06),
+		])), 0)
+		pts = [(6.75, 6.2, 0.07), (7.62, 8.95, 0.07), (5.5, 6.45, 0.06), (6.3, 9.55, 0.06)]
+		put(a, INK, dots((5, 5.75, 0.09), (5, 5.4, 0.06), *pts, *[(10 - x, y, r) for x, y, r in pts]), 0)
+		# index marks of the card
+		for cx, cy, f in ((1.35, 1.75, 1), (8.65, 14.25, -1)):
+			g = lambda x, y: (cx + f * x, cy + f * y)
+			bar = lambda *q: shape((g(*q[0]), *[(g(*w),) for w in q[1:]]))
+			letter = np.max([bar((-0.09, -0.8), (0.13, -0.8), (0.62, 0.62), (0.32, 0.62)), bar((-0.13, -0.8), (0.0, -0.8), (-0.42, 0.62), (-0.55, 0.62)), bar((-0.38, 0.05), (0.36, 0.05), (0.40, 0.2), (-0.42, 0.2)),
+			                 bar((-0.72, 0.55), (-0.25, 0.55), (-0.25, 0.68), (-0.72, 0.68)), bar((0.15, 0.55), (0.78, 0.55), (0.78, 0.68), (0.15, 0.68))], 0)
+			put(a, "#000000", letter, 0)
+			put(a, self.RED, self.spade(*g(0, 1.45), 0.13, f), 0)
+		self.card = a
+
+	def frame(self, i):
+		p = i / N
+		a = self.card.copy()
+		lid = 1 - 0.96 * (np.exp(-((p - 0.47) / 0.028) ** 2) + np.exp(-((p - 0.94) / 0.028) ** 2))
+		look = 0.42 * (smoothstep(0.08, 0.16, p) - 2 * smoothstep(0.44, 0.50, p) + smoothstep(0.90, 0.95, p))
+		f = lambda x, y: (5 + x, 8.1 + y * lid)
+		eye = both(f(0, -0.92), (f(0.8, -0.92), f(1.45, -0.5), f(1.95, 0.05)), (f(1.4, 0.55), f(0.75, 0.80), f(0, 0.80)))
+		put(a, INK, eye, 0)
+		iris = np.hypot(XX - 5 - look, YY - 8.05)
+		put(a, self.RED, eye * np.clip((0.70 - iris) * U + 0.5, 0, 1), 0)
+		put(a, "#000000", eye * np.maximum(np.clip((0.06 - np.abs(iris - 0.70)) * U + 0.5, 0, 1), np.clip((0.32 - iris) * U + 0.5, 0, 1)), 0)
+		put(a, INK, eye * dots((5 + look + 0.24, 7.8, 0.12)), 0)
+		top = lambda x: 8.1 - (1.12 - 0.30 * (abs(x) / 1.5) ** 2) * (0.35 + 0.65 * lid)
+		put(a, INK, slivers(*twin([(((5 + x, top(x)), (5 + x * 1.12, top(x) - 0.2), (5 + x * 1.26, top(x) - 0.42)), 0.09) for x in (0.45, 0.95, 1.42)]), (((5, top(0)), (5, top(0) - 0.24), (5, top(0) - 0.5)), 0.09)), 0)
+		# one red tear per loop, down to the foot of the spade
+		q = np.clip((p - 0.5) / 0.38, 0, 1)
+		size = 0.20 * smoothstep(0, 0.25, q) * smoothstep(1, 0.86, q)
+		if size > 0.02:
+			y = 9.15 + 2.2 * np.clip((q - 0.25) / 0.75, 0, 1) ** 1.8
+			put(a, self.RED, shape(((5, y - size * 1.9), ((5 + size * 0.5, y - size * 0.8), (5 + size, y - size * 0.3), (5 + size, y + size * 0.2)), ((5 + size, y + size * 1.3), (5 - size, y + size * 1.3), (5 - size, y + size * 0.2)), ((5 - size, y - size * 0.3), (5 - size * 0.5, y - size * 0.8), (5, y - size * 1.9)))), 0.04)
+		return out(moved(a, *seat(0.88, 0.0), PAPER))
+
+
+ART = {"kitsune": Kitsune, "sakura": Sakura, "ace": Ace, "thorn": Thorn, "bloom": Bloom, "reaper": Reaper, "koi": Koi, "torii": Torii, "pierced": Pierced}
 _made = {}
 
 

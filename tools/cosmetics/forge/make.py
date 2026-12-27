@@ -38,6 +38,9 @@ CLOAKS = {
 	"koi": (None, 0.0, "#060606", "#1a1a1a"),
 	"torii": (None, 0.0, "#060606", "#1a1a1a"),
 	"pierced": (None, 0.0, "#060606", "#1a1a1a"),
+	"kitsune": (None, 0.0, "#fbfaf8", "#e4e2dc"),
+	"sakura": (None, 0.0, "#fbfaf8", "#e4e2dc"),
+	"ace": (None, 0.0, "#fbfaf8", "#e4e2dc"),
 	"totality": (None, 0.15, "#080706", "#1c1813"),
 	"mercury": ("liquid", 0.0, "#070708", "#17181b"),
 	"razorwire": (None, 0.0, "#0a0304", "#2a0a0f"),
@@ -75,8 +78,8 @@ def finish(path, bloom):
 
 
 def to_texture(face, inside, plain=False):
-	"""Outside + inside art -> the 64 x 32 cape layout; every edge continues the art next to it, or stays black if plain."""
-	tex = Image.new("RGB", (64 * PX, 32 * PX))
+	"""Outside + inside art -> the 64 x 32 cape layout; every edge continues the art next to it, or keeps the colour of the cloth if plain."""
+	tex = Image.new("RGB", (64 * PX, 32 * PX), face.getpixel((0, 0)) if plain else 0)
 	w, h = face.size
 	tex.paste(face, (PX, PX))
 	tex.paste(inside, (12 * PX, PX))

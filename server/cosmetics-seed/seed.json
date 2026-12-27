@@ -2405,6 +2405,45 @@
 			}
 		},
 		{
+			"id": "cape_kitsune",
+			"type": "cape",
+			"name": "Kitsune",
+			"description": "A fox mask before a red sun on white cloth, its tassels swaying.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#e0182d",
+			"files": {
+				"gif": "capes/kitsune.gif"
+			}
+		},
+		{
+			"id": "cape_sakura",
+			"type": "cape",
+			"name": "Sakura",
+			"description": "A black cherry branch in pink bloom on white cloth, petals drifting down.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff70b0",
+			"files": {
+				"gif": "capes/sakura.gif"
+			}
+		},
+		{
+			"id": "cape_ace",
+			"type": "cape",
+			"name": "Ace",
+			"description": "The ace of spades on white cloth. It watches, blinks and sheds a red tear.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#e0182d",
+			"files": {
+				"gif": "capes/ace.gif"
+			}
+		},
+		{
 			"id": "wear_sneakers",
 			"rev": 4,
 			"hash": "5327e411075efae8",
