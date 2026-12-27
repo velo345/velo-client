@@ -1113,6 +1113,116 @@
 			"files": {}
 		},
 		{
+			"id": "aura_blackhole",
+			"type": "aura",
+			"name": "Black Hole",
+			"description": "Black holes drift round you with turning disks, swallowing loose pixels.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#8a22c8",
+			"files": {}
+		},
+		{
+			"id": "aura_planets",
+			"type": "aura",
+			"name": "Planets",
+			"description": "Five little planets turn on their orbits round you, ringed Saturn among them.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#e8703a",
+			"files": {}
+		},
+		{
+			"id": "aura_nebula",
+			"type": "aura",
+			"name": "Spiral Galaxy",
+			"description": "Tiny spiral galaxies turn round you while comets shoot past.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#ff6ad0",
+			"files": {}
+		},
+		{
+			"id": "aura_nightwing",
+			"type": "aura",
+			"name": "Bat Swarm",
+			"description": "A swarm of bats flutters round you in both directions.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#7440c4",
+			"files": {}
+		},
+		{
+			"id": "aura_jellyfish",
+			"type": "aura",
+			"name": "Jellyfish",
+			"description": "Glossy jellyfish pulse their way up round you between bubbles.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#49c8f0",
+			"files": {}
+		},
+		{
+			"id": "aura_phoenix",
+			"type": "aura",
+			"name": "Phoenix",
+			"description": "Two firebirds chase each other round you and lose embers on the way.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#c81e14",
+			"files": {}
+		},
+		{
+			"id": "aura_glitch",
+			"type": "aura",
+			"name": "Glitch",
+			"description": "Skulls from a broken screen tear, flicker and jump around you.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#ff2070",
+			"files": {}
+		},
+		{
+			"id": "aura_sharks",
+			"type": "aura",
+			"name": "Sharks",
+			"description": "Sharks circle you in both directions, trailing bubbles.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#3e5c7e",
+			"files": {}
+		},
+		{
+			"id": "aura_arcade",
+			"type": "aura",
+			"name": "Arcade",
+			"description": "Rows of pixel critters march round you and get shot out of line.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#ff4fd0",
+			"files": {}
+		},
+		{
+			"id": "aura_tempest",
+			"type": "aura",
+			"name": "Thunderstorm",
+			"description": "Thunderclouds gather round your head, pouring rain and flashing.",
+			"price": 2250,
+			"status": "testing",
+			"collection": "auras",
+			"accent": "#4f9cf0",
+			"files": {}
+		},
+		{
 			"id": "aura_toxic",
 			"type": "aura",
 			"name": "Toxic Slime",

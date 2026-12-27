@@ -14,11 +14,12 @@ import numpy as np
 from PIL import Image
 
 import aura_anim_art
+import aura_anim_more
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 JAVA = ROOT / "src/client/java/net/veloclient/velo/client/cosmetics/aura/AuraEffects.java"
 JAR = pathlib.Path.home() / ".gradle/caches/fabric-loom/1.21.11/minecraft-client.jar"
-SIZE, STEP, COLUMNS, TOP, HEIGHT = 48, 50, 40, 2048, 768
+SIZE, STEP, COLUMNS, TOP, HEIGHT = 48, 50, 40, 2048, 1280
 SHAPES, MOST = 100, 156
 
 
@@ -219,7 +220,7 @@ def build():
     # the drawn animations: numbered on their own, behind these, each picture again in grey for a chosen colour
     first, pictures, dyed = len(s.cells), [], []
     s.java.append(f"private static final int ANIM_CELLS = {first};")
-    for name, run in aura_anim_art.frames() + [("A_HEART", hearts)]:
+    for name, run in aura_anim_art.frames() + aura_anim_more.frames() + [("A_HEART", hearts)]:
         s.java.append(f"private static final int {name} = {len(pictures)};")
         pictures += run
         dyed += twins(run) if name != "A_HEART" else [grey(px) for px in run]

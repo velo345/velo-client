@@ -27,7 +27,8 @@ public final class AuraManager {
 			"payday", "cosmos", "runes", "toxic", "stacker", "satellite", "dominoes", "isles",
 			"bees", "coaster", "library", "hearts", "bubbles", "reef", "blaze", "snowflakes",
 			"gems", "wyrm", "armory", "monarchs", "imperial", "jukebox", "levelup",
-			"wildfire", "riptide", "overgrowth", "voltage", "spiritfire", "crescent", "cyclone", "shade", "frostbite", "starburst");
+			"wildfire", "riptide", "overgrowth", "voltage", "spiritfire", "crescent", "cyclone", "shade", "frostbite", "starburst",
+			"blackhole", "planets", "nebula", "nightwing", "jellyfish", "phoenix", "glitch", "sharks", "arcade", "tempest");
 
 	public record AuraType(String id, String name, String description, int price, boolean inStore, int accent) {
 		public String itemId() {
@@ -107,7 +108,17 @@ public final class AuraManager {
 			Map.entry("cyclone", new String[] {"Cyclone", "Pixel gusts of wind whip round you, curl up and blow out."}),
 			Map.entry("shade", new String[] {"Shade", "Shadow tendrils sway up round your legs while eyes open and blink in the dark."}),
 			Map.entry("frostbite", new String[] {"Frostbite", "Ice crystals grow in the air round you, glint and shatter."}),
-			Map.entry("starburst", new String[] {"Starburst", "Little pixel fireworks go off all round you in every colour."}));
+			Map.entry("starburst", new String[] {"Starburst", "Little pixel fireworks go off all round you in every colour."}),
+			Map.entry("blackhole", new String[] {"Black Hole", "Black holes drift round you with turning disks, swallowing loose pixels."}),
+			Map.entry("planets", new String[] {"Planets", "Five little planets turn on their orbits round you, ringed Saturn among them."}),
+			Map.entry("nebula", new String[] {"Spiral Galaxy", "Tiny spiral galaxies turn round you while comets shoot past."}),
+			Map.entry("nightwing", new String[] {"Bat Swarm", "A swarm of bats flutters round you in both directions."}),
+			Map.entry("jellyfish", new String[] {"Jellyfish", "Glossy jellyfish pulse their way up round you between bubbles."}),
+			Map.entry("phoenix", new String[] {"Phoenix", "Two firebirds chase each other round you and lose embers on the way."}),
+			Map.entry("glitch", new String[] {"Glitch", "Skulls from a broken screen tear, flicker and jump around you."}),
+			Map.entry("sharks", new String[] {"Sharks", "Sharks circle you in both directions, trailing bubbles."}),
+			Map.entry("arcade", new String[] {"Arcade", "Rows of pixel critters march round you and get shot out of line."}),
+			Map.entry("tempest", new String[] {"Thunderstorm", "Thunderclouds gather round your head, pouring rain and flashing."}));
 
 	private static boolean loaded;
 	private static String equippedId;

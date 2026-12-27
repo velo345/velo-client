@@ -69,6 +69,16 @@ pub mod aura {
             "shade" => Kind::SHADE,
             "frostbite" => Kind::FROSTBITE,
             "starburst" => Kind::STARBURST,
+            "blackhole" => Kind::BLACKHOLE,
+            "planets" => Kind::PLANETS,
+            "nebula" => Kind::NEBULA,
+            "nightwing" => Kind::NIGHTWING,
+            "jellyfish" => Kind::JELLYFISH,
+            "phoenix" => Kind::PHOENIX,
+            "glitch" => Kind::GLITCH,
+            "sharks" => Kind::SHARKS,
+            "arcade" => Kind::ARCADE,
+            "tempest" => Kind::TEMPEST,
             _ => return None,
         })
     }

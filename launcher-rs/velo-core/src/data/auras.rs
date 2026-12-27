@@ -76,6 +76,16 @@ const FALLBACK: &[(&str, &str, &str)] = &[
     ("shade", "Shade", "Shadow tendrils sway up round your legs while eyes open and blink in the dark."),
     ("frostbite", "Frostbite", "Ice crystals grow in the air round you, glint and shatter."),
     ("starburst", "Starburst", "Little pixel fireworks go off all round you in every colour."),
+    ("blackhole", "Black Hole", "Black holes drift round you with turning disks, swallowing loose pixels."),
+    ("planets", "Planets", "Five little planets turn on their orbits round you, ringed Saturn among them."),
+    ("nebula", "Spiral Galaxy", "Tiny spiral galaxies turn round you while comets shoot past."),
+    ("nightwing", "Bat Swarm", "A swarm of bats flutters round you in both directions."),
+    ("jellyfish", "Jellyfish", "Glossy jellyfish pulse their way up round you between bubbles."),
+    ("phoenix", "Phoenix", "Two firebirds chase each other round you and lose embers on the way."),
+    ("glitch", "Glitch", "Skulls from a broken screen tear, flicker and jump around you."),
+    ("sharks", "Sharks", "Sharks circle you in both directions, trailing bubbles."),
+    ("arcade", "Arcade", "Rows of pixel critters march round you and get shot out of line."),
+    ("tempest", "Thunderstorm", "Thunderclouds gather round your head, pouring rain and flashing."),
 ];
 
 pub fn ids() -> impl Iterator<Item = &'static str> {

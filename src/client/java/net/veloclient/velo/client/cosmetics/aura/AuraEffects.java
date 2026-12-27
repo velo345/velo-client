@@ -140,7 +140,27 @@ public final class AuraEffects {
 		/** Ice crystals growing and bursting. */
 		FROSTBITE,
 		/** Bursts of sparks popping all round. */
-		STARBURST
+		STARBURST,
+		/** Black holes with turning disks, pulling in loose pixels. */
+		BLACKHOLE,
+		/** Five little planets turning on their orbits, stars between them. */
+		PLANETS,
+		/** Spiral galaxies turning slowly, comets passing. */
+		NEBULA,
+		/** A flock of bats. */
+		NIGHTWING,
+		/** Jellyfish pulsing their way up, bubbles between them. */
+		JELLYFISH,
+		/** Two firebirds chasing each other, losing embers. */
+		PHOENIX,
+		/** Skulls on a broken screen, popping in and out. */
+		GLITCH,
+		/** Sharks circling both ways. */
+		SHARKS,
+		/** Critters marching round in steps, shot at from below. */
+		ARCADE,
+		/** Thunderclouds raining round you, flashing now and then. */
+		TEMPEST
 	}
 
 	/** Sprite shapes: a soft glowing ball, a four-pointed star, a flat glow on the ground plane, a heart, a leaf. */
@@ -276,8 +296,19 @@ public final class AuraEffects {
 	private static final int A_CRYSTAL = 177;
 	private static final int A_BURST = 185;
 	private static final int A_PETAL = 206;
-	private static final int A_HEART = 207;
-	private static final int A_TWIN = 216;
+	private static final int A_HOLE = 207;
+	private static final int A_GLOBE = 215;
+	private static final int A_SPIRAL = 255;
+	private static final int A_COMET = 263;
+	private static final int A_BAT = 267;
+	private static final int A_JELLY = 273;
+	private static final int A_PHOENIX = 281;
+	private static final int A_GLITCH = 289;
+	private static final int A_SHARK = 297;
+	private static final int A_CRITTER = 305;
+	private static final int A_CLOUD = 313;
+	private static final int A_HEART = 318;
+	private static final int A_TWIN = 327;
 	// mini textures end
 
 	/** Added to a shape: only its ground-plane quad (a ring lying flat) / only its two upright quads (a flame standing up). */
@@ -295,7 +326,7 @@ public final class AuraEffects {
 	/** Atlas layout: {@link #ATLAS_COLUMNS} x {@link #ATLAS_ROWS} cells of {@link #ATLAS_CELL} pixels. */
 	public static final int ATLAS_CELL = 256;
 	public static final int ATLAS_COLUMNS = 8;
-	public static final int ATLAS_ROWS = 11;
+	public static final int ATLAS_ROWS = 13;
 
 	/**
 	 * Cells from here on are pixel-art sub-cells: the atlas as a 16 x 16 grid of {@link #PIXEL_CELL_SIZE} px squares,
@@ -344,7 +375,8 @@ public final class AuraEffects {
 		return switch (kind) {
 			case LUCKY, PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> true;
 			case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP, SAKURA,
-						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST -> true;
+						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST,
+						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, PHOENIX, GLITCH, SHARKS, ARCADE, TEMPEST -> true;
 			default -> false;
 		};
 	}
@@ -617,6 +649,16 @@ public final class AuraEffects {
 			case "shade" -> Kind.SHADE;
 			case "frostbite" -> Kind.FROSTBITE;
 			case "starburst" -> Kind.STARBURST;
+			case "blackhole" -> Kind.BLACKHOLE;
+			case "planets" -> Kind.PLANETS;
+			case "nebula" -> Kind.NEBULA;
+			case "nightwing" -> Kind.NIGHTWING;
+			case "jellyfish" -> Kind.JELLYFISH;
+			case "phoenix" -> Kind.PHOENIX;
+			case "glitch" -> Kind.GLITCH;
+			case "sharks" -> Kind.SHARKS;
+			case "arcade" -> Kind.ARCADE;
+			case "tempest" -> Kind.TEMPEST;
 			default -> null;
 		};
 	}
@@ -688,6 +730,16 @@ public final class AuraEffects {
 			case SHADE -> new int[] {0xC08BFF, 0x7A3FE0};
 			case FROSTBITE -> new int[] {0xC9F1FF, 0x2E7FC4};
 			case STARBURST -> new int[] {0xFFD21F, 0xFF5CB0};
+			case BLACKHOLE -> new int[] {0xFF9AE8, 0x8A22C8};
+			case PLANETS -> new int[] {0x3F96F4, 0xE8703A};
+			case NEBULA -> new int[] {0x6FB0FF, 0xFF6AD0};
+			case NIGHTWING -> new int[] {0xC49CFF, 0x7440C4};
+			case JELLYFISH -> new int[] {0xFF8CE0, 0x49C8F0};
+			case PHOENIX -> new int[] {0xFFB52A, 0xC81E14};
+			case GLITCH -> new int[] {0x18E8F0, 0xFF2070};
+			case SHARKS -> new int[] {0x5F86AC, 0x3E5C7E};
+			case ARCADE -> new int[] {0x5CFF6A, 0xFF4FD0};
+			case TEMPEST -> new int[] {0x98A4C4, 0x4F9CF0};
 		};
 	}
 
@@ -927,7 +979,8 @@ public final class AuraEffects {
 				case LUCKY -> emitLucky(t, s, px, py, pz);
 				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> emitVoxel(t, s, px, py, pz);
 				case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP, SAKURA,
-						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST -> {
+						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST,
+						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, PHOENIX, GLITCH, SHARKS, ARCADE, TEMPEST -> {
 					float before = voxelLast;
 					voxelLast = time;
 					emitModels(t, s, before, px, py, pz);
@@ -1388,7 +1441,8 @@ public final class AuraEffects {
 				case LUCKY -> drawLucky(s, out);
 				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> drawVoxel(s, out);
 				case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP, SAKURA,
-						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST -> drawModels(s, out);
+						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST,
+						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, PHOENIX, GLITCH, SHARKS, ARCADE, TEMPEST -> drawModels(s, out);
 			}
 			for (P p : particles) {
 				float f = p.age / p.life;
@@ -2214,7 +2268,8 @@ public final class AuraEffects {
 				}
 				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> moveVoxel(p, t, px, pz);
 				case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP, SAKURA,
-						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST -> {
+						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST,
+						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, PHOENIX, GLITCH, SHARKS, ARCADE, TEMPEST -> {
 					if (p.shape == ROLE_VBIT) {
 						p.vy -= 5.5f * t;
 					} else {
@@ -2327,7 +2382,8 @@ public final class AuraEffects {
 				}
 				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> drawVoxelParticle(p, s, x, y, z, f, out);
 				case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP, SAKURA,
-						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST -> drawModelParticle(p, s, x, y, z, f, out);
+						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST,
+						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, PHOENIX, GLITCH, SHARKS, ARCADE, TEMPEST -> drawModelParticle(p, s, x, y, z, f, out);
 				default -> {
 				}
 			}
@@ -4002,6 +4058,16 @@ public final class AuraEffects {
 				case SHADE -> drawShade(s, out);
 				case FROSTBITE -> drawFrostbite(s, out);
 				case STARBURST -> drawStarburst(s, out);
+				case BLACKHOLE -> drawBlackhole(s, out);
+				case PLANETS -> drawPlanets(s, out);
+				case NEBULA -> drawNebula(s, out);
+				case NIGHTWING -> drawNightwing(s, out);
+				case JELLYFISH -> drawJellyfish(s, out);
+				case PHOENIX -> drawPhoenix(s, out);
+				case GLITCH -> drawGlitch(s, out);
+				case SHARKS -> drawSharks(s, out);
+				case ARCADE -> drawArcade(s, out);
+				case TEMPEST -> drawTempest(s, out);
 				default -> {
 				}
 			}
@@ -4225,6 +4291,270 @@ public final class AuraEffects {
 					float a = i * TAU / 12 + 0.9f * hash(id, 113);
 					float r = (0.58f + 0.24f * hash(id, 114)) * sz;
 					show(s, out, r * cos(a), 0.15f + 1.75f * hash(id, 115), r * sin(a), (0.17f + 0.14f * hash(id, 116)) * sz, A_BURST + id % 3 * 7 + f, id % 3 / 2f, 0);
+				}
+			}
+		}
+
+		/** A drawn creature on its way round, {@code wide} half its length; it looks to the right in its picture and flies with {@code way}. */
+		private void swim(Settings s, Out out, float a, float way, float r, float y, float wide, float high, float rise, int n, float f) {
+			float half = (float) Math.atan2(wide, r) * -way;
+			// the head's edge is the picture's right one; seen from outside, right is the smaller angle
+			float ax = r * cos(a + half);
+			float az = r * sin(a + half);
+			float bx = r * cos(a - half);
+			float bz = r * sin(a - half);
+			out.quad(new float[] {ax, y + high - rise, az, ax, y - high - rise, az, bx, y - high + rise, bz, bx, y + high + rise, bz}, cell(shot(s, n)),
+					paint(s, 0xFFFFFF, f, f), 1f);
+		}
+
+		private void drawBlackhole(Settings s, Out out) {
+			float sz = s.size();
+			for (int i = 0; i < 3; i++) {
+				float a = time * 0.35f + i * TAU / 3;
+				float r = 0.82f * sz;
+				float y = 0.45f + 0.62f * i + 0.05f * sin(time * 1.2f + i * 2);
+				float x = r * cos(a);
+				float z = r * sin(a);
+				show(s, out, x, y, z, (0.42f - 0.03f * i) * sz, A_HOLE + (int) (time * 12 + i * 3) % 8, i / 3f, 0);
+				// loose pixels winding in along the disk
+				for (int k = 0; k < 10; k++) {
+					float w = time * 0.55f + hash(i * 10 + k, 126);
+					int id = i * 10 + k + ((int) w) % 512 * 31;
+					w = frac(w);
+					float b = TAU * hash(id, 127) + 5 * w * w;
+					float d = (0.62f - 0.3f * w) * sz;
+					float across = d * cos(b);
+					cube(out, x - sin(a) * across, y + d * sin(b) * 0.42f, z + cos(a) * across, 0.016f * sz * Math.min(1f, w * 6), a, 0, BLOCK,
+							paint(s, k % 3 == 0 ? 0xFFFFFF : k % 3 == 1 ? 0xE040D8 : 0x8A22C8, i / 3f, hash(id, 128)), 1f);
+				}
+			}
+		}
+
+		private void drawPlanets(Settings s, Out out) {
+			float sz = s.size();
+			for (int i = 0; i < 5; i++) {
+				float a = time * (0.62f - 0.05f * i) + i * TAU * 0.382f;
+				float r = (0.68f + 0.05f * i) * sz;
+				float half = (i == 3 ? 0.21f : i == 1 ? 0.25f : 0.15f + 0.008f * i) * sz;
+				float y = 0.35f + 0.34f * i + 0.13f * sin(a + i * 1.9f);
+				show(s, out, r * cos(a), y, r * sin(a), half, A_GLOBE + i * 8 + (int) (time * 7 + i * 3) % 8, i / 5f, 0);
+			}
+			stars(s, out, 14, 0x9FC8FF);
+		}
+
+		/** Little stars blinking on and off all round. */
+		private void stars(Settings s, Out out, int n, int own) {
+			float sz = s.size();
+			for (int i = 0; i < n; i++) {
+				float w = time * 0.5f + i * 0.382f;
+				int id = i + ((int) w) % 512 * 17;
+				w = frac(w);
+				float a = i * TAU / n + 0.4f * hash(id, 129);
+				float r = (0.62f + 0.36f * hash(id, 131)) * sz;
+				float half = 0.0145f * sz;
+				float x = r * cos(a);
+				float y = 0.12f + 1.85f * hash(id, 132);
+				float z = r * sin(a);
+				int c = paint(s, i % 3 == 0 ? 0xFFFFFF : own, hash(id, 133), hash(id, 134));
+				if (w > 0.12f && w < 0.88f) {
+					cube(out, x, y, z, half, a, 0, BLOCK, c, 1f);
+				}
+				if (w > 0.4f && w < 0.6f) {
+					// at its brightest a plus of pixels
+					cube(out, x, y, z, half, half * 3, half, -a, 0, BLOCK, c, 1f);
+					cube(out, x, y, z, half, half, half * 3, -a, 0, BLOCK, c, 1f);
+				}
+			}
+		}
+
+		private void drawNebula(Settings s, Out out) {
+			float sz = s.size();
+			for (int i = 0; i < 4; i++) {
+				float a = time * 0.22f + i * TAU / 4;
+				float r = 0.8f * sz;
+				float y = 0.55f + 0.42f * (i * 2 % 5) * 0.8f + 0.04f * sin(time + i * 2);
+				show(s, out, r * cos(a), y, r * sin(a), (0.36f - 0.035f * i) * sz, A_SPIRAL + (int) (time * 7 + i * 3) % 8, i / 4f, 0);
+			}
+			for (int i = 0; i < 3; i++) {
+				float w = time * 0.5f + i / 3f;
+				int id = i + ((int) w) % 512 * 5;
+				w = frac(w) * 1.6f;
+				if (w < 1) {
+					float way = id % 2 == 0 ? 1 : -1;
+					float a = TAU * hash(id, 135) + way * w * 2.6f;
+					float grow = Math.min(1f, Math.min(w, 1 - w) * 7);
+					swim(s, out, a, way, 0.95f * sz, 0.7f + 1.2f * hash(id, 136) - 0.45f * w, 0.15f * sz * grow, 0.05f * sz * grow, -0.04f * sz * grow,
+							A_COMET + (int) (time * 14) % 4, 0.2f);
+				}
+			}
+			stars(s, out, 16, 0xFF9AE0);
+		}
+
+		private void drawNightwing(Settings s, Out out) {
+			float sz = s.size();
+			for (int i = 0; i < 10; i++) {
+				float way = i % 3 == 0 ? -1 : 1;
+				float a = i * TAU / 10 + way * time * (0.75f + 0.35f * hash(i, 137)) + 0.25f * sin(time * 1.7f + i * 2);
+				float r = (0.66f + 0.2f * hash(i, 138) + 0.06f * sin(time * 2.3f + i)) * sz;
+				float y = 0.35f + 1.5f * frac(i * 0.382f) + 0.13f * sin(time * 2.1f + i * 1.7f);
+				show(s, out, r * cos(a), y, r * sin(a), (0.13f + 0.06f * hash(i, 139)) * sz, A_BAT + (int) (time * 13 + i * 5) % 6, i / 10f, 0);
+			}
+		}
+
+		private void drawJellyfish(Settings s, Out out) {
+			float sz = s.size();
+			for (int i = 0; i < 7; i++) {
+				float w = time * 0.13f + i / 7f;
+				int id = i + ((int) w) % 512 * 9;
+				w = frac(w);
+				// a push with every beat, drifting on between them
+				float beat = time * 0.95f + i * 0.31f;
+				float a = i * TAU * 0.382f + 0.7f * hash(id, 141) + time * 0.18f;
+				float r = (0.66f + 0.17f * hash(id, 142)) * sz;
+				float y = 0.1f + 1.75f * w + 0.035f * sin(TAU * beat + 2.4f);
+				float half = (0.17f + 0.06f * hash(id, 143)) * sz * Math.min(1f, Math.min(w, 1 - w) * 9);
+				show(s, out, r * cos(a), y, r * sin(a), half, A_JELLY + (int) (frac(beat) * 8) % 8, hash(id, 144), 0);
+			}
+			for (int i = 0; i < 9; i++) {
+				float w = time * 0.35f + hash(i, 145);
+				int id = i + ((int) w) % 512 * 11;
+				w = frac(w);
+				float a = TAU * hash(id, 146) + 0.2f * sin(time * 3 + i);
+				float r = (0.6f + 0.3f * hash(id, 147)) * sz;
+				int look = (s.color() == 0 ? M_AIR : M_AIR + 2) + (w > 0.93f ? 1 : 0);
+				out.sprite(r * cos(a), 0.15f + 1.8f * w, r * sin(a), (0.025f + 0.02f * hash(id, 148)) * sz, paint(s, 0xFFFFFF, hash(id, 149), 0.3f), 1f, look | FACING);
+			}
+		}
+
+		private void drawPhoenix(Settings s, Out out) {
+			float sz = s.size();
+			for (int i = 0; i < 2; i++) {
+				float a = time * 1.15f + i * TAU / 2;
+				float r = 0.84f * sz;
+				float y = 1.12f + 0.34f * sin(a * 0.5f + i * 2.2f + time * 0.4f);
+				float beat = frac(time * 1.5f + i * 0.4f);
+				swim(s, out, a, 1, r, y - 0.03f * sin(TAU * beat), 0.5f * sz, 0.5f * sz, 0, A_PHOENIX + (int) (beat * 8) % 8, i * 0.5f);
+				for (int k = 0; k < 9; k++) {
+					// embers let go of the tail where it was, sinking
+					float w = frac(time * 0.9f + k / 9f);
+					float b = a - 0.5f - w * 1.25f;
+					float d = r + (hash(k + i * 9, 151) - 0.5f) * 0.14f * sz;
+					show(s, out, d * cos(b), y - 0.08f - 0.22f * w + 0.14f * (hash(k + i * 9, 152) - 0.5f), d * sin(b), 0.075f * sz * (1 - w),
+							A_FLAME + k % 2 * 8 + (int) (time * 14 + k * 3) % 8, w, 0);
+				}
+			}
+		}
+
+		private void drawGlitch(Settings s, Out out) {
+			float sz = s.size();
+			for (int i = 0; i < 7; i++) {
+				float w = time * 0.55f + i * 0.382f;
+				int id = i + ((int) w) % 512 * 9;
+				w = frac(w);
+				if (w > 0.86f) {
+					continue;
+				}
+				// torn while it comes and goes, a twitch in between
+				int f = w < 0.05f || w > 0.81f ? 7 : w < 0.1f || w > 0.76f ? 4 : (int) (hash((int) (time * 11) % 4096 + i * 31, 153) * 14);
+				f = f == 7 || f == 4 ? f : f > 7 ? f % 2 * 5 : f;
+				float a = i * TAU / 7 + 0.7f * hash(id, 154);
+				float r = (0.66f + 0.16f * hash(id, 155)) * sz;
+				show(s, out, r * cos(a), 0.35f + 1.45f * frac(i * 0.382f + 0.25f * hash(id, 156)), r * sin(a), (0.17f + 0.07f * hash(id, 157)) * sz, A_GLITCH + f, i / 7f, 0);
+			}
+			// dead pixels
+			for (int i = 0; i < 16; i++) {
+				int id = i + (int) (time * 5 + i * 0.37f) % 4096 * 19;
+				if (hash(id, 158) < 0.6f) {
+					float a = TAU * hash(id, 159);
+					float r = (0.55f + 0.35f * hash(id, 161)) * sz;
+					float half = 0.013f * sz;
+					cube(out, r * cos(a), 0.1f + 1.85f * hash(id, 162), r * sin(a), half * (1 + 3 * hash(id, 163)), half, half, -a - TAU / 4, 0, BLOCK,
+							paint(s, i % 3 == 0 ? 0x18E8F0 : i % 3 == 1 ? 0xFF2070 : 0xF4F6FF, i / 16f, i / 16f), 1f);
+				}
+			}
+		}
+
+		private void drawSharks(Settings s, Out out) {
+			float sz = s.size();
+			for (int i = 0; i < 4; i++) {
+				float way = i % 2 == 0 ? 1 : -1;
+				float a = way * time * (0.95f - 0.12f * i) + i * TAU / 4;
+				float r = (0.78f + 0.05f * i) * sz;
+				float y = 0.42f + 0.42f * i + 0.07f * sin(time * 1.3f + i * 2);
+				float rise = 0.03f * cos(time * 1.3f + i * 2) * sz;
+				float wide = (0.4f - 0.045f * i) * sz;
+				swim(s, out, a, way, r, y, wide, wide / 2, rise, A_SHARK + (int) (time * 10 + i * 3) % 8, i / 4f);
+				for (int k = 0; k < 4; k++) {
+					// bubbles off the fins
+					float w = frac(time * 0.7f + k / 4f + i * 0.13f);
+					float b = a - way * (0.3f + w * 0.6f);
+					out.sprite(r * cos(b), y + 0.05f + 0.3f * w, r * sin(b), (0.018f + 0.012f * hash(i * 4 + k, 164)) * sz, paint(s, 0xFFFFFF, w, i / 4f), 1f,
+							((s.color() == 0 ? M_AIR : M_AIR + 2) + (w > 0.9f ? 1 : 0)) | FACING);
+				}
+			}
+		}
+
+		private void drawArcade(Settings s, Out out) {
+			float sz = s.size();
+			int step = (int) (time * 2.5f);
+			float r = 0.74f * sz;
+			float half = 0.1f * sz;
+			for (int j = 0; j < 3; j++) {
+				// each row marches in jumps, every other one the other way round
+				float way = j % 2 == 0 ? 1 : -1;
+				for (int i = 0; i < 9; i++) {
+					// one of the row at a time gets hit and comes back later
+					int round = (int) (time / 1.6f + j / 3f);
+					float w = frac(time / 1.6f + j / 3f);
+					int last = (int) (hash(round % 4096 + j * 57, 165) * 9);
+					int gone = (int) (hash((round + 4095) % 4096 + j * 57, 165) * 9);
+					float a = i * TAU / 9 + way * (step % 5040) * 0.1f;
+					float y = 0.62f + 0.44f * j;
+					int look = j * 2 + step % 2;
+					if (i == last && w > 0.5f) {
+						look = w < 0.66f ? 6 : -1;
+					} else if (i == gone && w < 0.5f && (int) (time * 10) % 2 == 0) {
+						look = -1;
+					}
+					if (look >= 0) {
+						show(s, out, r * cos(a), y, r * sin(a), half, A_CRITTER + look, j / 3f, 0);
+					}
+					if (i == last && w > 0.2f && w < 0.5f) {
+						float up = (w - 0.2f) / 0.3f;
+						show(s, out, r * cos(a), y - half - 0.3f * (1 - up), r * sin(a), half * 0.6f, A_CRITTER + 7, 0.5f, 0);
+					}
+				}
+			}
+		}
+
+		private void drawTempest(Settings s, Out out) {
+			float sz = s.size();
+			for (int i = 0; i < 5; i++) {
+				float a = i * TAU / 5 + time * 0.2f;
+				float r = 0.74f * sz;
+				float y = 1.72f + 0.1f * (i * 2 % 5 - 2) * 0.6f + 0.02f * sin(time * 1.1f + i * 2);
+				float w = time * 0.45f + i * 0.382f;
+				int id = i + ((int) w) % 512 * 7;
+				w = frac(w) * 2.2f;
+				boolean strikes = hash(id, 166) < 0.6f && w < 0.4f;
+				boolean lit = strikes && (w < 0.08f || w > 0.14f && w < 0.24f);
+				float wide = (0.34f - 0.03f * (i % 3)) * sz;
+				float x = r * cos(a);
+				float z = r * sin(a);
+				show(s, out, x, y, z, wide, lit ? A_CLOUD + 4 : A_CLOUD + (int) (time * 4 + i) % 4, i / 5f, 0);
+				if (strikes) {
+					show(s, out, x, y - 0.36f * sz, z, 0.27f * sz, A_BOLT + id % 3 * 6 + Math.min(5, (int) (w * 15)), 0f, 0);
+				}
+				for (int k = 0; k < 9; k++) {
+					// rain: a streak of pixels, gone before the ground
+					float d = time * 1.5f + hash(i * 9 + k, 167);
+					int drop = i * 9 + k + ((int) d) % 512 * 47;
+					d = frac(d);
+					float b = a + (hash(drop, 168) - 0.5f) * 0.72f;
+					float q = r + (hash(drop, 169) - 0.5f) * 0.16f * sz;
+					float half = 0.045f * sz * Math.min(1f, Math.min(d, 1 - d) * 7);
+					cube(out, q * cos(b), y - 0.14f * sz - half - 1.25f * d, q * sin(b), 0.0105f * sz, half, 0.0105f * sz, -b, 0, BLOCK,
+							paint(s, k % 3 == 0 ? 0xA8D8FF : 0x4F9CF0, 0.8f, hash(drop, 171)), 1f);
 				}
 			}
 		}
