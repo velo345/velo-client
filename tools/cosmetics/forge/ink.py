@@ -616,43 +616,79 @@ class Kitsune:
 
 
 class Sakura:
-	PINK = Bloom.PINK
-	FLOWERS = ((3.15, 4.15, 1.25, 0.2), (5.55, 5.35, 1.45, 1.0), (7.75, 3.85, 1.0, 0.5), (2.35, 6.95, 0.95, 0.9), (6.35, 8.35, 1.15, 0.1))
-	BUDS = ((4.55, 2.35, -1.3), (8.95, 5.5, -0.5), (1.35, 5.05, -2.5), (8.15, 9.0, 0.3), (6.55, 2.7, -1.2))
+	EDGE = True      # the branch grows in over the edge, so the side of the cape continues it
+	PALE, PINK, DEEP, SUN = "#ffdce9", "#ff9fc6", "#d92f74", "#ffb3cd"
+	# x, y, size, turn, how far it is turned away (1 = seen from the front), direction of that
+	FLOWERS = ((8.35, 4.75, 0.92, 0.9, 0.72, 0.6), (3.55, 4.25, 0.80, 0.2, 0.80, 2.2), (6.15, 7.35, 0.88, 0.5, 0.66, 1.5), (4.35, 7.45, 0.95, 1.1, 0.78, 2.6), (1.95, 10.35, 0.80, 0.3, 0.70, 2.4),
+	           (7.05, 5.15, 1.22, 0.25, 0.96, 0.0), (5.15, 6.35, 1.05, 0.8, 0.94, 1.0), (2.95, 9.55, 1.05, 0.1, 0.95, 0.4))
+	# stem from the wood, bud at its end
+	BUDS = (((5.9, 3.55), (5.6, 3.0), (5.05, 2.75)), ((4.2, 3.6), (3.4, 3.1), (2.75, 3.15)), ((7.75, 8.0), (8.0, 8.8), (7.85, 9.55)), ((7.75, 8.0), (8.4, 8.5), (8.75, 9.1)),
+	        ((2.6, 10.3), (2.75, 11.2), (2.45, 11.95)), ((2.3, 9.3), (1.6, 8.9), (1.25, 8.3)), ((3.6, 8.5), (4.45, 9.0), (4.55, 9.9)))
 
 	def __init__(self):
 		a = sheet()
-		put(a, "#ffd0e2", dots((5, 6.4, 3.7)), 0)
-		main = ((6.9, 13.6), (6.0, 11.6), (4.6, 9.6), (4.55, 7.6), (3.6, 5.8), (2.9, 4.4))
-		wood = [limb(main, 0.95, 0.22, 0.10)]
-		for pts, w in (
-			(((4.6, 8.0), (5.4, 6.6), (6.4, 5.4), (7.8, 4.0)), 0.42), (((5.3, 10.6), (6.2, 9.6), (7.0, 9.1), (8.05, 9.0)), 0.36), (((4.4, 7.4), (3.4, 7.3), (2.4, 6.9)), 0.28),
-			(((6.6, 5.2), (7.6, 5.3), (8.85, 5.52)), 0.20), (((3.3, 5.2), (2.4, 5.3), (1.45, 5.08)), 0.20), (((3.9, 6.2), (4.4, 4.4), (4.5, 2.5)), 0.24), (((6.9, 4.9), (6.8, 3.8), (6.55, 2.85)), 0.18)):
-			wood.append(limb(pts, w, 0.09, 0.08))
-		wood = np.max(wood, 0)
+		self.sun = dots((4.7, 7.2, 3.0))
+		branch = ((10.6, 2.3), (9.0, 3.5), (7.4, 4.9), (5.7, 6.0), (4.4, 7.7), (3.0, 9.3), (2.1, 10.5))
+		wood = np.max([limb(q, w, e, 0.10) for q, w, e in (
+			(branch, 0.98, 0.24), (((8.4, 4.1), (6.9, 3.9), (5.6, 3.5), (4.1, 3.6), (3.3, 4.2)), 0.44, 0.13),
+			(((6.6, 5.4), (7.0, 6.6), (7.6, 7.5), (7.8, 8.1)), 0.36, 0.11), (((9.3, 3.3), (9.2, 2.4), (8.7, 1.6)), 0.32, 0.09), (((3.9, 8.3), (3.2, 8.7), (2.2, 9.2)), 0.18, 0.08))], 0)
 		put(a, "#000000", wood, 0)
-		put(a, INK, slivers((((6.55, 13.0), (5.8, 11.6), (4.75, 10.2)), 0.09), (((6.35, 12.2), (5.9, 11.5), (5.35, 10.9)), 0.06), (((4.45, 9.0), (4.42, 8.2), (4.25, 7.6)), 0.07), (((5.0, 7.4), (5.6, 6.5), (6.3, 5.7)), 0.05)) * wood, 0)
-		for x, y, t in self.BUDS:
-			petal(a, (x, y), 0.62, t, 0.85, self.PINK)
-			put(a, "#000000", dots((x - 0.34 * np.cos(t), y - 0.34 * np.sin(t), 0.13)), 0)
+		put(a, PAPER, slivers((((9.35, 3.1), (8.75, 3.55), (8.1, 4.1)), 0.07), (((5.3, 6.4), (4.7, 7.2), (4.2, 7.95)), 0.06), (((7.6, 3.97), (6.7, 3.8), (5.9, 3.55)), 0.05)) * wood, 0)
+		ends = (*self.BUDS, ((9.0, 2.0), (8.85, 1.75), (8.6, 1.35)))
+		put(a, "#000000", np.max([limb(q, 0.075, 0.06) for q in ends], 0), 0)
+		for q in ends:
+			(x0, y0), (x, y) = q[1], q[2]
+			t = np.arctan2(y - y0, x - x0)
+			f = lambda u, v: (x + u * np.cos(t) - v * np.sin(t), y + u * np.sin(t) + v * np.cos(t))
+			put(a, self.PINK, shape((f(0, 0), (f(0.05, -0.36), f(0.42, -0.34), f(0.72, 0)), (f(0.42, 0.34), f(0.05, 0.36), f(0, 0)))), 0.045)
+			put(a, self.PALE, shape((f(0.12, -0.12), (f(0.25, -0.25), f(0.45, -0.18), f(0.62, 0)), (f(0.4, 0.0), f(0.25, -0.02), f(0.12, -0.12)))), 0)
+			put(a, self.DEEP, shape((f(-0.12, 0), (f(-0.05, -0.2), f(0.1, -0.24), f(0.3, -0.22)), (f(0.2, -0.05), f(0.2, 0.05), f(0.3, 0.22)), (f(0.1, 0.24), f(-0.05, 0.2), f(-0.12, 0)))), 0.04)
 		self.tree = a
+
+	def flower(self, a, c, r, turn, squash, away):
+		"""Five petals notched at the tip; squash and away tip the whole blossom out of the plane."""
+		ca, sa = np.cos(away), np.sin(away)
+
+		def at(x, y, t):
+			x, y = x * np.cos(t) - y * np.sin(t), x * np.sin(t) + y * np.cos(t)
+			u, v = (x * ca + y * sa) * squash, -x * sa + y * ca
+			return c[0] + r * (u * ca - v * sa), c[1] + r * (u * sa + v * ca)
+
+		def part(t, *path):
+			g = lambda q: at(*q, t)
+			back = [tuple((x, -y) for x, y in seg) for seg in path[1:]]
+			return shape((g(path[0]), *[tuple(map(g, seg)) for seg in path[1:]]), (g(path[0]), *[tuple(map(g, seg)) for seg in back]))
+		turns = [turn + TAU * k / 5 for k in (0, 2, 4, 1, 3)]
+		for t in turns:
+			put(a, self.PALE, part(t, (0.02, 0), ((0.22, -0.10), (0.28, -0.46), (0.64, -0.45)), ((0.90, -0.44), (1.04, -0.24), (1.02, -0.10)), ((0.87, 0),)), 0.045)
+			put(a, self.PINK, part(t, (0.02, 0), ((0.2, -0.08), (0.26, -0.27), (0.46, -0.25)), ((0.50, -0.14), (0.58, -0.06), (0.70, 0))), 0)
+		for t in turns:
+			put(a, self.DEEP, part(t, (0.0, 0), ((0.10, -0.12), (0.20, -0.07), (0.34, 0))), 0)
+		fine = [turn + TAU * (k + 0.5) / 5 + d for k in range(5) for d in (-0.2, 0.2)]
+		tips = [at(0.44 + 0.07 * (k % 2), 0, t) for k, t in enumerate(fine)]
+		put(a, self.DEEP, slivers(*[((at(0.05, 0, t), at(0.25, 0, t), q), 0.045) for t, q in zip(fine, tips)]), 0)
+		put(a, self.DEEP, dots(*[(*q, 0.042) for q in tips]), 0)
+		put(a, PAPER, dots((*c, 0.075 * r)), 0)
 
 	def frame(self, i):
 		p = i / N
-		x, y = XX, YY
-		x = x - 0.10 * np.sin(TAU * p) * np.clip((13.6 - y) / 10, 0, 1) ** 1.5
 		a = self.tree.copy()
-		for k, (cx, cy, r, t) in enumerate(self.FLOWERS):
-			blossom(a, (cx, cy), r, t + 0.06 * np.sin(TAU * p + k * 1.3), self.PINK)
-		a = moved(a, x, y, PAPER)
-		# petals: each falls once per loop, small when it leaves and small when it lands
-		for k, (sx, sy, size, late) in enumerate(((3.0, 5.0, 0.50, 0.0), (7.9, 4.8, 0.46, 0.36), (6.4, 9.0, 0.42, 0.68), (2.3, 7.6, 0.40, 0.52))):
+		for k, (cx, cy, r, t, squash, away) in enumerate(self.FLOWERS):
+			self.flower(a, (cx, cy), r, t + 0.05 * np.sin(TAU * p + k * 1.3), squash, away)
+		# the branch nods: nothing moves where it enters, most at its tip
+		far = np.clip((9.5 - XX) / 7.5, 0, 1.2) ** 1.5
+		a = moved(a, XX - 0.05 * np.sin(TAU * p + 0.8) * far, YY - 0.9 - 0.13 * np.sin(TAU * p) * far, PAPER)
+		# the sun stands still behind it: only bare cloth takes its colour
+		bare = np.clip(1 - np.abs(a - PAPER).max(-1) * 12, 0, 1) * self.sun
+		for k, (sx, sy, size, late) in enumerate(((4.6, 8.1, 0.44, 0.0), (7.2, 7.1, 0.40, 0.42), (6.3, 9.2, 0.36, 0.74), (3.2, 11.1, 0.40, 0.26), (8.6, 6.3, 0.34, 0.60))):
 			q = (p + late) % 1
-			grow = smoothstep(0, 0.10, q) * smoothstep(1.0, 0.88, q)
+			grow = smoothstep(0, 0.10, q) * smoothstep(1.0, 0.86, q)
+			if k == 0:
+				a = a + (rgb(self.SUN) - a) * bare[..., None]
 			if grow > 0.05:
-				w = TAU * (1.5 * q + 0.2 * k)
-				petal(a, (sx + 0.55 * np.sin(w) - 0.5 * q, sy + (14.2 - sy) * q ** 1.15), size * grow, 1.0 + 1.6 * np.sin(w + 0.7), 0.6 + 0.3 * np.cos(w * 1.3), self.PINK)
-		return out(moved(a, *seat(0.86, -0.1), PAPER))
+				w = TAU * (1.4 * q + 0.2 * k)
+				petal(a, (sx + 0.55 * np.sin(w) - 1.6 * q, sy + (14.6 - sy) * q ** 1.15), size * grow, 1.0 + 1.6 * np.sin(w + 0.7), 0.6 + 0.3 * np.cos(w * 1.3), (None, self.PINK, self.PALE), 0.045)
+		return out(a)
 
 
 class Ace:

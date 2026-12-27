@@ -125,7 +125,7 @@ def make(name, reuse):
 	else:
 		faces = traced(name, sim, bloom, reuse)
 	inside = lining(base, ink)
-	frames = quantise([to_texture(f, inside, name in solo.ART) for f in faces])
+	frames = quantise([to_texture(f, inside, name in solo.ART and not hasattr(solo.ART[name], "EDGE")) for f in faces])
 	path = SEED / f"{name}.gif"
 	frames[0].save(path, save_all=True, append_images=frames[1:], duration=DELAY_MS, loop=0, disposal=1, optimize=False)
 	PREVIEW.mkdir(parents=True, exist_ok=True)
