@@ -31,6 +31,9 @@ pub struct Target {
 
 type Action = Rc<dyn Fn(&mut Ui)>;
 
+/// When the backflip at a start touches down (seconds).
+const LANDS: f32 = 1.3;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Idle,
@@ -406,24 +409,24 @@ impl LaunchBar {
         if before == mode {
             return;
         }
-        // the camera pushes in while the game starts; arriving (and coming back) the place builds up again
+        // while the game starts everything stays: you do a backflip, and from where you land light runs over the blocks
         if !crate::app::app().tour {
             let place = crate::app::app().shell().place.clone();
-            place.set_dive(ui, mode == Mode::Busy);
-            if mode == Mode::Running || before == Mode::Running {
-                place.rebuild(ui);
+            let flips = mode == Mode::Busy && crate::screens::home_player::node(ui).is_some();
+            place.set_dive(ui, mode == Mode::Busy, if flips { LANDS } else { 0.0 });
+            if flips {
+                crate::screens::home_player::backflip(ui);
             }
         }
         ui.set_visible(self.split, mode != Mode::Busy);
         ui.set_visible(self.busy, mode == Mode::Busy);
         // one thing at a time: no switching of profiles while one starts
         ui.set_mouse_transparent(self.quick, mode == Mode::Busy);
-        crate::screens::home::launching(ui, mode == Mode::Busy);
         self.sync_timers(ui);
         if let Some(old) = self.state.borrow_mut().grow.take() {
             ui.dispose_animation(old);
         }
-        let quick = if mode == Mode::Busy { 0.0 } else { 1.0 };
+        let quick = if mode == Mode::Busy { 0.6 } else { 1.0 };
         if crate::app::app().tour || ui.window_of(self.block).is_none() {
             set_width(ui, self.area, mode.width());
             ui.set_opacity(self.quick, quick);

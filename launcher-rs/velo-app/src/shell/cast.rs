@@ -43,7 +43,6 @@ thread_local! {
     static STANDINS: RefCell<std::collections::BTreeMap<String, Standin>> = const { RefCell::new(std::collections::BTreeMap::new()) };
     static CAST: RefCell<Vec<Member>> = const { RefCell::new(Vec::new()) };
     static NEXT: Cell<u64> = const { Cell::new(1) };
-    static AWAY: Cell<bool> = const { Cell::new(false) };
     static STAGED: Cell<bool> = const { Cell::new(false) };
     static PET: RefCell<Option<(Instant, Option<String>)>> = const { RefCell::new(None) };
     /// the entry of `PET_SPOTS` in use
@@ -64,31 +63,6 @@ pub fn try_pet(id: Option<Option<String>>) {
 /// Between the panels of the Locker and the Store the pet stands closer to you, so neither panel hides it.
 pub fn set_staged(on: bool) {
     STAGED.set(on);
-}
-
-/// Whether the figures are gone from the place: a game starts or runs, and no Locker or Store page needs you to try
-/// things on (BUG-265: the Locker showed no player while the game was running).
-pub fn away() -> bool {
-    AWAY.get() && !STAGED.get()
-}
-
-/// While a game starts or runs you are over there: the figures leave the place, and arrive again afterwards.
-pub fn set_away(ui: &mut Ui, on: bool) {
-    if AWAY.replace(on) == on || STAGED.get() {
-        return;
-    }
-    // what floats around a figure (aura, name tag) goes and comes with it, not left hanging in the air
-    for m in CAST.with(|c| c.borrow().clone()) {
-        for node in [Some(m.viewer), m.tag].into_iter().flatten() {
-            if !ui.exists(node) {
-                continue;
-            }
-            let fade = ui.fade(if on { 260.0 } else { 420.0 }, node, None, Some(if on { 0.0 } else { 1.0 }));
-            // back only once the figure has come together
-            ui.set_delay(fade, if on { 0.0 } else { 1400.0 });
-            ui.play(fade);
-        }
-    }
 }
 
 /// Where a model point of `member` is, from the top left of its viewer's box.
@@ -187,7 +161,7 @@ fn start(ui: &mut Ui, place: &PlaceView) {
     place.set_live(
         ui,
         Some(Rc::new(move |ui: &mut Ui| {
-            let members = if away() { Vec::new() } else { CAST.with(|c| c.borrow().clone()) };
+            let members = CAST.with(|c| c.borrow().clone());
             let mut actors = Vec::new();
             let began = *since.get_or_init(Instant::now);
             for m in &members {
@@ -217,7 +191,7 @@ fn start(ui: &mut Ui, place: &PlaceView) {
             }
             // on pages without a viewer of you (and between two that have one) you stay, still breathing, your pet too
             let you = members.iter().any(|m| m.slot == 0 && actors.iter().any(|a| a.id == m.id));
-            if !you && !away() {
+            if !you {
                 if let Some(mut last) = LAST.with(|l| l.borrow().clone()) {
                     if let Some(figure) = DOUBLE.with(|d| d.borrow().as_ref().map(|(u, floor)| u.figure(floor))) {
                         last.figure = figure;
@@ -227,16 +201,14 @@ fn start(ui: &mut Ui, place: &PlaceView) {
                 }
             }
             // and so does your party
-            if !away() {
-                STANDINS.with(|s| {
-                    for standin in s.borrow().values() {
-                        if !actors.iter().any(|a| a.id == standin.actor.id) {
-                            let figure = standin.understudy.figure(&standin.floor);
-                            actors.push(Actor { figure, ..standin.actor.clone() });
-                        }
+            STANDINS.with(|s| {
+                for standin in s.borrow().values() {
+                    if !actors.iter().any(|a| a.id == standin.actor.id) {
+                        let figure = standin.understudy.figure(&standin.floor);
+                        actors.push(Actor { figure, ..standin.actor.clone() });
                     }
-                });
-            }
+                }
+            });
             actors
         })),
     );

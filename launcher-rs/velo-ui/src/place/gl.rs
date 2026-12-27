@@ -426,6 +426,8 @@ pub struct FrameParams<'a> {
     pub fov: f32,
     /// seconds since the place started building up
     pub time: f32,
+    /// seconds since a wave left the player's spot (a game starts), below 0 = none
+    pub wave: f32,
     pub actors: &'a [Vertex],
     pub draws: &'a [ActorDraw],
 }
@@ -435,6 +437,8 @@ in vec3 aPos; in vec2 aUv; in vec4 aColor; in vec4 aNormal; in vec4 aCell;
 uniform mat4 uViewProj; uniform mat4 uShadow; uniform float uTime; uniform float uBuild;
 // another place taking over: seconds since it began, 1 = the coming place, -1 = the leaving one, its player's spot
 uniform float uSwap; uniform float uSide; uniform vec3 uSpot;
+// seconds since a wave left the player's spot, below 0 = none: a ring of light runs outwards and every block hops as it passes
+uniform float uWave;
 // lays the leaving place onto the coming one's block grid
 uniform mat4 uModel;
 centroid out vec2 vUv; centroid out vec4 vColor; out vec3 vNormal; centroid out vec3 vPos; centroid out vec4 vShadow; out float vNew; out vec4 vReveal;
@@ -459,6 +463,18 @@ void main() {
     vec3 c = aCell.xyz * 0.5;
     pos = c + (aPos - c) * back + vec3(0.0, -fall * 3.5, 0.0);
     vNew = max(vNew, 1.0 - p);
+    if (uWave >= 0.0) {
+      vec3 at = (uModel * vec4(c, 1.0)).xyz - uSpot;
+      float d = length(at.xz);
+      float order = fract(sin(dot(floor(at), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+      float since = uWave - d / 13.0 - max(at.y, 0.0) * 0.03 - order * 0.07;
+      float fade = 1.0 - smoothstep(12.0, 26.0, d);
+      // the ground right under the figures lights up but stays put, else they would stand in it
+      float lift = smoothstep(2.8, 4.2, d) * fade;
+      float h = clamp(since / 0.42, 0.0, 1.0);
+      pos.y += sin(h * 3.14159) * 0.34 * lift;
+      vNew = max(vNew, 1.15 * fade * smoothstep(0.0, 0.05, since) * (1.0 - smoothstep(0.05, 0.5, since)));
+    }
   }
   pos = (uModel * vec4(pos, 1.0)).xyz;
   vUv = aUv; vColor = aColor; vNormal = mat3(uModel) * aNormal.xyz; vPos = pos;
@@ -761,7 +777,7 @@ impl Renderer {
                     (f.glGetProgramInfoLog)(id, 1024, std::ptr::null_mut(), log.as_mut_ptr());
                     return Err(CStr::from_ptr(log.as_ptr()).to_string_lossy().into_owned());
                 }
-                let names = ["uViewProj", "uShadow", "uTime", "uBuild", "uMap", "uDepth", "uSun", "uSunColour", "uAmbient", "uGround", "uFog", "uEye", "uAlpha", "uScroll", "uFrames", "uSwap", "uSide", "uSpot", "uModel", "uGlass", "uRight", "uUp", "uForward", "uTop", "uLow", "uCentre", "uColour", "uBelow", "uStars", "uShaft", "uShaftDir", "uFogRange", "uFog3d", "uCaustic", "uGlow", "uShadows"];
+                let names = ["uViewProj", "uShadow", "uTime", "uBuild", "uMap", "uDepth", "uSun", "uSunColour", "uAmbient", "uGround", "uFog", "uEye", "uAlpha", "uScroll", "uFrames", "uSwap", "uWave", "uSide", "uSpot", "uModel", "uGlass", "uRight", "uUp", "uForward", "uTop", "uLow", "uCentre", "uColour", "uBelow", "uStars", "uShaft", "uShaftDir", "uFogRange", "uFog3d", "uCaustic", "uGlow", "uShadows"];
                 let at = names
                     .iter()
                     .map(|&n| {
@@ -1040,6 +1056,8 @@ impl Renderer {
             (f.glUniform1f)(d.at["uBuild"], 1.0);
             (f.glUniform1i)(d.at["uMap"], 0);
             (f.glUniform1f)(d.at["uSwap"], swap_time);
+            // the shadows of the standing place are kept, they do not hop along
+            (f.glUniform1f)(d.at["uWave"], -1.0);
             (f.glUniform1f)(d.at["uSide"], side);
             (f.glUniform3f)(d.at["uSpot"], spot[0], spot[1], spot[2]);
             (f.glUniformMatrix4fv)(d.at["uModel"], 1, 0, IDENTITY.as_ptr());
@@ -1137,6 +1155,7 @@ impl Renderer {
             (f.glUniform1f)(l.at["uScroll"], 0.0);
             (f.glUniform1f)(l.at["uGlass"], 0.0);
             (f.glUniform1f)(l.at["uSwap"], swap_time);
+            (f.glUniform1f)(l.at["uWave"], p.wave);
             (f.glUniform1f)(l.at["uSide"], side);
             (f.glUniform3f)(l.at["uSpot"], spot[0], spot[1], spot[2]);
             (f.glUniformMatrix4fv)(l.at["uModel"], 1, 0, IDENTITY.as_ptr());
@@ -1145,7 +1164,7 @@ impl Renderer {
             (f.glActiveTexture)(TEXTURE0);
             (f.glBindTexture)(TEXTURE_2D, m.atlas);
             elements(f, &m.solid, self.index, m.solid_quads);
-            if p.time < mesh.built_after || old.is_some() {
+            if p.time < mesh.built_after || old.is_some() || p.wave >= 0.0 {
                 elements(f, &m.inner, self.index, m.inner_quads);
             }
             // only the glass faces turned this way, as in the game (else a pile of glass shows every frame behind it);

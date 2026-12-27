@@ -182,6 +182,10 @@ pub struct Actor {
 const BUILD_PACE: f32 = 2.2;
 const SWAP: f32 = 1.75;
 
+/// While a game starts: how long one wave runs over the blocks, and how long until the next one (seconds).
+const WAVE: f32 = 2.6;
+const WAVE_EVERY: f32 = 3.4;
+
 /// How long a figure takes to come and to go (seconds).
 const ARRIVE: f32 = 0.95;
 const LEAVE: f32 = 0.6;
@@ -217,6 +221,8 @@ struct State {
     goal: Shot,
     /// pushing in while a game starts: where it is and where it goes (0 = the normal view, 1 = close up)
     dive: (f32, f32),
+    /// when the wave over the blocks leaves the player (a moment ahead at first); None = none on its way
+    wave: Option<Instant>,
     /// dragged by the user: around the player (radians) and up (blocks)
     orbit: (f32, f32),
     orbit_goal: (f32, f32),
@@ -277,6 +283,7 @@ impl PlaceView {
             shot: HOME,
             goal: HOME,
             dive: (0.0, 0.0),
+            wave: None,
             orbit: (0.0, 0.0),
             orbit_goal: (0.0, 0.0),
             pull: (1.0, 0.0),
@@ -308,7 +315,7 @@ impl PlaceView {
                     return;
                 }
                 // full rate while something moves, else the sway of water and clouds is enough at 20 fps
-                let changing = s.swap.is_some() || s.cast.iter().any(|t| t.gone.is_some() || t.born.is_none_or(|b| b.elapsed().as_secs_f32() < ARRIVE));
+                let changing = s.swap.is_some() || s.wave.is_some_and(|w| w.elapsed().as_secs_f32() < WAVE) || s.cast.iter().any(|t| t.gone.is_some() || t.born.is_none_or(|b| b.elapsed().as_secs_f32() < ARRIVE));
                 let moving = changing || s.since.elapsed().as_secs_f32() < s.mesh.as_ref().map_or(0.0, |m| m.built_after) || !s.shot.near(s.goal) || (s.dive.0 - s.dive.1).abs() > 0.004 || (s.orbit.0 - s.orbit_goal.0).abs() > 0.002 || (s.orbit.1 - s.orbit_goal.1).abs() > 0.004;
                 let idle = if s.live.is_some() { 33.0 } else { 50.0 };
                 p.set(if moving { 16.0 } else { idle });
@@ -465,11 +472,15 @@ impl PlaceView {
         ui.request_paint(canvas);
     }
 
-    /// The camera pushes in towards the spot, slowly, as long as `on`; off, it pulls back quickly.
-    pub fn set_dive(&self, ui: &mut Ui, on: bool) {
+    /// A game starts: the camera comes a little closer and around, and waves of light run from the player over the
+    /// blocks as long as `on`; the first one after `delay` seconds. Off, a last wave runs out and the camera pulls back.
+    pub fn set_dive(&self, ui: &mut Ui, on: bool, delay: f32) {
         let canvas = {
             let mut s = self.state.borrow_mut();
             s.dive.1 = if on { 1.0 } else { 0.0 };
+            if on {
+                s.wave = Some(Instant::now() + std::time::Duration::from_secs_f32(delay));
+            }
             s.dirty = true;
             s.canvas
         };
@@ -795,9 +806,9 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
         let mut shot = s.shot;
         let d = s.dive.0;
         for i in 0..3 {
-            shot.eye[i] += (shot.to[i] - shot.eye[i]) * 0.42 * d;
+            shot.eye[i] += (shot.to[i] - shot.eye[i]) * 0.24 * d;
         }
-        shot.fov += 9.0 * d;
+        shot.fov += 3.0 * d;
         let mut eye = place_at(&mesh, shot.eye[0], shot.eye[1], shot.eye[2]);
         let mut to = place_at(&mesh, shot.to[0], shot.to[1], shot.to[2]);
         let spot = mesh.spot;
@@ -812,7 +823,7 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                 }
             }
         }
-        let (sin, cos) = (-s.orbit.0).sin_cos();
+        let (sin, cos) = (-s.orbit.0 - 0.3 * d).sin_cos();
         for v in [&mut eye, &mut to] {
             let (x, z) = (v[0] - spot[0], v[2] - spot[2]);
             v[0] = spot[0] + x * cos + z * sin;
@@ -965,6 +976,13 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
                 *began = Instant::now();
             }
         }
+        // one wave after the other while the game starts
+        let now = Instant::now();
+        if let Some(at) = s.wave.filter(|at| now.saturating_duration_since(*at).as_secs_f32() > if s.dive.1 > 0.0 { WAVE_EVERY } else { WAVE }) {
+            s.wave = (s.dive.1 > 0.0).then(|| now.max(at));
+        }
+        let wave = s.wave.and_then(|at| now.checked_duration_since(at)).map_or(-1.0, |t| t.as_secs_f32()).min(WAVE);
+        let wave = if wave < WAVE { wave } else { -1.0 };
         let swap = s.swap.as_ref().map(|(w, began)| gl::Swap { time: began.elapsed().as_secs_f32(), ..w.clone() });
         let info = skia_safe::ImageInfo::new((pw, ph), skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul, None);
         if !s.surface.as_ref().is_some_and(|x| (x.width(), x.height()) == (pw, ph)) {
@@ -976,7 +994,7 @@ pub fn render_pending(ui: &mut Ui, ctx: &mut DirectContext) {
         ctx.flush_and_submit();
         touched = true;
         let began = crate::perf::enabled().then(Instant::now);
-        let params = gl::FrameParams { swap, eye, to, fov, time, actors: &vertices, draws: &draws };
+        let params = gl::FrameParams { swap, eye, to, fov, time, wave, actors: &vertices, draws: &draws };
         let drawn = gl::draw(&mesh, &params, texture.id, pw, ph);
         if let Some(began) = began {
             crate::perf::mark(format!("place {}", began.elapsed().as_micros()));
