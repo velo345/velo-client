@@ -46,7 +46,7 @@ CLOAKS = {
 	"blackcat": (None, 0.0, "#fbfaf8", "#e4e2dc"),
 	"medusa": (None, 0.0, "#070c20", "#0b1230"),
 	"eightball": (None, 0.0, "#fbfaf8", "#e4e2dc"),
-	"snake": (None, 0.0, "#060606", "#1a1a1a"),
+	"echo": (None, 0.0, "#060606", "#1a1a1a"),
 	"drip": (None, 0.0, "#fbfaf8", "#e4e2dc"),
 	"totality": (None, 0.15, "#080706", "#1c1813"),
 	"mercury": ("liquid", 0.0, "#070708", "#17181b"),

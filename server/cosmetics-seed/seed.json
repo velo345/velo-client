@@ -2509,16 +2509,16 @@
 			}
 		},
 		{
-			"id": "cape_snake",
+			"id": "cape_echo",
 			"type": "cape",
-			"name": "Velo Snake",
-			"description": "The arrow of the Velo mark crawls out of the corner like a snake and comes back in. On black.",
+			"name": "Velo Echo",
+			"description": "The outline of the Velo mark runs outward in red waves. On black.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "velo_originals",
 			"accent": "#ee243e",
 			"files": {
-				"gif": "capes/snake.gif"
+				"gif": "capes/echo.gif"
 			}
 		},
 		{

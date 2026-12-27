@@ -967,60 +967,26 @@ class Blackcat:
 		return out(moved(a, *seat(0.92, 0.1), PAPER))
 
 
-class Snake:
-	"""The mark on black: its arrow crawls like the snake in the old phone game, out over the top right corner with its
-	body following round the bend, and back in down the right limb. The two bars on the left never move."""
+class Echo:
+	"""The mark on black, standing still, while its own outline runs outward over the whole cape."""
+	EDGE = True
 	DARK, BRIGHT = "#c60f2a", "#ee243e"
-	WIDE, CY = 7.6, 8.3
-	HALF = 28.58     # half the width of a limb, in the units of velo-logo.svg like everything below
-	LOOP = 1330.0    # way from one snake to the next: long enough that the first is gone when the second is home
-	REST = 0.24
+	STEP, BEATS = 1.15, 2   # space between two lines, lines sent out per loop
 
 	def __init__(self):
-		mark = Mark(self.WIDE, 5, self.CY)
-		self.bars = sum(shape((q[0], *[(v,) for v in q[1:]])) for q in mark.polys[:2])
-		self.bars_lit = mark.lit * (ndimage.maximum_filter(self.bars, 5) > 0.5)
-		k = self.WIDE / 485.7
-		self.px = k * U
-		x, y = (XX - 5) / k + 250, (YY - self.CY) / k + 250
-		c, h = 0.5, 0.75 ** 0.5
-		low, left = (250.0, 421.5), (201.5, 337.47)   # the two bends of the centre line
-		legs = (((459.85, 58.0), (-c, h)), (low, (-c, -h)), (left, (c, -h)))   # down the right limb, up left, up the arrow
-		starts = (0.0, (low[1] - 58) / h, (low[1] - 58 + low[1] - left[1]) / h)
-		# which leg a pixel belongs to: right of the gap between the limbs, below the second bend, the rest
-		inner = np.where(y < 364.32, 250 + (364.32 - y) * c / h - 15.5 * np.clip((364.32 - y) / 27, 0, 1), 250 + (y - 364.32) * 21.15 / 77.68)
-		leg = np.where(x > inner, 0, np.where(y > left[1], 1, 2))
-		self.along, self.off, self.level = (np.zeros((H, W), np.float32) for _ in range(3))
-		for n, ((px, py), (dx, dy)) in enumerate(legs):
-			on = leg == n
-			self.along[on] = (starts[n] + (x - px) * dx + (y - py) * dy)[on]
-			self.off[on] = ((x - px) * dy - (y - py) * dx)[on]      # positive: left hand of the way it crawls
-			self.level[on] = (starts[n] + (y - py) / dy)[on]        # the tail is cut level, like the top of the limb
-		self.lit = np.clip(np.where(leg == 0, -self.off, self.off) * self.px + 0.5, 0, 1)
-		self.straight = leg != 1     # the barb folds in while the head goes round the bend
-		self.floor = np.clip((442 - y) * self.px + 0.5, 0, 1)
-		at = lambda qx, qy: (starts[2] + (qx - left[0]) * c - (qy - left[1]) * h, (qx - left[0]) * -h - (qy - left[1]) * c)
-		self.tip, self.barb = at(395.85, 58.0), at(260.75, 136.0)
-
-	def body(self, s):
-		"""Coverage of the snake after it crawled this far."""
-		soft = lambda d: np.clip(d * self.px + 0.5, 0, 1)
-		u = self.along - s
-		(tu, tv), (bu, bv) = self.tip, self.barb
-		slope = np.array([tv - bv, bu - tu]) / np.hypot(tu - bu, tv - bv)
-		front = soft((u - bu) * slope[0] + (self.off - bv) * slope[1])
-		barb = soft(u - bu) * self.straight
-		return front * soft(self.off + self.HALF) * np.maximum(soft(self.HALF - self.off), barb) * soft(self.level - s) * self.floor
+		self.mark = Mark(7.2, 5, 8.0)
+		self.dist = (ndimage.distance_transform_edt(self.mark.full < 0.5) / U).astype(np.float32)
 
 	def frame(self, i):
-		q = np.clip((i / N - self.REST) / (1 - self.REST), 0, 1)
-		s = self.LOOP * (0.55 * smoothstep(0, 1, q) + 0.45 * q)
 		a = np.zeros((H, W, 3), np.float32)
-		snake = self.body(s)
-		if s:
-			snake = np.maximum(snake, self.body(s - self.LOOP))
-		put(a, self.DARK, np.maximum(self.bars, snake), 0)
-		put(a, self.BRIGHT, np.maximum(self.bars_lit, snake * self.lit), 0)
+		for n in range(8):
+			d = (n + i / N * self.BEATS % 1) * self.STEP
+			fade = np.clip(1 - d / 7.5, 0, 1)
+			put(a, rgb(self.BRIGHT) * 0.85 * fade ** 1.3, np.clip((0.13 * fade + 0.015 - np.abs(self.dist - d)) * U + 0.5, 0, 1), 0)
+		# a black rim keeps the gaps of the mark clean; every new line comes out from behind it
+		put(a, "#000000", np.clip((0.24 - self.dist) * U + 0.5, 0, 1), 0)
+		put(a, self.DARK, self.mark.full, 0)
+		put(a, self.BRIGHT, self.mark.lit, 0)
 		return out(a)
 
 
@@ -1077,7 +1043,7 @@ class Drip:
 		return out(a)
 
 
-ART = {"snake": Snake, "drip": Drip, "katana": Katana, "blackcat": Blackcat, "wave": Wave, "medusa": Medusa, "eightball": Eightball, "kitsune": Kitsune, "sakura": Sakura, "ace": Ace, "thorn": Thorn, "bloom": Bloom, "reaper": Reaper, "koi": Koi, "torii": Torii, "pierced": Pierced}
+ART = {"echo": Echo, "drip": Drip, "katana": Katana, "blackcat": Blackcat, "wave": Wave, "medusa": Medusa, "eightball": Eightball, "kitsune": Kitsune, "sakura": Sakura, "ace": Ace, "thorn": Thorn, "bloom": Bloom, "reaper": Reaper, "koi": Koi, "torii": Torii, "pierced": Pierced}
 _made = {}
 
 
