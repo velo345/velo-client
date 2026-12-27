@@ -568,6 +568,79 @@ public final class WingsManager {
 		return downloaded(type.texture(), "wings " + id, true);   // painted art: sampled smoothly, never pixelated
 	}
 
+	/** A pair's animated texture, one texture per frame. {@code source}: the {@link WingModel#framesPng} it was made from. */
+	private record Frames(byte[] source, Identifier[] ids) {
+	}
+
+	private static final Map<String, Frames> FRAMES = new HashMap<>();
+
+	/**
+	 * The texture that shows at {@code seconds}: the pair's current frame if its texture is animated (the pixel wings),
+	 * else - and until the frames are ready, or on Low - {@link #texture(String)}. Every frame has the same layout, so only the
+	 * texture changes, never the mesh. Render thread only.
+	 */
+	public static synchronized Identifier texture(String id, WingModel model, float seconds) {
+		if (model == null || model.framesPng == null || net.veloclient.velo.client.modules.performance.CosmeticsQualityModule.low()) {
+			return texture(id);
+		}
+		Frames frames = FRAMES.get(id);
+		if (frames == null || frames.source() != model.framesPng) {
+			frames = loadFrames(id, model);
+			if (frames == null) {
+				return texture(id);
+			}
+		}
+		return frames.ids()[model.frameAt(seconds)];
+	}
+
+	private static Frames loadFrames(String id, WingModel model) {
+		String key = "wingframes:" + id;
+		if (failedRecently(key)) {
+			return null;
+		}
+		try {
+			byte[] png = model.framesPng;
+			int count = model.frameCount;
+			// decoded and cut apart on a worker; registered here (render thread) once it's ready
+			net.minecraft.client.texture.NativeImage[] images = net.veloclient.velo.client.cosmetics.AsyncLoad.poll(key + ":" + System.identityHashCode(png), () -> cutFrames(png, count));
+			if (images == null) {
+				return null;
+			}
+			Identifier[] ids = new Identifier[count];
+			for (int i = 0; i < count; i++) {
+				// pixel art: sampled hard-edged
+				ids[i] = net.veloclient.velo.client.cosmetics.CapeManager.registerPreloadedTexture("wingframe_" + id + "_" + i, images[i], "wings " + id + " frame " + i, false);
+			}
+			Frames frames = new Frames(png, ids);
+			FRAMES.put(id, frames);
+			return frames;
+		} catch (Exception e) {
+			FAILED.put(key, System.currentTimeMillis());
+			VeloClient.LOGGER.warn("Couldn't load the animated texture of wings {}", id, e);
+			return null;
+		}
+	}
+
+	private static net.minecraft.client.texture.NativeImage[] cutFrames(byte[] png, int count) throws java.io.IOException {
+		try (net.minecraft.client.texture.NativeImage strip = net.minecraft.client.texture.NativeImage.read(new java.io.ByteArrayInputStream(png))) {
+			int width = strip.getWidth();
+			int height = strip.getHeight() / count;
+			if (height < 1 || strip.getHeight() % count != 0 || (long) width * strip.getHeight() > 16_000_000L) {
+				throw new java.io.IOException("Damaged animated wing texture: " + width + "x" + strip.getHeight() + ", " + count + " frames");
+			}
+			net.minecraft.client.texture.NativeImage[] out = new net.minecraft.client.texture.NativeImage[count];
+			for (int i = 0; i < count; i++) {
+				out[i] = new net.minecraft.client.texture.NativeImage(width, height, false);
+				for (int y = 0; y < height; y++) {
+					for (int x = 0; x < width; x++) {
+						out[i].setColorArgb(x, y, strip.getColorArgb(x, i * height + y));
+					}
+				}
+			}
+			return out;
+		}
+	}
+
 	/** The pair's still picture for cards (null until downloaded). Render thread only. */
 	public static synchronized Identifier previewTexture(String id) {
 		WingType type = type(id).orElse(null);

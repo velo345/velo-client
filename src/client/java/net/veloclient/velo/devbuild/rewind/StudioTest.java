@@ -239,6 +239,15 @@ final class StudioTest {
 				}
 				yield ClientCompat.currentScreen();
 			}
+			case "wings" -> { // "wings opal" shows them on you, seen from behind
+				net.veloclient.velo.client.cosmetics.wings.WingsManager.setPreview(a[1]);
+				//? if <26.1 {
+				mc.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_BACK);
+				//?} else {
+				/*mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+				*///?}
+				yield net.veloclient.velo.client.cosmetics.wings.WingsManager.renderIdForLocalPlayer();
+			}
 			case "cmd" -> { // a server command of the singleplayer world
 				String line = String.join(" ", java.util.Arrays.copyOfRange(a, 1, a.length));
 				//? if <26.1 {

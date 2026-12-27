@@ -93,6 +93,11 @@ public final class WingModel {
 	public final Half[] halves;
 	/** A block-built pair's glow layer (the lower half of its texture): -1 none, 0 steady, 1 breathing, 2 flicker, 3 running outwards. */
 	public int blockGlowMode = -1;
+	/** An animated texture (the pixel wings): the frames as one PNG, below each other, each laid out like the pair's texture; or null. */
+	public byte[] framesPng;
+	/** How many frames there are and how long each one shows (ms). */
+	public int frameCount;
+	public int frameMillis;
 	/** How it shines ({@link WingRigs#shine}), or null. */
 	public final WingRigs.Shine shine;
 	/** What it does on top of its wingbeat ({@link WingRigs#effect}), or null. */
@@ -171,6 +176,9 @@ public final class WingModel {
 		}
 		WingModel rigged = new WingModel(out, shine, effect);
 		rigged.blockGlowMode = geared.blockGlowMode;
+		rigged.framesPng = framesPng;
+		rigged.frameCount = frameCount;
+		rigged.frameMillis = frameMillis;
 		return rigged;
 	}
 
@@ -330,8 +338,41 @@ public final class WingModel {
 			}
 			WingModel model = new WingModel(halves);
 			readBones(in, model, hinges, scale);
+			readFrames(in, model);
 			return model;
 		}
+	}
+
+	/** The optional "VFR1" part after the bones: the animated texture. Absent or damaged: the pair keeps its still texture. */
+	private static void readFrames(DataInputStream in, WingModel model) {
+		if (model.halves.length == 0 || model.halves[0].bones == null) {
+			return; // only written after the bones
+		}
+		try {
+			byte[] magic = new byte[4];
+			in.readFully(magic);
+			if (!"VFR1".equals(new String(magic, java.nio.charset.StandardCharsets.US_ASCII))) {
+				return;
+			}
+			int count = in.readInt();
+			int millis = in.readInt();
+			int length = in.readInt();
+			if (count < 2 || count > 64 || millis < 20 || millis > 5000 || length < 8 || length > 4_000_000) {
+				return;
+			}
+			byte[] png = new byte[length];
+			in.readFully(png);
+			model.framesPng = png;
+			model.frameCount = count;
+			model.frameMillis = millis;
+		} catch (IOException e) {
+			// an older mesh ends here
+		}
+	}
+
+	/** The frame of the animated texture that shows at {@code seconds} (0 without one). */
+	public int frameAt(double seconds) {
+		return frameCount < 2 ? 0 : (int) ((long) (Math.max(0, seconds) * 1000) / frameMillis % frameCount);
 	}
 
 	/** The optional "VBN1" part after the mesh (block-built pairs): bones, each vertex's bone and its glow. Absent or damaged: none. */

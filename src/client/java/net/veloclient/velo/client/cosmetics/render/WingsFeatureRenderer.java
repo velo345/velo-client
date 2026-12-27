@@ -170,10 +170,10 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 			pose = WingAnimator.plain(pose);
 		}
 		// A recolourable pair (white art): the wearer's colour.
-		int tint = WingRigs.recolorable(id) ? WingRigs.tint(worn.settings().color(), pose.seconds()) : -1;
+		int tint = WingRigs.recolorable(id) ? WingRigs.tint(id, worn.settings().color(), pose.seconds()) : -1;
 		int wingColor = tint < 0 ? 0xFFFFFFFF : 0xFF000000 | tint;
 		float[][] geometry = posed(state.id, model, pose, worn, type.offsetY());
-		var texture = WingsManager.texture(id);
+		var texture = WingsManager.texture(id, model, pose.seconds());
 		if (texture == null) {
 			return; // a server-only pair whose texture is still downloading
 		}
@@ -339,10 +339,10 @@ public final class WingsFeatureRenderer extends net.minecraft.client.render.enti
 			pose = WingAnimator.plain(pose);
 		}
 		// A recolourable pair (white art): the wearer's colour.
-		int tint = WingRigs.recolorable(id) ? WingRigs.tint(worn.settings().color(), pose.seconds()) : -1;
+		int tint = WingRigs.recolorable(id) ? WingRigs.tint(id, worn.settings().color(), pose.seconds()) : -1;
 		int wingColor = tint < 0 ? 0xFFFFFFFF : 0xFF000000 | tint;
 		float[][] geometry = posed(state.id, model, pose, worn, type.offsetY());
-		var texture = WingsManager.texture(id);
+		var texture = WingsManager.texture(id, model, pose.seconds());
 		if (texture == null) {
 			return; // a server-only pair whose texture is still downloading
 		}

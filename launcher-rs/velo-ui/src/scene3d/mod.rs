@@ -484,6 +484,9 @@ impl Scene3D {
         self.materials.push(Arc::new(m));
         MaterialId(self.materials.len() as u32 - 1)
     }
+    pub fn material(&self, id: MaterialId) -> &Material {
+        &self.materials[id.0 as usize]
+    }
     pub fn material_mut(&mut self, id: MaterialId) -> &mut Material {
         // a frame being drawn keeps the old one
         Arc::make_mut(&mut self.materials[id.0 as usize])

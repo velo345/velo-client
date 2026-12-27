@@ -54,11 +54,16 @@ fn cos_f(x: f64) -> f32 {
 
 /// Whether pair `id` takes a colour.
 pub fn recolorable(id: &str) -> bool {
-    id == "neon"
+    id == "neon" || id == "soulfire"
 }
 
-pub fn own_tint(_id: &str) -> i32 {
-    -1
+/// The colour a pair with grey art has when the wearer kept its own, else -1 (`WingRigs.ownTint`).
+pub fn own_tint(id: &str) -> i32 {
+    if id == "soulfire" {
+        0x2C_7CFF
+    } else {
+        -1
+    }
 }
 
 /// `tint(id, code, seconds)`

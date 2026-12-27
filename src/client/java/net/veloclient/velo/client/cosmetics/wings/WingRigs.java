@@ -51,7 +51,7 @@ public final class WingRigs {
 
 	/** Whether pair {@code id} takes a colour (its art is white, tinted to the wearer's pick). */
 	public static boolean recolorable(String id) {
-		return "neon".equals(id);
+		return "neon".equals(id) || "soulfire".equals(id);
 	}
 
 	/**
@@ -59,7 +59,7 @@ public final class WingRigs {
 	 * always tinted. -1: its art already has its own colours (Neon: white).
 	 */
 	public static int ownTint(String id) {
-		return -1;
+		return "soulfire".equals(id) ? 0x2C7CFF : -1;
 	}
 
 	/** {@link #tint(int, float)} for pair {@code id}: its own colour ({@link #ownTint}) for code 0. */
