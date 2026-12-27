@@ -975,16 +975,17 @@ class Echo:
 
 	def __init__(self):
 		self.mark = Mark(7.2, 5, 8.0)
-		self.dist = (ndimage.distance_transform_edt(self.mark.full < 0.5) / U).astype(np.float32)
+		# the lines follow the silhouette with the gaps between the bars closed, so none ever gets into the mark
+		near = ndimage.distance_transform_edt(self.mark.full < 0.5) < 0.45 * U
+		solid = ndimage.distance_transform_edt(near) > 0.45 * U
+		self.dist = (ndimage.distance_transform_edt(~solid) / U).astype(np.float32)
 
 	def frame(self, i):
 		a = np.zeros((H, W, 3), np.float32)
 		for n in range(8):
-			d = (n + i / N * self.BEATS % 1) * self.STEP
-			fade = np.clip(1 - d / 7.5, 0, 1)
+			d = (n + i / N * self.BEATS % 1) * self.STEP + 0.4
+			fade = np.clip(1 - d / 7.5, 0, 1) * smoothstep(0.4, 1.0, d)
 			put(a, rgb(self.BRIGHT) * 0.85 * fade ** 1.3, np.clip((0.13 * fade + 0.015 - np.abs(self.dist - d)) * U + 0.5, 0, 1), 0)
-		# a black rim keeps the gaps of the mark clean; every new line comes out from behind it
-		put(a, "#000000", np.clip((0.24 - self.dist) * U + 0.5, 0, 1), 0)
 		put(a, self.DARK, self.mark.full, 0)
 		put(a, self.BRIGHT, self.mark.lit, 0)
 		return out(a)
