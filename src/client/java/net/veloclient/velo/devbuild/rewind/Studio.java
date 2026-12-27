@@ -45,6 +45,11 @@ public final class Studio {
 	static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("Velo Rewind");
 
 	static StudioProject project;
+
+	/** Whether a project is open: its scene then writes into entity states as they are read. */
+	public static boolean editing() {
+		return project != null;
+	}
 	static Path file;
 	static double time;
 	static boolean playing;

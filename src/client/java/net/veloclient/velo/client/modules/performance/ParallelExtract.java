@@ -80,7 +80,11 @@ public final class ParallelExtract {
 			// entity class: the Kept holder is only reached through MobTickCache.of (render thread only)
 			"MobTickCacheEntityMixin",
 			// dev Christmas: shouldRender (render thread, before the hand-off) reads a set filled on tick
-			"ChristmasHideStandMixin");
+			"ChristmasHideStandMixin",
+			// shouldRender only (render thread)
+			"LiveStageEntityMixin", "WingsCullingMixin",
+			// Rewind Studio: nothing without an open project (begin() stays serial with one); pose and placement on submit
+			"StudioEntityMixin", "StudioPoseMixin");
 	/** Mixin packages of other mods allowed on the extraction path (fabric api render-state data, Sodium/Lithium internals). */
 	private static final String[] AUDITED_PREFIXES = {
 			"net.fabricmc.fabric.", "net.caffeinemc.mods.sodium.", "net.caffeinemc.mods.lithium.", "me.jellysquid.mods.lithium.",
@@ -164,6 +168,11 @@ public final class ParallelExtract {
 		if (KILLED || broken || !enabledSetting() || !PerformanceBoostModule.turbo) {
 			return;
 		}
+		//? if >=1.21.11 {
+		if (net.veloclient.velo.devbuild.rewind.Studio.editing()) {
+			return; // Rewind Studio places its actors during extraction, on shared objects
+		}
+		//?}
 		if (workerCount < 0) {
 			decide();
 		}
