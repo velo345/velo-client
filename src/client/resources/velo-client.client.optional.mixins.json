@@ -330,6 +330,7 @@
 		"VulkanThreadedSubmitMixin",
 		"VulkanFramesInFlightMixin",
 		"VulkanFencePollMixin",
+		"VulkanTextureUploadAlignMixin",
 		"TurboStagedPoolMixin",
 		"VulkanTexelViewCacheMixin",
 		"VulkanTexelViewBufferMixin",
