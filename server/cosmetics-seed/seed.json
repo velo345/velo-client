@@ -2509,6 +2509,32 @@
 			}
 		},
 		{
+			"id": "cape_snake",
+			"type": "cape",
+			"name": "Velo Snake",
+			"description": "The arrow of the Velo mark crawls out of the corner like a snake and comes back in. On black.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ee243e",
+			"files": {
+				"gif": "capes/snake.gif"
+			}
+		},
+		{
+			"id": "cape_drip",
+			"type": "cape",
+			"name": "Velo Drip",
+			"description": "The Velo mark drips like fresh paint on white cloth.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ee243e",
+			"files": {
+				"gif": "capes/drip.gif"
+			}
+		},
+		{
 			"id": "wear_sneakers",
 			"rev": 4,
 			"hash": "5327e411075efae8",

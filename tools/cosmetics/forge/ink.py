@@ -7,7 +7,7 @@ import skia
 from scipy import ndimage
 
 import prep
-from relief import H, INK, N, TAU, U, W, XX, YY, around, draw, mirror, out, rgb, shape, smoothstep, spline
+from relief import H, INK, Mark, N, TAU, U, W, XX, YY, around, draw, mirror, out, rgb, shape, smoothstep, spline
 
 
 def put(a, colour, cov, gap=0.07):
@@ -967,7 +967,117 @@ class Blackcat:
 		return out(moved(a, *seat(0.92, 0.1), PAPER))
 
 
-ART = {"katana": Katana, "blackcat": Blackcat, "wave": Wave, "medusa": Medusa, "eightball": Eightball, "kitsune": Kitsune, "sakura": Sakura, "ace": Ace, "thorn": Thorn, "bloom": Bloom, "reaper": Reaper, "koi": Koi, "torii": Torii, "pierced": Pierced}
+class Snake:
+	"""The mark on black: its arrow crawls like the snake in the old phone game, out over the top right corner with its
+	body following round the bend, and back in down the right limb. The two bars on the left never move."""
+	DARK, BRIGHT = "#c60f2a", "#ee243e"
+	WIDE, CY = 7.6, 8.3
+	HALF = 28.58     # half the width of a limb, in the units of velo-logo.svg like everything below
+	LOOP = 1330.0    # way from one snake to the next: long enough that the first is gone when the second is home
+	REST = 0.24
+
+	def __init__(self):
+		mark = Mark(self.WIDE, 5, self.CY)
+		self.bars = sum(shape((q[0], *[(v,) for v in q[1:]])) for q in mark.polys[:2])
+		self.bars_lit = mark.lit * (ndimage.maximum_filter(self.bars, 5) > 0.5)
+		k = self.WIDE / 485.7
+		self.px = k * U
+		x, y = (XX - 5) / k + 250, (YY - self.CY) / k + 250
+		c, h = 0.5, 0.75 ** 0.5
+		low, left = (250.0, 421.5), (201.5, 337.47)   # the two bends of the centre line
+		legs = (((459.85, 58.0), (-c, h)), (low, (-c, -h)), (left, (c, -h)))   # down the right limb, up left, up the arrow
+		starts = (0.0, (low[1] - 58) / h, (low[1] - 58 + low[1] - left[1]) / h)
+		# which leg a pixel belongs to: right of the gap between the limbs, below the second bend, the rest
+		inner = np.where(y < 364.32, 250 + (364.32 - y) * c / h - 15.5 * np.clip((364.32 - y) / 27, 0, 1), 250 + (y - 364.32) * 21.15 / 77.68)
+		leg = np.where(x > inner, 0, np.where(y > left[1], 1, 2))
+		self.along, self.off, self.level = (np.zeros((H, W), np.float32) for _ in range(3))
+		for n, ((px, py), (dx, dy)) in enumerate(legs):
+			on = leg == n
+			self.along[on] = (starts[n] + (x - px) * dx + (y - py) * dy)[on]
+			self.off[on] = ((x - px) * dy - (y - py) * dx)[on]      # positive: left hand of the way it crawls
+			self.level[on] = (starts[n] + (y - py) / dy)[on]        # the tail is cut level, like the top of the limb
+		self.lit = np.clip(np.where(leg == 0, -self.off, self.off) * self.px + 0.5, 0, 1)
+		self.straight = leg != 1     # the barb folds in while the head goes round the bend
+		self.floor = np.clip((442 - y) * self.px + 0.5, 0, 1)
+		at = lambda qx, qy: (starts[2] + (qx - left[0]) * c - (qy - left[1]) * h, (qx - left[0]) * -h - (qy - left[1]) * c)
+		self.tip, self.barb = at(395.85, 58.0), at(260.75, 136.0)
+
+	def body(self, s):
+		"""Coverage of the snake after it crawled this far."""
+		soft = lambda d: np.clip(d * self.px + 0.5, 0, 1)
+		u = self.along - s
+		(tu, tv), (bu, bv) = self.tip, self.barb
+		slope = np.array([tv - bv, bu - tu]) / np.hypot(tu - bu, tv - bv)
+		front = soft((u - bu) * slope[0] + (self.off - bv) * slope[1])
+		barb = soft(u - bu) * self.straight
+		return front * soft(self.off + self.HALF) * np.maximum(soft(self.HALF - self.off), barb) * soft(self.level - s) * self.floor
+
+	def frame(self, i):
+		q = np.clip((i / N - self.REST) / (1 - self.REST), 0, 1)
+		s = self.LOOP * (0.55 * smoothstep(0, 1, q) + 0.45 * q)
+		a = np.zeros((H, W, 3), np.float32)
+		snake = self.body(s)
+		if s:
+			snake = np.maximum(snake, self.body(s - self.LOOP))
+		put(a, self.DARK, np.maximum(self.bars, snake), 0)
+		put(a, self.BRIGHT, np.maximum(self.bars_lit, snake * self.lit), 0)
+		return out(a)
+
+
+class Drip:
+	"""The mark on white like fresh paint: it runs, stretches and lets drops fall."""
+	DARK, BRIGHT = "#c60f2a", "#ee243e"
+	# where it runs from (in the units of velo-logo.svg), longest run, radius, phase, whether a drop comes loose
+	RUNS = ((52, 119, 1.7, 0.20, 0.35, True), (150, 303, 1.9, 0.23, 0.80, True), (204, 214, 0.42, 0.17, 0.10, False), (250, 438, 2.4, 0.30, 0.0, True), (338, 322, 1.5, 0.20, 0.55, True), (424, 172, 2.1, 0.22, 0.20, True))
+	WIDE, CY = 7.6, 7.1
+
+	def __init__(self):
+		self.mark = Mark(self.WIDE, 5, self.CY)
+		m = self.mark.full > 0.5
+		self.dist = ((ndimage.distance_transform_edt(m) - ndimage.distance_transform_edt(~m)) / U).astype(np.float32)
+
+	def frame(self, i):
+		p = i / N
+		a = sheet()
+		k = self.WIDE / 485.7
+		body, runs, drops, tails = self.dist, [], [], []
+		for x, y, most, r, ph, loose in self.RUNS:
+			x, y = 5 + (x - 250) * k, self.CY + (y - 250) * k
+			q = (p + ph) % 1
+			if loose:
+				# it grows, lets go at 0.6 and springs back to a short bead
+				z = np.clip((q - 0.6) / 0.4, 0, 1)
+				grown = 0.30 * most + 0.70 * most * smoothstep(0.0, 0.6, q)
+				long_ = grown if q < 0.6 else most * (0.30 + 0.70 * np.exp(-z * 7) * np.cos(z * 9) * (1 - z))
+				if q >= 0.6:
+					fall = (q - 0.6) / 0.4
+					yy = y + most + 9.0 * fall ** 1.7
+					size = r * 1.05 * smoothstep(1.0, 0.8, fall)
+					if size > 0.03:
+						drops.append((x, yy, size))
+			else:
+				long_ = most * (0.8 + 0.2 * np.sin(TAU * q))
+			t = np.clip((YY - y + 0.25) / (long_ + 0.25), 0, 1)
+			run = r * (0.62 + 0.38 * t ** 3) - np.hypot(XX - x, YY - (y - 0.25 + t * (long_ + 0.25)))
+			body = np.logaddexp(body * 13, run * 13) / 13
+			runs.append(run)
+			tails.append((x, y + long_, r))
+		cover = np.clip(body * U + 0.5, 0, 1)
+		tear = [shape(((x, y - 2.3 * s), ((x + 0.35 * s, y - 1.3 * s), (x + s, y - 0.7 * s), (x + s, y)), ((x + s, y + 1.33 * s), (x - s, y + 1.33 * s), (x - s, y)), ((x - s, y - 0.7 * s), (x - 0.35 * s, y - 1.3 * s), (x, y - 2.3 * s)))) for x, y, s in drops]
+		cover = np.max([cover, *tear], 0)
+		put(a, self.DARK, cover, 0.09)
+		put(a, self.BRIGHT, self.mark.lit, 0)
+		# every run and drop keeps the two flat tones of the mark: light on the left
+		below = np.clip(-self.dist * U + 0.5, 0, 1)
+		for x, y, r in tails:
+			put(a, self.BRIGHT, cover * below * np.clip((x + 0.02 - XX) * U + 0.5, 0, 1) * (np.abs(XX - x) < 0.6) * (YY < y + r + 0.1) * (YY > y - 3.2), 0)
+		for (x, _, _), t in zip(drops, tear):
+			put(a, self.BRIGHT, t * np.clip((x + 0.02 - XX) * U + 0.5, 0, 1), 0)
+		put(a, PAPER, slivers(*[(((x - 0.45 * r, y - 0.35 * r), (x - 0.52 * r, y), (x - 0.3 * r, y + 0.4 * r)), 0.3 * r) for x, y, r in tails]), 0)
+		return out(a)
+
+
+ART = {"snake": Snake, "drip": Drip, "katana": Katana, "blackcat": Blackcat, "wave": Wave, "medusa": Medusa, "eightball": Eightball, "kitsune": Kitsune, "sakura": Sakura, "ace": Ace, "thorn": Thorn, "bloom": Bloom, "reaper": Reaper, "koi": Koi, "torii": Torii, "pierced": Pierced}
 _made = {}
 
 
