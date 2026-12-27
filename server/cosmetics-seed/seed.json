@@ -50,6 +50,12 @@
 			"description": "The sharp Velo mark over ten calm pixel art backdrops, coloured to match each one."
 		},
 		{
+			"id": "memes",
+			"name": "Memes",
+			"tag": "CLOAK COLLECTION",
+			"description": "Five classics of the internet as clean animated pixel art."
+		},
+		{
 			"id": "pixel_classics",
 			"name": "Pixel Classics",
 			"tag": "CLOAK COLLECTION",
@@ -2934,6 +2940,71 @@
 			"accent": "#3c8cff",
 			"files": {
 				"gif": "capes/daydream.gif"
+			}
+		},
+		{
+			"id": "cape_money_spread",
+			"type": "cape",
+			"name": "Money Spread",
+			"description": "A fist fans out the cash while it rains notes.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "memes",
+			"accent": "#58b064",
+			"files": {
+				"gif": "capes/money.gif"
+			}
+		},
+		{
+			"id": "cape_nyan",
+			"type": "cape",
+			"name": "Nyan Cat",
+			"description": "Toast body, rainbow trail, flying forever.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "memes",
+			"accent": "#ff98fc",
+			"files": {
+				"gif": "capes/nyan.gif"
+			}
+		},
+		{
+			"id": "cape_stonks",
+			"type": "cape",
+			"name": "Stonks",
+			"description": "The arrow only knows one way: up.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "memes",
+			"accent": "#ff7a1c",
+			"files": {
+				"gif": "capes/stonks.gif"
+			}
+		},
+		{
+			"id": "cape_deal_with_it",
+			"type": "cape",
+			"name": "Deal With It",
+			"description": "A shiba, a gold chain and the shades coming down.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "memes",
+			"accent": "#ffc83c",
+			"files": {
+				"gif": "capes/deal.gif"
+			}
+		},
+		{
+			"id": "cape_this_is_fine",
+			"type": "cape",
+			"name": "This Is Fine",
+			"description": "A dog, a coffee and a room on fire.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "memes",
+			"accent": "#ff9428",
+			"files": {
+				"gif": "capes/fine.gif"
 			}
 		},
 		{

@@ -1,4 +1,4 @@
-"""Builds the Forge cloaks: stencil prints (relief.py, ink.py), pixel scenes (pixels.py, pixels2.py; with the mark: marks.py) or path traced drafts (scenes.py in Blender) -> cape GIFs.
+"""Builds the Forge cloaks: stencil prints (relief.py, ink.py), pixel scenes (pixels.py, pixels2.py; with the mark: marks.py; memes.py) or path traced drafts (scenes.py in Blender) -> cape GIFs.
 
     python tools/cosmetics/forge/make.py [--reuse] [cloak ...]
 
@@ -18,6 +18,7 @@ from scipy import ndimage
 import prep
 import ink as solo
 import marks
+import memes
 import pixels
 import pixels2  # noqa: F401  (adds its scenes to pixels.ART)
 import relief
@@ -82,6 +83,11 @@ CLOAKS = {
 	"nightfall": (None, 0.0, "#24165c", "#3c2280"),
 	"autumn": (None, 0.0, "#dc7c34", "#f4ac50"),
 	"daydream": (None, 0.0, "#4cacf4", "#94d4fc"),
+	"money": (None, 0.0, "#12503a", "#2f9464"),
+	"nyan": (None, 0.0, "#0c3468", "#184c8c"),
+	"stonks": (None, 0.0, "#14306c", "#2c5cac"),
+	"deal": (None, 0.0, "#38b0c8", "#48bcd2"),
+	"fine": (None, 0.0, "#5c1a1c", "#ff7c1c"),
 	"totality": (None, 0.15, "#080706", "#1c1813"),
 	"mercury": ("liquid", 0.0, "#070708", "#17181b"),
 	"razorwire": (None, 0.0, "#0a0304", "#2a0a0f"),
@@ -90,7 +96,7 @@ CLOAKS = {
 	"frostbane": (None, 0.30, "#04070b", "#0f1c2a"),
 }
 
-PRINTS = (*relief.ART, *solo.ART, *pixels.ART, *marks.ART)   # the rest are unreviewed Blender drafts
+PRINTS = (*relief.ART, *solo.ART, *pixels.ART, *marks.ART, *memes.ART)   # the rest are unreviewed Blender drafts
 
 
 def rgb(v):
@@ -162,7 +168,7 @@ def make(name, reuse):
 		if sim and not (reuse and (WORK / f"{sim}_{FRAMES - 1:03d}.npy").exists()):
 			getattr(prep, sim)()
 		with Pool(6) as pool:
-			faces = pool.starmap(next(m for m in (solo, pixels, marks, relief) if name in m.ART).frame, [(name, i) for i in range(FRAMES)], chunksize=8)
+			faces = pool.starmap(next(m for m in (solo, pixels, marks, memes, relief) if name in m.ART).frame, [(name, i) for i in range(FRAMES)], chunksize=8)
 	else:
 		faces = traced(name, sim, bloom, reuse)
 	inside = lining(base, ink)
