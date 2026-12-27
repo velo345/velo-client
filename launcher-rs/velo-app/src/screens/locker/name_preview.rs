@@ -23,8 +23,8 @@ macro_rules! font {
     };
 }
 
-/// The family for each `NameStyle.FONTS` entry (the bundled TTFs). For the Minecraft fonts Java asks for "Geist
-/// Mono", a name JavaFX doesn't know its bundled mono by, so they come out in the system font.
+/// The family for each `NameStyle.FONTS` entry (the bundled TTFs). Minecraft is drawn in the bundled Monocraft, the
+/// pixel font closest to the game's (BUG-266: it came out in the system font); Smooth stays in the system font.
 fn family(font: i32) -> &'static str {
     static LOADED: Once = Once::new();
     LOADED.call_once(|| {
@@ -40,8 +40,11 @@ fn family(font: i32) -> &'static str {
             // one face each, whatever weight is asked for
             velo_canvas::font::register(family, false, ttf);
         }
+        velo_canvas::font::register("velo-ns-0", false, include_bytes!(font!("Monocraft-Regular.ttf")));
+        velo_canvas::font::register("velo-ns-0", true, include_bytes!(font!("Monocraft-Bold.ttf")));
     });
     match font {
+        0 => "velo-ns-0",
         1 => "velo-ns-1",
         2 => "velo-ns-2",
         3 => "velo-ns-3",
@@ -215,4 +218,17 @@ pub fn name_tag(ui: &mut Ui, name: &str, plus: bool) -> NodeId {
     ui.set_max_size(tag, USE_PREF_SIZE, USE_PREF_SIZE);
     ui.set_mouse_transparent(tag, true);
     tag
+}
+
+#[cfg(test)]
+mod tests {
+    /// BUG-266: the Minecraft name style is drawn in the bundled Monocraft (monospaced), not the system font.
+    #[test]
+    fn minecraft_style_uses_the_pixel_font() {
+        let narrow = super::bold_width("iiii", 0, 19.0);
+        let wide = super::bold_width("WWWW", 0, 19.0);
+        assert!(narrow > 0.0 && (narrow - wide).abs() < 0.01, "{narrow} vs {wide}");
+        // the other bundled fonts are proportional
+        assert!(super::bold_width("WWWW", 1, 19.0) > super::bold_width("iiii", 1, 19.0) + 1.0);
+    }
 }
