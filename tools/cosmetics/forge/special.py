@@ -125,16 +125,15 @@ class Staff(Flat):
 	def draw(self, i, p):
 		k = self.k
 		self.frame_lines(self.dark, self.bright)
-		self.brand(7.3, 5, 6.2, self.dark, self.bright)
+		self.brand(7.3, 5, 6.45, self.dark, self.bright)
 		scan = 0.42 + 20.5 * p                              # leaves the frame, then rests until the loop starts again
 		for q in range(4):                                  # four flat steps of light behind the line
 			k.save()
 			k.clipRect(skia.Rect(0, scan - 0.55 * (q + 1), 10, scan - 0.55 * q))
 			t = 0.85 - 0.21 * q
-			self.brand(7.3, 5, 6.2, mix(self.dark, "#ffffff", t * 0.75), mix(self.bright, "#ffffff", t))
+			self.brand(7.3, 5, 6.45, mix(self.dark, "#ffffff", t * 0.75), mix(self.bright, "#ffffff", t))
 			k.restore()
-		self.fill(box(2.2, 10.75, 7.8, 10.85), self.bright)
-		self.text("STAFF", 5, 12.9, 1.75, "#f4f0ec")
+		self.text("STAFF", 5, 12.6, 1.75, "#f4f0ec")
 		if scan < 15.5:
 			self.fill(box(0.42, scan - 0.05, 9.58, scan + 0.05), self.bright)
 
