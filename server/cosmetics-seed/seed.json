@@ -53,7 +53,7 @@
 			"id": "memes",
 			"name": "Memes",
 			"tag": "CLOAK COLLECTION",
-			"description": "Five classics of the internet as clean animated pixel art."
+			"description": "Five classics of the internet as clean animated prints."
 		},
 		{
 			"id": "pixel_classics",
@@ -2946,7 +2946,7 @@
 			"id": "cape_money_spread",
 			"type": "cape",
 			"name": "Money Spread",
-			"description": "A fist fans out the cash while it rains notes.",
+			"description": "Make it rain: notes tumbling down.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "memes",
@@ -3005,6 +3005,71 @@
 			"accent": "#ff9428",
 			"files": {
 				"gif": "capes/fine.gif"
+			}
+		},
+		{
+			"id": "cape_silly_cat",
+			"type": "cape",
+			"name": "Silly Cat",
+			"description": "Blehhh. No thoughts, tongue out.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "memes",
+			"accent": "#ffa640",
+			"files": {
+				"gif": "capes/silly.gif"
+			}
+		},
+		{
+			"id": "cape_bongo_cat",
+			"type": "cape",
+			"name": "Bongo Cat",
+			"description": "Two paws, two drums, no breaks.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "memes",
+			"accent": "#e8542c",
+			"files": {
+				"gif": "capes/bongo.gif"
+			}
+		},
+		{
+			"id": "cape_capybara",
+			"type": "cape",
+			"name": "OK I Pull Up",
+			"description": "A capybara in a hot bath with an orange on its head.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "memes",
+			"accent": "#ff9a2c",
+			"files": {
+				"gif": "capes/capybara.gif"
+			}
+		},
+		{
+			"id": "cape_moai",
+			"type": "cape",
+			"name": "Moai",
+			"description": "One brow up. Boom. Bruh.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "memes",
+			"accent": "#a4a9b4",
+			"files": {
+				"gif": "capes/moai.gif"
+			}
+		},
+		{
+			"id": "cape_no_u",
+			"type": "cape",
+			"name": "No U",
+			"description": "The reverse card that ends every argument.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "memes",
+			"accent": "#f03c3c",
+			"files": {
+				"gif": "capes/reverse.gif"
 			}
 		},
 		{

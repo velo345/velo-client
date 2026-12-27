@@ -1,40 +1,19 @@
-"""Memes everybody knows, as simple animated pixel art on the 80 x 128 grid of pixels.py."""
+"""Memes everybody knows. Nyan Cat stays pixel art; the others are flat shapes with black outlines like the motifs of ink.py,
+drawn straight on a skia canvas in cape units (10 x 16)."""
 import numpy as np
+import skia
+from PIL import Image
 
-from pixels import H, TAU, W, X, Y, Scene, box, disc, dot, poly, put, shift
+import prep
+from pixels import TAU, X, Y, Scene, box, put
 
-FONT = {
-	"A": ".###. #...# #...# ##### #...# #...# #...#", "D": "####. #...# #...# #...# #...# #...# ####.",
-	"E": "##### #.... #.... ####. #.... #.... #####", "F": "##### #.... #.... ####. #.... #.... #....",
-	"H": "#...# #...# #...# ##### #...# #...# #...#", "I": "### .#. .#. .#. .#. .#. ###",
-	"K": "#...# #..#. #.#.. ##... #.#.. #..#. #...#", "L": "#.... #.... #.... #.... #.... #.... #####",
-	"N": "#...# ##..# ##..# #.#.# #..## #..## #...#", "O": ".###. #...# #...# #...# #...# #...# .###.",
-	"S": ".#### #.... #.... .###. ....# ....# ####.", "T": "##### ..#.. ..#.. ..#.. ..#.. ..#.. ..#..",
-	"W": "#...# #...# #...# #.#.# #.#.# ##.## #...#", ".": ". . . . . . #", " ": "... ... ... ... ... ... ..."}
+FONT = str(prep.ROOT / "design/launcher-redesign/fonts/ArchivoSemiExpanded-ExtraBold.ttf")
+N, S = 48, 96                      # frames, canvas pixels per cape unit
+BLACK, WHITE, LINE = "#000000", "#f8f7f5", "#0a0a0a"
 
 
-DOLLAR = "..#.. .#### #.#.. .###. ..#.# ####. ..#.."
-
-
-def glyph(a, rows, x, y, colour, k=1):
-	for j, row in enumerate(rows.split()):
-		for i, ch in enumerate(row):
-			if ch == "#":
-				put(a, box(x + i * k, y + j * k, k, k), colour)
-
-
-def text(a, s, cx, y, colour, k=1, shade=None):
-	"""Block letters, k grid pixels per dot, centred on cx."""
-	rows = [FONT[ch].split() for ch in s]
-	x = round(cx - (sum(len(r[0]) + 1 for r in rows) - 1) * k / 2)
-	for r in rows:
-		for d, col in ((k, shade), (0, colour)):
-			if col:
-				for j, row in enumerate(r):
-					for i, ch in enumerate(row):
-						if ch == "#":
-							put(a, box(x + i * k + (d + 1) // 2, y + j * k + d, k, k), col)
-		x += (len(r[0]) + 1) * k
+def tint(c):
+	return skia.Color(*(int(c[k:k + 2], 16) for k in (1, 3, 5)))
 
 
 def ease(t):
@@ -42,46 +21,116 @@ def ease(t):
 	return t * t * (3 - 2 * t)
 
 
-def outline(a, m, colour):
-	put(a, (shift(m, 1, 0) | shift(m, -1, 0) | shift(m, 0, 1) | shift(m, 0, -1)) & ~m, colour)
+def poly(*pts):
+	p = skia.Path()
+	p.addPoly([skia.Point(float(x), float(y)) for x, y in pts], True)
+	return p
 
 
-class Money(Scene):
-	"""Make it rain: notes get thrown at you and pile up at the bottom."""
-	OUT = "#0a2418"
-	# lane, start height, falls per loop, half length, lean, turns, phase
-	BACK = ((12, 10, 1, 8, 0.4, 1, 0.1), (66, 34, 1, 8, -0.5, 1, 0.5), (36, 62, 1, 8, 0.3, 2, 0.3), (72, 96, 1, 8, 0.2, 1, 0.8), (8, 122, 1, 8, -0.3, 1, 0.6), (44, 134, 1, 8, 0.5, 1, 0.0))
-	FRONT = ((21, 6, 1, 15, -0.35, 1, 0.0), (58, 38, 1, 15, 0.4, 1, 0.35), (18, 76, 1, 15, 0.3, 1, 0.6), (60, 112, 1, 15, -0.3, 1, 0.85), (40, 58, 1, 15, -0.15, 1, 0.2), (39, 133, 1, 15, 0.2, 1, 0.7))
-	PILE = ((8, 121, 0.3), (72, 120, -0.35), (39, 118, 0.1), (22, 122, -0.2), (57, 123, 0.2), (4, 128, -0.1), (40, 127, -0.12), (76, 129, 0.15))
+def smooth(*pts, closed=True):
+	"""A soft curve through the points."""
+	q, p, n = np.array(pts, float), skia.Path(), len(pts)
+	at = (lambda k: q[k % n]) if closed else (lambda k: q[min(max(k, 0), n - 1)])
+	p.moveTo(*map(float, q[0]))
+	for k in range(n if closed else n - 1):
+		a, b, c, d = at(k - 1), at(k), at(k + 1), at(k + 2)
+		p.cubicTo(*map(float, (*(b + (c - a) / 6), *(c - (d - b) / 6), *c)))
+	if closed:
+		p.close()
+	return p
 
-	def setup(self, a):
-		put(a, Y >= 0, "#12503a")
 
-	def note(self, a, x, y, l, lean, flat, cols, out=None):
-		"""A note centred on (x, y), half length l. flat: 1 seen from the front, 0 on edge."""
-		x, y = round(x), round(y)
-		u, v = (X - x) * np.cos(lean) + (Y - y) * np.sin(lean), (Y - y) * np.cos(lean) - (X - x) * np.sin(lean)
-		h = max(l * 0.52 * flat, 1.1)
-		v = v + (1 - flat) * 2.5 * np.cos(u / l * 2.2)          # it bends while it turns
-		m = (np.abs(u) < l) & (np.abs(v) < h)
-		if out:
-			outline(a, m, out)
-		put(a, m, cols[0])
-		if l > 10 and h > 5:
-			put(a, (np.abs(u) < l - 1.5) & (np.abs(v) < h - 1.5), cols[1])
-			put(a, (np.abs(u) < l - 2.6) & (np.abs(v) < h - 2.6), cols[0])
-		if h > 2.5:
-			put(a, m & (u * u + (v * l * 0.52 / h) ** 2 < (l * 0.36) ** 2), cols[2])
-		if l > 10 and flat > 0.8:
-			glyph(a, DOLLAR, x - 2, y - 3, "#f0ffe0")
+def oval(x, y, rx, ry=None):
+	p, ry = skia.Path(), ry or rx
+	p.addOval(skia.Rect(x - rx, y - ry, x + rx, y + ry))
+	return p
 
-	def move(self, a, i, p):
-		for lanes, cols, out in ((self.BACK, ("#24805a", "#24805a", "#1a6446"), None), (self.FRONT, ("#a8e890", "#58b868", "#2c8c4c"), self.OUT)):
-			for x, y, n, l, lean, turns, ph in lanes:
-				q = TAU * (turns * p + ph)
-				self.note(a, x + 3 * np.sin(q), (y + 152 * n * p) % 152 - 14, l, lean + 0.25 * np.sin(q), abs(np.cos(q)) ** 0.6, cols, out)
-		for x, y, lean in self.PILE:
-			self.note(a, x, y, 15, lean, 1, ("#a8e890", "#58b868", "#2c8c4c"), self.OUT)
+
+def slab(x, y, w, h, r=0.0):
+	p = skia.Path()
+	p.addRoundRect(skia.Rect(x, y, x + w, y + h), r, r)
+	return p
+
+
+def join(*paths):
+	p = paths[0]
+	for q in paths[1:]:
+		p = skia.Op(p, q, skia.PathOp.kUnion_PathOp)
+	return p
+
+
+class Toon:
+	CLOTH = BLACK
+
+	def frame(self, i):
+		if not hasattr(self, "s"):
+			self.s = skia.Surface(10 * S, 16 * S)
+		self.k = k = self.s.getCanvas()
+		k.clear(tint(self.CLOTH))
+		k.save()
+		k.scale(S, S)
+		self.draw(i, i / N)
+		k.restore()
+		a = self.s.makeImageSnapshot().toarray(colorType=skia.kRGBA_8888_ColorType)[..., :3]
+		return Image.fromarray(a).resize((320, 512), Image.BOX)
+
+	def fill(self, p, col):
+		self.k.drawPath(p, skia.Paint(AntiAlias=True, Color=tint(col)))
+
+	def line(self, p, col=LINE, w=0.1):
+		self.k.drawPath(p, skia.Paint(AntiAlias=True, Color=tint(col), Style=skia.Paint.kStroke_Style, StrokeWidth=w,
+		                              StrokeCap=skia.Paint.kRound_Cap, StrokeJoin=skia.Paint.kRound_Join))
+
+	def part(self, p, col, *tones, w=0.2):
+		"""A flat shape with a black outline; tones: (path, colour) cut to the shape."""
+		self.line(p, w=w)
+		self.fill(p, col)
+		self.k.save()
+		self.k.clipPath(p, True)
+		for q, c in tones:
+			self.fill(q, c)
+		self.k.restore()
+
+	def text(self, s, x, y, size, col):
+		"""Centred on x, standing on y."""
+		f = skia.Font(skia.Typeface.MakeFromFile(FONT), size * 100)
+		self.k.save()
+		self.k.translate(x, y)
+		self.k.scale(0.01, 0.01)
+		self.k.drawString(s, -f.measureText(s) / 2, 0, f, skia.Paint(AntiAlias=True, Color=tint(col)))
+		self.k.restore()
+
+
+class Money(Toon):
+	"""Make it rain: notes tumble down, small dark ones behind."""
+	# x, lean, turn phase
+	BACK = ((1.4, -35, 0.1), (8.4, 28, 0.45), (4.6, 50, 0.7), (9.0, -20, 0.2), (0.9, 40, 0.85), (6.4, -50, 0.55))
+	FRONT = ((2.7, -18, 0.0), (7.3, 22, 0.3), (3.4, 26, 0.55), (7.4, -24, 0.8), (2.6, 12, 0.35), (6.8, -12, 0.1))
+
+	def note(self, x, y, lean, turn, k, cols):
+		"""A note centred on (x, y). turn: 1 seen from the front, 0 on edge."""
+		paper, ink, sign = cols
+		c = self.k
+		c.save()
+		c.translate(x, y)
+		c.rotate(lean)
+		c.scale(k, k * (0.16 + 0.84 * abs(turn)))
+		self.part(slab(-2.3, -1.1, 4.6, 2.2, 0.12), paper, w=0.17)
+		self.line(slab(-2.08, -0.88, 4.16, 1.76, 0.1), ink, 0.08)
+		self.fill(oval(0, 0, 0.8, 0.7), ink)
+		for q in (-1.55, 1.55):
+			self.fill(oval(q, 0, 0.2), ink)
+		self.text("$", 0, 0.41, 1.15, sign)
+		c.restore()
+
+	def draw(self, i, p):
+		for lane, start, k, front, back in (
+				(self.BACK, 0.08, 0.42, ("#2f7d4a", "#1f5a34", "#5cae76"), ("#276a3e", "#1a4c2c", "#4c9664")),
+				(self.FRONT, 0, 0.84, ("#8ed67c", "#2f8f4a", "#d8f8c8"), ("#6cc066", "#27793e", "#c0ecb0"))):
+			for q, (x, lean, ph) in enumerate(lane):
+				a = TAU * (p + ph)
+				turn = np.cos(a)
+				self.note(x + 0.45 * np.sin(a), (q / 6 + start + p) % 1 * 20 - 2, lean + 14 * np.sin(a), turn, k, front if turn > 0 else back)
 
 
 class Nyan(Scene):
@@ -132,181 +181,400 @@ class Nyan(Scene):
 		self.big(a, x0 + 24, y0 + 10 + up, self.HEAD)
 
 
-class Stonks(Scene):
-	"""The orange arrow only knows one way."""
-	WAY = ((-4, 98), (10, 84), (19, 91), (32, 66), (41, 74), (54, 47), (60, 53), (67, 31))
+class Stonks(Toon):
+	"""The arrow only knows one way."""
+	CLOTH = WHITE
+	WAY = ((0.9, 9.6), (2.4, 8.0), (3.6, 8.9), (5.3, 6.3), (6.3, 7.1), (8.0, 4.4))
 
-	def setup(self, a):
-		put(a, Y >= 0, "#14306c")
-
-	def move(self, a, i, p):
-		grow = ease(p / 0.55) * (1 - ease((p - 0.86) / 0.14))
-		for k, h in enumerate((14, 24, 20, 38, 52)):               # bars grow with it
-			h = round(h * min(1, grow * 5 / (k + 1)))
-			if h:
-				put(a, box(4 + k * 15, 100 - h, 11, h), "#2c5cac")
-				put(a, box(4 + k * 15, 100 - h, 11, 1), "#4c84d8")
-		put(a, box(2, 100, 76, 1), "#4c84d8")
-		pts = np.array(self.WAY, float)
+	def draw(self, i, p):
+		for q, h in enumerate((1.5, 2.3, 2.0, 3.5, 4.8)):        # the bars shoot up one after another
+			g = (p - q * 0.05) / 0.22
+			grow = ease(g) + 0.12 * np.sin(np.pi * min(max(g - 0.8, 0), 1)) if g > 0 else 0
+			h *= grow * (1 - ease((p - 0.86) / 0.13))
+			if h > 0.03:
+				x, col, dark = 1.15 + q * 1.62, *(("#ff4d5a", "#d42c3e") if q == 2 else ("#35c46a", "#1f9c50"))
+				self.part(slab(x, 11.6 - h, 1.2, h, min(0.12, h / 2)), col, (slab(x + 0.85, 0, 1, 16), dark))
+		self.line(smooth((0.8, 11.62), (9.2, 11.62), closed=False), LINE, 0.16)
+		pts = np.array(self.WAY)
 		leg = np.hypot(*np.diff(pts, axis=0).T)
-		t = p / 0.55
-		out = ease((p - 0.86) / 0.14)                             # leaves over the top corner
-		go = (t if t < 1 else 1) * leg.sum()
-		path, left = [pts[0]], go
-		for q, (s, e) in zip(leg, zip(pts, pts[1:])):
-			if left <= 0:
+		left, path = ease((p - 0.08) / 0.42) * leg.sum(), [pts[0]]
+		for q, s, e in zip(leg, pts, pts[1:]):
+			if left <= 0.001:
 				break
 			path.append(s + (e - s) * min(1, left / q))
 			left -= q
-		bob = 1.5 * np.sin(TAU * 4 * p) if t >= 1 else 0
-		path = np.array(path) + np.array([out * 95, -out * 130 + bob])
+		out = max((p - 0.84) / 0.16, 0) ** 2                       # leaves over the top corner
+		bob = 0.14 * np.sin(TAU * 5 * p) if 0.5 < p < 0.84 else 0
+		path = np.array(path) + np.array([out * 9 + bob * 0.6, -out * 14 - bob])
 		if len(path) > 1:
 			d = path[-1] - path[-2]
-			d /= max(np.hypot(*d), 0.01)
-			n = np.array([-d[1], d[0]])
-			tip = path[-1]
-			m = np.zeros((H, W), bool)
-			for s, e in zip(path, path[1:]):
-				v = e - s
-				L = max(float(v @ v), 0.01)
-				h = (((X - s[0]) * v[0] + (Y - s[1]) * v[1]) / L).clip(0, 1)
-				m |= (X - s[0] - h * v[0]) ** 2 + (Y - s[1] - h * v[1]) ** 2 < 12
-			m |= poly(*[tuple(q) for q in (tip + d * 13, tip + n * 10 - d * 1, tip - n * 10 - d * 1)])
-			put(a, shift(m, 2, 3), "#081230")
-			outline(a, m, "#5c1c0c")
-			put(a, m, "#ff7a1c")
-			put(a, m & ~shift(m, 1, 2), "#ffbc54")
-			put(a, m & ~shift(m, -1, -2), "#d84c10")
-		jump = [0, 0, 1, 2, 2, 1][i % 6] if 0.55 < p < 0.86 else 0
-		for d, col in ((2, "#081230"), (0, "#ffffff")):          # twice, one dot apart: bold
-			text(a, "STONKS", 40 + d / 2, 107 - jump + d, col, 2)
-			text(a, "STONKS", 39 + d / 2, 107 - jump + d, col, 2)
+			d /= np.hypot(*d)
+			n, tip = np.array([-d[1], d[0]]), path[-1]
+			way = skia.Path()
+			way.addPoly([skia.Point(*map(float, q)) for q in path], False)
+			body = skia.Path()
+			skia.Paint(Style=skia.Paint.kStroke_Style, StrokeWidth=0.72, StrokeJoin=skia.Paint.kMiter_Join).getFillPath(way, body)
+			arrow = join(body, poly(tip + d * 1.55, tip + n * 1.15 - d * 0.1, tip - n * 1.15 - d * 0.1))
+			low = skia.Path(arrow)
+			low.offset(-0.2, -0.24)
+			self.part(arrow, "#e2540e", (low, "#ff8a1f"), w=0.24)
+		self.text("STONKS", 5, 13.75 - (0.1 * abs(np.sin(TAU * 2.5 * p)) if 0.5 < p < 0.84 else 0), 1.72, LINE)
 
 
-class Deal(Scene):
-	"""The shiba gets its pixel shades."""
-	SHADES = """########################## .##ww#ww####..##ww#ww####. .###ww#ww###..###ww#ww###. ..###ww#ww#....###ww#ww#.. ...#######......#######..."""
+class Deal(Toon):
+	"""The shiba gets the shades."""
+	CLOTH = WHITE
+	SHADES = ("################################", ".#ww##ww#######..##ww##ww#######", ".##ww##ww#####....##ww##ww#####.", "..##ww##ww###......##ww##ww###..", "...#########........#########...")
 
-	def setup(self, a):
-		self.ray = np.arctan2(Y - 66, X - 39.5)
-		o, d, cr, wh, out = "#eca048", "#b86c2c", "#fcdca4", "#fffaf0", "#442010"
-		self.dog = b = np.zeros_like(a)
-		both = lambda *q: poly(*q) | poly(*[(79 - x, y) for x, y in q])
-		body = poly((10, 129), (11, 102), (16, 91), (26, 82), (53, 82), (63, 91), (68, 102), (69, 129))
-		ears = both((18, 58), (19, 34), (22, 32), (35, 46))
-		head = disc(39.5, 62, 20) | disc(32, 71, 14) | disc(47, 71, 14)
-		for m in (body, ears, head):
-			outline(b, m, out)
-			put(b, m, o)
-			if m is body:
-				put(b, disc(39.5, 94, 14) | box(26, 95, 28, 34), wh)
-			if m is ears:
-				put(b, both((22, 52), (22, 39), (30, 46)), d)
-		put(b, head & (disc(27, 74, 10) | disc(52, 74, 10) | disc(39.5, 78, 12)), cr)
-		put(b, disc(39.5, 76, 8), wh)
-		for x in (30, 49):
-			put(b, disc(x, 52, 2.2), cr)
-			put(b, box(x - 2, 57, 4, 5), "#24140c")
-			put(b, box(x, 58, 1, 1), "#ffffff")
-		put(b, box(36, 70, 8, 3) | box(37, 73, 6, 1) | box(38, 74, 4, 1), "#24140c")
-		put(b, box(39, 75, 2, 3) | box(35, 78, 10, 1) | box(34, 77, 1, 1) | box(45, 77, 1, 1), out)
-		self.has = b.any(-1)
-
-	def move(self, a, i, p):
-		put(a, Y >= 0, "#38b0c8")
-		put(a, np.sin(self.ray * 10 + TAU * p) > 0, "#48bcd2")
-		a[self.has] = self.dog[self.has]
-		for k in range(11):                                     # gold chain
-			q = (k - 5) / 5
-			x, y = round(39.5 + q * 18), round(101 - 11 * q * q)
-			put(a, box(x - 2, y - 2, 5, 5), "#7c440c")
-			put(a, box(x - 1, y - 1, 3, 3), "#ffcc40")
-			if (k + i // 3) % 8 == 0:
-				put(a, box(x - 1, y - 1, 1, 1), "#ffffff")
-		put(a, disc(39.5, 109, 8), "#7c440c")
-		put(a, disc(39.5, 109, 7), "#ffcc40")
-		glyph(a, DOLLAR, 37, 106, "#7c440c")
-		if p < 0.42:                                            # down they come, a small bounce, later up again
-			y = -12 + 68 * p / 0.42
+	def draw(self, i, p):
+		fur, dark, cream, milk = "#f0a848", "#d48830", "#ffe4b4", "#fffaf0"
+		flip = lambda pts: [(10 - x, y) for x, y in pts]
+		chest = smooth((2.5, 12.9), (2.9, 11.3), (3.9, 10.2), (6.1, 10.2), (7.1, 11.3), (7.5, 12.9), (6.4, 13.6), (5, 13.8), (3.6, 13.6))
+		self.part(chest, fur, (smooth((3.7, 14.2), (3.6, 11.8), (4.3, 10.2), (5.7, 10.2), (6.4, 11.8), (6.3, 14.2)), milk))
+		ear, inner = ((1.95, 7.0), (1.75, 4.35), (2.15, 3.95), (4.2, 5.3), (3.9, 7.2)), ((2.4, 6.5), (2.25, 4.85), (2.45, 4.75), (3.6, 5.6), (3.3, 6.6))
+		for f in (list, flip):
+			self.part(smooth(*f(ear)), fur, (smooth(*f(inner)), "#8a4a24"))
+		head = smooth((5, 4.75), (6.7, 5.1), (7.9, 6.2), (8.35, 7.7), (8.45, 9.0), (7.7, 10.4), (6.3, 11.2), (5, 11.4), (3.7, 11.2), (2.3, 10.4), (1.55, 9.0), (1.65, 7.7), (2.1, 6.2), (3.3, 5.1))
+		cheek = ((1.2, 8.6), (2.6, 8.35), (3.7, 8.7), (4.4, 8.0), (5, 7.5), (5.6, 8.0), (6.3, 8.7), (7.4, 8.35), (8.8, 8.6), (8.6, 11.9), (1.4, 11.9))
+		self.part(head, fur, (smooth(*cheek), cream), (oval(5, 10.1, 1.75, 1.45), milk))
+		for s in (-1, 1):
+			self.fill(oval(5 + s * 1.55, 6.65, 0.42, 0.3), cream)      # brows
+			self.part(oval(5 + s * 1.6, 7.9, 0.52, 0.44), "#ffffff", (oval(5.2 + s * 1.6, 7.92, 0.34, 0.36), "#2a1810"), (oval(5.3 + s * 1.6, 7.78, 0.1), "#ffffff"), w=0.18)
+		self.part(smooth((4.35, 9.2), (5, 9.0), (5.65, 9.2), (5.4, 9.7), (5, 9.9), (4.6, 9.7)), "#2a1810", w=0.1)
+		self.line(smooth((4.6, 9.25), (4.9, 9.17), closed=False), "#8a7870", 0.1)
+		self.line(smooth((5, 9.9), (5, 10.3), closed=False))
+		self.line(smooth((3.85, 10.25), (4.3, 10.6), (4.8, 10.55), (5, 10.3), (5.2, 10.55), (5.7, 10.6), (6.15, 10.25), closed=False))
+		self.k.save()                                             # the gold chain swings, a glint runs along it
+		self.k.rotate(4 * np.sin(TAU * 2 * p), 5, 11.4)
+		for q in range(11):
+			t = (q - 5) / 5
+			self.part(oval(5 + 2.0 * t, 12.55 - 1.15 * t * t, 0.21), "#ffc93c", w=0.16)
+		self.part(oval(5, 13.25, 0.72), "#ffc93c", (oval(5.18, 13.4, 0.72), "#e8a020"), (oval(4.92, 13.17, 0.56), "#ffc93c"))
+		self.text("$", 5, 13.62, 1.05, "#7a4a08")
+		self.fill(oval(3 + 4 * p, 12.5 - 1.15 * (2 * p - 1) ** 2, 0.13 * np.sin(np.pi * p) + 0.01), "#ffffff")
+		self.k.restore()
+		if p < 0.4:                                             # down, a small bounce, and up again
+			y = -1.8 + 9.05 * (p / 0.4)
 		elif p < 0.5:
-			y = 56 - 3 * np.sin(np.pi * (p - 0.42) / 0.08)
+			y = 7.25 - 0.3 * np.sin(np.pi * (p - 0.4) / 0.1)
 		else:
-			y = 56 - 70 * ease((p - 0.88) / 0.12)
-		y = round(y)
-		for j, row in enumerate(self.SHADES.split()):
+			y = 7.25 - 9.3 * ease((p - 0.86) / 0.14)
+		u, x0, dark, glint = 0.235, 5 - 16 * 0.235, skia.Path(), skia.Path()
+		for j, row in enumerate(self.SHADES):
 			for q, ch in enumerate(row):
 				if ch != ".":
-					put(a, box(14 + q * 2, y + j * 2, 2, 2), "#0c0c14" if ch == "#" else "#f4f8ff")
-		if 0.5 <= p < 0.88:
-			text(a, "DEAL", 40, 5, "#ffffff", 1, "#14505c")
-			text(a, "WITH IT", 40, 15, "#ffffff", 1, "#14505c")
-			if 0.54 < p < 0.68:
-				d = 5 if 0.57 < p < 0.65 else 2
-				put(a, box(62 - d, 57, 2 * d + 1, 1) | box(62, 57 - d, 1, 2 * d + 1), "#ffffff")
+					(dark if ch == "#" else glint).addRect(skia.Rect(x0 + q * u, y + j * 0.34, x0 + (q + 1) * u + 0.01, y + (j + 1) * 0.34 + 0.01))
+					if ch == "w":
+						dark.addRect(skia.Rect(x0 + q * u, y + j * 0.34, x0 + (q + 1) * u + 0.01, y + (j + 1) * 0.34 + 0.01))
+		self.fill(dark, LINE)
+		self.fill(glint, "#ffffff")
+		if 0.46 < p < 0.88:
+			pop = min((p - 0.46) / 0.06, 1) * min((0.88 - p) / 0.04, 1)
+			self.text("DEAL WITH IT", 5, 3.1, 1.12 * pop, LINE)
+			g = np.sin(np.pi * min(max((p - 0.5) / 0.2, 0), 1)) * 0.85
+			if g > 0.05:
+				star = [(8.0 + np.cos(TAU * q / 8) * g * (1 if q % 2 == 0 else 0.22), 7.35 + np.sin(TAU * q / 8) * g * (1 if q % 2 == 0 else 0.22)) for q in range(8)]
+				self.part(poly(*star), "#ffd84a", w=0.14)
 
 
-class Fine(Scene):
-	"""A dog in a hat, a mug of coffee and a lot of fire."""
-
-	def setup(self, a):
-		put(a, Y >= 0, "#5c1a1c")
-
-	def fire(self, a, p, base, tongues, cols):
-		"""tongues: x, height, half width, phase."""
+class Fine(Toon):
+	"""A small dog, a mug of coffee and a lot of fire."""
+	def flames(self, p, base, items, cols):
 		for lay, col in enumerate(cols):
-			m = Y >= base
-			for x, h, w, ph in tongues:
-				t = h * (1 + 0.14 * np.sin(TAU * (2 * p + ph))) * (1 - 0.27 * lay)
-				q = ((base - Y) / t).clip(0, 1)
-				mid = x + 3 * q * np.sin(TAU * (2 * p + ph - q * 0.5))
-				m |= (Y <= base) & (np.abs(X - mid) < w * (1 - 0.2 * lay) * (1 - q) ** 0.8)
-			put(a, m, col)
+			f = 1 - 0.3 * lay
+			for x, w, h, ph, sp in items:
+				t = TAU * (sp * p + ph)
+				h2, w2 = h * f * (1 + 0.13 * np.sin(t)), w * f
+				bend, tip = 0.32 * w * np.sin(t - 0.8), 0.75 * w * np.sin(t - 1.8)
+				q = skia.Path()
+				q.moveTo(x - w2, base)
+				q.cubicTo(x - w2 * 1.25, base - h2 * 0.42, x - w2 * 0.15 + bend, base - h2 * 0.5, x + tip, base - h2)
+				q.cubicTo(x + w2 * 0.55 + bend, base - h2 * 0.62, x + w2 * 1.35, base - h2 * 0.4, x + w2, base)
+				q.close()
+				self.fill(q, col)
 
-	def move(self, a, i, p):
-		self.fire(a, p, 128, ((2, 84, 13, 0), (20, 62, 12, 0.4), (40, 50, 12, 0.7), (60, 66, 12, 0.2), (78, 88, 13, 0.6)), ("#d83420", "#ff7c1c", "#ffc040"))
-		out, fur, shade = "#2c1014", "#ffc848", "#e09c2c"
+	def draw(self, i, p):
+		hot = ("#e8281c", "#ff7a1a", "#ffc93c")
+		self.flames(p, 13.4, ((1.5, 0.95, 4.6, 0.1, 2), (2.9, 0.9, 6.2, 0.55, 3), (4.3, 0.95, 4.6, 0.3, 2), (5.7, 0.95, 5.0, 0.8, 3), (7.2, 0.95, 6.6, 0.45, 2), (8.5, 0.9, 4.8, 0.9, 3)), hot)
+		r = np.random.RandomState(2)
+		for q in range(9):                                        # sparks
+			t = (r.rand() + p) % 1
+			self.fill(oval(r.uniform(1.2, 8.8) + 0.3 * np.sin(TAU * t + q), 10 - 6.5 * t, 0.1 * (1 - t) + 0.015), "#ffb02c")
+		self.dog(i, p)
+		self.flames(p, 13.6, ((1.4, 0.75, 1.7, 0.3, 3), (2.7, 0.7, 1.2, 0.7, 2), (3.9, 0.75, 1.5, 0.05, 3), (5.2, 0.7, 1.15, 0.5, 2), (6.4, 0.7, 1.35, 0.2, 3), (7.5, 0.7, 1.2, 0.85, 2), (8.6, 0.75, 1.8, 0.6, 3)), hot)
+		self.fill(slab(0.6, 13.4, 8.8, 0.22, 0.11), "#e8281c")
+		bubble = join(slab(1.5, 2.0, 5.4, 2.5, 0.55), poly((3.3, 4.3), (4.5, 4.3), (4.1, 5.35)))
+		self.part(bubble, WHITE)
+		self.text("THIS IS", 4.2, 3.12, 1.05, LINE)
+		self.text("FINE.", 4.2, 4.12, 1.05, LINE)
 
-		def part(m, col):
-			outline(a, m, out)
-			put(a, m, col)
-		b = round(0.7 * np.sin(TAU * p))
-		part(box(24, 82, 26, 18) | box(26, 78, 22, 4), fur)                                        # body
-		put(a, box(24, 84, 4, 16), shade)
-		y = 64 + b
-		part(disc(37, y, 13) | box(38, y, 16, 10) | disc(53, y + 4.5, 5.4), fur)                   # head and snout
-		part(disc(57, y + 1, 3), "#2c1014")
-		put(a, box(56, y - 1, 1, 1), "#ffffff")
-		part(box(23, y - 5, 7, 16) | box(24, y - 7, 5, 20), "#a05824")                            # ear
-		put(a, box(43, y + 8, 11, 1) | box(42, y + 7, 1, 1), out)
-		for x in (38, 47):
-			if i in (20, 21, 22, 40, 41):
-				put(a, box(x - 3, y - 4, 6, 1), out)
+	def dog(self, i, p):
+		fur, dark, wood = "#ffc247", "#e09a28", "#a05a30"
+		self.part(slab(2.0, 9.3, 0.38, 4.1, 0.15), wood)
+		self.part(slab(4.3, 12.1, 0.32, 1.3, 0.1), wood)
+		self.part(slab(2.0, 11.9, 2.75, 0.4, 0.15), wood)
+		body = smooth((2.75, 11.9), (2.75, 10.7), (3.1, 9.7), (3.8, 9.3), (4.5, 9.6), (4.85, 10.6), (4.9, 11.9), (3.8, 12.05))
+		self.part(body, fur, (smooth((2.4, 12.3), (2.4, 9.8), (3.1, 9.5), (3.25, 10.8), (3.35, 12.3)), dark))
+		leg = join(slab(3.3, 11.45, 2.35, 0.72, 0.36), slab(4.98, 11.5, 0.67, 1.85, 0.3), slab(4.98, 12.9, 1.15, 0.45, 0.22))
+		self.part(leg, fur)
+		self.k.save()
+		self.k.rotate(1.6 * np.sin(TAU * p), 3.9, 9.3)
+		self.part(join(oval(4.0, 8.2, 1.22, 1.12), slab(4.2, 7.95, 1.95, 1.05, 0.5)), fur)
+		self.part(oval(6.15, 8.05, 0.36, 0.32), "#2a1810", (oval(6.05, 7.95, 0.1, 0.07), "#ffffff"), w=0.1)
+		self.line(smooth((4.7, 8.62), (5.2, 8.74), (5.75, 8.62), closed=False), w=0.09)
+		self.part(smooth((2.95, 7.6), (3.3, 7.5), (3.55, 8.1), (3.5, 9.0), (3.1, 9.3), (2.75, 8.8)), "#a86028")
+		shut = i % 24 in (17, 18, 19)
+		for x in (4.25, 5.0):
+			if shut:
+				self.line(smooth((x - 0.28, 7.62), (x, 7.72), (x + 0.28, 7.62), closed=False), w=0.11)
 			else:
-				part(disc(x, y - 4, 3.8), "#ffffff")
-				put(a, box(x, y - 5, 2, 3), out)
-		part(box(30, y - 21, 15, 9), "#5c4c74")                                                   # hat
-		put(a, box(30, y - 15, 15, 2), "#e83c3c")
-		part(box(26, y - 12, 23, 3), "#5c4c74")
-		part(box(59, 88, 11, 11) | box(70, 90, 3, 6), "#ffffff")                                  # mug
-		put(a, box(70, 92, 1, 2), out)
-		put(a, box(67, 88, 3, 11), "#c8ccdc")
-		for k in range(2):                                                                        # steam
-			for q in range(8):
-				dot(a, 62 + k * 4 + np.round(np.sin(TAU * (p * 2 + q / 8))), 85 - q, "#ffffff")
-		part(box(38, 93, 20, 6), fur)                                                             # arm
-		put(a, box(38, 98, 20, 1), shade)
-		part(box(4, 100, 72, 5), "#b0683c")                                                       # table
-		put(a, box(4, 100, 72, 1), "#d88c54")
-		part(box(10, 106, 5, 24) | box(65, 106, 5, 24), "#8c4c2c")
-		self.fire(a, p, 130, ((6, 24, 9, 0.3), (24, 18, 9, 0.8), (42, 24, 9, 0.1), (58, 17, 9, 0.5), (75, 25, 9, 0.9)), ("#ff7c1c", "#ffc040"))
-		say = box(13, 5, 54, 24) | box(15, 3, 50, 28)
-		say |= poly((50, 30), (58, 30), (51, 38))
-		part(say, "#ffffff")
-		text(a, "THIS IS", 40, 7, out)
-		text(a, "FINE.", 40, 18, out)
+				self.part(oval(x, 7.55, 0.36, 0.42), "#ffffff", (oval(x + 0.1, 7.6, 0.13, 0.16), LINE), w=0.14)
+		self.part(join(slab(3.3, 5.75, 1.6, 1.25, 0.3), slab(2.85, 6.65, 2.5, 0.36, 0.18)), "#6a6488", (slab(3, 6.4, 2.2, 0.26), "#e8384a"))
+		self.k.restore()
+		self.part(slab(7.0, 12.0, 0.36, 1.4), wood)
+		self.part(slab(5.6, 11.75, 3.3, 0.36, 0.16), "#c47a44")
+		self.part(slab(7.75, 10.75, 0.7, 0.62, 0.28), WHITE)
+		self.part(slab(7.95, 10.93, 0.3, 0.27, 0.13), "#ff7a1a", w=0.12)
+		self.part(slab(6.9, 10.5, 1.15, 1.25, 0.16), WHITE, (slab(7.75, 10, 1, 2), "#c8c8d4"))
+		for q, x in enumerate((7.25, 7.7)):                         # steam
+			t = TAU * (p * 2 + q * 0.4)
+			self.line(smooth(*[(x + 0.12 * np.sin(t + k * 1.3), 10.2 - k * 0.24) for k in range(5)], closed=False), WHITE, 0.1)
+		self.part(smooth((4.0, 10.2), (4.4, 10.05), (5.3, 10.95), (6.3, 11.0), (6.75, 11.05), (6.8, 11.45), (6.3, 11.6), (5.2, 11.5), (4.2, 10.8)), fur)
 
 
-ART = {"money": Money, "nyan": Nyan, "stonks": Stonks, "deal": Deal, "fine": Fine}
+class Silly(Toon):
+	"""The silly cat from every Discord server: huge head, crossed eyes, tongue out."""
+	CLOTH = WHITE
+
+	def draw(self, i, p):
+		k, fur, dark, cream, pink = self.k, "#ffa640", "#e87c1c", "#fff6e6", "#ff8c9c"
+		out = ease((p - 0.2) / 0.06) * (1 - ease((p - 0.86) / 0.06))      # bleh
+		lean = 5 * np.sin(TAU * p) + 3 * out
+		self.fill(oval(5, 14.1, 2.2, 0.24), "#dcdad4")
+		tail = smooth((6.2, 13.0), (7.7, 12.9), (8.2, 11.9), (8.0 + 0.5 * np.sin(TAU * 3 * p), 10.9), closed=False)
+		self.line(tail, w=0.95)
+		self.line(tail, fur, 0.72)
+		for x in (3.9, 6.1):                                     # stubby legs
+			self.part(slab(x - 0.45, 12.5, 0.9, 1.6, 0.4), fur, (slab(x - 1, 13.55, 2, 1), cream))
+		self.part(smooth((3.4, 10.5), (6.6, 10.5), (6.9, 12.4), (6.3, 13.4), (3.7, 13.4), (3.1, 12.4)), fur, (oval(5, 12.2, 1.0, 1.1), cream))
+		k.save()
+		k.rotate(lean, 5, 11)
+		k.translate(0, -0.12 * abs(np.sin(TAU * 3 * p)))
+		for q in (-1, 1):                                        # ears
+			ear = poly((5 + q * 3.3, 6.6), (5 + q * 3.05, 3.7), (5 + q * 0.95, 5.1))
+			self.part(ear, fur, (poly((5 + q * 2.95, 6.2), (5 + q * 2.72, 4.45), (5 + q * 1.4, 5.4)), pink))
+		head = smooth((5, 4.75), (7.2, 5.2), (8.6, 6.9), (8.95, 8.9), (8.1, 10.7), (5, 11.4), (1.9, 10.7), (1.05, 8.9), (1.4, 6.9), (2.8, 5.2))
+		stripes = [(poly((5 + x - 0.24, 4), (5 + x + 0.24, 4), (5 + x * 0.85, y)), dark) for x, y in ((-0.9, 5.9), (0, 6.3), (0.9, 5.9))]
+		cheeks = [(poly((5 + q * 4.2, y - 0.25), (5 + q * 4.2, y + 0.25), (5 + q * 2.95, y)), dark) for q in (-1, 1) for y in (8.6, 9.5)]
+		self.part(head, fur, *stripes, *cheeks, (oval(5, 9.85, 1.9, 1.35), cream))
+		for q, r in ((-1, 1.12), (1, 0.88)):                     # one eye bigger, both lost
+			x, y = 5 + q * 1.55, 7.75
+			self.part(oval(x, y, r), "#ffffff", w=0.18)
+			a = TAU * (p + (0.5 if q > 0 else 0))
+			dx, dy = 0.42 * np.cos(a) * (1 - out) - q * -0.46 * out, 0.36 * np.sin(a) * (1 - out) + 0.14 * q * out
+			self.fill(oval(x + dx * r, y + dy * r, 0.36 * r), LINE)
+			self.fill(oval(x + dx * r - 0.11, y + dy * r - 0.12, 0.1), "#ffffff")
+		if out > 0.02:                                           # tongue
+			z = out * (1.45 + 0.14 * np.sin(TAU * 6 * p))
+			b = 0.18 * np.sin(TAU * 6 * p)
+			self.part(smooth((4.6, 9.5), (5.4, 9.5), (5.55 + b, 9.5 + z * 0.75), (5 + b, 9.5 + z), (4.45 + b, 9.5 + z * 0.75)), "#ff6078", w=0.18)
+			self.line(smooth((5, 9.6), (5 + b * 0.6, 9.5 + z * 0.6), closed=False), "#d8405c", 0.1)
+		self.line(smooth((3.75, 9.25), (4.35, 9.72), (5, 9.3), (5.65, 9.72), (6.25, 9.25), closed=False), w=0.18)
+		self.part(smooth((4.68, 8.85), (5.32, 8.85), (5, 9.24)), pink, w=0.1)
+		k.restore()
+		if out > 0.02:
+			k.save()
+			k.translate(5, 2.65)
+			k.rotate(-5 + 1.5 * np.sin(TAU * 6 * p))
+			k.scale(out, out)
+			self.text("BLEHHH", 0, 0, 1.35, LINE)
+			k.restore()
+
+
+class Bongo(Toon):
+	"""The cat that plays the bongos."""
+	def draw(self, i, p):
+		k, pink = self.k, "#ff9cab"
+		hit = [max(0, np.cos(TAU * (4 * p + s / 2))) ** 0.7 for s in (0, 1)]     # 1: paw on the drum
+		for q in range(4):                                      # notes float up
+			t = (p + q / 4) % 1
+			x, y, z = (1.7, 8.2, 3.2, 6.8)[q] + 0.35 * np.sin(TAU * (t + q / 4)), 6.2 - 4.2 * t, np.sin(np.pi * t) ** 0.5
+			col = ("#ffc93c", "#ff6b7c", "#4cc8f0", "#7ee08a")[q]
+			k.save()
+			k.translate(x, y)
+			k.scale(z, z)
+			self.fill(oval(-0.22, 0.4, 0.3, 0.23), col)
+			self.line(smooth((0.03, 0.35), (0.03, -0.65), closed=False), col, 0.12)
+			self.line(smooth((0.03, -0.62), (0.4, -0.4), (0.42, -0.05), closed=False), col, 0.14)
+			k.restore()
+		k.save()
+		k.translate(0, 0.1 * np.cos(TAU * 8 * p))
+		k.rotate(2 * np.sin(TAU * 4 * p + 0.6) + np.sin(TAU * p), 5, 11)
+		body = smooth((2.4, 13.5), (1.75, 9.9), (2.0, 8.2), (2.1, 6.5), (2.55, 6.2), (3.7, 7.15), (5, 6.95), (6.3, 7.15), (7.45, 6.2), (7.9, 6.5), (8.0, 8.2), (8.25, 9.9), (7.6, 13.5))
+		self.part(body, "#ffffff", (poly((2.4, 7.5), (2.45, 6.6), (3.3, 7.3)), pink), (poly((7.6, 7.5), (7.55, 6.6), (6.7, 7.3)), pink))
+		for x in (-1, 1):
+			self.fill(oval(5 + x * 1.45, 8.0, 0.24, 0.3), LINE)
+			self.fill(oval(5 + x * 1.38, 7.9, 0.08), "#ffffff")
+			self.fill(oval(5 + x * 2.1, 8.55, 0.42, 0.24), pink)
+		self.line(smooth((4.3, 8.35), (4.62, 8.7), (5, 8.35), (5.38, 8.7), (5.7, 8.35), closed=False), w=0.15)
+		k.restore()
+		for s, x in ((0, 3.1), (1, 6.9)):                       # drums
+			y = 11.5 + 0.1 * hit[s]
+			self.part(join(poly((x - 1.75, y), (x + 1.75, y), (x + 1.35, 14.1), (x - 1.35, 14.1)), oval(x, 14.1, 1.35, 0.35)), "#e8542c",
+			          (slab(x + 0.75, 10, 2, 5), "#b83a1c"), (slab(x - 1.35, 10, 0.3, 5), "#ff8a5c"))
+			self.part(oval(x, y, 1.75, 0.55), "#ffc93c")
+			self.fill(oval(x, y - 0.06, 1.42, 0.38), "#fff0cc")
+		for s, x in ((0, 3.1), (1, 6.9)):                       # paws
+			up, side = 1 - hit[s], (-1, 1)[s]
+			y = 11.15 - 1.15 * up
+			paw = smooth((x - 0.62, y + 0.1), (x - 0.55, y - 0.75), (x, y - 1.05), (x + 0.55, y - 0.75), (x + 0.62, y + 0.1), (x + 0.4, y + 0.5), (x, y + 0.58), (x - 0.4, y + 0.5))
+			self.part(paw, "#ffffff", (oval(x, y + 0.12, 0.26 * min(1, 2 * up), 0.2 * min(1, 2 * up)), pink))
+			if hit[s] > 0.6:
+				for a in (-0.5, 0, 0.5):
+					c, d = np.cos(a), np.sin(a)
+					self.line(smooth((x + side * (1.95 + 0.1 * c), 11.2 + 0.7 * d), (x + side * (1.95 + 0.65 * c * hit[s]), 11.2 + 1.5 * d), closed=False), "#ffffff", 0.12)
+
+
+class Capybara(Toon):
+	"""The calmest animal there is, in a bath, with an orange on its head."""
+	CLOTH = WHITE
+
+	def orange(self, x, y, r, lean=0):
+		k = self.k
+		k.save()
+		k.translate(x, y)
+		k.rotate(lean)
+		self.part(oval(0, 0, r), "#ff9a2c", (oval(r * 0.25, r * 0.3, r), "#f07c14"), (oval(-r * 0.12, -r * 0.12, r * 0.92), "#ff9a2c"), (oval(-r * 0.4, -r * 0.4, r * 0.2), "#ffd08c"))
+		self.part(smooth((0, -r * 0.9), (r * 0.5, -r * 1.5), (r * 1.1, -r * 1.25), (r * 0.6, -r * 0.85)), "#4cb050", w=0.15)
+		k.restore()
+
+	def wave(self, y, h, ph):
+		xs = np.linspace(0.7, 9.3, 40)
+		return poly(*[(x, y + h * np.sin(TAU * (x / 4.3 - ph))) for x in xs], (9.3, 13.4), (8.9, 13.9), (1.1, 13.9), (0.7, 13.4))
+
+	def draw(self, i, p):
+		k, fur, dark = self.k, "#b87c4c", "#94603a"
+		self.text("OK I PULL UP", 5, 3.0, 1.05, LINE)
+		b = 0.13 * np.sin(TAU * p)
+		k.save()
+		k.translate(0, b)
+		self.part(smooth((1.3, 13.4), (1.15, 11.0), (1.8, 9.4), (3.4, 8.8), (5.2, 9.0), (6.4, 10.2), (6.8, 13.4)), fur, (smooth((0.8, 14), (0.9, 10.6), (2.0, 11.4), (4, 12), (7, 11.8), (7, 14)), dark))
+		k.rotate(1.6 * np.sin(TAU * p + 0.8), 5, 10)
+		for x in (3.95, 5.15):
+			self.part(oval(x, 6.75, 0.46, 0.5), fur, (oval(x + 0.05, 6.85, 0.24, 0.28), dark))
+		head = smooth((3.4, 8.4), (3.6, 7.2), (4.5, 6.75), (5.8, 6.8), (7.4, 7.25), (8.5, 7.6), (8.85, 8.5), (8.75, 9.8), (8.1, 10.4), (6.6, 10.5), (4.8, 10.6), (3.6, 9.9))
+		self.part(head, fur, (smooth((7.5, 6.9), (7.35, 8.4), (7.6, 9.4), (7.2, 10.8), (9.4, 10.8), (9.4, 7)), dark))
+		if i in range(20, 24):
+			self.line(smooth((5.5, 8.15), (5.85, 8.27), (6.25, 8.15), closed=False), w=0.14)
+		else:
+			self.fill(oval(5.88, 8.1, 0.3, 0.28), LINE)
+			self.fill(slab(5.4, 7.6, 1, 0.42), fur)                # sleepy lid
+			self.line(smooth((5.48, 8.06), (5.88, 8.0), (6.28, 8.06), closed=False), w=0.14)
+			self.fill(oval(5.98, 8.18, 0.07), "#ffffff")
+		self.fill(oval(8.3, 8.15, 0.17, 0.12), LINE)
+		self.line(smooth((8.6, 9.35), (8.0, 9.6), (7.3, 9.5), closed=False), w=0.13)
+		self.fill(oval(6.3, 9.2, 0.42, 0.24), "#e8907c")
+		self.orange(4.75, 5.75, 0.95, 3 * np.sin(TAU * p + 2))
+		k.restore()
+		for q in range(3):                                      # steam
+			x, t = (1.5, 2.6, 8.9)[q], (p + q / 3) % 1
+			pts = [(x + 0.2 * np.sin(TAU * (v / 1.6 + t)), 8.0 - v - 1.2 * t) for v in np.linspace(0, 1.3, 9)]
+			self.line(smooth(*pts, closed=False), "#c4ccd4", 0.01 + 0.15 * np.sin(np.pi * t))
+		self.part(self.wave(11.6, 0.14, p), "#4cb8ec", (self.wave(12.05, 0.14, p + 0.35), "#2f98d8"), (self.wave(12.9, 0.12, -p), "#2480c0"))
+		self.orange(8.0, 11.65 + 0.14 * np.sin(TAU * (8.0 / 4.3 - p)), 0.62, 8 * np.sin(TAU * p))
+		self.orange(1.95, 11.75 + 0.14 * np.sin(TAU * (1.95 / 4.3 - p)), 0.55, -8 * np.sin(TAU * p))
+
+
+class Moai(Toon):
+	"""The stone face: one brow goes up, vine boom."""
+	def draw(self, i, p):
+		k, stone, dark, deep, lite = self.k, "#a4a9b4", "#7c818e", "#4c505c", "#c8ccd4"
+		t = p * 48 - 14
+		boom = ease(t / 2) * np.exp(-max(t - 2, 0) / 7) if t > 0 else 0      # the hit
+		brow = ease((p - 0.27) / 0.05) * (1 - ease((p - 0.88) / 0.08))
+		for q in range(3):                                       # shock rings
+			r = (t - 3 * q) / 15
+			if 0 < r < 1:
+				self.line(oval(5, 7.9, 3 + 5.5 * r, 4.2 + 6 * r), ("#ff5a48", "#ffc93c", "#4cc8f0")[q], 0.03 + 0.3 * (1 - r))
+		k.save()
+		k.translate(5 + 0.22 * boom * np.sin(t * 2.4), 7.9 + 0.12 * np.sin(TAU * p))
+		k.scale(1 + 0.15 * boom, 1 + 0.15 * boom)
+		k.translate(-5, -7.9)
+		for q in (-1, 1):                                        # long ears
+			self.part(smooth((5 + q * 2.3, 5.9), (5 + q * 3.05, 5.7), (5 + q * 3.3, 7.4), (5 + q * 3.15, 9.7), (5 + q * 2.4, 9.8)), dark if q > 0 else stone)
+		head = smooth((5, 2.3), (6.9, 2.5), (7.5, 3.6), (7.55, 6.0), (7.4, 8.6), (7.75, 10.8), (7.3, 12.5), (5, 13.1), (2.7, 12.5), (2.25, 10.8), (2.6, 8.6), (2.45, 6.0), (2.5, 3.6), (3.1, 2.5))
+		self.part(head, stone, (smooth((6.6, 1.8), (6.8, 5), (6.6, 8.6), (6.9, 11), (6.2, 13.5), (9, 13.5), (9, 1.8)), dark), (smooth((2.9, 3.3), (3.3, 2.9), (3.4, 3.4), (3.1, 4.9), (2.85, 4.8)), lite))
+		for q in (-1, 1):                                        # deep eye sockets
+			self.fill(smooth((5 + q * 0.6, 6.1), (5 + q * 2.15, 5.9), (5 + q * 2.1, 7.0), (5 + q * 1.5, 7.55), (5 + q * 0.75, 7.3)), deep)
+			self.fill(oval(5 + q * 1.35, 6.95, 0.3, 0.24), LINE)
+			if brow > 0.02:
+				self.fill(oval(5 + q * 1.35, 6.95, 0.17 * brow), "#ffffff")
+		self.part(smooth((4.5, 5.6), (5.5, 5.6), (5.6, 7.6), (6.15, 9.0), (5.9, 9.65), (5, 9.75), (4.1, 9.65), (3.85, 9.0), (4.4, 7.6)), stone,
+		          (smooth((5.25, 5), (5.3, 7.6), (5.6, 9.9), (7, 9.9), (7, 5)), dark), (slab(4.62, 6.2, 0.2, 2.2, 0.1), lite), w=0.18)
+		for q in (-1, 1):
+			self.fill(oval(5 + q * 0.5, 9.45, 0.2, 0.12), deep)
+			up = 0.95 * brow if q > 0 else -0.12 * brow
+			self.part(smooth((5 + q * 0.25, 5.55 - 0.15 * up), (5 + q * 1.4, 5.05 - up), (5 + q * 2.5, 5.45 - 0.7 * up), (5 + q * 2.5, 6.15 - 0.7 * up), (5 + q * 1.4, 5.95 - up), (5 + q * 0.25, 6.25 - 0.15 * up)), lite if q < 0 else stone, w=0.18)
+		self.part(smooth((3.7, 11.15), (5, 10.65), (6.3, 11.15), (6.2, 11.6), (5, 11.3), (3.8, 11.6)), deep, w=0.16)
+		k.restore()
+		if t > 0:
+			z = ease(t / 3) * (1 - ease((p - 0.9) / 0.06)) * (1 + 0.2 * boom)
+			k.save()
+			k.translate(5, 15.05)
+			k.scale(z, z)
+			self.text("BRUH", 0, 0, 1.6, WHITE)
+			k.restore()
+
+
+class Reverse(Toon):
+	"""No u: the reverse card turns over, a new colour each time."""
+	CLOTH = WHITE
+	COLS = (("#f03c3c", "#c82430"), ("#2f8cf0", "#1c68c8"), ("#3cc060", "#249848"), ("#ffc02c", "#e89c10"))
+
+	def arrows(self, col, z, edge):
+		k = self.k
+		for turn in (0, 180):
+			k.save()
+			k.rotate(turn + 38)
+			k.scale(z, z)
+			a = join(slab(-1.0, -0.4, 0.62, 1.75), poly((-1.6, -0.35), (-0.69, -1.55), (0.22, -0.35)))
+			if edge:
+				self.part(a, col, w=0.2)
+			else:
+				self.fill(a, col)
+			k.restore()
+
+	def draw(self, i, p):
+		k, m = self.k, int(p * 4)
+		f = p * 4 - m
+		side = np.cos(np.pi * (0.8 * ease((f - 0.35) / 0.65) + 0.2 * f))
+		col, dark = self.COLS[(m + (side < 0)) % 4]
+		self.text("NO U", 5, 3.3, 1.9, LINE)
+		k.save()
+		k.translate(5, 9.3 + 0.18 * np.sin(TAU * p))
+		k.rotate(10 + 3 * np.sin(TAU * p))
+		k.scale(max(abs(side), 0.03), 1)
+		self.part(slab(-3.0, -4.5, 6.0, 9.0, 0.7), "#ffffff")
+		k.save()
+		k.clipPath(slab(-2.6, -4.1, 5.2, 8.2, 0.45), True)
+		self.fill(slab(-3, -5, 6, 10), col)
+		self.fill(poly((3, -2.5), (3, 5), (-3, 5)), dark)
+		k.restore()
+		k.save()
+		k.rotate(28)
+		self.part(oval(0, 0, 2.05, 3.35), "#ffffff", w=0.12)
+		k.restore()
+		self.arrows(col, 1.12, True)
+		for s in (-1, 1):
+			k.save()
+			k.translate(s * 1.85, s * 3.25)
+			self.arrows("#ffffff", 0.36, False)
+			k.restore()
+		k.restore()
+
+
+ART = {"money": Money, "nyan": Nyan, "stonks": Stonks, "deal": Deal, "fine": Fine,
+       "silly": Silly, "bongo": Bongo, "capybara": Capybara, "moai": Moai, "reverse": Reverse}
 _READY = {}
 
 
