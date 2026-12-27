@@ -729,7 +729,8 @@ fn compact_hero(ui: &mut Ui, collection: Option<&wings::Collection>, list: &[win
     ui.set_wrap_text(description, true);
     let thumbs = ui.flow(8.0, 8.0, &[]);
     for kind in list.iter().take(5) {
-        let picture = art::wing_image_view(ui, &kind.id, 62.0);
+        let picture = art::wing_image_view(ui, &kind.id, 48.0);
+        ui.set_fit_width(picture, 62.0);
         let thumb = ui.stack(&[picture]);
         widgets::fixed(ui, thumb, 76.0, 62.0);
         ui.set_style(thumb, &thumb_style(false));

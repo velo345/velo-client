@@ -273,7 +273,10 @@ fn follow(ui: &mut Ui, place: &PlaceView, m: &Member) {
     let Some((x, y, _)) = place.project_figure(ui, m.id, floor, [0.0, floor - up * 16.0 / 0.9375, 0.0]) else { return };
     let there = ui.local_to_scene(place.node, x, y);
     let now = ui.local_to_scene(tag, ui.width(tag) / 2.0, ui.height(tag) / 2.0);
-    let (dx, dy) = (there.x - now.x, there.y - now.y);
+    // a tall hat pushes the tag against the page's top edge: keep all of it in view
+    let edge = ui.parent(tag).map_or(f64::MIN, |stage| ui.local_to_scene(stage, 0.0, 0.0).y + ui.height(tag) / 2.0 + 4.0);
+    let there_y = there.y + (edge - there.y).clamp(0.0, 24.0);
+    let (dx, dy) = (there.x - now.x, there_y - now.y);
     if dx.abs() > 0.4 || dy.abs() > 0.4 {
         ui.set_translate_x(tag, ui.translate_x(tag) + dx);
         ui.set_translate_y(tag, ui.translate_y(tag) + dy);

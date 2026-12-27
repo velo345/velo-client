@@ -66,6 +66,15 @@ pub fn bold_width(text: &str, font: i32, size: f64) -> f64 {
     Font::weighted(family(font), true, size).measure(text)
 }
 
+/// How wide the name (with its icon) is drawn in this style.
+pub fn drawn_width(name: &str, s: &NameStyle, size: f64) -> f64 {
+    let icon = s.icon_text();
+    let full = if icon.is_empty() { name.to_string() } else { format!("{icon} {name}") };
+    let font = Font::weighted(family(s.font), s.bold, size);
+    let thick = if s.bold && !real_bold(s.font) { (size * 0.06).max(0.8) } else { 0.0 };
+    full.chars().map(|c| font.measure(&c.to_string()) + thick).sum()
+}
+
 pub type StyleSource = Rc<dyn Fn() -> Option<NameStyle>>;
 
 fn color_of(rgb: i32) -> Color {
@@ -204,9 +213,7 @@ pub fn name_tag(ui: &mut Ui, name: &str, plus: bool) -> NodeId {
     let image = widgets::badges_image(ui, &badges, 18.0);
     let text = if styled {
         let style = name_style_setting::style(&env);
-        let icon = style.icon_text();
-        let full = if icon.is_empty() { name.to_string() } else { format!("{icon} {name}") };
-        let w = (bold_width(&full, style.font, 19.0) + 14.0).min(260.0);
+        let w = (drawn_width(name, &style, 19.0) + 6.0).min(320.0);
         create(ui, name, Rc::new(move || Some(style.clone())), 19.0, w, false)
     } else {
         widgets::label(ui, name, &["name-tag-plain"])

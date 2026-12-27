@@ -19,6 +19,10 @@ thread_local! {
     static ENABLED: Cell<bool> = const { Cell::new(false) };
     static PLUS: Cell<Option<bool>> = const { Cell::new(None) };
     static NOTE: Cell<Option<NodeId>> = const { Cell::new(None) };
+    /// The tag over the figure, its badge, the name and the look it was laid out for.
+    static HEAD: RefCell<Option<(NodeId, NodeId, String, (i32, i32, bool))>> = const { RefCell::new(None) };
+    /// The previews beside the figure, the name in them, and the shape they were laid out for.
+    static LINES: RefCell<Option<(NodeId, String, (i32, i32, bool))>> = const { RefCell::new(None) };
     static SELECTED_COLOR: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -87,11 +91,10 @@ fn chat_line(ui: &mut Ui, before: &str, name: Option<&str>, after: Option<&str>)
         ui.add(line, l);
     }
     if let Some(name) = name {
-        let style = style();
-        let icon = style.icon_text();
-        let full = if icon.is_empty() { name.to_string() } else { format!("{icon} {name}") };
-        let w = name_preview::bold_width(&full, style.font, 15.0) + 12.0;
+        // 2 px before the letters, and room for the glow after them that takes no place in the line
+        let w = name_preview::drawn_width(name, &style(), 15.0) + 8.0;
         let preview = name_preview::create(ui, name, live(), 15.0, w, false);
+        ui.set_margin(preview, (0.0, -5.0, 0.0, 0.0));
         ui.add(line, preview);
     }
     if let Some(after) = after.filter(|a| !a.is_empty()) {
@@ -125,7 +128,7 @@ fn previews(ui: &mut Ui, name: &str) -> [NodeId; 3] {
     ui.set_padding(chat, (10.0, 12.0, 10.0, 12.0));
     ui.set_style(chat, "-fx-background-color: rgba(0,0,0,0.45); -fx-background-radius: 8;");
     let chat_title = small(ui, "CHAT");
-    let chat_block = ui.vbox(8.0, &[chat, chat_title]);
+    let chat_block = ui.vbox(8.0, &[chat_title, chat]);
 
     let square = ui.region();
     widgets::fixed(ui, square, 16.0, 16.0);
@@ -139,7 +142,7 @@ fn previews(ui: &mut Ui, name: &str) -> [NodeId; 3] {
     ui.set_padding(tab, (5.0, 10.0, 5.0, 8.0));
     ui.set_style(tab, "-fx-background-color: rgba(0,0,0,0.38); -fx-background-radius: 6;");
     let tab_title = small(ui, "TAB LIST");
-    let tab_block = ui.vbox(8.0, &[tab, tab_title]);
+    let tab_block = ui.vbox(8.0, &[tab_title, tab]);
 
     let note = widgets::label(ui, note_text(), &["t-muted"]);
     ui.set_wrap_text(note, true);
@@ -149,20 +152,49 @@ fn previews(ui: &mut Ui, name: &str) -> [NodeId; 3] {
     [chat_block, tab_block, note]
 }
 
+/// What the width of the name depends on.
+fn shape() -> (i32, i32, bool) {
+    let s = style();
+    (s.font, s.icon, s.bold)
+}
+
+/// Another font or icon makes the name wider or narrower: the words after it move along.
+fn refit_lines(ui: &mut Ui) {
+    if let Some((tag, badge, name, before)) = HEAD.with(|h| h.borrow().clone()) {
+        if before != shape() && ui.exists(tag) {
+            let text = head_name(ui, &name);
+            for old in ui.children(tag).into_iter().filter(|c| *c != badge) {
+                ui.remove(tag, old);
+                ui.dispose(old);
+            }
+            ui.add(tag, text);
+            HEAD.with(|h| *h.borrow_mut() = Some((tag, badge, name, shape())));
+        }
+    }
+    let Some((lines, name, before)) = LINES.with(|l| l.borrow().clone()) else { return };
+    let now = shape();
+    if before != now && ui.exists(lines) {
+        let blocks = previews(ui, &name);
+        ui.rebuild(lines, &blocks);
+        LINES.with(|l| *l.borrow_mut() = Some((lines, name, now)));
+    }
+}
+
 /// The previews on their own, for the panel beside the figure.
 pub fn lines(ui: &mut Ui, name: Option<&str>) -> NodeId {
     load();
     let name = player_name(name);
     let blocks = previews(ui, &name);
-    ui.vbox(12.0, &blocks)
+    let lines = ui.vbox(14.0, &blocks);
+    LINES.with(|l| *l.borrow_mut() = Some((lines, name, shape())));
+    lines
 }
 
 /// The name as it floats over your head, in the style being edited.
 pub fn head_tag(ui: &mut Ui, name: Option<&str>) -> NodeId {
     load();
     let name = player_name(name);
-    let w = (name_preview::bold_width(&name, 0, 19.0) * 1.3 + 34.0).min(320.0);
-    let text = name_preview::create(ui, &name, live(), 19.0, w, false);
+    let text = head_name(ui, &name);
     let badge = widgets::badges_image(ui, &widgets::worn_badges(plus()), 18.0);
     let tag = ui.hbox(7.0, &[badge, text]);
     ui.set_alignment(tag, Pos::Center);
@@ -170,7 +202,13 @@ pub fn head_tag(ui: &mut Ui, name: Option<&str>) -> NodeId {
     ui.add_class(tag, "name-tag");
     ui.set_max_size(tag, USE_PREF_SIZE, USE_PREF_SIZE);
     ui.set_mouse_transparent(tag, true);
+    HEAD.with(|h| *h.borrow_mut() = Some((tag, badge, name, shape())));
     tag
+}
+
+fn head_name(ui: &mut Ui, name: &str) -> NodeId {
+    let w = (name_preview::drawn_width(name, &style(), 19.0) + 6.0).min(320.0);
+    name_preview::create(ui, name, live(), 19.0, w, false)
 }
 
 pub fn stage(ui: &mut Ui, name: Option<&str>) -> NodeId {
@@ -222,6 +260,7 @@ pub fn panel(ui: &mut Ui, name: Option<&str>) -> NodeId {
         let Some(again) = slot.borrow().clone() else { return };
         let nodes = sections(ui, &name, &again);
         ui.rebuild(body, &nodes);
+        refit_lines(ui);
         update_note(ui);
     });
     *redraw.borrow_mut() = Some(draw.clone());
@@ -354,7 +393,7 @@ fn tile(ui: &mut Ui, preview: NodeId, caption: Option<&str>, selected: bool, on_
         ui.add(tile, c);
     }
     ui.set_padding(tile, (8.0, 10.0, 8.0, 10.0));
-    ui.set_pref_width(tile, 160.0);
+    ui.set_pref_width(tile, 183.0);
     let tone = if selected {
         "-fx-background-color: -velo-accent-soft; -fx-border-color: -velo-accent;"
     } else {

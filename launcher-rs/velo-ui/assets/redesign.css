@@ -187,6 +187,7 @@
 .v-side-row .vicon SVGPath { -fx-stroke: -v-dim; }
 .v-side-row:hover .vicon SVGPath { -fx-stroke: -v-text; }
 .v-dock { -fx-background-color: -v-s1; -fx-background-radius: 10; -fx-padding: 8; -fx-min-height: 56; -fx-pref-height: 56; -fx-max-height: 56; -fx-spacing: 10; -fx-alignment: center-left; }
+.v-dock .v-small { -fx-text-fill: #e6e3de; }
 .v-dock-play { -fx-background-color: -v-s3; -fx-background-radius: 8; -fx-min-width: 40; -fx-pref-width: 40; -fx-max-width: 40; -fx-min-height: 40; -fx-pref-height: 40; -fx-max-height: 40; -fx-padding: 0; -fx-border-width: 0; -fx-cursor: hand; -fx-effect: null; }
 .v-dock-play:hover { -fx-background-color: -v-red; }
 

@@ -607,6 +607,8 @@ fn catalog_inner(ui: &mut Ui, panel: NodeId, current: Slot, player: Option<&str>
     ui.set_min_width(panel, 0.0);
     let inner = if current == Slot::Name {
         let lines = name_style_editor::lines(ui, player);
+        // on the same left edge as the lines above it
+        ui.set_padding(panel, 0.0);
         ui.set_vgrow(panel, Priority::Always);
         ui.vbox(14.0, &[lines, panel])
     } else {
@@ -1908,10 +1910,13 @@ fn badge_panel(ui: &mut Ui, page: NodeId) -> NodeId {
 fn panel_shell(ui: &mut Ui, title: &str, count: usize, actions: &[NodeId]) -> NodeId {
     let heading = parts::heading(ui, title);
     let number = parts::small(ui, &count.to_string());
-    let head = ui.hbox(8.0, &[heading, number]);
-    ui.set_alignment(head, Pos::BaselineLeft);
+    let title = ui.hbox(8.0, &[heading, number]);
+    ui.set_alignment(title, Pos::BaselineLeft);
+    // the title in the middle of the buttons' height
+    ui.set_max_height(title, USE_PREF_SIZE);
     let spacer = widgets::hspacer(ui);
-    ui.add(head, spacer);
+    let head = ui.hbox(8.0, &[title, spacer]);
+    ui.set_alignment(head, Pos::CenterLeft);
     ui.add_all(head, actions);
     let panel = ui.vbox(14.0, &[head]);
 

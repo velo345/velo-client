@@ -735,6 +735,8 @@ pub fn show_cape(app_: &Rc<App>, ui: &mut Ui, item: &StoreItem) {
 // ---- wings ----
 
 const MOTIONS: [&str; 6] = ["Idle", "Walk", "Fly", "Glide", "Sneak", "Swim"];
+/// The buy button with the three round ones beside it; the row of poses under it is as wide.
+const CARD_WIDTH: f64 = 346.0;
 const MOTION_VALUES: [Motion; 6] = [Motion::Idle, Motion::Walk, Motion::Fly, Motion::Glide, Motion::Sneak, Motion::Swim];
 
 pub fn show_wings(app_: &Rc<App>, ui: &mut Ui, kind: &wings::WingType) {
@@ -776,7 +778,15 @@ pub fn show_wings(app_: &Rc<App>, ui: &mut Ui, kind: &wings::WingType) {
                 model.motion(MOTION_VALUES[i]);
             }
         });
-        ui.set_max_width(chips, USE_PREF_SIZE);
+        for item in ui.children(chips) {
+            // each keeps its word whole and takes a share of what is left (the gliding pill is not one of them)
+            if ui.is_managed(item) {
+                ui.set_max_width(item, MAX);
+                ui.set_hgrow(item, Priority::Always);
+            }
+        }
+        ui.set_pref_width(chips, CARD_WIDTH);
+        ui.set_max_width(chips, CARD_WIDTH);
         let info = Info { crumb: &crumb, title: &kind.name, description: &kind.description, bullets: &[feel, "Seen by every Velo Client player", "Size, height, spread and flap speed adjustable in game"], extra: None, controls: Some(chips) };
         world_item(ui, info, purchase, look);
         return;
