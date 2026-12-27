@@ -91,7 +91,7 @@ CLOAKS = {
 	"blush": (None, 0.0, "#060606", "#1a1a1a"),
 	"bongo": (None, 0.0, "#060606", "#1a1a1a"),
 	"capybara": (None, 0.0, "#fbfaf8", "#e4e2dc"),
-	"rolled": (None, 0.0, "#060606", "#1a1a1a"),
+	"dead": (None, 0.0, "#060606", "#1a1a1a"),
 	"reverse": (None, 0.0, "#fbfaf8", "#e4e2dc"),
 	"totality": (None, 0.15, "#080706", "#1c1813"),
 	"mercury": ("liquid", 0.0, "#070708", "#17181b"),

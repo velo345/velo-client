@@ -484,69 +484,43 @@ class Capybara(Toon):
 		self.orange(1.95, 11.75 + 0.14 * np.sin(TAU * (1.95 / 4.3 - p)), 0.55, -8 * np.sin(TAU * p))
 
 
-class Rolled(Toon):
-	"""The bait link: click for free coins, get a dancing microphone instead."""
+class Dead(Toon):
+	"""Laughing so hard it died: a skull with a rattling jaw and flying tears."""
 	def draw(self, i, p):
-		k, f = self.k, p * 48
-		show = ease((f - 10) / 4) * (1 - ease((f - 44) / 3))      # 1: the microphone is on stage
-		if show < 0.98:
+		k, bone, shade, deep = self.k, "#f8f7f5", "#c9cad6", "#16161c"
+		laugh = 0.5 - 0.5 * np.cos(TAU * 8 * p)                  # jaw, eight ha's per loop
+		rock = np.sin(TAU * p)
+		for q in range(8):                                       # tears fly off to both sides
+			t = (p * 2 + q / 8) % 1
+			d = -1 if q % 2 else 1
+			z = 0.42 * np.sin(np.pi * min(1, t + 0.1)) ** 0.6
+			if z < 0.07:
+				continue
 			k.save()
-			press = max(0, 1 - abs(f - 9) / 1.6)
-			z = (1 - show) * (1 - 0.1 * press) * (1 + 0.03 * np.sin(TAU * 4 * p))
-			k.translate(5, 7.6)
-			k.scale(max(z, 0.01), max(z, 0.01))
-			self.part(slab(-4.2, -1.5, 8.4, 3.3, 0.8), "#1f8a48")
-			self.part(slab(-4.2, -1.6, 8.4, 2.8, 0.8), "#3ccf6a", (slab(-3.8, -1.4, 7.6, 0.35, 0.17), "#8af0a8"), w=0.12)
-			self.text("FREE COINS", 0, 0.22, 1.12, "#ffffff")
+			k.translate(5 + d * (2.9 + 1.9 * t), 7.6 - (1.5 + q % 3 * 0.5) * np.sin(np.pi * t * 0.9) + 3.2 * t * t)
+			k.rotate(d * (-70 + 110 * t))
+			self.part(smooth((0, -z * 1.8), (z, z * 0.3), (0, z), (-z, z * 0.3)), "#5cc4f8", w=0.12)
 			k.restore()
-			t = ease(f / 7)
-			k.save()
-			k.translate(8.6 - 2.2 * t, 13.4 - 4.9 * t)
-			k.scale(1 - 0.12 * press, 1 - 0.12 * press)
-			if show < 0.5:
-				self.part(poly((0, 0), (0, 2.5), (0.62, 1.95), (1.05, 2.95), (1.5, 2.75), (1.08, 1.8), (1.85, 1.75)), "#ffffff", w=0.22)
-			k.restore()
-		if show < 0.02:
-			return
-		beat = TAU * 6 * p
-		sway, hop = np.sin(beat / 2), abs(np.sin(beat / 2))
-		for q in range(10):                                      # stage lights turn behind it
-			a = TAU * (q / 10 + p / 5)
-			b = a + 0.22
-			r = 12 * show
-			self.fill(poly((5, 8), (5 + r * np.cos(a), 8 + r * np.sin(a)), (5 + r * np.cos(b), 8 + r * np.sin(b))), ("#3a1450", "#14305c")[q % 2])
 		k.save()
-		k.translate(5, 13.2)
-		k.scale(show, show)
-		k.translate(-5, -13.2)
-		self.fill(oval(5, 13.25, 2.5 - 0.4 * hop, 0.24), "#08080c")
-		k.save()
-		k.translate(0.45 * sway, -0.35 * hop)
-		for q in (-1, 1):                                        # legs and shoes
-			up = 0.7 * max(0, q * sway)
-			self.line(smooth((5 + q * 0.45, 10.6), (5 + q * (0.95 + 0.4 * up), 11.7 - 0.4 * up), (5 + q * 0.95 - 0.45 * sway, 12.8 - up), closed=False), "#f8f7f5", 0.26)
-			x, y = 5 + q * 1.1 - 0.45 * sway, 12.95 - up
-			self.part(smooth((x - 0.6, y + 0.28), (x - 0.5, y - 0.25), (x + 0.2, y - 0.3), (x + 0.7, y + 0.05), (x + 0.65, y + 0.28)), "#ff4a6a", w=0.15)
-		k.rotate(8 * sway, 5, 11)
-		for q in (-1, 1):                                        # arms swing against each other
-			h = 1.5 * q * sway
-			self.line(smooth((5 + q * 0.9, 8.3), (5 + q * 2.3, 8.7 - 0.3 * h), (5 + q * 2.9, 7.5 - h), closed=False), "#f8f7f5", 0.26)
-			self.part(oval(5 + q * 2.9, 7.35 - h, 0.42), "#ffffff", w=0.15)
-		self.part(poly((3.75, 6.7), (6.25, 6.7), (5.75, 10.9), (4.25, 10.9)), "#5a50d8", (poly((5.5, 6), (7, 6), (7, 11), (5.2, 11)), "#3c34a4"), (slab(4.2, 7.1, 0.25, 2.6, 0.12), "#8c84f4"))
-		ball = oval(5, 4.9, 2.05)
-		mesh = [(slab(5 + x - 0.05, 2.5, 0.1, 5), "#9aa0b0") for x in (-1.5, -0.9, -0.3, 0.3, 0.9, 1.5)] + [(slab(2.5, 4.9 + y - 0.05, 5, 0.1), "#9aa0b0") for y in (-1.5, -0.9, -0.3, 0.3, 0.9, 1.5)]
-		self.part(ball, "#c8ccd8", (smooth((6.0, 2.5), (6.5, 4.6), (5.6, 7.2), (8, 7.2), (8, 2.5)), "#a8adbc"), *mesh)
-		self.part(slab(3.4, 6.45, 3.2, 0.7, 0.3), "#ffc93c", (slab(5.7, 6.4, 1, 1), "#e09a20"))
-		for q in (-1, 1):                                        # shades
-			self.part(slab(5 + q * 0.95 - 0.8, 4.05, 1.6, 1.05, 0.4), LINE, (poly((5 + q * 0.95 - 0.5, 4.0), (5 + q * 0.95 - 0.1, 4.0), (5 + q * 0.95 - 0.45, 5.2), (5 + q * 0.95 - 0.85, 5.2)), "#5a6078"), w=0.1)
-		self.line(smooth((4.7, 4.3), (5.3, 4.3), closed=False), w=0.2)
-		self.part(smooth((4.35, 5.6), (5.65, 5.6), (5.45, 6.0 + 0.3 * hop), (5, 6.1 + 0.3 * hop), (4.55, 6.0 + 0.3 * hop)), "#8a1c34", w=0.13)
-		k.restore()
-		k.restore()
-		k.save()
-		k.translate(5, 15.1)
-		k.scale(show * (1 + 0.05 * hop), show * (1 + 0.05 * hop))
-		self.text("GET ROLLED", 0, 0, 1.15, WHITE)
+		k.translate(0, -0.22 * laugh)
+		k.rotate(9 * rock + 1.5 * np.sin(TAU * 8 * p), 5, 9)
+		k.translate(0.8, 1.3)
+		k.scale(0.84, 0.84)
+		drop = 0.35 + 1.15 * laugh
+		self.fill(slab(3.35, 9.6, 3.3, 1.5 + drop, 0.5), deep)   # open mouth
+		self.part(smooth((2.75, 10.1 + drop), (3.35, 10.5 + drop), (5, 10.75 + drop), (6.65, 10.5 + drop), (7.25, 10.1 + drop), (7.1, 11.7 + drop), (6.2, 12.6 + drop), (5, 12.8 + drop), (3.8, 12.6 + drop), (2.9, 11.7 + drop)), bone,
+		          (smooth((2.6, 11.7 + drop), (5, 12.3 + drop), (7.4, 11.5 + drop), (7, 13.2 + drop), (3, 13.2 + drop)), shade))
+		for q in range(4):
+			self.part(slab(3.52 + q * 0.75, 9.95 + drop, 0.7, 0.85, 0.18), "#ffffff", w=0.12)
+		cap = smooth((5, 2.5), (7.3, 3.0), (8.7, 4.8), (8.75, 6.9), (8.0, 8.4), (7.2, 9.0), (6.95, 10.1), (5, 10.45), (3.05, 10.1), (2.8, 9.0), (2.0, 8.4), (1.25, 6.9), (1.3, 4.8), (2.7, 3.0))
+		self.part(cap, bone, (smooth((7.2, 2.4), (7.9, 5), (7.5, 7.6), (6.6, 9.2), (6.5, 11), (9.5, 11), (9.5, 2.4)), shade), (smooth((2.0, 5.5), (2.5, 4.2), (3.4, 3.6), (3.0, 4.6), (2.4, 5.9)), "#ffffff"))
+		for q in (-1, 1):                                        # eyes squeezed shut from laughing
+			x = 5 + q * 1.75
+			self.line(smooth((x - 1.0, 7.1), (x - 0.62, 6.15), (x, 5.8), (x + 0.62, 6.15), (x + 1.0, 7.1), closed=False), deep, 0.62)
+		self.fill(smooth((5, 7.35), (5.5, 8.35), (5.2, 8.6), (5, 8.35), (4.8, 8.6), (4.5, 8.35)), deep)
+		for q in range(4):
+			self.part(slab(3.52 + q * 0.75, 9.55, 0.7, 0.95, 0.18), "#ffffff", w=0.12)
+		self.line(smooth((6.4, 2.95), (6.05, 3.7), (6.6, 4.1), (6.3, 4.8), closed=False), deep, 0.13)
 		k.restore()
 
 
@@ -598,7 +572,7 @@ class Reverse(Toon):
 
 
 ART = {"money": Money, "nyan": Nyan, "stonks": Stonks, "deal": Deal, "fine": Fine,
-       "blush": Blush, "bongo": Bongo, "capybara": Capybara, "rolled": Rolled, "reverse": Reverse}
+       "blush": Blush, "bongo": Bongo, "capybara": Capybara, "dead": Dead, "reverse": Reverse}
 _READY = {}
 
 

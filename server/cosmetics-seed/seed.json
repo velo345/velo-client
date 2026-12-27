@@ -3047,16 +3047,16 @@
 			}
 		},
 		{
-			"id": "cape_get_rolled",
+			"id": "cape_im_dead",
 			"type": "cape",
-			"name": "Get Rolled",
-			"description": "Free coins, just click. Totally safe.",
+			"name": "I'm Dead",
+			"description": "Laughed so hard it died.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "memes",
-			"accent": "#5a50d8",
+			"accent": "#f8f7f5",
 			"files": {
-				"gif": "capes/rolled.gif"
+				"gif": "capes/dead.gif"
 			}
 		},
 		{
