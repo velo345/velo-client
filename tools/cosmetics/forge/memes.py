@@ -484,53 +484,69 @@ class Capybara(Toon):
 		self.orange(1.95, 11.75 + 0.14 * np.sin(TAU * (1.95 / 4.3 - p)), 0.55, -8 * np.sin(TAU * p))
 
 
-class Duck(Toon):
-	"""A small duck with a big kitchen knife. It means it."""
+class Rolled(Toon):
+	"""The bait link: click for free coins, get a dancing microphone instead."""
 	def draw(self, i, p):
-		k, body, shade, beak = self.k, "#ffd83c", "#f0a820", "#ff8a2c"
-		step = np.sin(TAU * 2 * p)
-		stab = ease((p - 0.5) / 0.05) * (1 - ease((p - 0.6) / 0.12)) + ease((p - 0.74) / 0.05) * (1 - ease((p - 0.84) / 0.14))
+		k, f = self.k, p * 48
+		show = ease((f - 10) / 4) * (1 - ease((f - 44) / 3))      # 1: the microphone is on stage
+		if show < 0.98:
+			k.save()
+			press = max(0, 1 - abs(f - 9) / 1.6)
+			z = (1 - show) * (1 - 0.1 * press) * (1 + 0.03 * np.sin(TAU * 4 * p))
+			k.translate(5, 7.6)
+			k.scale(max(z, 0.01), max(z, 0.01))
+			self.part(slab(-4.2, -1.5, 8.4, 3.3, 0.8), "#1f8a48")
+			self.part(slab(-4.2, -1.6, 8.4, 2.8, 0.8), "#3ccf6a", (slab(-3.8, -1.4, 7.6, 0.35, 0.17), "#8af0a8"), w=0.12)
+			self.text("FREE COINS", 0, 0.22, 1.12, "#ffffff")
+			k.restore()
+			t = ease(f / 7)
+			k.save()
+			k.translate(8.6 - 2.2 * t, 13.4 - 4.9 * t)
+			k.scale(1 - 0.12 * press, 1 - 0.12 * press)
+			if show < 0.5:
+				self.part(poly((0, 0), (0, 2.5), (0.62, 1.95), (1.05, 2.95), (1.5, 2.75), (1.08, 1.8), (1.85, 1.75)), "#ffffff", w=0.22)
+			k.restore()
+		if show < 0.02:
+			return
+		beat = TAU * 6 * p
+		sway, hop = np.sin(beat / 2), abs(np.sin(beat / 2))
+		for q in range(10):                                      # stage lights turn behind it
+			a = TAU * (q / 10 + p / 5)
+			b = a + 0.22
+			r = 12 * show
+			self.fill(poly((5, 8), (5 + r * np.cos(a), 8 + r * np.sin(a)), (5 + r * np.cos(b), 8 + r * np.sin(b))), ("#3a1450", "#14305c")[q % 2])
 		k.save()
-		k.translate(0.25, 1.6)
-		k.scale(0.86, 0.86)
-		self.fill(oval(4.7, 14.15, 2.7, 0.22), "#24242c")
-		for q in (-1, 1):                                        # feet
-			y = 13.95 - 0.4 * max(0, q * step)
-			x = 4.6 + q * 0.95
-			self.line(smooth((x, 12.4), (x, y - 0.2), closed=False), beak, 0.32)
-			self.part(smooth((x - 0.45, y), (x + 0.1, y - 0.42), (x + 1.0, y - 0.05), (x + 0.9, y + 0.15), (x - 0.4, y + 0.15)), beak, w=0.16)
+		k.translate(5, 13.2)
+		k.scale(show, show)
+		k.translate(-5, -13.2)
+		self.fill(oval(5, 13.25, 2.5 - 0.4 * hop, 0.24), "#08080c")
 		k.save()
-		k.translate(0.35 * stab, -0.14 * abs(step))
-		k.rotate(3 * step + 2 * stab, 4.6, 13)
-		self.part(smooth((2.5, 9.4), (1.0, 8.3), (0.95, 9.6), (1.5, 11.6), (3.0, 12.9), (5.2, 13.1), (7.0, 12.2), (7.5, 10.4), (6.6, 8.9), (4.6, 9.2)), body,
-		          (smooth((0.8, 11.0), (3.0, 12.1), (5.4, 12.2), (7.8, 10.6), (7.8, 14), (0.8, 14)), shade))
-		self.part(smooth((5.3, 3.6), (7.0, 4.1), (7.75, 5.7), (7.5, 7.6), (6.9, 9.0), (5.2, 9.7), (3.7, 8.9), (3.1, 7.4), (2.95, 5.6), (3.7, 4.1)), body,
-		          (smooth((3.6, 5.6), (4.0, 4.7), (4.5, 4.4), (4.3, 5.0), (3.9, 6.1)), "#fff0a0"), (smooth((2.8, 7.6), (4.4, 8.7), (6.2, 8.9), (7.8, 7.6), (7, 9.2), (5.2, 10), (3, 9.4)), shade))
-		self.fill(slab(3.9, 8.75, 2.9, 1.1, 0.5), body)          # neck joins the body
-		self.line(smooth((4.9, 3.75), (4.6, 3.0), (5.1, 2.7), closed=False), body, 0.24)
-		for q, x in ((-1, 4.95), (1, 6.95)):                     # glare
-			self.fill(oval(x, 5.95, 0.42, 0.5), LINE)
-			self.fill(oval(x + 0.13, 5.8, 0.14), "#ffffff")
-			d = 0.32 + 0.12 * stab
-			self.line(poly((x - 0.62, 5.35 + q * d), (x + 0.62, 5.35 - q * d)), w=0.26)
-		self.part(smooth((5.25, 6.75), (6.2, 6.4), (7.6, 6.65), (8.35, 7.1), (7.6, 7.55), (6.2, 7.6), (5.35, 7.3)), beak, (smooth((5, 7.15), (6.6, 7.2), (8.6, 7.05), (8, 8), (5, 8)), "#d8601c"), w=0.18)
-		k.save()                                                 # the knife in its wing
-		k.translate(5.9 + 0.2 * stab, 10.9 - 0.1 * step - 0.7 * stab)
-		k.rotate(20 - 14 * np.sin(np.pi * stab) + 5 * stab + 3 * step)
-		blade = smooth((1.5, -1.4), (1.5, -5.6), (1.75, -6.5), (2.45, -5.3), (2.75, -3.4), (2.7, -1.4))
-		self.line(blade, "#5a6070", 0.24)
-		self.part(blade, "#eef1f8", (smooth((2.1, -1), (2.15, -3.4), (1.95, -5.4), (1.7, -7), (3.4, -5), (3.4, -1)), "#b4bccc"), w=0.12)
-		g = (p * 2 + 0.1) % 1
-		if g < 0.4:
-			y = -1.4 - 5.2 * g / 0.4
-			self.k.save()
-			self.k.clipPath(blade, True)
-			self.fill(poly((1, y), (3.2, y - 0.8), (3.2, y - 0.3), (1, y + 0.5)), "#ffffff")
-			self.k.restore()
-		self.part(slab(1.6, -1.5, 0.95, 2.3, 0.3), "#8a5030", (slab(2.2, -1.5, 0.5, 2.5), "#643820"), w=0.16)
-		self.part(smooth((-2.7, -0.7), (-0.8, -1.1), (1.3, -0.95), (2.75, -0.55), (2.7, 0.35), (1.2, 0.85), (-1.2, 0.95), (-2.5, 0.3)), body, (smooth((-2.6, 0.2), (0, 0.45), (2.9, 0.0), (2.9, 1.2), (-2.6, 1.2)), shade), w=0.18)
+		k.translate(0.45 * sway, -0.35 * hop)
+		for q in (-1, 1):                                        # legs and shoes
+			up = 0.7 * max(0, q * sway)
+			self.line(smooth((5 + q * 0.45, 10.6), (5 + q * (0.95 + 0.4 * up), 11.7 - 0.4 * up), (5 + q * 0.95 - 0.45 * sway, 12.8 - up), closed=False), "#f8f7f5", 0.26)
+			x, y = 5 + q * 1.1 - 0.45 * sway, 12.95 - up
+			self.part(smooth((x - 0.6, y + 0.28), (x - 0.5, y - 0.25), (x + 0.2, y - 0.3), (x + 0.7, y + 0.05), (x + 0.65, y + 0.28)), "#ff4a6a", w=0.15)
+		k.rotate(8 * sway, 5, 11)
+		for q in (-1, 1):                                        # arms swing against each other
+			h = 1.5 * q * sway
+			self.line(smooth((5 + q * 0.9, 8.3), (5 + q * 2.3, 8.7 - 0.3 * h), (5 + q * 2.9, 7.5 - h), closed=False), "#f8f7f5", 0.26)
+			self.part(oval(5 + q * 2.9, 7.35 - h, 0.42), "#ffffff", w=0.15)
+		self.part(poly((3.75, 6.7), (6.25, 6.7), (5.75, 10.9), (4.25, 10.9)), "#5a50d8", (poly((5.5, 6), (7, 6), (7, 11), (5.2, 11)), "#3c34a4"), (slab(4.2, 7.1, 0.25, 2.6, 0.12), "#8c84f4"))
+		ball = oval(5, 4.9, 2.05)
+		mesh = [(slab(5 + x - 0.05, 2.5, 0.1, 5), "#9aa0b0") for x in (-1.5, -0.9, -0.3, 0.3, 0.9, 1.5)] + [(slab(2.5, 4.9 + y - 0.05, 5, 0.1), "#9aa0b0") for y in (-1.5, -0.9, -0.3, 0.3, 0.9, 1.5)]
+		self.part(ball, "#c8ccd8", (smooth((6.0, 2.5), (6.5, 4.6), (5.6, 7.2), (8, 7.2), (8, 2.5)), "#a8adbc"), *mesh)
+		self.part(slab(3.4, 6.45, 3.2, 0.7, 0.3), "#ffc93c", (slab(5.7, 6.4, 1, 1), "#e09a20"))
+		for q in (-1, 1):                                        # shades
+			self.part(slab(5 + q * 0.95 - 0.8, 4.05, 1.6, 1.05, 0.4), LINE, (poly((5 + q * 0.95 - 0.5, 4.0), (5 + q * 0.95 - 0.1, 4.0), (5 + q * 0.95 - 0.45, 5.2), (5 + q * 0.95 - 0.85, 5.2)), "#5a6078"), w=0.1)
+		self.line(smooth((4.7, 4.3), (5.3, 4.3), closed=False), w=0.2)
+		self.part(smooth((4.35, 5.6), (5.65, 5.6), (5.45, 6.0 + 0.3 * hop), (5, 6.1 + 0.3 * hop), (4.55, 6.0 + 0.3 * hop)), "#8a1c34", w=0.13)
 		k.restore()
 		k.restore()
+		k.save()
+		k.translate(5, 15.1)
+		k.scale(show * (1 + 0.05 * hop), show * (1 + 0.05 * hop))
+		self.text("GET ROLLED", 0, 0, 1.15, WHITE)
 		k.restore()
 
 
@@ -582,7 +598,7 @@ class Reverse(Toon):
 
 
 ART = {"money": Money, "nyan": Nyan, "stonks": Stonks, "deal": Deal, "fine": Fine,
-       "blush": Blush, "bongo": Bongo, "capybara": Capybara, "duck": Duck, "reverse": Reverse}
+       "blush": Blush, "bongo": Bongo, "capybara": Capybara, "rolled": Rolled, "reverse": Reverse}
 _READY = {}
 
 

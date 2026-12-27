@@ -3047,16 +3047,16 @@
 			}
 		},
 		{
-			"id": "cape_knife_duck",
+			"id": "cape_get_rolled",
 			"type": "cape",
-			"name": "Knife Duck",
-			"description": "Small duck, big knife.",
+			"name": "Get Rolled",
+			"description": "Free coins, just click. Totally safe.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "memes",
-			"accent": "#ffd83c",
+			"accent": "#5a50d8",
 			"files": {
-				"gif": "capes/duck.gif"
+				"gif": "capes/rolled.gif"
 			}
 		},
 		{
