@@ -44,6 +44,12 @@
 			"description": "Twenty detailed places in clean pixel art, each one moving: rain, waves, snow, a passing train."
 		},
 		{
+			"id": "velo_pixels",
+			"name": "Velo Pixels",
+			"tag": "CLOAK COLLECTION",
+			"description": "The sharp Velo mark over ten calm pixel art backdrops, coloured to match each one."
+		},
+		{
 			"id": "pixel_classics",
 			"name": "Pixel Classics",
 			"tag": "CLOAK COLLECTION",
@@ -2798,6 +2804,136 @@
 			"accent": "#fdf6dc",
 			"files": {
 				"gif": "capes/galleon.gif"
+			}
+		},
+		{
+			"id": "cape_sundown",
+			"type": "cape",
+			"name": "Velo Sundown",
+			"description": "The mark before a huge sun sinking into the sea.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_pixels",
+			"accent": "#e0357a",
+			"files": {
+				"gif": "capes/sundown.gif"
+			}
+		},
+		{
+			"id": "cape_peaks",
+			"type": "cape",
+			"name": "Velo Peaks",
+			"description": "The mark in ice blue over snowy mountains.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_pixels",
+			"accent": "#8cc8f4",
+			"files": {
+				"gif": "capes/peaks.gif"
+			}
+		},
+		{
+			"id": "cape_blossom",
+			"type": "cape",
+			"name": "Velo Blossom",
+			"description": "The mark between cherry branches in full bloom.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_pixels",
+			"accent": "#ee4274",
+			"files": {
+				"gif": "capes/blossom.gif"
+			}
+		},
+		{
+			"id": "cape_pines",
+			"type": "cape",
+			"name": "Velo Pines",
+			"description": "The mark over a misty forest full of fireflies.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_pixels",
+			"accent": "#3cc47c",
+			"files": {
+				"gif": "capes/pines.gif"
+			}
+		},
+		{
+			"id": "cape_molten",
+			"type": "cape",
+			"name": "Velo Molten",
+			"description": "The mark in glowing orange over a lake of lava.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_pixels",
+			"accent": "#ee5a1c",
+			"files": {
+				"gif": "capes/molten.gif"
+			}
+		},
+		{
+			"id": "cape_lagoon",
+			"type": "cape",
+			"name": "Velo Lagoon",
+			"description": "The mark under water, between shafts of light.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_pixels",
+			"accent": "#28c8cc",
+			"files": {
+				"gif": "capes/lagoon.gif"
+			}
+		},
+		{
+			"id": "cape_skyline",
+			"type": "cape",
+			"name": "Velo Skyline",
+			"description": "The mark in electric blue over a city at night.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_pixels",
+			"accent": "#3c9cff",
+			"files": {
+				"gif": "capes/skyline.gif"
+			}
+		},
+		{
+			"id": "cape_nightfall",
+			"type": "cape",
+			"name": "Velo Nightfall",
+			"description": "The mark above a violet sea of clouds at night.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_pixels",
+			"accent": "#9454f0",
+			"files": {
+				"gif": "capes/nightfall.gif"
+			}
+		},
+		{
+			"id": "cape_autumn",
+			"type": "cape",
+			"name": "Velo Autumn",
+			"description": "The mark over golden hills and falling leaves.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_pixels",
+			"accent": "#f05a2c",
+			"files": {
+				"gif": "capes/autumn.gif"
+			}
+		},
+		{
+			"id": "cape_daydream",
+			"type": "cape",
+			"name": "Velo Daydream",
+			"description": "The mark in a clear blue sky with fat clouds.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_pixels",
+			"accent": "#3c8cff",
+			"files": {
+				"gif": "capes/daydream.gif"
 			}
 		},
 		{

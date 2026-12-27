@@ -1,4 +1,4 @@
-"""Builds the Forge cloaks: stencil prints (relief.py, ink.py), pixel scenes (pixels.py, pixels2.py) or path traced drafts (scenes.py in Blender) -> cape GIFs.
+"""Builds the Forge cloaks: stencil prints (relief.py, ink.py), pixel scenes (pixels.py, pixels2.py; with the mark: marks.py) or path traced drafts (scenes.py in Blender) -> cape GIFs.
 
     python tools/cosmetics/forge/make.py [--reuse] [cloak ...]
 
@@ -17,6 +17,7 @@ from scipy import ndimage
 
 import prep
 import ink as solo
+import marks
 import pixels
 import pixels2  # noqa: F401  (adds its scenes to pixels.ART)
 import relief
@@ -71,6 +72,16 @@ CLOAKS = {
 	"caravan": (None, 0.0, "#8c483c", "#8c483c"),
 	"volcano": (None, 0.0, "#1a1030", "#1a1030"),
 	"galleon": (None, 0.0, "#0e1c54", "#0e1c54"),
+	"sundown": (None, 0.0, "#431a6c", "#6b2a86"),
+	"peaks": (None, 0.0, "#142a66", "#1e4488"),
+	"blossom": (None, 0.0, "#ffd6dc", "#ffb6ca"),
+	"pines": (None, 0.0, "#0c3a3c", "#14524c"),
+	"molten": (None, 0.0, "#240b12", "#5e1618"),
+	"lagoon": (None, 0.0, "#0c4c74", "#1684a4"),
+	"skyline": (None, 0.0, "#0e1848", "#1a2a6c"),
+	"nightfall": (None, 0.0, "#24165c", "#3c2280"),
+	"autumn": (None, 0.0, "#dc7c34", "#f4ac50"),
+	"daydream": (None, 0.0, "#4cacf4", "#94d4fc"),
 	"totality": (None, 0.15, "#080706", "#1c1813"),
 	"mercury": ("liquid", 0.0, "#070708", "#17181b"),
 	"razorwire": (None, 0.0, "#0a0304", "#2a0a0f"),
@@ -79,7 +90,7 @@ CLOAKS = {
 	"frostbane": (None, 0.30, "#04070b", "#0f1c2a"),
 }
 
-PRINTS = (*relief.ART, *solo.ART, *pixels.ART)   # the rest are unreviewed Blender drafts
+PRINTS = (*relief.ART, *solo.ART, *pixels.ART, *marks.ART)   # the rest are unreviewed Blender drafts
 
 
 def rgb(v):
@@ -151,7 +162,7 @@ def make(name, reuse):
 		if sim and not (reuse and (WORK / f"{sim}_{FRAMES - 1:03d}.npy").exists()):
 			getattr(prep, sim)()
 		with Pool(6) as pool:
-			faces = pool.starmap(next(m for m in (solo, pixels, relief) if name in m.ART).frame, [(name, i) for i in range(FRAMES)], chunksize=8)
+			faces = pool.starmap(next(m for m in (solo, pixels, marks, relief) if name in m.ART).frame, [(name, i) for i in range(FRAMES)], chunksize=8)
 	else:
 		faces = traced(name, sim, bloom, reuse)
 	inside = lining(base, ink)
