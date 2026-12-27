@@ -31,6 +31,7 @@ BG = shots.BG
 
 def seed_text(seed):
     """seed.json as it is kept in git: tabs, but the models of shields on one line each."""
+    seed = json.loads(json.dumps(seed))         # the caller's copy keeps its models
     models = []
     for item in seed["items"]:
         if "bone" not in (item.get("model") or {"bone": 0}):
@@ -45,6 +46,18 @@ def shot(halves, mode, frames, ms, seconds, yaw, size=(300, 330), zoom=86, ss=1,
     args = dict(skin=shots.SKIN, slim=shots.SLIM, background=BG, pitch=4, lift=.06)
     args.update(kw)
     return render.draw(halves, mode, tex, size=size, yaw=yaw, zoom=zoom, ss=ss, centre=centre, seconds=seconds, sweep=sweep, **args)
+
+
+def thumbnail(halves, mode, frames, ms, size=(384, 288), margin=8):
+    """The shop picture: the whole wings, as large as they fit."""
+    pic, alpha = shot(halves, mode, frames, ms, .5, 28, (760, 760), 110, 2, (0, .32), figure=False, background=(0, 0, 0), pitch=12, glow_boost=False)
+    pic.putalpha(alpha)
+    pic = pic.crop(alpha.point(lambda v: 255 * (v > 24)).getbbox())
+    k = min((size[0] - 2 * margin) / pic.width, (size[1] - 2 * margin) / pic.height)
+    pic = pic.resize((round(pic.width * k), round(pic.height * k)), Image.Resampling.LANCZOS)
+    out = Image.new("RGBA", size)
+    out.paste(pic, ((size[0] - pic.width) // 2, (size[1] - pic.height) // 2))
+    return out
 
 
 def gif(images, path, ms):
@@ -80,9 +93,7 @@ def main():
         grey = frames
         if w.tint:
             frames = kit.tinted(grey, w.tint)
-        thumb, alpha = shot(halves, mode, frames, ms, .5, 28, (384, 288), 100, 2, (0, .32), figure=False, background=(0, 0, 0), pitch=12, glow_boost=False)
-        thumb.putalpha(alpha)
-        thumb.save(SEED / "wings" / f"{w.id}_preview.png", optimize=True)
+        thumbnail(halves, mode, frames, ms).save(SEED / "wings" / f"{w.id}_preview.png", optimize=True)
         if not a.no_seed:
             before = seed_text(json.loads((SEED / "seed.json").read_text()))
             assert before == (SEED / "seed.json").read_text(), "seed.json is written differently than expected"
