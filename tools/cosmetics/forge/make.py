@@ -1,4 +1,4 @@
-"""Builds the Forge cloaks: simulations (prep.py) -> path traced frames (scenes.py in Blender) -> cape GIFs.
+"""Builds the Forge cloaks: stencil prints (relief.py) or path traced drafts (scenes.py in Blender) -> cape GIFs.
 
     python tools/cosmetics/forge/make.py [--reuse] [cloak ...]
 
@@ -7,6 +7,7 @@ build/cape-previews/forge-<id>.png; --reuse keeps already rendered frames (build
 """
 import subprocess
 import sys
+from multiprocessing import Pool
 from pathlib import Path
 
 import imagequant
@@ -15,6 +16,7 @@ from PIL import Image
 from scipy import ndimage
 
 import prep
+import relief
 
 ROOT = Path(__file__).resolve().parents[3]
 WORK = ROOT / "build/forge"
@@ -25,17 +27,20 @@ MAX_BYTES = 8_000_000   # RemoteCapeCache refuses more than 8 MB
 
 # id: (simulation, lens bloom, lining colour, lining mark colour)
 CLOAKS = {
-	"overvolt": (None, 0.55, "#07080d", "#141826"),
-	"hellfire": ("fire", 0.0, "#0b0504", "#24100a"),
+	"hellfire": ("fire", 0.0, "#060606", "#1a1a1a"),
+	"overvolt": (None, 0.0, "#060606", "#1a1a1a"),
+	"longsword": (None, 0.0, "#060606", "#1a1a1a"),
+	"viper": (None, 0.0, "#060606", "#1a1a1a"),
 	"totality": (None, 0.15, "#080706", "#1c1813"),
 	"mercury": ("liquid", 0.0, "#070708", "#17181b"),
 	"razorwire": (None, 0.0, "#0a0304", "#2a0a0f"),
-	"serpent": (None, 0.0, "#040806", "#10201a"),
 	"shatter": (None, 0.12, "#0b0204", "#2e0810"),
 	"wraith": ("smoke", 0.0, "#070708", "#18181b"),
 	"seraph": (None, 0.0, "#060709", "#151820"),
 	"frostbane": (None, 0.30, "#04070b", "#0f1c2a"),
 }
+
+PRINTS = ("hellfire", "overvolt", "longsword", "viper")   # relief.py; the rest are unreviewed Blender drafts
 
 
 def rgb(v):
@@ -101,11 +106,11 @@ def traced(name, sim, bloom, reuse):
 
 def make(name, reuse):
 	sim, bloom, base, ink = CLOAKS[name]
-	if name == "hellfire":
-		if not (reuse and (WORK / f"fire_{FRAMES - 1:03d}.npy").exists()):
-			prep.fire()
-		import hellfire
-		faces = [hellfire.frame(i) for i in range(FRAMES)]
+	if name in PRINTS:
+		if sim and not (reuse and (WORK / f"{sim}_{FRAMES - 1:03d}.npy").exists()):
+			getattr(prep, sim)()
+		with Pool(6) as pool:
+			faces = pool.starmap(relief.frame, [(name, i) for i in range(FRAMES)], chunksize=8)
 	else:
 		faces = traced(name, sim, bloom, reuse)
 	inside = lining(base, ink)
@@ -125,5 +130,5 @@ if __name__ == "__main__":
 	WORK.mkdir(parents=True, exist_ok=True)
 	if not (WORK / "logo.npz").exists():
 		prep.logo()
-	for cloak in [a for a in sys.argv[1:] if not a.startswith("--")] or ["hellfire"]:   # the other scenes are drafts
+	for cloak in [a for a in sys.argv[1:] if not a.startswith("--")] or PRINTS:
 		make(cloak, "--reuse" in sys.argv)
