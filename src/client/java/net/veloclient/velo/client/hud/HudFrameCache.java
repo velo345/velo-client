@@ -140,7 +140,27 @@ public final class HudFrameCache {
 		HudCanvas.invalidate();
 	}
 
+	/**
+	 * LabyMod draws its chat, titles and widgets past the HUD's draw list: it slips its own picture into the frame's render
+	 * state whenever something else is added there. A recording never sees those pictures, so the frames between recordings
+	 * came without them (blinking title, clipped chat). With LabyMod in the game the HUD is drawn live, every frame.
+	 * {@code -Dvelo.labyHudCache=true} caches anyway (to reproduce the flicker).
+	 */
+	public static final boolean LABYMOD = !Boolean.getBoolean("velo.labyHudCache") && labyMod();
+
+	private static boolean labyMod() {
+		boolean found = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("labymod")
+				|| HudFrameCache.class.getClassLoader().getResource("net/labymod/api/Laby.class") != null;
+		if (found) {
+			org.slf4j.LoggerFactory.getLogger("velo-client").info("HUD cache: LabyMod is here, the HUD is drawn live");
+		}
+		return found;
+	}
+
 	private static boolean allowed() {
+		if (LABYMOD) {
+			return false;
+		}
 		//? if <26.1 {
 		// 1.21.x: the HUD is drawn live every frame again (as up to 1.5.1). The record-and-replay HUD came to 1.21.11 with
 		// 1.6.0 and HUD flicker reports followed (VELO-223, AMD) - no saving is worth a blinking hotbar.

@@ -20,7 +20,7 @@ public final class HudCanvas {
 	}
 
 	//? if >=26.2 {
-	/*private static final boolean DISABLED = Boolean.getBoolean("velo.noHudCanvas");
+	/*private static final boolean DISABLED = Boolean.getBoolean("velo.noHudCanvas") || polyCompose();
 	private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("velo-hud-canvas");
 
 	// The private state the HUD is recorded into while a canvas recording runs.
@@ -316,7 +316,7 @@ public final class HudCanvas {
 		valid = false;
 	}
 	*///?} else if >=1.21.11 && <26.1 {
-	private static final boolean DISABLED = Boolean.getBoolean("velo.noHudCanvas");
+	private static final boolean DISABLED = Boolean.getBoolean("velo.noHudCanvas") || polyCompose();
 	private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("velo-hud-canvas");
 
 	// The private state the HUD is recorded into while a canvas recording runs.
@@ -609,4 +609,12 @@ public final class HudCanvas {
 	/*public static void invalidate() {
 	}
 	*///?}
+
+	/**
+	 * OneConfig's UI library puts markers into the draw list and draws its own layers when the renderer reaches them. In the
+	 * canvas that broke the HUD around them (no hotbar while a OneConfig notice showed): the draw list is replayed instead.
+	 */
+	private static boolean polyCompose() {
+		return net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("polycompose");
+	}
 }

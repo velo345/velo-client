@@ -72,6 +72,15 @@ public final class HudCacheTuner {
 		if (DISABLED || !PerformanceBoostModule.turbo || !gnetum()) {
 			return;
 		}
+		if (net.veloclient.velo.client.hud.HudFrameCache.LABYMOD) {
+			// Beside LabyMod and OneConfig HUDs Gnetum's framebuffer drew the HUD twice on one frame of its cycle (every
+			// box blinked darker): no HUD cache at all there.
+			if (!forcedOff) {
+				forcedOff = true;
+				set(false);
+			}
+			return;
+		}
 		// Off as well while the player switched "HUD Caching" off: that setting means no HUD cache at all, the whole HUD
 		// drawn live every frame - Gnetum's framebuffer included. Switched back on: measured again.
 		if (blitUnsafe() || !PerformanceBoostModule.hudCachingEnabled) {
