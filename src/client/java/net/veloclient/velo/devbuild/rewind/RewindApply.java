@@ -399,7 +399,10 @@ public final class RewindApply {
 	private static final it.unimi.dsi.fastutil.ints.IntOpenHashSet NAME_HIDDEN = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
 	private static final it.unimi.dsi.fastutil.ints.IntOpenHashSet HOLOGRAMS_HIDDEN = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
 
+	private static boolean noParticles;
+
 	static {
+		net.veloclient.velo.client.modules.performance.AntiFarmLagModule.replayHides = () -> noParticles && RewindPlayer.active();
 		net.veloclient.velo.client.pvp.NameTagLines.hidden = id -> RewindPlayer.active() && NAME_HIDDEN.contains(id);
 	}
 
@@ -424,6 +427,7 @@ public final class RewindApply {
 	private static void updateNames(MinecraftClient mc, RewindEdits.Clip c) {
 		NAME_HIDDEN.clear();
 		HOLOGRAMS_HIDDEN.clear();
+		noParticles = c.hideParticles;
 		java.util.List<Entity> heads = new java.util.ArrayList<>();
 		for (Entity e : mc.world.getEntities()) {
 			if (e instanceof net.minecraft.entity.player.PlayerEntity && e != mc.player && playerNameHidden(c, e)) {
@@ -1053,7 +1057,10 @@ public final class RewindApply {
 	private static final it.unimi.dsi.fastutil.ints.IntOpenHashSet NAME_HIDDEN = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
 	private static final it.unimi.dsi.fastutil.ints.IntOpenHashSet HOLOGRAMS_HIDDEN = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
 
+	private static boolean noParticles;
+
 	static {
+		net.veloclient.velo.client.modules.performance.AntiFarmLagModule.replayHides = () -> noParticles && RewindPlayer.active();
 		net.veloclient.velo.client.pvp.NameTagLines.hidden = id -> RewindPlayer.active() && NAME_HIDDEN.contains(id);
 	}
 
@@ -1078,6 +1085,7 @@ public final class RewindApply {
 	private static void updateNames(Minecraft mc, RewindEdits.Clip c) {
 		NAME_HIDDEN.clear();
 		HOLOGRAMS_HIDDEN.clear();
+		noParticles = c.hideParticles;
 		java.util.List<Entity> heads = new java.util.ArrayList<>();
 		for (Entity e : mc.level.entitiesForRendering()) {
 			if (e instanceof net.minecraft.world.entity.player.Player && e != mc.player && playerNameHidden(c, e)) {

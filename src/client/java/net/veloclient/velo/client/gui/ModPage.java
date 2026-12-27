@@ -277,7 +277,7 @@ final class ModPage {
 			boolean active = tab == index;
 			VeloDraw.fillRounded(context, cx, tabsY, w, 18, 9, active ? theme.accentStart()
 					: VeloUi.inside(mouseX, mouseY, cx, tabsY, w, 18) ? 0x22FFFFFF : VeloStyle.glassOr(0xFF1C1A1C, 0x14FFFFFF));
-			MenuKit.text(context, textRenderer, text, cx + 10, tabsY + 5, active ? theme.onAccent() : theme.text());
+			MenuKit.text(context, textRenderer, text, cx + 10, tabsY + 6, active ? theme.onAccent() : theme.text());
 			hits.add(new VeloUi.Hit(cx, tabsY, w, 18, () -> {
 				tab = index;
 				toTop = true;

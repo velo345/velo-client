@@ -406,24 +406,15 @@ impl LaunchBar {
         if before == mode {
             return;
         }
-        // the camera pushes in while the game starts; arriving (and coming back) the place builds up again
-        if !crate::app::app().tour {
-            let place = crate::app::app().shell().place.clone();
-            place.set_dive(ui, mode == Mode::Busy);
-            if mode == Mode::Running || before == Mode::Running {
-                place.rebuild(ui);
-            }
-        }
         ui.set_visible(self.split, mode != Mode::Busy);
         ui.set_visible(self.busy, mode == Mode::Busy);
         // one thing at a time: no switching of profiles while one starts
         ui.set_mouse_transparent(self.quick, mode == Mode::Busy);
-        crate::screens::home::launching(ui, mode == Mode::Busy);
         self.sync_timers(ui);
         if let Some(old) = self.state.borrow_mut().grow.take() {
             ui.dispose_animation(old);
         }
-        let quick = if mode == Mode::Busy { 0.0 } else { 1.0 };
+        let quick = if mode == Mode::Busy { 0.6 } else { 1.0 };
         if crate::app::app().tour || ui.window_of(self.block).is_none() {
             set_width(ui, self.area, mode.width());
             ui.set_opacity(self.quick, quick);

@@ -123,6 +123,10 @@ public final class VeloScrollRegion {
 		rows.add(widget);
 	}
 
+	public int viewportHeight() {
+		return height;
+	}
+
 	public int viewportWidth() {
 		return width - SCROLLBAR_WIDTH - 4;
 	}

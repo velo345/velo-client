@@ -60,7 +60,7 @@ public final class VeloToggle extends ClickableWidget {
 		if (!getMessage().getString().isEmpty()) {
 			context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer,
 					VeloUi.trimStyled(getMessage(), getWidth() - TRACK_WIDTH - 12, t -> t),
-					getX(), getY() + (getHeight() - 8) / 2, theme.text());
+					getX(), getY() + (getHeight() - net.veloclient.velo.client.gui.title.MenuKit.CAP_UI) / 2, theme.text());
 		}
 		drawSwitch(context, getX() + getWidth() - TRACK_WIDTH, getY() + (getHeight() - TRACK_HEIGHT) / 2f, TRACK_WIDTH, TRACK_HEIGHT, knobProgress, hover);
 	}

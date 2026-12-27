@@ -659,6 +659,7 @@ public final class Lobby {
 				SceneData data = SceneStore.load(id);
 				if (data == null) {
 					failedKey = key;
+					SceneStore.unusable(id);
 					loadingKey = null;
 					return;
 				}
@@ -675,6 +676,7 @@ public final class Lobby {
 					mesher.free();
 				}
 				failedKey = key;
+				SceneStore.unusable(id);
 				loadingKey = null;
 				net.veloclient.velo.VeloClient.LOGGER.warn("[Velo] Lobby place {} can't be built", id, e);
 			}

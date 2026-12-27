@@ -13,8 +13,23 @@ public final class Lamps {
 	public static final int AREA = 2;
 	public static final int TUBE = 3;
 	public static final int SUN = 4;
+	/** Real flames in a circle: they burn, throw sparks, let the air swim and light everything around. */
+	public static final int FIRE = 5;
+	/** Lightning that strikes again and again around a circle. */
+	public static final int STORM = 6;
+	/** A black hole: it bends the picture behind it and has a glowing disk. */
+	public static final int HOLE = 7;
+	/** A dome of energy cells. */
+	public static final int SHIELD = 8;
+	/** The bright arc a blade leaves in the air. */
+	public static final int SLASH = 9;
 
-	public static final List<String> KINDS = List.of("Point", "Spot", "Area", "Tube", "Sun");
+	public static final List<String> KINDS = List.of("Point", "Spot", "Area", "Tube", "Sun", "Fire", "Lightning storm", "Black hole", "Energy shield", "Slash");
+
+	/** Drawn as a thing of its own, not only light. */
+	public static boolean energy(int kind) {
+		return kind >= FIRE;
+	}
 	public static final List<String> PATTERNS = List.of("None", "Picture", "Window", "Blinds", "Dots", "Star", "Rings", "Leaves");
 	public static final List<String> MOVES = List.of("Steady", "Flicker", "Pulse", "Strobe", "Two colors", "Police", "Rainbow", "Lightning", "Broken lamp");
 
@@ -35,6 +50,9 @@ public final class Lamps {
 			Param.pct("soft", "Soft edge", "Shape", 0.3),
 			Param.num("wide", "Width", "Shape", 0.05, 64, 0.05, 2, ""),
 			Param.num("tall", "Height", "Shape", 0.05, 64, 0.05, 1, ""),
+			Param.num("thick", "Thickness", "Shape", 0.1, 8, 0.05, 1, ""),
+			Param.pct("lit", "How much of it", "Shape", 1),
+			Param.pct("sparks", "Sparks", "Shape", 0.7),
 			Param.choice("pattern", "Pattern", "Pattern", 0, PATTERNS),
 			Param.angle("pattern_turn", "Pattern turn", "Pattern", 0),
 			Param.num("pattern_size", "Pattern size", "Pattern", 0.1, 4, 0.01, 1, "x"),
@@ -64,15 +82,23 @@ public final class Lamps {
 		List<Param> out = new ArrayList<>();
 		for (Param p : all) {
 			boolean on = switch (p.id()) {
-				case "yaw", "pitch" -> kind != POINT;
-				case "roll" -> kind == AREA || kind == SPOT;
+				case "yaw" -> kind != POINT;
+				case "pitch" -> kind != POINT && kind != FIRE && kind != STORM && kind != SHIELD;
+				case "roll" -> kind == AREA || kind == SPOT || kind == HOLE || kind == SLASH;
 				case "cone", "soft" -> kind == SPOT;
 				case "pattern" -> kind == SPOT;
 				case "pattern_turn", "pattern_size" -> kind == SPOT && pattern;
-				case "wide" -> kind == AREA || kind == TUBE;
-				case "tall" -> kind == AREA;
-				case "reach", "even", "beam", "body", "halo", "size" -> kind != SUN;
-				case "speed", "amount" -> move != 0;
+				case "wide" -> kind == AREA || kind == TUBE || energy(kind);
+				case "tall" -> kind == AREA || kind == FIRE || kind == STORM;
+				case "thick" -> kind == FIRE || kind == STORM || kind == SLASH;
+				case "lit" -> energy(kind);
+				case "sparks" -> energy(kind) && kind != HOLE;
+				case "reach" -> kind != SUN;
+				case "beam" -> !energy(kind) && kind != SUN || kind == FIRE || kind == SHIELD;
+				case "even", "body", "halo", "size" -> kind != SUN && !energy(kind);
+				case "shadow" -> !energy(kind);
+				case "speed" -> move != 0 || energy(kind);
+				case "amount" -> move != 0;
 				case "color2" -> move == 4 || move == 5;
 				default -> true;
 			};
@@ -218,6 +244,17 @@ public final class Lamps {
 		preset("Torch", POINT, 0xFF9A3C, 1.6, 9, "move", 1, "amount", 0.6, "halo", 0.5, "size", 1.2);
 		preset("Candle", POINT, 0xFFB45A, 1.1, 5, "move", 1, "amount", 0.35, "speed", 0.6, "light", 6, "halo", 0.4, "size", 0.6);
 		preset("Campfire", POINT, 0xFF7A28, 2.2, 14, "move", 1, "amount", 0.8, "beam", 0.05);
+		preset("Fire ring", FIRE, 0xFF7A1F, 1, 16, "wide", 7, "tall", 2.6, "beam", 1, "light", 0, "gloss", 0.4);
+		preset("Soul fire ring", FIRE, 0x2FB8FF, 1, 16, "wide", 7, "tall", 2.6, "beam", 1, "light", 0, "gloss", 0.4);
+		preset("Wall of flames", FIRE, 0xFF7A1F, 1.1, 24, "wide", 14, "tall", 5, "thick", 1.6, "beam", 1, "light", 0, "gloss", 0.4);
+		preset("Bonfire", FIRE, 0xFF7A1F, 1, 12, "wide", 0.3, "tall", 2.2, "thick", 1.1, "beam", 0.7, "light", 0);
+		preset("Lightning storm", STORM, 0x7A9BFF, 1.2, 24, "wide", 8, "tall", 14, "thick", 1, "lit", 0.7, "sparks", 0.8, "light", 0);
+		preset("Violet storm", STORM, 0xB04BFF, 1.2, 24, "wide", 8, "tall", 14, "thick", 1, "lit", 0.7, "sparks", 0.8, "light", 0);
+		preset("Black hole", HOLE, 0xFF8C32, 1.1, 24, "wide", 7, "pitch", 12, "light", 0);
+		preset("Blue black hole", HOLE, 0x3C9BFF, 1.1, 24, "wide", 7, "pitch", 12, "light", 0);
+		preset("Energy shield", SHIELD, 0x4696FF, 1.1, 14, "wide", 5, "beam", 1, "sparks", 0.8, "light", 0);
+		preset("Slash", SLASH, 0xFF2A3C, 1.5, 12, "wide", 4.4, "thick", 1, "roll", 35, "light", 0);
+		preset("Ice slash", SLASH, 0x3CAAFF, 1.5, 12, "wide", 4.4, "thick", 1, "roll", -35, "light", 0);
 		preset("Spotlight", SPOT, 0xFFFFFF, 3, 24, "pitch", 60, "cone", 40, "beam", 0.35, "light", 0, "even", 0.6);
 		preset("Stage beam", SPOT, 0x5A7BFF, 4, 32, "pitch", 50, "cone", 14, "soft", 0.4, "beam", 1.2, "light", 0, "even", 0.8);
 		preset("Flashlight", SPOT, 0xF4F7FF, 3, 28, "cone", 34, "soft", 0.6, "beam", 0.15, "light", 0, "even", 0.5);

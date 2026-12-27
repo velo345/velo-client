@@ -109,7 +109,7 @@ public final class WorldModsScreen extends VeloWindow {
 			VeloDraw.strokeRounded(context, x, y, w, h, 7, hovered ? 0x38FFFFFF : 0x17FFFFFF);
 		}
 		Text text = MenuKit.uiBold(label);
-		MenuKit.text(context, this.textRenderer, text, x + (w - this.textRenderer.getWidth(text)) / 2, y + (h - 8) / 2, primary ? MenuKit.onAccent() : MenuKit.TEXT);
+		MenuKit.text(context, this.textRenderer, text, x + (w - this.textRenderer.getWidth(text)) / 2, y + (h - MenuKit.CAP_UI) / 2, primary ? MenuKit.onAccent() : MenuKit.TEXT);
 		hits.add(new Hit(x, y, w, h, action));
 	}
 

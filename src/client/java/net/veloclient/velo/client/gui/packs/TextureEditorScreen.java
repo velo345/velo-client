@@ -1176,7 +1176,7 @@ public final class TextureEditorScreen extends VeloWindow {
 			float on = 1 - Math.min(1, Math.abs(tabSlide - i));
 			Text label = on > 0.5f ? MenuKit.uiBold(tabNames[i]) : MenuKit.ui(tabNames[i]);
 			int color = VeloAnim.lerpArgb(MenuKit.TEXT_2, VeloStyle.onAccent(), on);
-			MenuKit.text(context, this.textRenderer, label, tx + (tabW - this.textRenderer.getWidth(label)) / 2, tabY + 4, color);
+			MenuKit.text(context, this.textRenderer, label, tx + (tabW - this.textRenderer.getWidth(label)) / 2, tabY + 5, color);
 			int index = i;
 			hits.add(new VeloUi.Hit(tx, tabY, tabW, 16, () -> switchTab(index)));
 		}

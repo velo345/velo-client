@@ -464,7 +464,7 @@ public final class FriendsScreen extends VeloWindow implements net.veloclient.ve
 		var shownName = VeloUi.trim(friend.username, rowW - 40 - badgeSpace - badgesWidth);
 		context.drawTextWithShadow(this.textRenderer, shownName, textX, y + 5,
 				friend.online ? theme.text() : VeloUi.withAlpha(theme.text(), 0xAA));
-		VeloBadge.draw(context, textX + this.textRenderer.getWidth(shownName) + 3, y + 5 + (this.textRenderer.fontHeight - VeloBadge.SIZE) / 2, badges);
+		VeloBadge.drawBeside(context, textX + this.textRenderer.getWidth(shownName) + 3, y + 5, badges);
 		String status = FriendStatus.describe(friend);
 		if (SocialSettings.isMuted(friend.uuid)) {
 			status = "(muted) " + status;

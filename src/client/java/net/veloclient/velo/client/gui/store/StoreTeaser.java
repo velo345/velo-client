@@ -70,7 +70,7 @@ public final class StoreTeaser extends ClickableWidget {
 		int bx = x + (w - bw) / 2;
 		int by = y + h - 30;
 		VeloDraw.fillRounded(context, bx, by, bw, 20, 7, VeloAnim.lerpArgb(MenuKit.accent(), 0xFFFFFFFF, 0.12f * hover));
-		MenuKit.text(context, font, button, bx + 14, by + 6, MenuKit.onAccent());
+		MenuKit.text(context, font, button, bx + 14, by + 7, MenuKit.onAccent());
 	}
 
 	@Override

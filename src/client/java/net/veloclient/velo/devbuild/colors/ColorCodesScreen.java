@@ -313,7 +313,7 @@ public final class ColorCodesScreen extends VeloWindow {
 		int tw = 12 + MenuKit.width(font, t);
 		int ix = x + (w - tw) / 2;
 		MenuKit.icon(context, icon, ix, y + 6, 8, on ? MenuKit.TEXT : MenuKit.TEXT_2);
-		MenuKit.text(context, font, t, ix + 12, y + (20 - MenuKit.H_UI) / 2, MenuKit.TEXT);
+		MenuKit.text(context, font, t, ix + 12, y + (20 - MenuKit.CAP_UI) / 2, MenuKit.TEXT);
 		hits.add(new Hit(x, y, w, 20, action));
 	}
 

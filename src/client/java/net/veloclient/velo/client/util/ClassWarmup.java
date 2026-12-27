@@ -29,7 +29,7 @@ public final class ClassWarmup {
 	/** Single classes from busier packages. */
 	private static final String[] CLASSES = {
 			"net.veloclient.velo.client.gui.CapeEquipScreen", "net.veloclient.velo.client.gui.EmoteLockerScreen",
-			"net.veloclient.velo.client.gui.KillFxLockerScreen",
+			"net.veloclient.velo.client.gui.KillFxLockerScreen", "net.veloclient.velo.client.gui.BadgeLockerScreen",
 	};
 	private static final long DELAY_MS = 4000;
 

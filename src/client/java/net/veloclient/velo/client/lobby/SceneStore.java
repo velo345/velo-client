@@ -211,19 +211,35 @@ final class SceneStore {
 		}
 	}
 
+	// places that couldn't be read or built this session (id:savedAt): the next one in line is shown instead
+	private static final java.util.Set<String> UNUSABLE = new java.util.HashSet<>();
+
+	/** This place failed to load: {@link #current} passes it over until it is captured anew. Any thread. */
+	static synchronized void unusable(String id) {
+		Info info = info(id);
+		if (info != null) {
+			UNUSABLE.add(id + ":" + info.savedAt());
+		}
+	}
+
+	private static boolean shows(String id) {
+		Info info = id == null ? null : info(id);
+		return info != null && !UNUSABLE.contains(id + ":" + info.savedAt());
+	}
+
 	/**
 	 * The id to show now, the same place as the launcher's home: the one picked in game; else the launcher's fixed world if
 	 * one was chosen there; else the one the launcher handed over; else the launcher's bundled grove. Never null.
 	 */
 	static synchronized String current() {
 		String picked = selected();
-		if (picked != null && info(picked) != null) {
+		if (shows(picked)) {
 			return picked;
 		}
-		if (info(FIXED) != null) {
+		if (shows(FIXED)) {
 			return FIXED;
 		}
-		if (info(MATCH) != null) {
+		if (shows(MATCH)) {
 			return MATCH;
 		}
 		return BUNDLED;

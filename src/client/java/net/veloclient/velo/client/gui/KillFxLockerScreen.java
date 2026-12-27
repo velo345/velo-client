@@ -39,7 +39,9 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 	}
 
 
-	private static final int TILE = 64;
+	/** A tile's edge: three or more share the panel's whole width. */
+	private int tile = 64;
+	private static final int TILE_MIN = 54;
 	private static final int TILE_GAP = 8;
 	private static final int SWATCH = 13;
 
@@ -144,7 +146,7 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 		String equipped = KillFxManager.equippedId();
 		boolean isEquipped = selected.isEmpty() ? equipped == null : selected.equals(equipped);
 		boolean owned = selected.isEmpty() || KillFxManager.owns(selected);
-		MenuKit.text(context, this.textRenderer, MenuKit.small("KILL EFFECT"), px, y, MenuKit.TEXT_3);
+		MenuKit.text(context, this.textRenderer, MenuKit.small("KILL EFFECT"), px, y, MenuKit.TEXT_2);
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.uiBold(KillFxManager.name(selected.isEmpty() ? null : selected)), pw),
 				px, y + 11, MenuKit.TEXT);
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(selected.isEmpty() ? "No effect on your kills"
@@ -208,7 +210,7 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 			if (customChosen) {
 				VeloDraw.strokeRounded(context, cx - 2, sy - 2, SWATCH + 4, SWATCH + 4, 5, 0xFFFFFFFF);
 			} else {
-				MenuKit.text(context, this.textRenderer, MenuKit.uiBold("+"), cx + (SWATCH - 5) / 2, sy + (SWATCH - 8) / 2, 0xFFFFFFFF);
+				MenuKit.text(context, this.textRenderer, MenuKit.uiBold("+"), cx + (SWATCH - 5) / 2, sy + (SWATCH - MenuKit.CAP_UI) / 2, 0xFFFFFFFF);
 			}
 			String target = selected;
 			hits.add(new Hit(cx, sy, SWATCH, SWATCH, () -> {
@@ -222,8 +224,12 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 				}));
 			}));
 		}
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(status), pw), px, y + 134, MenuKit.TEXT_2);
-		renderGrid(context, px, pw, y + 156, mouseX, mouseY);
+		// the list moves up while there is no colour to choose
+		int gy = y + (selected.isEmpty() ? 122 : 150);
+		MenuKit.text(context, this.textRenderer, MenuKit.small("EFFECTS"), px, gy - 14, MenuKit.TEXT_2);
+		Text said = MenuKit.fit(this.textRenderer, MenuKit.ui(status), pw - 56);
+		MenuKit.text(context, this.textRenderer, said, px + pw - this.textRenderer.getWidth(said), gy - 15, MenuKit.TEXT_2);
+		renderGrid(context, px, pw, gy, mouseX, mouseY);
 
 		// The stage's sound, starting with its animation.
 		if (KillFxManager.IDS.contains(selected) && loop(selected).justStarted() && soundArmed) {
@@ -275,15 +281,16 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 			}
 		}
 		list = net.veloclient.velo.client.gui.widget.VeloScrollRegion.manual(list, px, gy, pw, contentBottom() - gy);
-		int columns = list.columnsFor(TILE, TILE_GAP);
+		int columns = list.columnsFor(TILE_MIN, TILE_GAP);
+		tile = (list.viewportWidth() - (columns - 1) * TILE_GAP) / columns;
 		int rows = (ids.size() + columns - 1) / columns;
-		int contentH = rows * (TILE + 14 + TILE_GAP) - TILE_GAP;
+		int contentH = rows * (tile + 14 + TILE_GAP) - TILE_GAP;
 		int scroll = list.manualOffset(contentH);
 		context.enableScissor(px, gy, px + pw, contentBottom());
 		for (int i = 0; i < ids.size(); i++) {
-			int tx = px + (i % columns) * (TILE + TILE_GAP);
-			int ty = gy + (i / columns) * (TILE + 14 + TILE_GAP) - scroll;
-			if (ty + TILE + 14 < gy || ty > contentBottom()) {
+			int tx = px + (i % columns) * (tile + TILE_GAP);
+			int ty = gy + (i / columns) * (tile + 14 + TILE_GAP) - scroll;
+			if (ty + tile + 14 < gy || ty > contentBottom()) {
 				continue;
 			}
 			drawTile(context, ids.get(i), tx, ty, mouseX, mouseY, gy);
@@ -295,43 +302,35 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 	private void drawTile(DrawContext context, String id, int x, int y, int mouseX, int mouseY, int clipTop) {
 		boolean premium = KillFxManager.IDS.contains(id);
 		boolean owned = id.isEmpty() || KillFxManager.owns(id);
-		boolean hovered = mouseX >= x && mouseX < x + TILE && mouseY >= y && mouseY < y + TILE + 14 && mouseY >= clipTop;
+		boolean hovered = mouseX >= x && mouseX < x + tile && mouseY >= y && mouseY < y + tile + 14 && mouseY >= clipTop;
 		boolean active = id.equals(selected);
 		boolean worn = id.isEmpty() ? KillFxManager.equippedId() == null : id.equals(KillFxManager.equippedId());
 		int accent = premium ? KillFxManager.type(id).map(KillFxManager.KillFxType::accent).orElse(MenuKit.accent()) : MenuKit.accent();
-		VeloDraw.fillRounded(context, x, y, TILE, TILE, 8, active ? VeloUi.withAlpha(accent, 0x40) : hovered ? 0xFF1E1E26 : 0xFF15151B);
-		VeloDraw.strokeRounded(context, x, y, TILE, TILE, 8, active ? VeloUi.withAlpha(accent, 0xC0) : 0x17FFFFFF);
+		VeloDraw.fillRounded(context, x, y, tile, tile, 8, active ? VeloUi.withAlpha(accent, 0x40) : hovered ? 0xFF1E1E26 : 0xFF15151B);
+		VeloDraw.strokeRounded(context, x, y, tile, tile, 8, active ? VeloUi.withAlpha(accent, 0xC0) : 0x17FFFFFF);
 		if (premium) {
-			context.enableScissor(x + 1, Math.max(y + 1, clipTop), x + TILE - 1, y + TILE - 1);
-			KillFxGuiRenderer.draw(context, loop("tile:" + id, id), owned ? KillFxManager.settings(id) : AuraEffects.Settings.DEFAULT, x + TILE / 2f, y + TILE * 0.78f,
-					TILE / 5.4f, 0.5);
+			context.enableScissor(x + 1, Math.max(y + 1, clipTop), x + tile - 1, y + tile - 1);
+			KillFxGuiRenderer.draw(context, loop("tile:" + id, id), owned ? KillFxManager.settings(id) : AuraEffects.Settings.DEFAULT, x + tile / 2f, y + tile * 0.78f,
+					tile / 5.4f, 0.5);
 			context.disableScissor();
 		} else if (id.isEmpty()) {
-			MenuKit.icon(context, "close", x + TILE / 2 - 9, y + TILE / 2 - 9, 18, MenuKit.TEXT_3);
+			MenuKit.icon(context, "close", x + tile / 2 - 9, y + tile / 2 - 9, 18, MenuKit.TEXT_3);
 		} else {
-			context.enableScissor(x + 1, Math.max(y + 1, clipTop), x + TILE - 1, y + TILE - 1);
-			FreeKillFxPreview.draw(context, id, x + TILE / 2f, y + TILE * 0.78f, TILE / 5.4f, 0.5);
+			context.enableScissor(x + 1, Math.max(y + 1, clipTop), x + tile - 1, y + tile - 1);
+			FreeKillFxPreview.draw(context, id, x + tile / 2f, y + tile * 0.78f, tile / 5.4f, 0.5);
 			context.disableScissor();
-			context.drawTextWithShadow(this.textRenderer, "FREE", x + TILE - 4 - this.textRenderer.getWidth("FREE"), y + 4, 0xFF7BE07B);
+			context.drawTextWithShadow(this.textRenderer, "FREE", x + tile - 4 - this.textRenderer.getWidth("FREE"), y + 4, 0xFF7BE07B);
 		}
 		if (worn) {
 			VeloDraw.fillCircle(context, x + 8f, y + 8f, 3f, MenuKit.GREEN);
 		}
 		if (!owned) {
-			VeloDraw.fillRounded(context, x, y, TILE, TILE, 8, 0x55000000);
-			context.drawTextWithShadow(this.textRenderer, "Store", x + TILE - 4 - this.textRenderer.getWidth("Store"), y + 4, 0xFFFFD24A);
+			VeloDraw.fillRounded(context, x, y, tile, tile, 8, 0x55000000);
+			net.veloclient.velo.client.gui.widget.StoreCard.priceTag(context, this.textRenderer, KillFxManager.ITEM_PREFIX + id, x + tile - 3, y + tile - 15);
 		}
-		// a long name is set a little smaller, never cut
-		net.minecraft.text.Text name = MenuKit.ui(KillFxManager.name(id.isEmpty() ? null : id));
-		int nameW = this.textRenderer.getWidth(name);
-		float fit = Math.min(1f, (TILE + TILE_GAP - 2) / (float) Math.max(1, nameW));
-		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(x + (TILE - nameW * fit) / 2f, y + TILE + 3);
-		context.getMatrices().scale(fit, fit);
-		context.drawTextWithShadow(this.textRenderer, name, 0, 0, owned ? 0xFFE8E8F0 : 0xFF8A8A95);
-		context.getMatrices().popMatrix();
+		MenuKit.tileName(context, this.textRenderer, KillFxManager.name(id.isEmpty() ? null : id), x, y + tile + 1, tile, owned ? 0xFFE8E8F0 : 0xFF8A8A95);
 		int top = Math.max(y, clipTop);
-		hits.add(new Hit(x, top, TILE, Math.max(0, y + TILE + 14 - top), () -> select(id)));
+		hits.add(new Hit(x, top, tile, Math.max(0, y + tile + 14 - top), () -> select(id)));
 	}
 
 	/** A small looping preview per tile (its own loop, apart from the stage's). */

@@ -280,8 +280,8 @@ public final class StoreScreen extends VeloWindow {
 		VeloDraw.fillRounded(context, coinsX, y, coinsW, h, h / 2, CHIP_BACK);
 		VeloDraw.fillRounded(context, coinsX, y, coinsW, h, h / 2, coinsHover ? 0x33F7C04A : 0x1FF7C04A);
 		StoreCard.coin(context, coinsX + 11f, y + h / 2f, 5f);
-		MenuKit.text(context, this.textRenderer, amount, coinsX + 22, y + (h - 8) / 2, 0xFFFFD56A);
-		MenuKit.text(context, this.textRenderer, plus, coinsX + coinsW - 8 - this.textRenderer.getWidth(plus), y + (h - 8) / 2, MenuKit.accentText());
+		MenuKit.text(context, this.textRenderer, amount, coinsX + 22, y + (h - MenuKit.CAP_UI) / 2, 0xFFFFD56A);
+		MenuKit.text(context, this.textRenderer, plus, coinsX + coinsW - 8 - this.textRenderer.getWidth(plus), y + (h - MenuKit.CAP_UI) / 2, MenuKit.accentText());
 		// Free coins: daily reward + quests, gold when something is ready to claim (owner 2026-11-24: nobody found them)
 		int ready = readyRewards();
 		Text free = MenuKit.uiBold(ready > 0 ? "\u2605 " + ready + " ready" : "\u2605 Free coins");
@@ -310,10 +310,10 @@ public final class StoreScreen extends VeloWindow {
 		if (ready > 0) {
 			float pulse = (float) (0.5 + 0.5 * Math.sin(System.nanoTime() / 2.5e8));
 			VeloDraw.fillRounded(context, freeX, y, freeW, h, 6, freeHover ? 0xFFFFD56A : lerpArgb(0xFFF7C04A, 0xFFFFD56A, pulse));
-			MenuKit.text(context, this.textRenderer, free, freeX + 8, y + (h - 8) / 2, 0xFF1A1406);
+			MenuKit.text(context, this.textRenderer, free, freeX + 8, y + (h - MenuKit.CAP_UI) / 2, 0xFF1A1406);
 		} else {
 			VeloDraw.fillRounded(context, freeX, y, freeW, h, 6, freeHover ? 0x33F7C04A : 0x1AF7C04A);
-			MenuKit.text(context, this.textRenderer, free, freeX + 8, y + (h - 8) / 2, 0xFFFFD56A);
+			MenuKit.text(context, this.textRenderer, free, freeX + 8, y + (h - MenuKit.CAP_UI) / 2, 0xFFFFD56A);
 		}
 		// The Discord on every tab (free Velo Neon cloak, giveaways): its logo, one click explains
 		boolean discordHover = MenuKit.inside(mouseX, mouseY, discordX, y, discordW, h);
@@ -325,7 +325,7 @@ public final class StoreScreen extends VeloWindow {
 			VeloDraw.fillRounded(context, ownerX, y, ownerW, h, 6, CHIP_BACK);
 			VeloDraw.fillRounded(context, ownerX, y, ownerW, h, 6, ownerHover ? 0x1AFFFFFF : 0x0DFFFFFF);
 			MenuKit.icon(context, "settings", ownerX + 8, y + 4, 10, ownerHover ? MenuKit.TEXT : MenuKit.TEXT_2);
-			MenuKit.text(context, this.textRenderer, owner, ownerX + 22, y + (h - 8) / 2, ownerHover ? MenuKit.TEXT : MenuKit.TEXT_2);
+			MenuKit.text(context, this.textRenderer, owner, ownerX + 22, y + (h - MenuKit.CAP_UI) / 2, ownerHover ? MenuKit.TEXT : MenuKit.TEXT_2);
 		}
 	}
 
@@ -448,7 +448,7 @@ public final class StoreScreen extends VeloWindow {
 			int ink = main ? classic ? MenuKit.onAccent() : 0xFF16171A : 0xFFFFFFFF;
 			Text text = MenuKit.uiBold(label);
 			if (coinAt < 0) {
-				MenuKit.text(context, this.textRenderer, text, bx + (w - this.textRenderer.getWidth(text)) / 2, by + (h - 8) / 2, ink);
+				MenuKit.text(context, this.textRenderer, text, bx + (w - this.textRenderer.getWidth(text)) / 2, by + (h - MenuKit.CAP_UI) / 2, ink);
 				return;
 			}
 			// "Buy (coin) 1,100", as the launcher writes it
@@ -456,9 +456,9 @@ public final class StoreScreen extends VeloWindow {
 			Text price = MenuKit.uiBold(label.substring(coinAt).trim());
 			int headW = this.textRenderer.getWidth(head);
 			int left = bx + (w - headW - 8 - 12 - this.textRenderer.getWidth(price)) / 2;
-			MenuKit.text(context, this.textRenderer, head, left, by + (h - 8) / 2, ink);
+			MenuKit.text(context, this.textRenderer, head, left, by + (h - MenuKit.CAP_UI) / 2, ink);
 			StoreCard.coin(context, left + headW + 8 + 4f, by + h / 2f, 4.5f);
-			MenuKit.text(context, this.textRenderer, price, left + headW + 8 + 12, by + (h - 8) / 2, ink);
+			MenuKit.text(context, this.textRenderer, price, left + headW + 8 + 12, by + (h - MenuKit.CAP_UI) / 2, ink);
 		}, click);
 		button.setX(x);
 		button.setY(y);
@@ -821,14 +821,14 @@ public final class StoreScreen extends VeloWindow {
 			chipW = this.textRenderer.getWidth(label) + 20;
 			VeloDraw.fillRounded(context, right - chipW, chipY, chipW, 14, 7, 0x2A3DDC97);
 			MenuKit.icon(context, "d_check", right - chipW + 5, chipY + 3, 7, MenuKit.GREEN);
-			MenuKit.text(context, this.textRenderer, label, right - chipW + 15, chipY + 3, MenuKit.GREEN);
+			MenuKit.text(context, this.textRenderer, label, right - chipW + 15, chipY + 4, MenuKit.GREEN);
 		} else {
 			Text price = MenuKit.uiBold(String.format(Locale.ROOT, "%,d",
 					bundle.price() >= 0 ? StoreItems.yourPrice(bundle) : StoreItems.separatePrice(bundle)));
 			chipW = this.textRenderer.getWidth(price) + 20;
 			VeloDraw.fillRounded(context, right - chipW, chipY, chipW, 14, 7, 0x26FFD56A);
 			StoreCard.coin(context, right - chipW + 7.5f, chipY + 7f, 3.4f);
-			MenuKit.text(context, this.textRenderer, price, right - chipW + 13, chipY + 3, 0xFFFFD56A);
+			MenuKit.text(context, this.textRenderer, price, right - chipW + 13, chipY + 4, 0xFFFFD56A);
 		}
 		int textW = w - BUNDLE_PAD * 2 - chipW - 6;
 		MenuKit.fitted(context, this.textRenderer, MenuKit.uiBold(bundle.name()), x + BUNDLE_PAD + 1, y + BUNDLE_PAD, textW, MenuKit.TEXT);
@@ -886,7 +886,7 @@ public final class StoreScreen extends VeloWindow {
 			} else {
 				MenuKit.whiteButton(context, bx, y + (h - 20) / 2, bw, 20, hover);
 			}
-			MenuKit.text(context, this.textRenderer, button, bx + 11, y + (h - 8) / 2, StoreClient.plus() ? MenuKit.GREEN : MenuKit.DARK_TEXT);
+			MenuKit.text(context, this.textRenderer, button, bx + 11, y + (h - MenuKit.CAP_UI) / 2, StoreClient.plus() ? MenuKit.GREEN : MenuKit.DARK_TEXT);
 		}, () -> {
 			page = Page.PLUS;
 			restartPageIn();
@@ -1142,7 +1142,7 @@ public final class StoreScreen extends VeloWindow {
 		VeloDraw.fillRounded(context, cx, y, cw, h, 10, 0xFF18181E);
 		int tx = cx + 18;
 		int top = y + 18;
-		VeloBadge.draw(context, tx, top + 4, true);
+		VeloBadge.draw(context, tx, top + 3, true);
 		MenuKit.text(context, this.textRenderer, MenuKit.displayLg("Velo+"), tx + VeloBadge.width(VeloBadge.PLUS) + 8, top, MenuKit.TEXT);
 		String status = StoreClient.plus()
 				? "Active until " + java.time.LocalDate.ofInstant(java.time.Instant.ofEpochMilli(StoreClient.plusUntil()), java.time.ZoneId.systemDefault())

@@ -619,6 +619,8 @@ impl Ui {
         e.delta_x = dx;
         e.delta_y = dy;
         e.precise = precise;
+        // what it names is about to move away from under the mouse
+        self.hide_tooltip();
         self.dispatch(t, e);
     }
 

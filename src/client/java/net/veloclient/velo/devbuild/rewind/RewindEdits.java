@@ -161,6 +161,8 @@ public final class RewindEdits {
 		public Map<String, List<String>> hideParts = new LinkedHashMap<>();
 		/** No name tags, score lines or name holograms on anyone in this clip. */
 		public boolean hideNames;
+		/** No recorded particles (crits, sweeps, totems, dust) in this clip. */
+		public boolean hideParticles;
 		/** Rewind Studio: what films the clip (StudioCamera.VIEWS, null = automatic) and whom it goes with (UUID, null = who recorded it). */
 		public String view;
 		public String viewOf;

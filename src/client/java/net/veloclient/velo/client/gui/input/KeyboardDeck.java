@@ -280,7 +280,7 @@ public final class KeyboardDeck {
 	 */
 	private static void word(DrawContext context, TextRenderer renderer, String name, float x, float y, float w, float h, int colour) {
 		if (name.codePointCount(0, name.length()) == 1) {
-			label(context, renderer, MenuKit.uiBold(name), x, y + (h - MenuKit.H_UI) / 2f, w, colour);
+			label(context, renderer, MenuKit.uiBold(name), x, y + (h - MenuKit.CAP_UI) / 2f, w, colour);
 			return;
 		}
 		Text small = MenuKit.small(name);

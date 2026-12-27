@@ -62,7 +62,7 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 			search = searchField.getText();
 		}
 		this.clearChildren();
-		searchField = new TextFieldWidget(this.textRenderer, contentX() + 20, contentY() + 3, 180, 14, Text.literal("Search"));
+		searchField = new TextFieldWidget(this.textRenderer, contentX() + 20, contentY() + 4, 180, 14, Text.literal("Search"));
 		searchField.setDrawsBackground(false);
 		searchField.setPlaceholder(VeloUi.placeholder(VeloUi.trim("Search mods...", 120)));
 		searchField.setText(search);
@@ -156,7 +156,7 @@ public final class VeloModsScreen extends VeloWindow implements net.veloclient.v
 					on ? 0xFFFFFFFF : 0x80FFFFFF);
 		} else {
 			String letter = mod.name().isEmpty() ? "?" : mod.name().substring(0, 1).toUpperCase(Locale.ROOT);
-			MenuKit.text(context, this.textRenderer, MenuKit.uiBold(letter), iconX + 13 - this.textRenderer.getWidth(letter) / 2, iconY + 9, theme.text());
+			MenuKit.text(context, this.textRenderer, MenuKit.uiBold(letter), iconX + 13 - this.textRenderer.getWidth(letter) / 2, iconY + 10, theme.text());
 		}
 
 		// Actions on the right.

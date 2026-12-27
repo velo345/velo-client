@@ -45,6 +45,11 @@ public final class Studio {
 	static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("Velo Rewind");
 
 	static StudioProject project;
+
+	/** Whether a project is open: its scene then writes into entity states as they are read. */
+	public static boolean editing() {
+		return project != null;
+	}
 	static Path file;
 	static double time;
 	static boolean playing;
@@ -172,6 +177,9 @@ public final class Studio {
 		file = f;
 		time = 0;
 		playing = false;
+		// a view left flying last time would start inside the recorded player's head
+		camera = true;
+		StudioCamera.reset();
 		scrubbed = true;
 		liveId = null;
 		view = null;
@@ -613,7 +621,7 @@ public final class Studio {
 
 	private static void frame() {
 		net.veloclient.velo.client.clips.FrameCapture.poll();
-		long now = System.nanoTime();
+		long now = StudioTest.clock();
 		double dt = Math.min(0.1, (now - lastFrame) / 1e9);
 		lastFrame = now;
 		if (project == null) {

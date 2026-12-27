@@ -31,7 +31,7 @@ import java.util.Optional;
 import java.util.Random;
 
 /** Any Store item by its id ("wings_..", "aura_..", "emote_..", or a cape id): its card, picture, price and whether you own it. */
-final class StoreItems {
+public final class StoreItems {
 
 	private StoreItems() {
 	}
@@ -96,7 +96,7 @@ final class StoreItems {
 	}
 
 	/** What the item costs today (the server's price once the catalog is in). */
-	static int price(String itemId) {
+	public static int price(String itemId) {
 		var wing = wings(itemId);
 		if (wing.isPresent()) {
 			return StoreClient.price(itemId, wing.get().price());

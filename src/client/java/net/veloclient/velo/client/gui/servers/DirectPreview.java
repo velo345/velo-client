@@ -314,7 +314,7 @@ public final class DirectPreview extends ClickableWidget {
 		if (address.isEmpty() || !ServerCompat.validAddress(address)) {
 			MenuKit.tile(context, iconX, iconY, 32, 32, 6);
 			String hint = address.isEmpty() ? "Type an address to see the server here" : "That isn't a valid address";
-			MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.ui(hint), w - 58), textX, y + (ENTRY_H - 8) / 2, MenuKit.TEXT_3);
+			MenuKit.text(context, textRenderer, MenuKit.fit(textRenderer, MenuKit.ui(hint), w - 58), textX, y + (ENTRY_H - MenuKit.CAP_UI) / 2, MenuKit.TEXT_3);
 			context.getMatrices().popMatrix();
 			return;
 		}

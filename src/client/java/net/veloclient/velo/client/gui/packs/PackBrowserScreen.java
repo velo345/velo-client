@@ -460,7 +460,7 @@ public final class PackBrowserScreen extends VeloWindow {
 		VeloDraw.fillRounded(context, x, y, w, 22, 6, VeloAnim.lerpArgb(0x0AFFFFFF, 0x1CFFFFFF, h));
 		String ext = item.path().contains(".") ? item.path().substring(item.path().lastIndexOf('.') + 1).toUpperCase(Locale.ROOT) : "FILE";
 		int bw = PackUi.badge(context, x + 6, y + 6, ext, ext.equals("JSON") ? MenuKit.BLUE : ext.equals("OGG") ? MenuKit.GOLD : MenuKit.TEXT_2);
-		MenuKit.text(context, this.textRenderer, MenuKit.ui(item.name()), x + 12 + bw, y + 7, MenuKit.TEXT);
+		MenuKit.text(context, this.textRenderer, MenuKit.ui(item.name()), x + 12 + bw, y + 8, MenuKit.TEXT);
 		int nameW = this.textRenderer.getWidth(MenuKit.ui(item.name()));
 		MenuKit.text(context, this.textRenderer, MenuKit.small(VeloUi.trim(item.key(), w - nameW - bw - 220)), x + 20 + bw + nameW, y + 8, MenuKit.TEXT_3);
 		boolean editable = CodeEditorScreen.canEdit(item.path());
@@ -768,7 +768,7 @@ public final class PackBrowserScreen extends VeloWindow {
 			PackUi.glyph(context, e.group() == SoundIndex.Group.MUSIC ? "music" : "sound", x + 40, ry + 12, 10,
 					e.group() == SoundIndex.Group.MUSIC ? MenuKit.GOLD : MenuKit.TEXT_3);
 			Text label = MenuKit.ui(SoundIndex.label(e.id()));
-			MenuKit.text(context, this.textRenderer, label, x + 52, ry + 8, MenuKit.TEXT);
+			MenuKit.text(context, this.textRenderer, label, x + 52, ry + 9, MenuKit.TEXT);
 			int lw = this.textRenderer.getWidth(label);
 			MenuKit.text(context, this.textRenderer, MenuKit.small(VeloUi.trim(e.id(), w - lw - 260)), x + 60 + lw, ry + 9, MenuKit.TEXT_3);
 			int bx = x + w - 18;

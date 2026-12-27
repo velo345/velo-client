@@ -219,7 +219,7 @@ public final class RewindLibraryScreen extends Screen {
 		VeloDraw.fillRounded(g, x, y, w, 20, 10, VeloAnim.lerpArgb(0x14FFFFFF, 0x2AFFFFFF, hover));
 		VeloDraw.strokeRounded(g, x, y, w, 20, 10, VeloAnim.lerpArgb(MenuKit.HAIRLINE, 0x60FFFFFF, hover));
 		MenuKit.icon(g, icon, x + 9, y + 6, 8, MenuKit.TEXT_2);
-		MenuKit.text(g, font, label, x + 21, y + (20 - MenuKit.H_UI) / 2, MenuKit.TEXT);
+		MenuKit.text(g, font, label, x + 21, y + (20 - MenuKit.CAP_UI) / 2, MenuKit.TEXT);
 		hits.add(new Hit(x, y, w, 20, action));
 		return x;
 	}
@@ -256,7 +256,7 @@ public final class RewindLibraryScreen extends Screen {
 				VeloDraw.fillRounded(g, x + 4, ry, w - 8, 18, 5, (Math.round((danger ? 0x40 : 0x16) * hover) << 24) | (danger ? 0xFF5A5F : 0xFFFFFF));
 			}
 			MenuKit.icon(g, items[i][1], x + 11, ry + 5, 8, danger ? MenuKit.RED_TEXT : MenuKit.TEXT_2);
-			MenuKit.text(g, font, MenuKit.uiBold(items[i][0]), x + 25, ry + (18 - MenuKit.H_UI) / 2, danger ? MenuKit.RED_TEXT : MenuKit.TEXT);
+			MenuKit.text(g, font, MenuKit.uiBold(items[i][0]), x + 25, ry + (18 - MenuKit.CAP_UI) / 2, danger ? MenuKit.RED_TEXT : MenuKit.TEXT);
 			Runnable action = actions[i];
 			menuHits.add(new Hit(x + 4, ry, w - 8, 18, () -> {
 				menu = null;
@@ -600,7 +600,7 @@ public final class RewindLibraryScreen extends Screen {
 		VeloDraw.fillRounded(g, x, y, w, 20, 10, VeloAnim.lerpArgb(0x14FFFFFF, 0x2AFFFFFF, hover));
 		VeloDraw.strokeRounded(g, x, y, w, 20, 10, VeloAnim.lerpArgb(MenuKit.HAIRLINE, 0x60FFFFFF, hover));
 		MenuKit.icon(g, icon, x + 9, y + 6, 8, MenuKit.TEXT_2);
-		MenuKit.text(g, font, label, x + 21, y + (20 - MenuKit.H_UI) / 2, MenuKit.TEXT);
+		MenuKit.text(g, font, label, x + 21, y + (20 - MenuKit.CAP_UI) / 2, MenuKit.TEXT);
 		hits.add(new Hit(x, y, w, 20, action));
 		return x;
 	}
@@ -637,7 +637,7 @@ public final class RewindLibraryScreen extends Screen {
 				VeloDraw.fillRounded(g, x + 4, ry, w - 8, 18, 5, (Math.round((danger ? 0x40 : 0x16) * hover) << 24) | (danger ? 0xFF5A5F : 0xFFFFFF));
 			}
 			MenuKit.icon(g, items[i][1], x + 11, ry + 5, 8, danger ? MenuKit.RED_TEXT : MenuKit.TEXT_2);
-			MenuKit.text(g, font, MenuKit.uiBold(items[i][0]), x + 25, ry + (18 - MenuKit.H_UI) / 2, danger ? MenuKit.RED_TEXT : MenuKit.TEXT);
+			MenuKit.text(g, font, MenuKit.uiBold(items[i][0]), x + 25, ry + (18 - MenuKit.CAP_UI) / 2, danger ? MenuKit.RED_TEXT : MenuKit.TEXT);
 			Runnable action = actions[i];
 			menuHits.add(new Hit(x + 4, ry, w - 8, 18, () -> {
 				menu = null;

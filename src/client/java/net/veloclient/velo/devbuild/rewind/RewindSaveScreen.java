@@ -148,7 +148,7 @@ public final class RewindSaveScreen extends Screen {
 		int color = primary ? net.veloclient.velo.client.gui.title.MenuKit.onAccent() : danger ? net.veloclient.velo.client.gui.title.MenuKit.RED_TEXT
 				: net.veloclient.velo.client.gui.title.MenuKit.TEXT;
 		net.veloclient.velo.client.gui.title.MenuKit.icon(g, icon, lx, y + 7, 8, color);
-		net.veloclient.velo.client.gui.title.MenuKit.text(g, textRenderer, label, lx + 12, y + (h - net.veloclient.velo.client.gui.title.MenuKit.H_UI) / 2, color);
+		net.veloclient.velo.client.gui.title.MenuKit.text(g, textRenderer, label, lx + 12, y + (h - net.veloclient.velo.client.gui.title.MenuKit.CAP_UI) / 2, color);
 		hits.add(new Hit(x, y, w, h, action));
 	}
 
@@ -365,7 +365,7 @@ public final class RewindSaveScreen extends Screen {
 		int color = primary ? net.veloclient.velo.client.gui.title.MenuKit.onAccent() : danger ? net.veloclient.velo.client.gui.title.MenuKit.RED_TEXT
 				: net.veloclient.velo.client.gui.title.MenuKit.TEXT;
 		net.veloclient.velo.client.gui.title.MenuKit.icon(g, icon, lx, y + 7, 8, color);
-		net.veloclient.velo.client.gui.title.MenuKit.text(g, font, label, lx + 12, y + (h - net.veloclient.velo.client.gui.title.MenuKit.H_UI) / 2, color);
+		net.veloclient.velo.client.gui.title.MenuKit.text(g, font, label, lx + 12, y + (h - net.veloclient.velo.client.gui.title.MenuKit.CAP_UI) / 2, color);
 		hits.add(new Hit(x, y, w, h, action));
 	}
 

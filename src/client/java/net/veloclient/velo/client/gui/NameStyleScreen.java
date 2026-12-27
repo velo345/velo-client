@@ -599,7 +599,7 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 			VeloDraw.fillRounded(context, cx, cy, cw, 20, 10, on[i] ? VeloUi.withAlpha(MenuKit.accent(), 0x30) : hovered ? 0x1AFFFFFF : 0x0AFFFFFF);
 			VeloDraw.strokeRounded(context, cx, cy, cw, 20, 10, on[i] ? VeloUi.withAlpha(MenuKit.accent(), 0xA0) : 0x17FFFFFF);
 			VeloDraw.fillCircle(context, cx + 11f, cy + 10f, 3f, on[i] ? MenuKit.accent() : 0x40FFFFFF);
-			MenuKit.text(context, this.textRenderer, label, cx + 20, cy + 6, on[i] ? MenuKit.TEXT : MenuKit.TEXT_2);
+			MenuKit.text(context, this.textRenderer, label, cx + 20, cy + 7, on[i] ? MenuKit.TEXT : MenuKit.TEXT_2);
 			hit(cx, cy, cw, 20, 0, () -> toggle.accept(index));
 			cx += cw + GAP;
 		}
@@ -623,7 +623,7 @@ public final class NameStyleScreen extends VeloWindow implements net.veloclient.
 			VeloDraw.fillRounded(context, x, y, w, h, h / 2f, hovered ? 0x2EFFFFFF : 0x16FFFFFF);
 		}
 		Text text = MenuKit.uiBold(label);
-		MenuKit.text(context, this.textRenderer, text, x + (w - this.textRenderer.getWidth(text)) / 2, y + (h - 8) / 2,
+		MenuKit.text(context, this.textRenderer, text, x + (w - this.textRenderer.getWidth(text)) / 2, y + (h - MenuKit.CAP_UI) / 2,
 				primary ? MenuKit.DARK_TEXT : MenuKit.TEXT);
 		hit(x, y, w, h, 0, action);
 	}

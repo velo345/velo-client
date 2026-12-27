@@ -12,7 +12,8 @@ final class VeloDock {
 	/** The navigation entry this window belongs to, "" for a page without its own, null for windows outside the menu. */
 	static String active(VeloWindow window) {
 		if (window instanceof net.veloclient.velo.client.gui.CapeEquipScreen || window instanceof net.veloclient.velo.client.gui.EmoteLockerScreen
-				|| window instanceof net.veloclient.velo.client.gui.KillFxLockerScreen) {
+				|| window instanceof net.veloclient.velo.client.gui.KillFxLockerScreen
+				|| window instanceof net.veloclient.velo.client.gui.BadgeLockerScreen) {
 			return "skins";
 		}
 		if (window instanceof net.veloclient.velo.client.gui.store.StoreScreen) {

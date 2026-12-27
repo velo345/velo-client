@@ -38,13 +38,9 @@ import net.minecraft.util.Identifier;
  */
 public final class VeloBadge {
 
-	// Tab list rows are only ~9px tall (font height) - 11px visibly
-	// overflowed the row. 6px sits cleanly inside it without looking
-	// pixelated, since this is still sampled down from the real 500x500
-	// source texture rather than a small pre-shrunk one. PlayerListHudMixin
-	// centers it against the actual row height using this constant, so it
-	// stays centered at any size.
-	public static final int SIZE = 6;
+	// The box is 8 px like the badge glyphs in chat and on name tags (font/badge.json). The art fills about 6 px of it, as
+	// tall as a capital letter, and still fits the 9 px rows of the tab list.
+	public static final int SIZE = 8;
 
 	private static final Identifier LOGO_TEXTURE = Identifier.of("velo-client", "textures/icon/logo.png");
 	private static final int LOGO_SOURCE_SIZE = 500;
@@ -254,6 +250,12 @@ public final class VeloBadge {
 			width += width(kind) + 1;
 		}
 		return Math.max(0, width - 1);
+	}
+
+	/** Draws the badges beside a name whose text is drawn at {@code textY}, level with its capital letters. */
+	public static void drawBeside(DrawContext context, int x, int textY, int[] kinds) {
+		// the menus' own font sits a pixel higher in its line than Minecraft's
+		draw(context, x, VeloFonts.menuScope() ? textY - 1 : textY, kinds);
 	}
 
 	/** Draws the badges side by side from {@code (x, y)}. */

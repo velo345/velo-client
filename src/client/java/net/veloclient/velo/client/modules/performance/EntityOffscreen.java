@@ -71,6 +71,12 @@ public final class EntityOffscreen {
 				rejected = 0;
 			}
 		}
+		if (!inside && kind == PLAIN) {
+			double reach = net.veloclient.velo.client.cosmetics.wings.WingsReach.of(entity);
+			if (reach > 0) { // wings can be in view while the body isn't: vanilla's test decides, with the wings in its box
+				return false;
+			}
+		}
 		// a leashed mob's rope can be in view while the mob isn't: the leash only for the ones the box test turned away
 		return !inside && !leashed(entity, kind);
 	}
@@ -180,6 +186,12 @@ public final class EntityOffscreen {
 			if ((asked & 0x3FFFF) == 0) {
 				net.veloclient.velo.VeloClient.LOGGER.info("Velo offscreen entities: {} of the last {} answered early", rejected, 0x40000);
 				rejected = 0;
+			}
+		}
+		if (!inside && kind == PLAIN) {
+			double reach = net.veloclient.velo.client.cosmetics.wings.WingsReach.of(entity);
+			if (reach > 0) { // wings can be in view while the body isn't: vanilla's test decides, with the wings in its box
+				return false;
 			}
 		}
 		// a leashed mob's rope can be in view while the mob isn't: the leash only for the ones the box test turned away

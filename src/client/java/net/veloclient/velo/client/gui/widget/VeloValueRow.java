@@ -86,7 +86,7 @@ public final class VeloValueRow extends ClickableWidget {
 		int chipY = y + (h - chipHeight) / 2;
 
 		context.drawTextWithShadow(textRenderer, VeloUi.trimStyled(getMessage(), w - chipWidth - 10, t -> t),
-				x, y + (h - 8) / 2, VeloStyle.text());
+				x, y + (h - net.veloclient.velo.client.gui.title.MenuKit.CAP_UI) / 2, VeloStyle.text());
 
 		// on/off is a switch, not a value to read
 		if (!listening && (shown.equals("On") || shown.equals("Off"))) {
@@ -115,7 +115,7 @@ public final class VeloValueRow extends ClickableWidget {
 			textX += chipHeight - 6;
 		}
 		String fitted = VeloUi.trim(shown, chipWidth - 14 - extra);
-		context.drawTextWithShadow(textRenderer, fitted, textX, chipY + (chipHeight - 8) / 2, VeloStyle.text());
+		context.drawTextWithShadow(textRenderer, fitted, textX, chipY + (chipHeight - net.veloclient.velo.client.gui.title.MenuKit.CAP_UI) / 2, VeloStyle.text());
 		if (kind == Kind.CHOICE || kind == Kind.LINK) {
 			VeloDraw.chevron(context, chipX + chipWidth - 8.5f, chipY + chipHeight / 2f, 5f, 1.2f,
 					kind == Kind.CHOICE ? 1 : 0, VeloStyle.textMuted());

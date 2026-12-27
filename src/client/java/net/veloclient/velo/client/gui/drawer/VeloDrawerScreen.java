@@ -3458,9 +3458,9 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 			int place = pick.place().getAsInt();
 			int kind = net.veloclient.velo.client.gui.VeloBadge.kindOfId(pick.id());
 			if (kind >= 0) {
-				net.veloclient.velo.client.gui.VeloBadge.draw(c, Math.round(x), Math.round(y + 7f), kind);
+				net.veloclient.velo.client.gui.VeloBadge.draw(c, Math.round(x), Math.round(y + 6f), kind);
 			}
-			text(c, fit(f.label(), false, w * 0.6f), x + 14f, y + 6f, place > 0 ? WHITE : TEXT_1, a);
+			text(c, fit(f.label(), false, w * 0.6f), x + 16f, y + 6f, place > 0 ? WHITE : TEXT_1, a);
 			float cx = x + w - 9f;
 			float cy = y + 10f;
 			if (place > 0) {
@@ -3807,6 +3807,11 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 
 	// ---- dock + More
 
+	/** Test runs: opens a menu entry like a click on it. */
+	public void openForTest(String id) {
+		openEntry(id);
+	}
+
 	private void openEntry(String id) {
 		for (MenuShell.Entry e : MenuShell.entries()) {
 			if (e.id().equals(id)) {
@@ -4052,12 +4057,15 @@ public final class VeloDrawerScreen extends Screen implements net.veloclient.vel
 		// dim everything but the spotlight
 		int dim = alpha(0xA0000000, a);
 		int W = (int) Math.ceil(W()) + 1, H = (int) Math.ceil(H()) + 1;
-		c.fill(0, 0, W, Math.round(sy), dim);
-		c.fill(0, Math.round(sy + sh), W, H, dim);
-		c.fill(0, Math.round(sy), Math.round(sx), Math.round(sy + sh), dim);
-		c.fill(Math.round(sx + sw), Math.round(sy), W, Math.round(sy + sh), dim);
-		// accent ring + a soft pulse growing out of it
+		// the cut-out ends one unit in, under the ring: no bright seam along its edge
+		int hx = Math.round(sx) + 1, hy = Math.round(sy) + 1, hr = Math.round(sx + sw) - 1, hb = Math.round(sy + sh) - 1;
+		c.fill(0, 0, W, hy, dim);
+		c.fill(0, hb, W, H, dim);
+		c.fill(0, hy, hx, hb, dim);
+		c.fill(hr, hy, W, hb, dim);
 		float ringR = whole ? rad(18f) : 9f;
+		VeloDraw.fillOutsideCorners(c, hx, hy, hr - hx, hb - hy, ringR - 1f, dim);
+		// accent ring + a soft pulse growing out of it
 		stroke(c, sx, sy, sw, sh, ringR, 1.5f, alpha(acc(), a * 0.95f));
 		float p = ((System.nanoTime() - tourStartNanos) / 1_500_000_000f) % 1f;
 		float grow = 2f + p * 9f;

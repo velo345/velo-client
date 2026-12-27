@@ -668,7 +668,13 @@ public final class AntiFarmLagModule extends AbstractModule implements Configura
 	}
 
 	/** True when this particle is over the per-tick budget. */
+	/** Rewind: the clip on screen hides its recorded particles. */
+	public static java.util.function.BooleanSupplier replayHides = () -> false;
+
 	public static boolean dropParticle() {
+		if (replayHides.getAsBoolean()) {
+			return true;
+		}
 		AntiFarmLagModule m = on();
 		return m != null && m.active && ++m.particlesThisTick > m.particleBudget;
 	}

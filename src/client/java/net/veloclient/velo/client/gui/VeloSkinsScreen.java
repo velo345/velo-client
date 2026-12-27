@@ -451,7 +451,7 @@ public final class VeloSkinsScreen extends VeloWindow implements net.veloclient.
 			VeloDraw.strokeRounded(context, x, y, w, 24, 7, hover ? 0x38FFFFFF : 0x17FFFFFF);
 		}
 		Text t = MenuKit.uiBold(label);
-		MenuKit.text(context, this.textRenderer, t, x + (w - this.textRenderer.getWidth(t)) / 2, y + 8, primary ? 0xFF16171A : MenuKit.TEXT);
+		MenuKit.text(context, this.textRenderer, t, x + (w - this.textRenderer.getWidth(t)) / 2, y + 9, primary ? 0xFF16171A : MenuKit.TEXT);
 		return new VeloUi.Hit(x, y, w, 24, action);
 	}
 

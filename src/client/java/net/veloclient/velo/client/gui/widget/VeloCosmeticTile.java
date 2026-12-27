@@ -100,8 +100,9 @@ public final class VeloCosmeticTile extends ClickableWidget {
 				context.fill(cx + 2 + i, cy + 1 - i, cx + 3 + i, cy + 3 - i, 0xFF3DDC97);
 			}
 		} else if (!owned && !id.isEmpty()) {
-			// not yours yet: a small coin
-			VeloDraw.fillRounded(context, x + w - 12, y + 6, 6, 6, 3, 0xFFFFD56A);
+			// not yours yet: what it costs, at the bottom so it never covers a face
+			StoreCard.priceTag(context, textRenderer, (kind == Kind.WINGS ? net.veloclient.velo.client.cosmetics.wings.WingsManager.ITEM_PREFIX
+					: kind == Kind.WEAR ? net.veloclient.velo.client.cosmetics.wear.WearManager.ITEM_PREFIX : AuraManager.ITEM_PREFIX) + id, x + w - 5, y + h - nameH - 15);
 		}
 		net.veloclient.velo.client.gui.title.MenuKit.tileName(context, textRenderer, label, x + 4, y + h - nameH + 1, w - 8,
 				owned || id.isEmpty() ? 0xFFF4F4F6 : 0xFFA9A9B3);

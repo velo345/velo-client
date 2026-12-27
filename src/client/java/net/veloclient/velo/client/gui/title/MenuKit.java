@@ -50,6 +50,8 @@ public final class MenuKit {
 	public static final int H_HERO = 21;
 	public static final int H_MONO = 6;
 	public static final int H_UI = 8;
+	/** What the eye centres on in the UI fonts: capitals run from y to y + 6, so centring by the line height sits a pixel high. */
+	public static final int CAP_UI = 6;
 
 	private MenuKit() {
 	}

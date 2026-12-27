@@ -131,7 +131,7 @@ public final class ShaderPacksScreen extends VeloWindow {
 				String name = pack.isEmpty() ? "Off" : display(pack);
 				int color = sel ? 0xFFFFFFFF : pack.isEmpty() ? VeloUi.muted() : text();
 				Text t = MenuKit.fit(this.textRenderer, sel ? MenuKit.uiBold(name) : MenuKit.ui(name), listW - 40);
-				MenuKit.text(context, this.textRenderer, t, listX + 12, ry + (ROW_H - 2 - 8) / 2, color);
+				MenuKit.text(context, this.textRenderer, t, listX + 12, ry + (ROW_H - 2 - MenuKit.CAP_UI) / 2, color);
 				if (pack.equals(applied) && !pack.isEmpty()) {
 					VeloDraw.fillCircle(context, listX + listW - 16, ry + (ROW_H - 2) / 2, 3, 0xFF3BD16F);
 				}

@@ -860,7 +860,7 @@ public final class VeloSwitchboardScreen extends VeloWindow implements net.veloc
 		int tx = x + (width - w) / 2;
 		int ty = bottom - 28;
 		VeloDraw.fillRounded(context, tx, ty, w, 22, 11, 0xF0141216);
-		MenuKit.text(context, this.textRenderer, text, tx + 11, ty + 7, 0xFFF2F2F6);
+		MenuKit.text(context, this.textRenderer, text, tx + 11, ty + 8, 0xFFF2F2F6);
 		if (undo != null) {
 			Runnable back = undo;
 			hits.add(0, VeloUi.pill(context, tx + w - button - 3, ty + 3, button, 16, "Undo", 1, mouseX, mouseY, back));

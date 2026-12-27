@@ -45,7 +45,25 @@ final class StudioCamera {
 			}
 		}
 		RewindPlayer p = RewindPlayer.current();
-		return p == null ? null : p.replaySelfUuid();
+		if (p == null) {
+			return null;
+		}
+		UUID self = p.replaySelfUuid();
+		if (StudioWorld.here() && StudioWorld.find(self) == null) {
+			// recorded with another account: their entity still has the number from the recording
+			for (Entity e : StudioWorld.entities()) {
+				if (e.getId() == p.selfEntityId()) {
+					return e.getUuid();
+				}
+			}
+		}
+		return self;
+	}
+
+	/** Another project: nothing of the last one's camera stays. */
+	static void reset() {
+		last = null;
+		kept = null;
 	}
 
 	/** Whether the world is seen through the clip's camera now (else the viewer flies freely). */

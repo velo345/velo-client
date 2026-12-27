@@ -218,7 +218,7 @@ public final class GuideScreen extends Screen {
 			int sy = cy + 12;
 			float h = hover("skip", mouseX, mouseY, sx, sy, sw, 20, dt);
 			VeloDraw.fillRounded(context, sx, sy, sw, 20, 10, VeloUi.withAlpha(0xFFFFFFFF, Math.round((0x16 + 0x18 * h) * open)));
-			MenuKit.text(context, this.textRenderer, skip, sx + 11, sy + 6, VeloUi.withAlpha(VeloAnim.lerpArgb(MenuKit.TEXT_2, 0xFFFFFFFF, h), a));
+			MenuKit.text(context, this.textRenderer, skip, sx + 11, sy + 7, VeloUi.withAlpha(VeloAnim.lerpArgb(MenuKit.TEXT_2, 0xFFFFFFFF, h), a));
 			hits.add(new Hit("skip", sx, sy, sw, 20, this::finish));
 		}
 

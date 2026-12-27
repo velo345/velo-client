@@ -54,6 +54,20 @@ public final class StoreCard {
 	private static final Identifier COIN = Identifier.of("velo-client", "textures/icon/velo_coin.png");
 
 	/** The Velo Coin: the same art as the launcher's (the Velo logo on gold), drawn at its exact screen size. */
+	/** What an item you don't own costs, as a small tag whose right end is at {@code right}: a coin and the number. Returns its width. */
+	public static int priceTag(DrawContext context, net.minecraft.client.font.TextRenderer renderer, String itemId, int right, int y) {
+		int price = net.veloclient.velo.client.gui.store.StoreItems.price(itemId);
+		net.minecraft.text.Text text = net.veloclient.velo.client.gui.title.MenuKit.small(price > 0 ? String.format(java.util.Locale.ROOT, "%,d", price) : "Store");
+		int lead = price > 0 ? 13 : 5;
+		int w = lead + renderer.getWidth(text) + 5;
+		VeloDraw.fillRounded(context, right - w, y, w, 12, 6, 0xCC141418);
+		if (price > 0) {
+			coin(context, right - w + 7f, y + 6f, 3.5f);
+		}
+		net.veloclient.velo.client.gui.title.MenuKit.text(context, renderer, text, right - w + lead, y + 3, 0xFFFFD56A);
+		return w;
+	}
+
 	public static void coin(DrawContext context, float cx, float cy, float r) {
 		int px = Math.max(6, Math.round(2 * r * net.veloclient.velo.client.util.ClientCompat.guiScale()));
 		Identifier crisp = net.veloclient.velo.client.gui.drawer.CrispIcons.get(COIN, px);

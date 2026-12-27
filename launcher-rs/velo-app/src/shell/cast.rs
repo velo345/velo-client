@@ -43,7 +43,6 @@ thread_local! {
     static STANDINS: RefCell<std::collections::BTreeMap<String, Standin>> = const { RefCell::new(std::collections::BTreeMap::new()) };
     static CAST: RefCell<Vec<Member>> = const { RefCell::new(Vec::new()) };
     static NEXT: Cell<u64> = const { Cell::new(1) };
-    static AWAY: Cell<bool> = const { Cell::new(false) };
     static STAGED: Cell<bool> = const { Cell::new(false) };
     static PET: RefCell<Option<(Instant, Option<String>)>> = const { RefCell::new(None) };
     /// the entry of `PET_SPOTS` in use
@@ -64,25 +63,6 @@ pub fn try_pet(id: Option<Option<String>>) {
 /// Between the panels of the Locker and the Store the pet stands closer to you, so neither panel hides it.
 pub fn set_staged(on: bool) {
     STAGED.set(on);
-}
-
-/// While a game starts or runs you are over there: the figures leave the place, and arrive again afterwards.
-pub fn set_away(ui: &mut Ui, on: bool) {
-    if AWAY.replace(on) == on {
-        return;
-    }
-    // what floats around a figure (aura, name tag) goes and comes with it, not left hanging in the air
-    for m in CAST.with(|c| c.borrow().clone()) {
-        for node in [Some(m.viewer), m.tag].into_iter().flatten() {
-            if !ui.exists(node) {
-                continue;
-            }
-            let fade = ui.fade(if on { 260.0 } else { 420.0 }, node, None, Some(if on { 0.0 } else { 1.0 }));
-            // back only once the figure has come together
-            ui.set_delay(fade, if on { 0.0 } else { 1400.0 });
-            ui.play(fade);
-        }
-    }
 }
 
 /// Where a model point of `member` is, from the top left of its viewer's box.
@@ -181,7 +161,7 @@ fn start(ui: &mut Ui, place: &PlaceView) {
     place.set_live(
         ui,
         Some(Rc::new(move |ui: &mut Ui| {
-            let members = if AWAY.get() { Vec::new() } else { CAST.with(|c| c.borrow().clone()) };
+            let members = CAST.with(|c| c.borrow().clone());
             let mut actors = Vec::new();
             let began = *since.get_or_init(Instant::now);
             for m in &members {
@@ -211,7 +191,7 @@ fn start(ui: &mut Ui, place: &PlaceView) {
             }
             // on pages without a viewer of you (and between two that have one) you stay, still breathing, your pet too
             let you = members.iter().any(|m| m.slot == 0 && actors.iter().any(|a| a.id == m.id));
-            if !you && !AWAY.get() {
+            if !you {
                 if let Some(mut last) = LAST.with(|l| l.borrow().clone()) {
                     if let Some(figure) = DOUBLE.with(|d| d.borrow().as_ref().map(|(u, floor)| u.figure(floor))) {
                         last.figure = figure;
@@ -221,16 +201,14 @@ fn start(ui: &mut Ui, place: &PlaceView) {
                 }
             }
             // and so does your party
-            if !AWAY.get() {
-                STANDINS.with(|s| {
-                    for standin in s.borrow().values() {
-                        if !actors.iter().any(|a| a.id == standin.actor.id) {
-                            let figure = standin.understudy.figure(&standin.floor);
-                            actors.push(Actor { figure, ..standin.actor.clone() });
-                        }
+            STANDINS.with(|s| {
+                for standin in s.borrow().values() {
+                    if !actors.iter().any(|a| a.id == standin.actor.id) {
+                        let figure = standin.understudy.figure(&standin.floor);
+                        actors.push(Actor { figure, ..standin.actor.clone() });
                     }
-                });
-            }
+                }
+            });
             actors
         })),
     );
@@ -295,7 +273,10 @@ fn follow(ui: &mut Ui, place: &PlaceView, m: &Member) {
     let Some((x, y, _)) = place.project_figure(ui, m.id, floor, [0.0, floor - up * 16.0 / 0.9375, 0.0]) else { return };
     let there = ui.local_to_scene(place.node, x, y);
     let now = ui.local_to_scene(tag, ui.width(tag) / 2.0, ui.height(tag) / 2.0);
-    let (dx, dy) = (there.x - now.x, there.y - now.y);
+    // a tall hat pushes the tag against the page's top edge: keep all of it in view
+    let edge = ui.parent(tag).map_or(f64::MIN, |stage| ui.local_to_scene(stage, 0.0, 0.0).y + ui.height(tag) / 2.0 + 4.0);
+    let there_y = there.y + (edge - there.y).clamp(0.0, 24.0);
+    let (dx, dy) = (there.x - now.x, there_y - now.y);
     if dx.abs() > 0.4 || dy.abs() > 0.4 {
         ui.set_translate_x(tag, ui.translate_x(tag) + dx);
         ui.set_translate_y(tag, ui.translate_y(tag) + dy);

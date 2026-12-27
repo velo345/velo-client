@@ -123,9 +123,9 @@ public class VeloButton extends ClickableWidget {
 		if (glass) {
 			// no shadow on glass (dark text on a white pill would get a smear)
 			var tr = MinecraftClient.getInstance().textRenderer;
-			net.veloclient.velo.client.gui.title.MenuKit.text(context, tr, label, x + (w - net.veloclient.velo.client.gui.title.MenuKit.width(tr, label)) / 2, y + (h - 8) / 2, textColor);
+			net.veloclient.velo.client.gui.title.MenuKit.text(context, tr, label, x + (w - net.veloclient.velo.client.gui.title.MenuKit.width(tr, label)) / 2, y + (h - net.veloclient.velo.client.gui.title.MenuKit.CAP_UI) / 2, textColor);
 		} else {
-			context.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, label, x + w / 2, y + (h - 8) / 2, textColor);
+			context.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer, label, x + w / 2, y + (h - net.veloclient.velo.client.gui.title.MenuKit.CAP_UI) / 2, textColor);
 		}
 		VeloStyle.popScale(context);
 	}

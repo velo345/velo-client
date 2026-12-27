@@ -162,14 +162,14 @@ public final class MenuScene {
 
 	/** A soft patch of shade under the feet, flatter the lower the camera. */
 	public static void shadow(DrawContext context, float cx, float feet, int size, float pitch) {
-		float flat = Math.max(0.16f, (float) Math.sin(Math.max(0f, pitch)));
-		for (int ring = 0; ring < 5; ring++) {
-			float rx = size * (0.62f - ring * 0.1f), ry = Math.max(1f, rx * flat);
+		float flat = Math.max(0.2f, (float) Math.sin(Math.max(0f, pitch)));
+		for (int ring = 0; ring < 12; ring++) {
+			float rx = size * (0.6f - ring * 0.035f), ry = Math.max(1f, rx * flat);
 			// an ellipse, one row at a time
 			for (int y = (int) Math.floor(feet - ry); y < Math.ceil(feet + ry); y++) {
 				float off = (y + 0.5f - feet) / ry;
 				int half = off * off < 1f ? Math.round(rx * (float) Math.sqrt(1f - off * off)) : 0;
-				context.fill(Math.round(cx) - half, y, Math.round(cx) + half, y + 1, 0x1E000000);
+				context.fill(Math.round(cx) - half, y, Math.round(cx) + half, y + 1, 0x15000000);
 			}
 		}
 	}

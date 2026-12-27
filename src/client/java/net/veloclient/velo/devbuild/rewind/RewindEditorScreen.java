@@ -417,7 +417,7 @@ public final class RewindEditorScreen extends Screen {
 			if (openMenu == i || over) {
 				VeloDraw.fillRounded(g, x, 2, w, BAR_H - 4, 4, openMenu == i ? 0x33FFFFFF : 0x1AFFFFFF);
 			}
-			MenuKit.text(g, font, label, x + 6, (BAR_H - MenuKit.H_UI) / 2, MenuKit.TEXT);
+			MenuKit.text(g, font, label, x + 6, (BAR_H - MenuKit.CAP_UI) / 2, MenuKit.TEXT);
 			int index = i;
 			int mx = x;
 			hits.add(new Hit(x, 0, w, BAR_H, () -> openMenu = openMenu == index ? -1 : index));
@@ -498,7 +498,7 @@ public final class RewindEditorScreen extends Screen {
 			if (hv > 0.01f) {
 				VeloDraw.fillRounded(g, x + 3, ry, w - 6, rowH, 4, (Math.round((danger ? 0x38 : 0x22) * hv) << 24) | (danger ? 0xFF5A5F : 0xFFFFFF));
 			}
-			MenuKit.text(g, font, MenuKit.ui(it.label()), x + 10, ry + (rowH - MenuKit.H_UI) / 2, danger ? MenuKit.RED_TEXT : MenuKit.TEXT);
+			MenuKit.text(g, font, MenuKit.ui(it.label()), x + 10, ry + (rowH - MenuKit.CAP_UI) / 2, danger ? MenuKit.RED_TEXT : MenuKit.TEXT);
 			if (it.key() != null && !it.key().isEmpty()) {
 				MenuKit.keyHint(g, font, it.key(), x + w - 8, ry + (rowH - MenuKit.H_MONO) / 2, MenuKit.TEXT_3);
 			}
@@ -690,7 +690,7 @@ public final class RewindEditorScreen extends Screen {
 		int cw = Math.min(110, MenuKit.width(font, clipLabel) + 26);
 		float ch = MenuKit.hover("rw-clipbtn", MenuKit.inside(mouseX, mouseY, x0 + pad, cy, cw, controlsH));
 		VeloDraw.fillRounded(g, x0 + pad, cy, cw, controlsH, 8, VeloAnim.lerpArgb(0x14FFFFFF, 0x2AFFFFFF, ch));
-		MenuKit.text(g, font, MenuKit.fit(font, clipLabel, cw - 24), x0 + pad + 9, cy + (controlsH - MenuKit.H_UI) / 2, MenuKit.TEXT);
+		MenuKit.text(g, font, MenuKit.fit(font, clipLabel, cw - 24), x0 + pad + 9, cy + (controlsH - MenuKit.CAP_UI) / 2, MenuKit.TEXT);
 		MenuKit.icon(g, "menu", x0 + pad + cw - 15, cy + 8, 8, MenuKit.TEXT_2);
 		hits.add(new Hit(x0 + pad, cy, cw, controlsH, () -> clipMenu = !clipMenu));
 		clipMenuX = x0 + pad;
@@ -726,7 +726,7 @@ public final class RewindEditorScreen extends Screen {
 				if (on || hv > 0.01f) {
 					VeloDraw.fillRounded(g, ix, cy + 2, w, controlsH - 4, 6, on ? 0xFF2C2C34 : (Math.round(0x18 * hv) << 24) | 0xFFFFFF);
 				}
-				MenuKit.text(g, font, label, ix + 5, cy + (controlsH - MenuKit.H_UI) / 2, on ? MenuKit.TEXT : MenuKit.TEXT_2);
+				MenuKit.text(g, font, label, ix + 5, cy + (controlsH - MenuKit.CAP_UI) / 2, on ? MenuKit.TEXT : MenuKit.TEXT_2);
 				hits.add(new Hit(ix, cy, w, controlsH, () -> p.setSpeed(sp)));
 				ix += w;
 			}
@@ -799,12 +799,12 @@ public final class RewindEditorScreen extends Screen {
 						collapsed.add(name);
 					}
 				}));
-				MenuKit.text(g, font, MenuKit.fit(font, MenuKit.uiBold(name), NAME_W - 12), x0 + pad + 10, y + (ROW_H - MenuKit.H_UI) / 2, nameColor);
+				MenuKit.text(g, font, MenuKit.fit(font, MenuKit.uiBold(name), NAME_W - 12), x0 + pad + 10, y + (ROW_H - MenuKit.CAP_UI) / 2, nameColor);
 				hits.add(new Hit(x0 + pad + 10, y, NAME_W - 10, ROW_H, () -> selectedTrack = id));
 			} else {
 				RewindEdits.Property prop = RewindEdits.property(id);
 				VeloDraw.fillCircle(g, x0 + pad + 13f, y + ROW_H / 2f, 2.2f, sel ? trackColor(id) : (trackColor(id) & 0xFFFFFF) | 0x70000000);
-				MenuKit.text(g, font, MenuKit.fit(font, MenuKit.ui(prop.label()), NAME_W - 20), x0 + pad + 20, y + (ROW_H - MenuKit.H_UI) / 2, nameColor);
+				MenuKit.text(g, font, MenuKit.fit(font, MenuKit.ui(prop.label()), NAME_W - 20), x0 + pad + 20, y + (ROW_H - MenuKit.CAP_UI) / 2, nameColor);
 				hits.add(new Hit(x0 + pad, y, NAME_W, ROW_H, () -> selectedTrack = id));
 			}
 		}
@@ -1183,7 +1183,7 @@ public final class RewindEditorScreen extends Screen {
 		var t = MenuKit.fit(font, MenuKit.uiBold(text), bw - 30);
 		int tw = 14 + MenuKit.width(font, t);
 		MenuKit.icon(g, icon, bx + (bw - tw) / 2, y + 5, 8, c);
-		MenuKit.text(g, font, t, bx + (bw - tw) / 2 + 14, y + (18 - MenuKit.H_UI) / 2, c);
+		MenuKit.text(g, font, t, bx + (bw - tw) / 2 + 14, y + (18 - MenuKit.CAP_UI) / 2, c);
 		hits.add(new Hit(bx, y, bw, 18, action));
 		return y + 22;
 	}
@@ -1422,7 +1422,7 @@ public final class RewindEditorScreen extends Screen {
 				net.minecraft.client.gui.PlayerSkinDrawer.draw(g, person.skin(), x + 9, ry + 4, 10);
 			}
 			int nameColor = hidden ? MenuKit.TEXT_3 : person.entity() == null ? MenuKit.TEXT_2 : MenuKit.TEXT;
-			MenuKit.text(g, font, MenuKit.fit(font, MenuKit.ui(person.name()), w - 80), x + 24, ry + (rowH - MenuKit.H_UI) / 2, nameColor);
+			MenuKit.text(g, font, MenuKit.fit(font, MenuKit.ui(person.name()), w - 80), x + 24, ry + (rowH - MenuKit.CAP_UI) / 2, nameColor);
 			if (person.entity() == null) {
 				var far = MenuKit.small("not nearby");
 				MenuKit.text(g, font, far, x + w - 34 - MenuKit.width(font, far), ry + 5, MenuKit.TEXT_3);
@@ -1678,7 +1678,7 @@ public final class RewindEditorScreen extends Screen {
 		VeloDraw.fillRounded(g, x, y, w, 22, 7, primary ? VeloAnim.lerpArgb((MenuKit.accent() & 0xFFFFFF) | 0xD0000000, MenuKit.accent(), hv)
 				: VeloAnim.lerpArgb(0x14FFFFFF, 0x2AFFFFFF, hv));
 		var t = MenuKit.uiBold(text);
-		MenuKit.text(g, font, t, x + (w - MenuKit.width(font, t)) / 2, y + (22 - MenuKit.H_UI) / 2, primary ? MenuKit.onAccent() : MenuKit.TEXT);
+		MenuKit.text(g, font, t, x + (w - MenuKit.width(font, t)) / 2, y + (22 - MenuKit.CAP_UI) / 2, primary ? MenuKit.onAccent() : MenuKit.TEXT);
 		exportHitList.add(new Hit(x, y, w, 22, action));
 		exportButtons.put(text, action);
 	}
@@ -1710,7 +1710,7 @@ public final class RewindEditorScreen extends Screen {
 				: VeloAnim.lerpArgb(0x14FFFFFF, 0x2AFFFFFF, hv));
 		int c = primary ? MenuKit.onAccent() : MenuKit.TEXT;
 		MenuKit.icon(g, icon, x + 9, y + (h - 8) / 2, 8, c);
-		MenuKit.text(g, font, label, x + 21, y + (h - MenuKit.H_UI) / 2, c);
+		MenuKit.text(g, font, label, x + 21, y + (h - MenuKit.CAP_UI) / 2, c);
 		hits.add(new Hit(x, y, w, h, action));
 		return x;
 	}
@@ -2680,7 +2680,7 @@ public final class RewindEditorScreen extends Screen {
 			if (openMenu == i || over) {
 				VeloDraw.fillRounded(g, x, 2, w, BAR_H - 4, 4, openMenu == i ? 0x33FFFFFF : 0x1AFFFFFF);
 			}
-			MenuKit.text(g, font, label, x + 6, (BAR_H - MenuKit.H_UI) / 2, MenuKit.TEXT);
+			MenuKit.text(g, font, label, x + 6, (BAR_H - MenuKit.CAP_UI) / 2, MenuKit.TEXT);
 			int index = i;
 			int mx = x;
 			hits.add(new Hit(x, 0, w, BAR_H, () -> openMenu = openMenu == index ? -1 : index));
@@ -2761,7 +2761,7 @@ public final class RewindEditorScreen extends Screen {
 			if (hv > 0.01f) {
 				VeloDraw.fillRounded(g, x + 3, ry, w - 6, rowH, 4, (Math.round((danger ? 0x38 : 0x22) * hv) << 24) | (danger ? 0xFF5A5F : 0xFFFFFF));
 			}
-			MenuKit.text(g, font, MenuKit.ui(it.label()), x + 10, ry + (rowH - MenuKit.H_UI) / 2, danger ? MenuKit.RED_TEXT : MenuKit.TEXT);
+			MenuKit.text(g, font, MenuKit.ui(it.label()), x + 10, ry + (rowH - MenuKit.CAP_UI) / 2, danger ? MenuKit.RED_TEXT : MenuKit.TEXT);
 			if (it.key() != null && !it.key().isEmpty()) {
 				MenuKit.keyHint(g, font, it.key(), x + w - 8, ry + (rowH - MenuKit.H_MONO) / 2, MenuKit.TEXT_3);
 			}
@@ -2953,7 +2953,7 @@ public final class RewindEditorScreen extends Screen {
 		int cw = Math.min(110, MenuKit.width(font, clipLabel) + 26);
 		float ch = MenuKit.hover("rw-clipbtn", MenuKit.inside(mouseX, mouseY, x0 + pad, cy, cw, controlsH));
 		VeloDraw.fillRounded(g, x0 + pad, cy, cw, controlsH, 8, VeloAnim.lerpArgb(0x14FFFFFF, 0x2AFFFFFF, ch));
-		MenuKit.text(g, font, MenuKit.fit(font, clipLabel, cw - 24), x0 + pad + 9, cy + (controlsH - MenuKit.H_UI) / 2, MenuKit.TEXT);
+		MenuKit.text(g, font, MenuKit.fit(font, clipLabel, cw - 24), x0 + pad + 9, cy + (controlsH - MenuKit.CAP_UI) / 2, MenuKit.TEXT);
 		MenuKit.icon(g, "menu", x0 + pad + cw - 15, cy + 8, 8, MenuKit.TEXT_2);
 		hits.add(new Hit(x0 + pad, cy, cw, controlsH, () -> clipMenu = !clipMenu));
 		clipMenuX = x0 + pad;
@@ -2989,7 +2989,7 @@ public final class RewindEditorScreen extends Screen {
 				if (on || hv > 0.01f) {
 					VeloDraw.fillRounded(g, ix, cy + 2, w, controlsH - 4, 6, on ? 0xFF2C2C34 : (Math.round(0x18 * hv) << 24) | 0xFFFFFF);
 				}
-				MenuKit.text(g, font, label, ix + 5, cy + (controlsH - MenuKit.H_UI) / 2, on ? MenuKit.TEXT : MenuKit.TEXT_2);
+				MenuKit.text(g, font, label, ix + 5, cy + (controlsH - MenuKit.CAP_UI) / 2, on ? MenuKit.TEXT : MenuKit.TEXT_2);
 				hits.add(new Hit(ix, cy, w, controlsH, () -> p.setSpeed(sp)));
 				ix += w;
 			}
@@ -3062,12 +3062,12 @@ public final class RewindEditorScreen extends Screen {
 						collapsed.add(name);
 					}
 				}));
-				MenuKit.text(g, font, MenuKit.fit(font, MenuKit.uiBold(name), NAME_W - 12), x0 + pad + 10, y + (ROW_H - MenuKit.H_UI) / 2, nameColor);
+				MenuKit.text(g, font, MenuKit.fit(font, MenuKit.uiBold(name), NAME_W - 12), x0 + pad + 10, y + (ROW_H - MenuKit.CAP_UI) / 2, nameColor);
 				hits.add(new Hit(x0 + pad + 10, y, NAME_W - 10, ROW_H, () -> selectedTrack = id));
 			} else {
 				RewindEdits.Property prop = RewindEdits.property(id);
 				VeloDraw.fillCircle(g, x0 + pad + 13f, y + ROW_H / 2f, 2.2f, sel ? trackColor(id) : (trackColor(id) & 0xFFFFFF) | 0x70000000);
-				MenuKit.text(g, font, MenuKit.fit(font, MenuKit.ui(prop.label()), NAME_W - 20), x0 + pad + 20, y + (ROW_H - MenuKit.H_UI) / 2, nameColor);
+				MenuKit.text(g, font, MenuKit.fit(font, MenuKit.ui(prop.label()), NAME_W - 20), x0 + pad + 20, y + (ROW_H - MenuKit.CAP_UI) / 2, nameColor);
 				hits.add(new Hit(x0 + pad, y, NAME_W, ROW_H, () -> selectedTrack = id));
 			}
 		}
@@ -3446,7 +3446,7 @@ public final class RewindEditorScreen extends Screen {
 		var t = MenuKit.fit(font, MenuKit.uiBold(text), bw - 30);
 		int tw = 14 + MenuKit.width(font, t);
 		MenuKit.icon(g, icon, bx + (bw - tw) / 2, y + 5, 8, c);
-		MenuKit.text(g, font, t, bx + (bw - tw) / 2 + 14, y + (18 - MenuKit.H_UI) / 2, c);
+		MenuKit.text(g, font, t, bx + (bw - tw) / 2 + 14, y + (18 - MenuKit.CAP_UI) / 2, c);
 		hits.add(new Hit(bx, y, bw, 18, action));
 		return y + 22;
 	}
@@ -3685,7 +3685,7 @@ public final class RewindEditorScreen extends Screen {
 				net.minecraft.client.gui.components.PlayerFaceExtractor.extractRenderState(g, person.skin(), x + 9, ry + 4, 10);
 			}
 			int nameColor = hidden ? MenuKit.TEXT_3 : person.entity() == null ? MenuKit.TEXT_2 : MenuKit.TEXT;
-			MenuKit.text(g, font, MenuKit.fit(font, MenuKit.ui(person.name()), w - 80), x + 24, ry + (rowH - MenuKit.H_UI) / 2, nameColor);
+			MenuKit.text(g, font, MenuKit.fit(font, MenuKit.ui(person.name()), w - 80), x + 24, ry + (rowH - MenuKit.CAP_UI) / 2, nameColor);
 			if (person.entity() == null) {
 				var far = MenuKit.small("not nearby");
 				MenuKit.text(g, font, far, x + w - 34 - MenuKit.width(font, far), ry + 5, MenuKit.TEXT_3);
@@ -3941,7 +3941,7 @@ public final class RewindEditorScreen extends Screen {
 		VeloDraw.fillRounded(g, x, y, w, 22, 7, primary ? VeloAnim.lerpArgb((MenuKit.accent() & 0xFFFFFF) | 0xD0000000, MenuKit.accent(), hv)
 				: VeloAnim.lerpArgb(0x14FFFFFF, 0x2AFFFFFF, hv));
 		var t = MenuKit.uiBold(text);
-		MenuKit.text(g, font, t, x + (w - MenuKit.width(font, t)) / 2, y + (22 - MenuKit.H_UI) / 2, primary ? MenuKit.onAccent() : MenuKit.TEXT);
+		MenuKit.text(g, font, t, x + (w - MenuKit.width(font, t)) / 2, y + (22 - MenuKit.CAP_UI) / 2, primary ? MenuKit.onAccent() : MenuKit.TEXT);
 		exportHitList.add(new Hit(x, y, w, 22, action));
 		exportButtons.put(text, action);
 	}
@@ -3973,7 +3973,7 @@ public final class RewindEditorScreen extends Screen {
 				: VeloAnim.lerpArgb(0x14FFFFFF, 0x2AFFFFFF, hv));
 		int c = primary ? MenuKit.onAccent() : MenuKit.TEXT;
 		MenuKit.icon(g, icon, x + 9, y + (h - 8) / 2, 8, c);
-		MenuKit.text(g, font, label, x + 21, y + (h - MenuKit.H_UI) / 2, c);
+		MenuKit.text(g, font, label, x + 21, y + (h - MenuKit.CAP_UI) / 2, c);
 		hits.add(new Hit(x, y, w, h, action));
 		return x;
 	}
