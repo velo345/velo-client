@@ -199,41 +199,39 @@ def morpho():
     return m
 
 
-# ---- 15. Ashen Crane (white): white feathers that burn away to black, a glowing seam between the two ------------------------------------------
+# ---- 15. Ashen Crane (white): white feathers dipped in ink, black and white only ------------------------------------------
 def crane():
-    m = Wing("ashen_crane", "Ashen Crane Wings", "Still white where the fire has not been. It creeps, it glows, it never quite arrives.", "#ff3b4e", ms=90)
+    m = Wing("ashen_crane", "Ashen Crane Wings", "Dipped in ink once. It is still climbing.", "#e8ecf3", ms=90)
     white = pal("#848da8", "#adb6cb", "#d0d7e4", "#e8ecf3", "#f8f9fc", "#ffffff")
     coal = pal("#07070b", "#0f0f16", "#1a1a24", "#282834", "#3c3c4c")
-    seam = pal("#5c0818", "#b01028", "#f42c3c", "#ff7a68", "#fff0e0")
 
     def feather(w, h, seed, late, burnt, ragged=True):
-        """``burnt``: where the black begins, 0..1 along the feather. The seam creeps to and fro around it."""
+        """``burnt``: where the black begins, 0..1 along the feather. The ink climbs the vanes in long fingers and sinks back;
+        a dull sheen runs out through it."""
         mask, x, y, s, q = quill(w, h, 1.3, .5, sharp=True)
-        if ragged:                                                  # the burnt part is torn on its lower side
+        if ragged:                                                  # the inked part is torn on its lower side
             mask &= ~((s > burnt + .10) & (q > .15) & (np.mod(x + seed, 4) < 1.2) & (s < .93))
         n = noise(w, h, seed, 2)
         v = np.clip(.82 - .20 * q - .18 * (s < .22) + (n - .5) * .08, 0, .999)
         v[rim(mask) & (q > 0)] -= .30
         v[(np.abs(q) < 1.2 / h) & (s < .8)] -= .14
-        crack = (np.abs(np.mod(x * .8 + np.abs(y - h / 2) * 1.6 + seed, 6) - 3) < .6) | (np.abs(q) < 1.2 / h)      # fire in the vanes
+        crack = (np.abs(np.mod(x * .8 + np.abs(y - h / 2) * 1.6 + seed, 6) - 3) < .6)      # where the ink shines
         c, g = blank(w, h)
         for f in range(FRAMES):
             t = f / FRAMES
-            line = burnt + .055 * np.sin(TAU * (t + late)) + (n - .5) * .16 - .07 * np.abs(q)
+            line = burnt + .06 * np.sin(TAU * (t + late)) + .15 * np.where(np.mod(np.floor(y) + seed, 2) == 0, -.5, .5) + (n - .5) * .10
             far = (s - line) * w                                    # pixels behind the seam
             wave = np.clip(1 - wrap(s * .8 + late - t) * 4, 0, 1)
-            col = tone(np.clip(v - .34 * (far > -2.4), 0, .999), white)
+            col = tone(np.clip(v, 0, .999), white)
             black = far >= 0
             col[black] = tone(np.clip(.52 - .24 * q + (n - .5) * .3, 0, .999), coal)[black]
-            heat = np.where(black, 1 - far / 2.7, 1 - np.abs(far) / 1.1) * (.82 + .3 * np.sin(TAU * (t * 2 + n * 2)))
-            inner = black & crack & (far > 1.5)
-            heat = np.where(inner, np.maximum(heat, .55 * wave * np.clip(1.2 - (s - burnt) * 1.6, 0, 1)), heat)
-            hot = (heat > .12) & mask
-            fire = tone(np.clip(heat, 0, .999), seam)
-            col[hot] = fire[hot]
+            inner = black & crack & mask & (far > 2) & (s < .93)
+            shine = np.floor(np.clip(.30 + .8 * wave - (s - burnt) * .7, 0, 1) * 4) / 4
+            hot = inner & (shine > .2)
+            col[hot] = (coal[3] + (white[4] - coal[3]) * .28 * shine[..., None])[hot]
             c[f, ..., :3] = col
             c[f][mask, 3] = 255
-            g[f][hot, :3] = (fire * (.18 + .42 * np.clip(heat, 0, 1))[..., None])[hot]
+            g[f][hot, :3] = (white[4] * (.06 * shine * wave)[..., None])[hot]
         return done(c, g)
 
     arm = m.bone("arm", pivot=(1, 0, .8), axis="y", bend=.13, amp=.02, hz=.2)
@@ -251,7 +249,7 @@ def crane():
     for i, (w, a) in enumerate(((8, 6), (8, -22), (8, -46), (7, -62))):
         m.extrude(arm, feather(w, 4, 50 + i, i * .05, 1.6, False), 13 - i * 2.8, 12.4 - i * 2.6, 3.3 - i * .06, .7, (0, 0, a), (0, 2))
 
-    # ash: flakes rise from the burnt ends, tumble and break up
+    # flakes of dry ink rise from the ends, tumble and break up
     c, g = blank(34, 40)
     for i, (x0, off) in enumerate(((3, 3), (9, 11), (15, 6), (20, 0), (25, 13), (30, 8))):
         for f in range(FRAMES):
@@ -260,10 +258,7 @@ def crane():
             shape = ((0, 0), (1, 0), (0, 1)) if k < 5 else ((0, 0), (1, 1)) if k < 11 else ((0, 0),)
             for j, (dx, dy) in enumerate(shape):
                 if 0 <= y0 + dy < 40:
-                    ember = k < 6 and j == 0
-                    c[f, y0 + dy, x1 + dx] = [*(seam[2] if ember else coal[4]), 255]
-                    if ember:
-                        g[f, y0 + dy, x1 + dx] = [*(seam[2] * .4), 255]
+                    c[f, y0 + dy, x1 + dx] = [*coal[2 + j], 255]
     m.card("root", done(c, g), 10, 34, 3.6)
     return m
 
@@ -432,71 +427,73 @@ def overgrowth():
 
 # ---- 18. Wildbloom (flowers): a wing out of blossoms ---------------------------------------------------------------------------------------
 def bloom():
-    m = Wing("wildbloom", "Wildbloom Wings", "One giant hibiscus that opens on your back. It never wilts, it only drops a petal now and then.", "#ff4f8b", ms=100)
-    stem = pal("#1c0a18", "#331228", "#4e1c3a", "#6e2c50")
-    petal = pal("#4a0626", "#7c0c3a", "#b01850", "#dc3068", "#f65a86", "#ff8ea6", "#ffc0c2", "#ffe6da")
-    pollen = pal("#f65a86", "#ffa6b4", "#ffd8d4", "#fff4ee")
+    m = Wing("wildbloom", "Wildbloom Wings", "A wing of petals with three pale blossoms on its branch. Now and then it lets a petal go.", "#ff4f8b", ms=100)
+    wood = pal("#1c0a18", "#331228", "#4e1c3a", "#6e2c50")
+    deep = pal("#3a0524", "#5c0830", "#860f42", "#b01850", "#d42a62", "#ee4a7a", "#ff7898")
+    pale = pal("#d83a70", "#f26c94", "#ff9cb4", "#ffc2ce", "#ffdde0", "#fff2ee")
+    heart = pal("#5c0830", "#9a1448", "#d42a62")
 
-    def big(w, h, seed, late, ruffle=1.0):
-        """A hibiscus petal: narrow and dark at the root, broad, ruffled and pale at the end, with fine veins that fan out."""
+    def petal(w, h, seed, late):
+        """A long petal: a slim dark root, a round end with a notch, a fine middle vein."""
         x, y = grid(w, h)
-        s, c0 = x / w, h / 2
-        half = c0 * np.clip(.20 + 1.02 * np.sin(np.clip(s * 1.06, 0, 1) * np.pi * .60) ** 1.5, 0, 1)
-        # the round, wavy end
-        side = (y - c0) / c0
-        end = w - .5 - 3.6 * side ** 2 - ruffle * (1 + np.sin(side * 7 + seed))
-        mask = (np.abs(y - c0) < half) & (x < end)
-        mask &= ~((np.sin(x * .9 + seed) > .75) & (np.abs(y - c0) > half - 1) & (s > .35))
-        fan = side / np.maximum(half / c0, .2)
-        veins = (np.abs(np.mod(fan * 2.5 + .5, 1) - .5) < .13) & (s > .16) & (s < .84)
-        n = noise(w, h, seed, 3)
-        v = .10 + .74 * np.clip(s, 0, 1) ** 1.15 + (n - .5) * .08 + .05 * (side < 0) - .05 * (side > .4)
-        v = np.where(veins, v - .13, v)
+        s, q = x / w, (y - h / 2) / (h / 2)
+        half = np.clip(.22 + .80 * np.sin(np.clip(s, 0, 1) * np.pi * .62) ** 1.4, 0, 1)
+        end = 1 - .22 * q ** 2 - .10 * np.clip(1 - np.abs(q) * 3.2, 0, 1)
+        mask = (np.abs(q) < half) & (s < end)
+        v = .08 + .66 * s + (noise(w, h, seed, 3) - .5) * .10 - .08 * q
+        v = np.where((np.abs(q) < 1.1 / h) & (s < .78), v - .15, v)
         edge = rim(mask)
-        v[edge & (s > .4)] += .10
-        v[edge & (side > 0) & (s <= .7)] -= .16
+        v[edge & (s > .4) & (q < .3)] += .15
+        v[edge & (q >= .3)] -= .16
         c, g = blank(w, h)
         for f in range(FRAMES):
-            # a warm light runs from the heart of the blossom to the rim
-            k = np.floor(np.clip(1 - wrap(s * .7 + late - f / FRAMES) * 3.6, 0, 1) * 4) / 4
-            col = tone(np.clip(v + .15 * k, 0, .999), petal)
+            k = np.floor(np.clip(1 - wrap(s * .6 + late - f / FRAMES) * 3.4, 0, 1) * 4) / 4
+            col = tone(np.clip(v + .15 * k, 0, .999), deep)
             c[f, ..., :3] = col
             c[f][mask, 3] = 255
             g[f][mask, :3] = (col * (.03 + .26 * k)[..., None])[mask]
         return done(c, g)
 
-    def stamen(w, h, pts, late):
-        """A thin thread with pale pollen along its end."""
-        d, s, _ = along(w, h, path(pts))
-        x, y = grid(w, h)
-        line = d < .62
-        knobs = (s > .62) & (d < 1.7) & (np.mod(np.floor(x) + np.floor(y), 2) == 0) & (np.mod(np.floor(s * 14), 2) == 0)
-        c, g = blank(w, h)
+    def blossom(r, spin, late):
+        """An open flower seen from the front: five notched petals with dark gaps, a deep heart, pale stamen tips."""
+        n = 2 * r + 1
+        x, y = grid(n, n)
+        dx, dy = x - n / 2, y - n / 2
+        d = np.hypot(dx, dy) / (r + .5)
+        a = np.mod(np.degrees(np.arctan2(dy, dx)) - spin, 72) - 36      # 0 = middle of a petal
+        t = np.abs(a) / 36
+        mask = d < np.where(t < .16, .86, 1.0 - .50 * t ** 3.2)
+        gap = (t * 36 > 36 - 34 / np.maximum(d * r, 1)) & (d > .30)
+        v = .34 + .72 * np.clip(d, 0, 1) - .10 * (a > 0)
+        v = np.where(gap, .20, v)
+        core = d < .27
+        tips = (np.abs(d - .27) < .5 / r) & (t < .35)
+        c, g = blank(n, n)
         for f in range(FRAMES):
-            k = np.clip(1 - wrap(s * .7 + late - f / FRAMES) * 3.6, 0, 1)
-            a, b = tone(np.clip(.45 + .4 * s, 0, .999), petal), tone(np.clip(.45 + .5 * k, 0, .999), pollen)
-            for z, col, lit in ((line, a, .1 + .2 * k), (knobs | (line & (s > .62)), b, .22 + .4 * k)):
-                c[f][z, :3] = col[z]
-                c[f][z, 3] = 255
-                g[f][z, :3] = (col * lit[..., None])[z]
+            k = np.floor((.5 + .5 * np.cos(TAU * (d * .6 + late - f / FRAMES))) * 4) / 4
+            col = tone(np.clip(v + .10 * k, 0, .999), pale)
+            col = np.where(core[..., None], tone(np.clip(.25 + d * 1.6 + .2 * k, 0, .999), heart), col)
+            col = np.where(tips[..., None], pale[5], col)
+            c[f, ..., :3] = col
+            c[f][mask, 3] = 255
+            g[f][mask, :3] = (col * (.05 + .16 * k + .2 * tips)[..., None])[mask]
         return done(c, g)
 
     arm = m.bone("arm", pivot=(1, 0, .8), axis="y", bend=.12, amp=.02, hz=.2)
-    m.box("root", (5, 5, 2.4), solid(stem, 3, .5), 2, .4, .6, (0, 0, 25))
-    m.extrude(arm, vine(20, 18, [(1, 16), (5, 9), (11, 4), (18, 2)], 1.7, stem, 4), 1.5, .4, .7, 2.0, (0, 0, 0), (1, 16))
-    # the outer ring of petals
-    for i, (w, h, a) in enumerate(((27, 13, 62), (30, 14, 36), (31, 14, 10), (29, 14, -16), (25, 13, -42), (21, 12, -68))):
-        b = m.bone(f"petal{i}", arm, (9, 8, .8), "y", .06 + .07 * i, .05, .22, i * .12)
-        m.extrude(b, big(w, h, 20 + i, i * .05), 11 - i * 1.3, 12 - i * 1.9, 1.4 - i * .5, .9, (0, -3 * i, a), (0, h / 2))
-    # the inner ring lies on the gaps
-    for i, (w, h, a) in enumerate(((17, 10, 50), (19, 10, 22), (18, 10, -6), (16, 9, -34), (13, 8, -62))):
-        b = m.bone(f"inner{i}", arm, (9, 8, 2), "y", 0, .04, .22, .2 + i * .1)
-        m.extrude(b, big(w, h, 40 + i, .12 + i * .05, .7), 10.5 - i * 1.1, 11 - i * 1.8, 2.7 - i * .1, .8, (0, 0, a), (0, h / 2))
-    # stamens reach out of the heart
-    for i, (pts, a) in enumerate((([(1, 6), (9, 3), (19, 5)], 38), ([(1, 5), (10, 7), (21, 4)], 6), ([(1, 5), (8, 4), (16, 7)], -28))):
-        b = m.bone(f"stamen{i}", arm, (8, 8, 3.6), "z", 0, .06, .26, i * .3)
-        m.card(b, stamen(23, 11, pts, .1 + i * .06), 9 - i, 10 - i * 1.6, 3.9 + i * .15, (0, 0, a), (1, 5.5))
-    drift(m, "root", [petal[5], petal[6], petal[4]], 32, 34, (4, 18, 4.4), ((3, 0), (10, 9), (18, 4), (26, 12)), lit=.25, size=2)
+    m.box("root", (5, 5, 2.4), solid(wood, 3, .5), 2, .4, .6, (0, 0, 25))
+    # long petals make the wing, a shorter row covers their roots
+    for i, (w, h, x, y, a) in enumerate(((22, 9, 17, 15, 58), (25, 10, 16, 14, 36), (26, 10, 14.5, 12, 15), (25, 10, 12.5, 9.5, -6),
+                                         (23, 10, 10, 7, -27), (20, 9, 7.5, 4.5, -48), (16, 8, 5, 2, -69))):
+        b = m.bone(f"petal{i}", arm, (x, y, .5), "y", .05 + .04 * i, .05, .22, i * .12)
+        m.extrude(b, petal(w, h, 20 + i, i * .06), x, y, .9 - i * .32, .9, (0, 0, a), (0, h / 2))
+    for i, (w, h, x, y, a) in enumerate(((13, 8, 13, 13, 26), (14, 8, 11, 10.5, 2), (13, 8, 8.5, 7.5, -22), (11, 7, 6, 4.5, -48))):
+        b = m.bone(f"short{i}", arm, (x, y, 1.6), "y", .04, .04, .22, .2 + i * .1)
+        m.extrude(b, petal(w, h, 40 + i, .15 + i * .06), x, y, 2.1 - i * .25, .8, (0, 0, a), (0, h / 2))
+    m.extrude(arm, vine(24, 22, [(1, 20), (6, 13), (13, 7), (21, 2)], 1.9, wood, 4), 1.5, .4, 2.4, 2.0, (0, 0, 0), (1, 20))
+    for i, (r, x, y, z, spin) in enumerate(((8, 21, 18, 4.2, -90), (6, 17, 1.5, 3.9, -66), (5, 8, -7, 3.7, -100))):
+        b = m.bone(f"bloom{i}", arm, (x, y, z), "z", 0, .06, .2, i * .3)
+        m.extrude(b, blossom(r, spin, i * .3), x, y, z, 1.0, (0, 0, 0), (r + .5, r + .5))
+    drift(m, "root", [deep[5], pale[3], deep[6]], 32, 34, (4, 18, 5.4), ((3, 0), (12, 8), (24, 4)), lit=.25, size=2)
     return m
 
 
