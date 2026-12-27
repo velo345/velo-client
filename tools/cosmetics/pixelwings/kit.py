@@ -26,6 +26,7 @@ import bb2vmesh  # noqa: E402
 
 FRAMES = 16
 HINGE = np.array([0.8, 19.2, 2.72])     # where the block wings hinge too
+SIZE, REACH, FLOOR = 43.0, 46.0, -21.0  # every pair is brought to this size (root of width x height), at most this wide and this deep
 FLAT_GAP = 0.05                         # how far apart the two faces of a card are
 
 
@@ -171,6 +172,43 @@ class Wing:
                 return sheet, places
         raise ValueError(self.id + ": too many sprites")
 
+    # ---- one size for all
+    def turn(self, name, degrees):
+        """Swings a finished bone and all that hangs on it up (+) or down (-) around its pivot."""
+        top = self._bone(name)
+        moved = [top]
+        for i, b in enumerate(self.bones):
+            if b["parent"] in moved:
+                moved.append(i)
+        r, pv = rot(0, 0, degrees), np.array(self.bones[top]["pivot"], float)
+        for i in moved:
+            self.bones[i]["pivot"] = r @ (np.array(self.bones[i]["pivot"], float) - pv) + pv
+        self.quads = [(b, (pts - pv) @ r.T + pv, r @ n, s, uv) if b in moved else (b, pts, n, s, uv) for b, pts, n, s, uv in self.quads]
+
+    def extent(self):
+        """(reach, low, high) of the painted pixels, a few loose sparks left out."""
+        found = []
+        for _, pts, _, s, uv in self.quads:
+            seen = self.sprites[s][0][..., 3].max(0) > 24
+            to_quad = np.linalg.pinv(np.array([uv[1] - uv[0], uv[3] - uv[0]]).T)
+            (x0, y0), (x1, y1) = np.floor(uv.min(0)).astype(int), np.ceil(uv.max(0)).astype(int)
+            yy, xx = np.nonzero(seen[y0:y1, x0:x1])
+            a = (np.stack([xx + x0 + .5, yy + y0 + .5], 1) - uv[0]) @ to_quad.T
+            found.append(pts[0] + a[:, :1] * (pts[1] - pts[0]) + a[:, 1:] * (pts[3] - pts[0]))
+        low, high = np.percentile(np.concatenate(found), [.5, 99.5], axis=0)
+        return high[0], low[1], high[1]
+
+    def fit(self):
+        """Scales the wing to the common size and lifts it when it would reach into the ground."""
+        reach, low, high = self.extent()
+        k = min(SIZE / math.sqrt(reach * (high - low)), REACH / reach)
+        lift = np.array([0, np.clip(FLOOR - low * k, 0, 4), 0])
+        self.quads = [(b, pts * k + lift, n, s, uv) for b, pts, n, s, uv in self.quads]
+        for b in self.bones:
+            b["pivot"] = np.array(b["pivot"], float) * k + lift
+            b["rig"] = dict(b["rig"], bob=b["rig"].get("bob", 0.0) * k)
+        return k
+
     def build(self):
         """-> (halves for bb2vmesh.write_vmesh, frames)"""
         sheet, places = self.pack()
@@ -204,6 +242,7 @@ class Wing:
         return halves, sheet
 
     def save(self, seed):
+        self.fit()
         halves, sheet = self.build()
         mode = self.mode if any(g[..., 3].any() for _, g in self.sprites) else -1
         mesh = seed / "wings" / f"{self.id}.vmesh"

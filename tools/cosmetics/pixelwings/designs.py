@@ -163,6 +163,8 @@ def echo():
     m.card(a, ring, 18, 13, 2.8, (0, 0, 0), (size / 2, size / 2))
     m.card(b, ring, 12, -11, .9, (0, 0, 0), (size / 2, size / 2))
     m.box("root", (5, 5, 2.4), solid(dark, 9, .55), 2.2, 0, .5, (0, 0, 45))
+    m.turn("antler", -14)
+    m.turn("lower", 14)
     return m
 
 
@@ -234,6 +236,8 @@ def glass():
                     c[f, y0 + dy, x0 + dx] = [*col, 255]
                     g[f, y0 + dy, x0 + dx] = [*(col * .7), 255]
     m.card(m.bone("sparks", pivot=(12, 0, 2), hz=.25, bob=.6), done(c, g), 5, 16, 2.8)
+    m.turn("upper", -2)
+    m.turn("lower", 11)
     return m
 
 
@@ -242,7 +246,6 @@ def netherite():
     m = Wing("netherite_plume", "Netherite Plume Wings", "Every feather is forged, folded and enchanted. Unbreaking III, obviously.", "#a45cff", ms=90)
     metal = pal("#17141a", "#252129", "#353038", "#4a434c", "#665c66", "#8d808a")
     glint = pal("#4a1c9a", "#7a34e0", "#b06cff", "#e4c4ff")
-    gold = pal("#8a4a14", "#c8801e", "#f4bc3c", "#fff0a0")
 
     def feather(w, h, seed, shift):
         x, y = grid(w, h)
@@ -273,7 +276,6 @@ def netherite():
     arm = m.bone("arm", pivot=(1, 0, .8), axis="y", bend=.12, amp=.02, hz=.2)
     m.box(arm, (11, 3.4, 2.6), solid(metal, 3, .6), 5.6, 4.0, .9, (0, 0, 38))
     m.box(arm, (8, 2.8, 2.2), solid(metal, 5, .7), 12.8, 8.0, .9, (0, 0, 8))
-    m.box(arm, (2.6, 2.6, 3.4), solid(gold, 6, .6), 9.6, 7.4, .9, (0, 0, 45))
     m.box("root", (4, 5, 2.4), solid(metal, 7, .5), 1.8, .4, .7, (0, 0, 20))
     # primaries: fan out of the wrist
     for i, (w, a) in enumerate(((17, 38), (19, 18), (19, -2), (18, -22), (16, -42))):
@@ -587,69 +589,4 @@ def frost():
     return m
 
 
-# ---- 10. Stormcaller: wings of pure lightning ---------------------------------------------------------------------------------------------
-def storm():
-    m = Wing("stormcaller", "Stormcaller Wings", "Five bolts that struck at once and decided to stay.", "#ffe23a", ms=65)
-    bolt = pal("#a04a04", "#f08c08", "#ffc414", "#ffe650", "#fffbe0")
-    iron = pal("#1a1c26", "#282b3a", "#3a3f54", "#545b76", "#7c86a6")
-
-    def strike(w, h, seed):
-        """A thick jagged bolt from the left middle to the right; it is struck anew four times a loop and flickers in between."""
-        c, g = blank(w, h)
-        mid = h / 2
-        r = np.random.RandomState(seed)
-        corners = list(np.arange(0, w - 3, 4.0)) + [w - 1.0]
-        base = [0.0] + [(1 if (k + seed) % 2 else -1) * r.uniform(1.0, 2.0) for k in range(1, len(corners) - 1)] + [0.0]
-        x, y = grid(w, h)
-
-        def near(pts):
-            d = np.full((h, w), 99.0)
-            for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-                q = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 + 1e-6), 0, 1)
-                d = np.minimum(d, np.hypot(x - ax - q * (bx - ax), y - ay - q * (by - ay)))
-            return d
-        for hit in range(4):
-            pts = [(cx, mid + b + (r.uniform(-.9, .9) if 0 < k < len(corners) - 1 else 0)) for k, (cx, b) in enumerate(zip(corners, base))]
-            main = near(pts)
-            forks = np.full((h, w), 99.0)
-            for k in r.choice(np.arange(1, len(pts) - 1), 2, replace=False):
-                px, py = pts[k]
-                up = -1 if py < mid else 1
-                forks = np.minimum(forks, near([(px, py), (px + 2.5, py + up * 1.6), (px + 4, py + up * 1.4), (px + 6.5, py + up * 3.4)]))
-            for sub in range(4):
-                f = hit * 4 + sub
-                power = (1, .8, .55, .75)[sub]
-                thick = (1.55 - .85 * x / w) * (.8 + .25 * power)
-                body = main < thick
-                core = main < thick * .36
-                fork = (forks < .55) & ~body & (sub < 3)
-                c[f][body, :3] = bolt[2 if power > .6 else 1]
-                c[f][core, :3] = bolt[4 if power > .6 else 3]
-                c[f][fork, :3] = bolt[3 - sub]
-                on = body | fork
-                c[f][on, 3] = 255
-                g[f][on, :3] = c[f][on, :3] * (.22 + .30 * power)
-        return done(c, g)
-
-    m.box("root", (6, 5, 2.6), solid(iron, 3, .5), 2.6, .8, .7, (0, 0, 28))
-    m.box("root", (9, 2.8, 2.6), solid(iron, 5, .6), 7.0, 4.4, .9, (0, 0, 38))
-
-    def spark(face, w, h):
-        c, g = blank(w, h)
-        for f in range(FRAMES):
-            k = (1, .8, .55, .75)[f % 4]
-            c[f, ..., :3] = bolt[2] * k + 40 * k
-            c[f, 0, 0, :3] = 255
-            c[f, ..., 3] = 255
-            g[f, ..., :3] = bolt[2] * k * .9
-        return done(c, g)
-    m.box("root", (2.4, 2.4, 3.4), spark, 10, 6.8, .9, (0, 0, 45))
-    m.box("root", (2, 2, 3.4), spark, 2.6, .8, .7, (0, 0, 45))
-    for i, (w, at, a, bend, z) in enumerate(((27, (9.6, 6.8), 58, .10, 1.5), (29, (10, 6.4), 34, .20, 1.0), (27, (9, 5.4), 10, .32, .5),
-                                            (23, (7.4, 3.6), -14, .46, 0), (18, (5, 1), -40, .62, -.5))):
-        b = m.bone(f"bolt{i}", pivot=(at[0], at[1], z), axis="y", bend=bend, amp=.03, hz=.35, phase=i * .15)
-        m.card(b, strike(w, 13, 3 + i), at[0], at[1], z, (0, -2 * i, a), (0, 6.5), gap=.45)
-    return m
-
-
-ALL = [magma, echo, glass, netherite, venom, soulfire, angel, raven, frost, storm] + MORE
+ALL = [magma, echo, glass, netherite, venom, soulfire, angel, raven, frost] + MORE

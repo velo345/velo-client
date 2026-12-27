@@ -194,40 +194,8 @@ def morpho():
     m.extrude(b, down, 1, 1, 0, .8, (0, 0, 0), (0, 1))
     m.box("root", (3, 9, 2.4), solid(velvet, 3, .7), 1.4, -.3, .6, (0, 0, -8))
     drift(m, "root", [scales[3], scales[4]], 26, 24, (3, 10, 2.4), ((3, 0), (10, 9), (16, 4), (22, 12)), lit=.7)
-    return m
-
-
-# ---- 14. Empyrean (white): three slim wings on every side, light breathes out through them ---------------------------------------------
-def empyrean():
-    m = Wing("empyrean", "Empyrean Wings", "Six wings, one light. It breathes out through every feather.", "#e6dcff", ms=95)
-    white = pal("#79749a", "#a19cc0", "#c6c1dc", "#e2deee", "#f4f2fa", "#ffffff")
-    glow = rgb("#cbb8ff")
-
-    def feather(w, h, seed, late):
-        mask, x, y, s, q = quill(w, h, 1.0, .4, sharp=True)
-        v = shaded(mask, x, y, s, q, seed, .72, .10, -.18)
-        c, g = blank(w, h)
-        for f in range(FRAMES):
-            k = np.floor(np.clip(1 - wrap(s * .55 + late - f / FRAMES) * 5, 0, 1) * 3) / 3
-            col = tone(v, white)
-            c[f, ..., :3] = col + (np.array([236, 226, 255]) - col) * (k * .7)[..., None]
-            c[f][mask, 3] = 255
-            g[f][mask, :3] = (glow * (k * .32)[..., None])[mask]
-        return done(c, g)
-
-    m.box("root", (4, 9, 2.6), solid(white, 7, .6), 1.8, .4, .6, (0, 0, 8))
-    #         root     direction  length  z
-    for j, (at, a, size, z) in enumerate((((2.5, 3.5), 66, 27, 1.6), ((3, .5), 12, 25, .5), ((2.5, -2.5), -46, 21, -.6))):
-        b = m.bone(f"wing{j}", pivot=(at[0], at[1], z), axis="y", bend=.10 + .24 * j, amp=.05, hz=.24, phase=j * .22)
-        r = math.radians(a)
-        dx, dy = math.cos(r), math.sin(r)
-        m.box(b, (size * .42, 2.4, 2.2), solid(white, 3 + j, .8), at[0] + dx * size * .2, at[1] + dy * size * .2, z, (0, 0, a))
-        for i, (o, l, turn) in enumerate(((.36, .70, 6), (.30, .68, -9), (.22, .60, -24), (.13, .50, -40), (.05, .38, -56))):
-            w = int(size * l)
-            m.extrude(b, feather(w, 5, 20 + j * 9 + i, j * .12 + i * .03), at[0] + dx * size * o, at[1] + dy * size * o, z + .5 - i * .28, .8,
-                      (0, -2 * i, a + turn), (0, 2.5))
-        for i, (o, turn) in enumerate(((.30, -4), (.14, -30))):
-            m.extrude(b, feather(int(size * .36), 4, 60 + j * 9 + i, j * .12), at[0] + dx * size * o, at[1] + dy * size * o, z + 1.4, .7, (0, 0, a + turn), (0, 2))
+    m.turn("upper", 0)
+    m.turn("lower", 11)
     return m
 
 
@@ -464,51 +432,71 @@ def overgrowth():
 
 # ---- 18. Wildbloom (flowers): a wing out of blossoms ---------------------------------------------------------------------------------------
 def bloom():
-    m = Wing("wildbloom", "Wildbloom Wings", "A whole meadow on your back. Bees will follow, that is not a bug.", "#ff7ab8", ms=100)
-    stem = pal("#1c4420", "#2c642c", "#418a3a", "#62ac4c")
-    heart = pal("#a85a0c", "#eaa01c", "#ffdc5a")
-    kinds = {"pink": pal("#a02a6c", "#d8488e", "#f878b4", "#ffaad2", "#ffdcee"), "violet": pal("#4c2a9c", "#7244cc", "#9a6cf0", "#c09cff", "#e4d4ff"),
-             "white": pal("#a0a0c4", "#c8c8e0", "#e6e6f4", "#f8f8ff", "#ffffff"), "red": pal("#7c1020", "#b81c30", "#ec3a44", "#ff6c68", "#ffb0a4"),
-             "blue": pal("#1e3c9c", "#2c60d0", "#4a8cf4", "#80b8ff", "#c4e2ff")}
+    m = Wing("wildbloom", "Wildbloom Wings", "One giant hibiscus that opens on your back. It never wilts, it only drops a petal now and then.", "#ff4f8b", ms=100)
+    stem = pal("#1c0a18", "#331228", "#4e1c3a", "#6e2c50")
+    petal = pal("#4a0626", "#7c0c3a", "#b01850", "#dc3068", "#f65a86", "#ff8ea6", "#ffc0c2", "#ffe6da")
+    pollen = pal("#f65a86", "#ffa6b4", "#ffd8d4", "#fff4ee")
 
-    def flower(size, petals, kind, seed):
-        x, y = grid(size, size)
-        dx, dy = x - size / 2, y - size / 2
-        rad, ang = np.hypot(dx, dy) / (size / 2), np.arctan2(dy, dx) + seed
-        wave = np.abs(np.cos(ang * petals / 2))
-        mask = rad < .62 + .42 * wave ** .7
-        gap = (wave < .28) & (rad > .38)
-        core = rad < (.30 if size > 8 else .34)
-        v = .30 + .50 * rad + .12 * (dy < 0) - .05
-        v[gap] = .08
-        v[rim(mask) & ~gap] += .10
-        c, g = blank(size, size)
+    def big(w, h, seed, late, ruffle=1.0):
+        """A hibiscus petal: narrow and dark at the root, broad, ruffled and pale at the end, with fine veins that fan out."""
+        x, y = grid(w, h)
+        s, c0 = x / w, h / 2
+        half = c0 * np.clip(.20 + 1.02 * np.sin(np.clip(s * 1.06, 0, 1) * np.pi * .60) ** 1.5, 0, 1)
+        # the round, wavy end
+        side = (y - c0) / c0
+        end = w - .5 - 3.6 * side ** 2 - ruffle * (1 + np.sin(side * 7 + seed))
+        mask = (np.abs(y - c0) < half) & (x < end)
+        mask &= ~((np.sin(x * .9 + seed) > .75) & (np.abs(y - c0) > half - 1) & (s > .35))
+        fan = side / np.maximum(half / c0, .2)
+        veins = (np.abs(np.mod(fan * 2.5 + .5, 1) - .5) < .13) & (s > .16) & (s < .84)
+        n = noise(w, h, seed, 3)
+        v = .10 + .74 * np.clip(s, 0, 1) ** 1.15 + (n - .5) * .08 + .05 * (side < 0) - .05 * (side > .4)
+        v = np.where(veins, v - .13, v)
+        edge = rim(mask)
+        v[edge & (s > .4)] += .10
+        v[edge & (side > 0) & (s <= .7)] -= .16
+        c, g = blank(w, h)
         for f in range(FRAMES):
-            k = np.floor(np.clip(1 - wrap((x + y) / 36 - f / FRAMES + seed * .13) * 6, 0, 1) * 3) / 3
-            col = tone(np.clip(v + .24 * k, 0, .999), kinds[kind])
+            # a warm light runs from the heart of the blossom to the rim
+            k = np.floor(np.clip(1 - wrap(s * .7 + late - f / FRAMES) * 3.6, 0, 1) * 4) / 4
+            col = tone(np.clip(v + .15 * k, 0, .999), petal)
             c[f, ..., :3] = col
-            c[f][core, :3] = tone(np.clip(.75 - dy * .22, 0, .999), heart)[core]
             c[f][mask, 3] = 255
-            g[f][mask, :3] = (col * (.14 * k)[..., None])[mask]
+            g[f][mask, :3] = (col * (.03 + .26 * k)[..., None])[mask]
         return done(c, g)
 
-    arm = m.bone("arm", pivot=(1, 0, .8), axis="y", bend=.14, amp=.02, hz=.2)
-    m.extrude(arm, vine(29, 21, [(1, 19), (6, 11), (13, 5), (21, 3), (28, 8)], 1.5, stem, 4), 1.5, .5, .4, 1.4, (0, 0, 0), (1, 19))
-    for i, (pts, at) in enumerate((([(1, 2), (8, 7), (17, 8)], (9, 11)), ([(1, 1), (6, 8), (13, 13)], (7, 8)), ([(1, 1), (3, 8), (7, 14)], (4, 5)))):
-        m.extrude(arm, vine(19, 16, pts, 1.1, stem, 6 + i), at[0], at[1], .3, 1.0, (0, 0, 0), pts[0])
-    # leaves look out from behind the blossoms
-    for i, (w, at, a) in enumerate(((10, (27, 14), 20), (10, (28, 10), -30), (9, (20, 19), 70), (9, (11, 17), 105), (10, (25, 3), -35), (10, (18, -4), -55),
-                                    (9, (10, -9), -75), (8, (4, 9), 130))):
-        m.extrude(arm, leaf(w, 5, 30 + i, 0, .08), at[0], at[1], -.2 - .1 * (i % 3), .7, (0, 0, a), (1, 2.5))
-    #   blossoms: size, petals, colour, place
-    for i, (size, petals, kind, x, y) in enumerate((
-            (11, 5, "pink", 26, 13), (9, 6, "white", 19.5, 17.5), (11, 5, "violet", 12, 14.5), (7, 5, "red", 6, 10), (9, 5, "blue", 27, 5.5), (11, 6, "red", 19.5, 9),
-            (9, 5, "white", 11.5, 6.5), (7, 5, "pink", 4.4, 3.4), (9, 5, "pink", 20.5, 0), (9, 5, "blue", 13, -1.5), (7, 6, "violet", 6.4, -2.6), (7, 5, "white", 13.6, -8),
-            (7, 5, "red", 25, -1.6), (5, 4, "violet", 23, 18.5), (5, 4, "blue", 15.4, 19), (5, 4, "pink", 7, -8))):
-        z = 1.4 + .5 * (i % 3)
-        b = m.bone(f"bloom{i}", arm, (x, y, z), "z", 0, .06, .22, i * .17)
-        m.extrude(b, flower(size, petals, kind, i * .7), x, y, z, 1.0, ((-8, 6, 0)[i % 3], (6, -8, 4, 0)[i % 4], 0), (size / 2, size / 2))
-    drift(m, "root", [kinds["pink"][3], kinds["white"][3], kinds["violet"][3]], 28, 30, (3, 12, 4), ((3, 0), (10, 9), (17, 4), (23, 12)), lit=.25, size=2)
+    def stamen(w, h, pts, late):
+        """A thin thread with pale pollen along its end."""
+        d, s, _ = along(w, h, path(pts))
+        x, y = grid(w, h)
+        line = d < .62
+        knobs = (s > .62) & (d < 1.7) & (np.mod(np.floor(x) + np.floor(y), 2) == 0) & (np.mod(np.floor(s * 14), 2) == 0)
+        c, g = blank(w, h)
+        for f in range(FRAMES):
+            k = np.clip(1 - wrap(s * .7 + late - f / FRAMES) * 3.6, 0, 1)
+            a, b = tone(np.clip(.45 + .4 * s, 0, .999), petal), tone(np.clip(.45 + .5 * k, 0, .999), pollen)
+            for z, col, lit in ((line, a, .1 + .2 * k), (knobs | (line & (s > .62)), b, .22 + .4 * k)):
+                c[f][z, :3] = col[z]
+                c[f][z, 3] = 255
+                g[f][z, :3] = (col * lit[..., None])[z]
+        return done(c, g)
+
+    arm = m.bone("arm", pivot=(1, 0, .8), axis="y", bend=.12, amp=.02, hz=.2)
+    m.box("root", (5, 5, 2.4), solid(stem, 3, .5), 2, .4, .6, (0, 0, 25))
+    m.extrude(arm, vine(20, 18, [(1, 16), (5, 9), (11, 4), (18, 2)], 1.7, stem, 4), 1.5, .4, .7, 2.0, (0, 0, 0), (1, 16))
+    # the outer ring of petals
+    for i, (w, h, a) in enumerate(((27, 13, 62), (30, 14, 36), (31, 14, 10), (29, 14, -16), (25, 13, -42), (21, 12, -68))):
+        b = m.bone(f"petal{i}", arm, (9, 8, .8), "y", .06 + .07 * i, .05, .22, i * .12)
+        m.extrude(b, big(w, h, 20 + i, i * .05), 11 - i * 1.3, 12 - i * 1.9, 1.4 - i * .5, .9, (0, -3 * i, a), (0, h / 2))
+    # the inner ring lies on the gaps
+    for i, (w, h, a) in enumerate(((17, 10, 50), (19, 10, 22), (18, 10, -6), (16, 9, -34), (13, 8, -62))):
+        b = m.bone(f"inner{i}", arm, (9, 8, 2), "y", 0, .04, .22, .2 + i * .1)
+        m.extrude(b, big(w, h, 40 + i, .12 + i * .05, .7), 10.5 - i * 1.1, 11 - i * 1.8, 2.7 - i * .1, .8, (0, 0, a), (0, h / 2))
+    # stamens reach out of the heart
+    for i, (pts, a) in enumerate((([(1, 6), (9, 3), (19, 5)], 38), ([(1, 5), (10, 7), (21, 4)], 6), ([(1, 5), (8, 4), (16, 7)], -28))):
+        b = m.bone(f"stamen{i}", arm, (8, 8, 3.6), "z", 0, .06, .26, i * .3)
+        m.card(b, stamen(23, 11, pts, .1 + i * .06), 9 - i, 10 - i * 1.6, 3.9 + i * .15, (0, 0, a), (1, 5.5))
+    drift(m, "root", [petal[5], petal[6], petal[4]], 32, 34, (4, 18, 4.4), ((3, 0), (10, 9), (18, 4), (26, 12)), lit=.25, size=2)
     return m
 
 
@@ -561,4 +549,4 @@ def eagle():
     return m
 
 
-MORE = [nightfall, shadow, morpho, empyrean, crane, opal, overgrowth, bloom, eagle]
+MORE = [nightfall, shadow, morpho, crane, opal, overgrowth, bloom, eagle]

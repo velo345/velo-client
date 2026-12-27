@@ -5850,23 +5850,6 @@
 			}
 		},
 		{
-			"id": "wings_stormcaller",
-			"type": "wings",
-			"name": "Stormcaller Wings",
-			"description": "Five bolts that struck at once and decided to stay.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "pixelcraft",
-			"accent": "#ffe23a",
-			"style": "feathered",
-			"scale": 1.0,
-			"files": {
-				"mesh": "wings/stormcaller.vmesh",
-				"texture": "wings/stormcaller.png",
-				"preview": "wings/stormcaller_preview.png"
-			}
-		},
-		{
 			"id": "wings_nightfall",
 			"type": "wings",
 			"name": "Nightfall Wings",
@@ -5918,23 +5901,6 @@
 			}
 		},
 		{
-			"id": "wings_empyrean",
-			"type": "wings",
-			"name": "Empyrean Wings",
-			"description": "Six wings, one light. It breathes out through every feather.",
-			"price": 2500,
-			"status": "testing",
-			"collection": "pixelcraft",
-			"accent": "#e6dcff",
-			"style": "feathered",
-			"scale": 1.0,
-			"files": {
-				"mesh": "wings/empyrean.vmesh",
-				"texture": "wings/empyrean.png",
-				"preview": "wings/empyrean_preview.png"
-			}
-		},
-		{
 			"id": "wings_overgrowth",
 			"type": "wings",
 			"name": "Overgrowth Wings",
@@ -5955,11 +5921,11 @@
 			"id": "wings_wildbloom",
 			"type": "wings",
 			"name": "Wildbloom Wings",
-			"description": "A whole meadow on your back. Bees will follow, that is not a bug.",
+			"description": "One giant hibiscus that opens on your back. It never wilts, it only drops a petal now and then.",
 			"price": 2500,
 			"status": "testing",
 			"collection": "pixelcraft",
-			"accent": "#ff7ab8",
+			"accent": "#ff4f8b",
 			"style": "feathered",
 			"scale": 1.0,
 			"files": {
