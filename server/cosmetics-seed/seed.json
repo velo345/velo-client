@@ -2275,6 +2275,19 @@
 			}
 		},
 		{
+			"id": "cape_hellfire",
+			"type": "cape",
+			"name": "Hellfire",
+			"description": "The Velo mark glowing hot from the forge - simulated flames tear out of the metal, heat crawls through it, embers rise.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff6a1e",
+			"files": {
+				"gif": "capes/hellfire.gif"
+			}
+		},
+		{
 			"id": "wear_sneakers",
 			"rev": 4,
 			"hash": "5327e411075efae8",
