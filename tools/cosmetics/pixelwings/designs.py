@@ -5,6 +5,7 @@ import math
 import numpy as np
 
 from designs2 import MORE
+from designs3 import THIRD
 from kit import (BAYER, FRAMES, Wing, along, blank, done, grid, noise, pal, path, polygon, rgb, rim, solid, tone)
 
 TAU = 2 * math.pi
@@ -589,4 +590,4 @@ def frost():
     return m
 
 
-ALL = [magma, echo, glass, netherite, venom, soulfire, angel, raven, frost] + MORE
+ALL = [magma, echo, glass, netherite, venom, soulfire, angel, raven, frost] + MORE + THIRD

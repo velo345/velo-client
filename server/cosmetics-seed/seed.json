@@ -5984,6 +5984,176 @@
 				"texture": "wings/opal.png",
 				"preview": "wings/opal_preview.png"
 			}
+		},
+		{
+			"id": "wings_geode",
+			"type": "wings",
+			"name": "Geode Wings",
+			"description": "Crack a grey stone open and this is what was waiting inside.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "pixelcraft",
+			"accent": "#b06cff",
+			"style": "feathered",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/geode.vmesh",
+				"texture": "wings/geode.png",
+				"preview": "wings/geode_preview.png"
+			}
+		},
+		{
+			"id": "wings_verdigris",
+			"type": "wings",
+			"name": "Verdigris Wings",
+			"description": "Copper by morning, green by night. Nobody has found the right moment to wax them.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "pixelcraft",
+			"accent": "#4fc7a0",
+			"style": "feathered",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/verdigris.vmesh",
+				"texture": "wings/verdigris.png",
+				"preview": "wings/verdigris_preview.png"
+			}
+		},
+		{
+			"id": "wings_royal_peacock",
+			"type": "wings",
+			"name": "Royal Peacock Wings",
+			"description": "Every feather has an eye, and every eye has seen you.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "pixelcraft",
+			"accent": "#19b8b0",
+			"style": "feathered",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/royal_peacock.vmesh",
+				"texture": "wings/royal_peacock.png",
+				"preview": "wings/royal_peacock_preview.png"
+			}
+		},
+		{
+			"id": "wings_luna_moth",
+			"type": "wings",
+			"name": "Luna Moth Wings",
+			"description": "She only flies when the moon is full. Tonight she made an exception.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "pixelcraft",
+			"accent": "#a8f0d0",
+			"style": "feathered",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/luna_moth.vmesh",
+				"texture": "wings/luna_moth.png",
+				"preview": "wings/luna_moth_preview.png"
+			}
+		},
+		{
+			"id": "wings_dragonfly",
+			"type": "wings",
+			"name": "Dragonfly Wings",
+			"description": "Four slim wings and the shimmer of a summer pond. They never quite hold still.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "pixelcraft",
+			"accent": "#2fd6e8",
+			"style": "feathered",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/dragonfly.vmesh",
+				"texture": "wings/dragonfly.png",
+				"preview": "wings/dragonfly_preview.png"
+			}
+		},
+		{
+			"id": "wings_bladestorm",
+			"type": "wings",
+			"name": "Bladestorm Wings",
+			"description": "Fourteen swords and not one sheath.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "pixelcraft",
+			"accent": "#d8263c",
+			"style": "feathered",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/bladestorm.vmesh",
+				"texture": "wings/bladestorm.png",
+				"preview": "wings/bladestorm_preview.png"
+			}
+		},
+		{
+			"id": "wings_endgate",
+			"type": "wings",
+			"name": "Endgate Wings",
+			"description": "Not a picture of the sky. An opening.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "pixelcraft",
+			"accent": "#7c5cff",
+			"style": "feathered",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/endgate.vmesh",
+				"texture": "wings/endgate.png",
+				"preview": "wings/endgate_preview.png"
+			}
+		},
+		{
+			"id": "wings_red_maple",
+			"type": "wings",
+			"name": "Red Maple Wings",
+			"description": "They have been falling since October and there are always more.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "pixelcraft",
+			"accent": "#e8432a",
+			"style": "feathered",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/red_maple.vmesh",
+				"texture": "wings/red_maple.png",
+				"preview": "wings/red_maple_preview.png"
+			}
+		},
+		{
+			"id": "wings_tidecaller",
+			"type": "wings",
+			"name": "Tidecaller Wings",
+			"description": "A wave, a moment before it breaks. It has been that moment for a while.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "pixelcraft",
+			"accent": "#2a9dff",
+			"style": "feathered",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/tidecaller.vmesh",
+				"texture": "wings/tidecaller.png",
+				"preview": "wings/tidecaller_preview.png"
+			}
+		},
+		{
+			"id": "wings_glitch",
+			"type": "wings",
+			"name": "Glitch Wings",
+			"description": "Feather not found. Showing feather instead.",
+			"price": 2500,
+			"status": "testing",
+			"collection": "pixelcraft",
+			"accent": "#ff2fa8",
+			"style": "feathered",
+			"scale": 1.0,
+			"files": {
+				"mesh": "wings/glitch.vmesh",
+				"texture": "wings/glitch.png",
+				"preview": "wings/glitch_preview.png"
+			}
 		}
 	]
 }
