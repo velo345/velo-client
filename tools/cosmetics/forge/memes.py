@@ -342,53 +342,52 @@ class Fine(Toon):
 		self.part(smooth((4.0, 10.2), (4.4, 10.05), (5.3, 10.95), (6.3, 11.0), (6.75, 11.05), (6.8, 11.45), (6.3, 11.6), (5.2, 11.5), (4.2, 10.8)), fur)
 
 
-class Silly(Toon):
-	"""The silly cat from every Discord server: huge head, crossed eyes, tongue out."""
-	CLOTH = WHITE
-
+class Blush(Toon):
+	"""The blushing cat from every Discord server: tilted head, huge shiny eyes, pink cheeks with three dashes."""
 	def draw(self, i, p):
-		k, fur, dark, cream, pink = self.k, "#ffa640", "#e87c1c", "#fff6e6", "#ff8c9c"
-		out = ease((p - 0.2) / 0.06) * (1 - ease((p - 0.86) / 0.06))      # bleh
-		lean = 5 * np.sin(TAU * p) + 3 * out
-		self.fill(oval(5, 14.1, 2.2, 0.24), "#dcdad4")
-		tail = smooth((6.2, 13.0), (7.7, 12.9), (8.2, 11.9), (8.0 + 0.5 * np.sin(TAU * 3 * p), 10.9), closed=False)
-		self.line(tail, w=0.95)
-		self.line(tail, fur, 0.72)
-		for x in (3.9, 6.1):                                     # stubby legs
-			self.part(slab(x - 0.45, 12.5, 0.9, 1.6, 0.4), fur, (slab(x - 1, 13.55, 2, 1), cream))
-		self.part(smooth((3.4, 10.5), (6.6, 10.5), (6.9, 12.4), (6.3, 13.4), (3.7, 13.4), (3.1, 12.4)), fur, (oval(5, 12.2, 1.0, 1.1), cream))
+		k, fur, dark, white = self.k, "#f6cf9c", "#e0a868", "#fffdf8"
+		sway = np.sin(TAU * p)
+		glow = 0.5 - 0.5 * np.cos(TAU * 2 * p)
+		shut = max(0, 1 - abs(p * 48 - 31) / 2.5)                # one blink
+		for q in range(5):                                       # hearts float up
+			t = (p + q / 5) % 1
+			x, z = (1.5, 8.4, 4.9, 2.7, 7.0)[q] + 0.3 * np.sin(TAU * (t + q / 5)), (0.55, 0.62, 0.45, 0.4, 0.42)[q] * np.sin(np.pi * t) ** 0.6
+			y = 5.6 - 4.6 * t
+			self.fill(join(oval(x - z * 0.46, y, z * 0.54), oval(x + z * 0.46, y, z * 0.54), poly((x - z * 0.93, y + z * 0.27), (x + z * 0.93, y + z * 0.27), (x, y + z * 1.3)), poly((x - z * 0.5, y), (x + z * 0.5, y), (x, y + z))), ("#ff6b84", "#ff9fb0")[q % 2])
+		self.part(smooth((2.9, 10.5), (7.1, 10.5), (8.0, 12.6), (8.6, 14.6), (8.9, 17.5), (1.1, 17.5), (1.4, 14.6), (2.0, 12.6)), white,
+		          (smooth((7.0, 10), (7.3, 12.6), (7.9, 14.6), (8.0, 18), (10, 18), (10, 10)), "#dfe0ee"), (smooth((3.2, 11.6), (5, 13.2), (7.4, 11.8), (7, 10), (3, 10)), "#dfe0ee"))
 		k.save()
-		k.rotate(lean, 5, 11)
-		k.translate(0, -0.12 * abs(np.sin(TAU * 3 * p)))
+		k.translate(0, 0.1 * np.cos(TAU * 2 * p))
+		k.rotate(10 + 5 * sway, 5, 11.5)
 		for q in (-1, 1):                                        # ears
-			ear = poly((5 + q * 3.3, 6.6), (5 + q * 3.05, 3.7), (5 + q * 0.95, 5.1))
-			self.part(ear, fur, (poly((5 + q * 2.95, 6.2), (5 + q * 2.72, 4.45), (5 + q * 1.4, 5.4)), pink))
-		head = smooth((5, 4.75), (7.2, 5.2), (8.6, 6.9), (8.95, 8.9), (8.1, 10.7), (5, 11.4), (1.9, 10.7), (1.05, 8.9), (1.4, 6.9), (2.8, 5.2))
-		stripes = [(poly((5 + x - 0.24, 4), (5 + x + 0.24, 4), (5 + x * 0.85, y)), dark) for x, y in ((-0.9, 5.9), (0, 6.3), (0.9, 5.9))]
-		cheeks = [(poly((5 + q * 4.2, y - 0.25), (5 + q * 4.2, y + 0.25), (5 + q * 2.95, y)), dark) for q in (-1, 1) for y in (8.6, 9.5)]
-		self.part(head, fur, *stripes, *cheeks, (oval(5, 9.85, 1.9, 1.35), cream))
-		for q, r in ((-1, 1.12), (1, 0.88)):                     # one eye bigger, both lost
-			x, y = 5 + q * 1.55, 7.75
-			self.part(oval(x, y, r), "#ffffff", w=0.18)
-			a = TAU * (p + (0.5 if q > 0 else 0))
-			dx, dy = 0.42 * np.cos(a) * (1 - out) - q * -0.46 * out, 0.36 * np.sin(a) * (1 - out) + 0.14 * q * out
-			self.fill(oval(x + dx * r, y + dy * r, 0.36 * r), LINE)
-			self.fill(oval(x + dx * r - 0.11, y + dy * r - 0.12, 0.1), "#ffffff")
-		if out > 0.02:                                           # tongue
-			z = out * (1.45 + 0.14 * np.sin(TAU * 6 * p))
-			b = 0.18 * np.sin(TAU * 6 * p)
-			self.part(smooth((4.6, 9.5), (5.4, 9.5), (5.55 + b, 9.5 + z * 0.75), (5 + b, 9.5 + z), (4.45 + b, 9.5 + z * 0.75)), "#ff6078", w=0.18)
-			self.line(smooth((5, 9.6), (5 + b * 0.6, 9.5 + z * 0.6), closed=False), "#d8405c", 0.1)
-		self.line(smooth((3.75, 9.25), (4.35, 9.72), (5, 9.3), (5.65, 9.72), (6.25, 9.25), closed=False), w=0.18)
-		self.part(smooth((4.68, 8.85), (5.32, 8.85), (5, 9.24)), pink, w=0.1)
+			tw = 0.16 * max(0, np.sin(TAU * 4 * p)) if q > 0 and p < 0.25 else 0
+			self.part(smooth((5 + q * 3.45, 7.4), (5 + q * (3.35 + tw), 5.0), (5 + q * (2.95 + tw), 3.75), (5 + q * 2.55, 3.85), (5 + q * 1.5, 5.1), (5 + q * 0.9, 6.3)), fur,
+			          (smooth((5 + q * 3.05, 7.0), (5 + q * (3.0 + tw), 5.3), (5 + q * (2.78 + tw), 4.4), (5 + q * 1.95, 5.3), (5 + q * 1.5, 6.4)), "#ffb4bc"))
+		head = smooth((5, 5.3), (6.9, 5.6), (8.2, 6.7), (8.75, 8.4), (8.5, 10.2), (7.3, 11.6), (5, 12.1), (2.7, 11.6), (1.5, 10.2), (1.25, 8.4), (1.8, 6.7), (3.1, 5.6))
+		blaze = smooth((5, 5.9), (5.4, 7.0), (6.1, 8.7), (7.4, 9.6), (7.9, 10.8), (7.2, 12.6), (2.8, 12.6), (2.1, 10.8), (2.6, 9.6), (3.9, 8.7), (4.6, 7.0))
+		self.part(head, fur, *[(poly((5 + x - 0.2, 4.8), (5 + x + 0.2, 4.8), (5 + x * 0.92, y)), dark) for x, y in ((-1.6, 6.4), (-0.85, 6.6), (0.85, 6.6), (1.6, 6.4))], (blaze, white))
+		for q in (-1, 1):
+			x = 5 + q * 1.75
+			self.fill(oval(5 + q * 2.45, 9.75, 0.98 + 0.08 * glow, 0.6 + 0.06 * glow), "#ffa6b6")
+			for d in (-0.42, 0, 0.42):
+				self.line(smooth((5 + q * 2.45 + d + 0.09, 9.53), (5 + q * 2.45 + d - 0.09, 9.97), closed=False), w=0.13)
+			if shut > 0.6:
+				self.line(smooth((x - 0.8, 8.25), (x, 8.55), (x + 0.8, 8.25), closed=False), w=0.2)
+			else:
+				h = 0.95 * (1 - shut)
+				self.fill(oval(x, 8.15, 0.98, h + 0.08), LINE)
+				self.fill(oval(x, 8.15, 0.8, h - 0.1), "#54565e")
+				self.fill(oval(x, 8.12, 0.56, h * 0.74), LINE)
+				if shut < 0.2:
+					w = 0.05 * np.sin(TAU * 3 * p)
+					self.fill(oval(x - 0.28, 7.75 + w, 0.27), "#ffffff")
+					self.fill(oval(x + 0.32, 8.5 - w, 0.13), "#ffffff")
+			for y0, y1 in ((9.9, 9.55), (10.3, 10.35), (10.65, 11.1)):   # whiskers
+				self.line(smooth((5 + q * 3.05, y0), (5 + q * 4.0, (y0 + y1) / 2 - 0.05), (5 + q * 4.75, y1 + 0.08 * sway), closed=False), "#c9c4c0", 0.07)
+		self.part(smooth((4.5, 9.15), (5, 9.02), (5.5, 9.15), (5.3, 9.5), (5, 9.72), (4.7, 9.5)), "#ff8494", w=0.13)
+		self.line(smooth((4.2, 10.15), (4.62, 10.36), (5, 10.0), (5.38, 10.36), (5.8, 10.15), closed=False), w=0.15)
+		self.line(smooth((5, 9.75), (5, 10.0), closed=False), w=0.13)
 		k.restore()
-		if out > 0.02:
-			k.save()
-			k.translate(5, 2.65)
-			k.rotate(-5 + 1.5 * np.sin(TAU * 6 * p))
-			k.scale(out, out)
-			self.text("BLEHHH", 0, 0, 1.35, LINE)
-			k.restore()
 
 
 class Bongo(Toon):
@@ -495,9 +494,9 @@ class Moai(Toon):
 		for q in range(3):                                       # shock rings
 			r = (t - 3 * q) / 15
 			if 0 < r < 1:
-				self.line(oval(5, 7.9, 3 + 5.5 * r, 4.2 + 6 * r), ("#ff5a48", "#ffc93c", "#4cc8f0")[q], 0.03 + 0.3 * (1 - r))
+				self.line(oval(5, 8.2, 3 + 5.5 * r, 4.2 + 6 * r), ("#ff5a48", "#ffc93c", "#4cc8f0")[q], 0.03 + 0.3 * (1 - r))
 		k.save()
-		k.translate(5 + 0.22 * boom * np.sin(t * 2.4), 7.9 + 0.12 * np.sin(TAU * p))
+		k.translate(5 + 0.22 * boom * np.sin(t * 2.4), 8.2 + 0.12 * np.sin(TAU * p))
 		k.scale(1 + 0.15 * boom, 1 + 0.15 * boom)
 		k.translate(-5, -7.9)
 		for q in (-1, 1):                                        # long ears
@@ -517,13 +516,6 @@ class Moai(Toon):
 			self.part(smooth((5 + q * 0.25, 5.55 - 0.15 * up), (5 + q * 1.4, 5.05 - up), (5 + q * 2.5, 5.45 - 0.7 * up), (5 + q * 2.5, 6.15 - 0.7 * up), (5 + q * 1.4, 5.95 - up), (5 + q * 0.25, 6.25 - 0.15 * up)), lite if q < 0 else stone, w=0.18)
 		self.part(smooth((3.7, 11.15), (5, 10.65), (6.3, 11.15), (6.2, 11.6), (5, 11.3), (3.8, 11.6)), deep, w=0.16)
 		k.restore()
-		if t > 0:
-			z = ease(t / 3) * (1 - ease((p - 0.9) / 0.06)) * (1 + 0.2 * boom)
-			k.save()
-			k.translate(5, 15.05)
-			k.scale(z, z)
-			self.text("BRUH", 0, 0, 1.6, WHITE)
-			k.restore()
 
 
 class Reverse(Toon):
@@ -574,7 +566,7 @@ class Reverse(Toon):
 
 
 ART = {"money": Money, "nyan": Nyan, "stonks": Stonks, "deal": Deal, "fine": Fine,
-       "silly": Silly, "bongo": Bongo, "capybara": Capybara, "moai": Moai, "reverse": Reverse}
+       "blush": Blush, "bongo": Bongo, "capybara": Capybara, "moai": Moai, "reverse": Reverse}
 _READY = {}
 
 

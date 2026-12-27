@@ -88,7 +88,7 @@ CLOAKS = {
 	"stonks": (None, 0.0, "#fbfaf8", "#e4e2dc"),
 	"deal": (None, 0.0, "#fbfaf8", "#e4e2dc"),
 	"fine": (None, 0.0, "#060606", "#1a1a1a"),
-	"silly": (None, 0.0, "#fbfaf8", "#e4e2dc"),
+	"blush": (None, 0.0, "#060606", "#1a1a1a"),
 	"bongo": (None, 0.0, "#060606", "#1a1a1a"),
 	"capybara": (None, 0.0, "#fbfaf8", "#e4e2dc"),
 	"moai": (None, 0.0, "#060606", "#1a1a1a"),

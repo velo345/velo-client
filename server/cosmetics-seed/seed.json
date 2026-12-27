@@ -3008,16 +3008,16 @@
 			}
 		},
 		{
-			"id": "cape_silly_cat",
+			"id": "cape_blush_cat",
 			"type": "cape",
-			"name": "Silly Cat",
-			"description": "Blehhh. No thoughts, tongue out.",
+			"name": "Blush Cat",
+			"description": "Head tilted, eyes huge, cheeks pink.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "memes",
-			"accent": "#ffa640",
+			"accent": "#ff9fb0",
 			"files": {
-				"gif": "capes/silly.gif"
+				"gif": "capes/blush.gif"
 			}
 		},
 		{
@@ -3050,7 +3050,7 @@
 			"id": "cape_moai",
 			"type": "cape",
 			"name": "Moai",
-			"description": "One brow up. Boom. Bruh.",
+			"description": "One brow up. Boom.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "memes",
