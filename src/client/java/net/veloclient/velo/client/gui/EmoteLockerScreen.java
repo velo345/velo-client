@@ -34,7 +34,9 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 	}
 
 
-	private static final int TILE = 64;
+	/** A tile's edge: three or more share the panel's whole width. */
+	private int tile = 64;
+	private static final int TILE_MIN = 54;
 	private static final int TILE_GAP = 8;
 
 	private record Hit(int x, int y, int w, int h, Runnable action) {
@@ -141,10 +143,11 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(status), pw - 134), ix, y + 122, MenuKit.TEXT_2);
 
 		// your emotes, then the ones to get
-		int gy = y + 188;
+		int gy = y + 180;
 		MenuKit.text(context, this.textRenderer, MenuKit.small("EMOTES"), px, gy - 14, MenuKit.TEXT_2);
 		list = net.veloclient.velo.client.gui.widget.VeloScrollRegion.manual(list, px, gy, pw, contentBottom() - gy);
-		int columns = list.columnsFor(TILE, TILE_GAP);
+		int columns = list.columnsFor(TILE_MIN, TILE_GAP);
+		tile = (list.viewportWidth() - (columns - 1) * TILE_GAP) / columns;
 		List<EmoteCatalog.EmoteType> all = new ArrayList<>();
 		for (var t : EmoteCatalog.catalog()) {
 			if (EmoteCatalog.owns(t.id())) {
@@ -157,14 +160,14 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 			}
 		}
 		int rows = (all.size() + columns - 1) / columns;
-		int contentH = rows * (TILE + 14 + TILE_GAP) - TILE_GAP;
+		int contentH = rows * (tile + 14 + TILE_GAP) - TILE_GAP;
 		int scroll = list.manualOffset(contentH);
 		context.enableScissor(px, gy, px + pw, contentBottom());
 		for (int i = 0; i < all.size(); i++) {
 			var t = all.get(i);
-			int tx = px + (i % columns) * (TILE + TILE_GAP);
-			int ty = gy + (i / columns) * (TILE + 14 + TILE_GAP) - scroll;
-			if (ty + TILE + 14 < gy || ty > contentBottom()) {
+			int tx = px + (i % columns) * (tile + TILE_GAP);
+			int ty = gy + (i / columns) * (tile + 14 + TILE_GAP) - scroll;
+			if (ty + tile + 14 < gy || ty > contentBottom()) {
 				continue;
 			}
 			drawTile(context, t, tx, ty, mouseX, mouseY, gy);
@@ -226,28 +229,34 @@ public final class EmoteLockerScreen extends VeloWindow implements net.veloclien
 
 	private void drawTile(DrawContext context, EmoteCatalog.EmoteType t, int x, int y, int mouseX, int mouseY, int clipTop) {
 		boolean owned = EmoteCatalog.owns(t.id());
-		boolean hovered = mouseX >= x && mouseX < x + TILE && mouseY >= y && mouseY < y + TILE + 14 && mouseY >= clipTop;
+		boolean hovered = mouseX >= x && mouseX < x + tile && mouseY >= y && mouseY < y + tile + 14 && mouseY >= clipTop;
 		boolean active = t.id().equals(previewing);
 		int slot = EmoteCatalog.slotOf(t.id());
-		VeloDraw.fillRounded(context, x, y, TILE, TILE, 10, active ? 0x2EFFFFFF : hovered ? 0x22FFFFFF : 0x12FFFFFF);
+		VeloDraw.fillRounded(context, x, y, tile, tile, 10, active ? 0x2EFFFFFF : hovered ? 0x22FFFFFF : 0x12FFFFFF);
 		if (active) {
-			VeloDraw.strokeRounded(context, x, y, TILE, TILE, 10, MenuKit.accent());
+			VeloDraw.strokeRounded(context, x, y, tile, tile, 10, MenuKit.accent());
 		}
-		EmoteStage.draw(context, t, t.id(), x + 3, y + 3, x + TILE - 3, y + TILE - 2, hovered || active);
+		EmoteStage.draw(context, t, t.id(), x + 3, y + 3, x + tile - 3, y + tile - 2, hovered || active);
 		if (slot >= 0 && owned) {
 			VeloDraw.fillRounded(context, x + 4, y + 4, 13, 13, 6.5f, MenuKit.accent());
 			net.minecraft.text.Text n = MenuKit.uiBold(String.valueOf(slot + 1));
 			MenuKit.text(context, this.textRenderer, n, x + 4 + (13 - MenuKit.width(this.textRenderer, n)) / 2, y + 7, MenuKit.onAccent());
 		}
 		if (!owned) {
-			VeloDraw.fillRounded(context, x, y, TILE, TILE, 8, 0x66000000);
-			context.drawTextWithShadow(this.textRenderer, "Store", x + TILE - 4 - this.textRenderer.getWidth("Store"), y + 4, 0xFFFFD24A);
+			VeloDraw.fillRounded(context, x, y, tile, tile, 8, 0x66000000);
+			net.veloclient.velo.client.gui.widget.StoreCard.priceTag(context, this.textRenderer, EmoteCatalog.ITEM_PREFIX + t.id(), x + tile - 3, y + tile - 15);
 		}
-		String name = MenuKit.fit(this.textRenderer, MenuKit.ui(t.name()), TILE).getString();
-		context.drawTextWithShadow(this.textRenderer, name, x + (TILE - this.textRenderer.getWidth(name)) / 2, y + TILE + 3,
-				owned ? 0xFFE8E8F0 : 0xFF8A8A95);
+		// a long name is set a little smaller, never cut
+		net.minecraft.text.Text name = MenuKit.ui(t.name());
+		int nameW = this.textRenderer.getWidth(name);
+		float fit = Math.min(1f, tile / (float) Math.max(1, nameW));
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(x + (tile - nameW * fit) / 2f, y + tile + 3);
+		context.getMatrices().scale(fit, fit);
+		context.drawTextWithShadow(this.textRenderer, name, 0, 0, owned ? 0xFFE8E8F0 : 0xFF8A8A95);
+		context.getMatrices().popMatrix();
 		int top = Math.max(y, clipTop);
-		hits.add(new Hit(x, top, TILE, Math.max(0, y + TILE + 14 - top), () -> {
+		hits.add(new Hit(x, top, tile, Math.max(0, y + tile + 14 - top), () -> {
 			if (!owned) {
 				Emotes.setPreview(null);
 				this.client.setScreen(new net.veloclient.velo.client.gui.store.EmoteDetailScreen(this, t));

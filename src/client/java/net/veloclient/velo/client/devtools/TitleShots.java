@@ -212,8 +212,10 @@ public final class TitleShots {
 			for (String style : styles.split(",")) {
 				step(2, () -> Lobby.devStyle(Integer.parseInt(style)));
 				step(70, () -> shot(client, scene.id() + "-" + style));
-				step(2, () -> net.veloclient.velo.client.gui.title.GlassTitle.turn(280, 0));
-				step(30, () -> shot(client, scene.id() + "-" + style + "-turned"));
+				// -Dvelo.titleShots.hand: time for a pointer from outside to pull instead
+				boolean hand = System.getProperty("velo.titleShots.hand") != null;
+				step(2, () -> net.veloclient.velo.client.gui.title.GlassTitle.turn(hand ? 0 : 280, 0));
+				step(hand ? 120 : 30, () -> shot(client, scene.id() + "-" + style + "-turned"));
 			}
 		}
 	}

@@ -359,7 +359,12 @@ final class StudioTest {
 				yield "";
 			}
 			case "screen" -> {
-				if (a.length > 1) { // "screen menu" the pause menu, "screen null" none
+				if (a.length > 2 && a[1].equals("locker")) { // "screen locker 2" the Locker on that tab
+					mc.setScreen(net.veloclient.velo.client.gui.CapeEquipScreen.open(null, Integer.parseInt(a[2])));
+					if (a.length > 3 && ClientCompat.currentScreen() instanceof net.veloclient.velo.client.gui.CapeEquipScreen locker) {
+						locker.tryOnForTour(a[3]);
+					}
+				} else if (a.length > 1) { // "screen menu" the pause menu, "screen null" none
 					mc.setScreen(a[1].equals("menu") ? new net.minecraft.client.gui.screen.GameMenuScreen(true) : null);
 				}
 				yield ClientCompat.currentScreen();
