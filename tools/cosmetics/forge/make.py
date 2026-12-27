@@ -22,6 +22,7 @@ import memes
 import pixels
 import pixels2  # noqa: F401  (adds its scenes to pixels.ART)
 import relief
+import special
 
 ROOT = Path(__file__).resolve().parents[3]
 WORK = ROOT / "build/forge"
@@ -90,6 +91,10 @@ CLOAKS = {
 	"bongo": (None, 0.0, "#060606", "#1a1a1a"),
 	"capybara": (None, 0.0, "#fbfaf8", "#e4e2dc"),
 	"reverse": (None, 0.0, "#fbfaf8", "#e4e2dc"),
+	"booster2": (None, 0.0, "#060606", "#1a1a1a"),
+	"neon2": (None, 0.0, "#060606", "#1a1a1a"),
+	"lucky2": (None, 0.0, "#060606", "#1a1a1a"),
+	**{f"staff2_{c}": (None, 0.0, "#060606", "#1a1a1a") for c in ("red", "green", "yellow", "orange", "purple", "blue", "aqua", "pink")},
 	"totality": (None, 0.15, "#080706", "#1c1813"),
 	"mercury": ("liquid", 0.0, "#070708", "#17181b"),
 	"razorwire": (None, 0.0, "#0a0304", "#2a0a0f"),
@@ -98,7 +103,7 @@ CLOAKS = {
 	"frostbane": (None, 0.30, "#04070b", "#0f1c2a"),
 }
 
-PRINTS = (*relief.ART, *solo.ART, *pixels.ART, *marks.ART, *memes.ART)   # the rest are unreviewed Blender drafts
+PRINTS = (*relief.ART, *solo.ART, *pixels.ART, *marks.ART, *memes.ART, *special.ART)   # the rest are unreviewed Blender drafts
 
 
 def rgb(v):
@@ -170,7 +175,7 @@ def make(name, reuse):
 		if sim and not (reuse and (WORK / f"{sim}_{FRAMES - 1:03d}.npy").exists()):
 			getattr(prep, sim)()
 		with Pool(6) as pool:
-			faces = pool.starmap(next(m for m in (solo, pixels, marks, memes, relief) if name in m.ART).frame, [(name, i) for i in range(FRAMES)], chunksize=8)
+			faces = pool.starmap(next(m for m in (solo, pixels, marks, memes, special, relief) if name in m.ART).frame, [(name, i) for i in range(FRAMES)], chunksize=8)
 	else:
 		faces = traced(name, sim, bloom, reuse)
 	inside = lining(base, ink)

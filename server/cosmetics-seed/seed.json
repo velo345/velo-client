@@ -2293,6 +2293,160 @@
 			}
 		},
 		{
+			"id": "cape_booster_flat",
+			"type": "cape",
+			"name": "Booster",
+			"description": "A rocket under full thrust with the Velo mark on its hull, for everyone who boosts the Velo Discord.",
+			"price": 0,
+			"unlock": "booster",
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff73d0",
+			"files": {
+				"gif": "capes/booster2.gif"
+			}
+		},
+		{
+			"id": "cape_neon_flat",
+			"type": "cape",
+			"name": "Velo Neon",
+			"description": "The Velo mark as a neon sign with one loose contact. Free: join the Velo Discord and link your account.",
+			"price": 0,
+			"unlock": "discord",
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff2a45",
+			"files": {
+				"gif": "capes/neon2.gif"
+			}
+		},
+		{
+			"id": "cape_luckysmp_flat",
+			"type": "cape",
+			"name": "LuckySMP",
+			"description": "The lucky block and the LuckySMP lettering in a gold frame. Free: play 10 minutes on luckysmp.net with Velo.",
+			"price": 0,
+			"unlock": "luckysmp",
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ffc52e",
+			"files": {
+				"gif": "capes/lucky2.gif"
+			}
+		},
+		{
+			"id": "cape_staff_flat_red",
+			"type": "cape",
+			"name": "Velo Staff",
+			"description": "The mark in the colour of the rank with a scan line running through it, only for the Velo Client team.",
+			"price": 0,
+			"unlock": "staff",
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ee243e",
+			"files": {
+				"gif": "capes/staff2_red.gif"
+			}
+		},
+		{
+			"id": "cape_staff_flat_green",
+			"type": "cape",
+			"name": "Velo Staff (Green)",
+			"description": "The mark in the colour of the rank with a scan line running through it, only for the Velo Client team.",
+			"price": 0,
+			"unlock": "staff",
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#2fc45e",
+			"files": {
+				"gif": "capes/staff2_green.gif"
+			}
+		},
+		{
+			"id": "cape_staff_flat_yellow",
+			"type": "cape",
+			"name": "Velo Staff (Yellow)",
+			"description": "The mark in the colour of the rank with a scan line running through it, only for the Velo Client team.",
+			"price": 0,
+			"unlock": "staff",
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ffc52e",
+			"files": {
+				"gif": "capes/staff2_yellow.gif"
+			}
+		},
+		{
+			"id": "cape_staff_flat_orange",
+			"type": "cape",
+			"name": "Velo Staff (Orange)",
+			"description": "The mark in the colour of the rank with a scan line running through it, only for the Velo Client team.",
+			"price": 0,
+			"unlock": "staff",
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff7e2a",
+			"files": {
+				"gif": "capes/staff2_orange.gif"
+			}
+		},
+		{
+			"id": "cape_staff_flat_purple",
+			"type": "cape",
+			"name": "Velo Staff (Purple)",
+			"description": "The mark in the colour of the rank with a scan line running through it, only for the Velo Client team.",
+			"price": 0,
+			"unlock": "staff",
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#9450f0",
+			"files": {
+				"gif": "capes/staff2_purple.gif"
+			}
+		},
+		{
+			"id": "cape_staff_flat_blue",
+			"type": "cape",
+			"name": "Velo Staff (Blue)",
+			"description": "The mark in the colour of the rank with a scan line running through it, only for the Velo Client team.",
+			"price": 0,
+			"unlock": "staff",
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#3a78ff",
+			"files": {
+				"gif": "capes/staff2_blue.gif"
+			}
+		},
+		{
+			"id": "cape_staff_flat_aqua",
+			"type": "cape",
+			"name": "Velo Staff (Aqua)",
+			"description": "The mark in the colour of the rank with a scan line running through it, only for the Velo Client team.",
+			"price": 0,
+			"unlock": "staff",
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#2cc8e0",
+			"files": {
+				"gif": "capes/staff2_aqua.gif"
+			}
+		},
+		{
+			"id": "cape_staff_flat_pink",
+			"type": "cape",
+			"name": "Velo Staff (Pink)",
+			"description": "The mark in the colour of the rank with a scan line running through it, only for the Velo Client team.",
+			"price": 0,
+			"unlock": "staff",
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ff6cb8",
+			"files": {
+				"gif": "capes/staff2_pink.gif"
+			}
+		},
+		{
 			"id": "cape_longsword",
 			"type": "cape",
 			"name": "Longsword",
