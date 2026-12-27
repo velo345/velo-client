@@ -3047,16 +3047,16 @@
 			}
 		},
 		{
-			"id": "cape_moai",
+			"id": "cape_knife_duck",
 			"type": "cape",
-			"name": "Moai",
-			"description": "One brow up. Boom.",
+			"name": "Knife Duck",
+			"description": "Small duck, big knife.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "memes",
-			"accent": "#a4a9b4",
+			"accent": "#ffd83c",
 			"files": {
-				"gif": "capes/moai.gif"
+				"gif": "capes/duck.gif"
 			}
 		},
 		{
