@@ -38,6 +38,12 @@
 			"description": "Fifteen small worlds in hand-set pixel art, each one alive: water shimmers, lanterns flicker, snow, petals and embers fall."
 		},
 		{
+			"id": "pixel_scenes",
+			"name": "Pixel Scenes",
+			"tag": "CLOAK COLLECTION",
+			"description": "Twenty detailed places in clean pixel art, each one moving: rain, waves, snow, a passing train."
+		},
+		{
 			"id": "pixel_classics",
 			"name": "Pixel Classics",
 			"tag": "CLOAK COLLECTION",
@@ -2532,6 +2538,266 @@
 			"accent": "#ee243e",
 			"files": {
 				"gif": "capes/drip.gif"
+			}
+		},
+		{
+			"id": "cape_alley",
+			"type": "cape",
+			"name": "Ramen Alley",
+			"description": "A wet back street at night: a ramen bar, humming neon and one red umbrella in the rain.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#ff4f9a",
+			"files": {
+				"gif": "capes/alley.gif"
+			}
+		},
+		{
+			"id": "cape_lake",
+			"type": "cape",
+			"name": "Still Water",
+			"description": "A lone boat drifts through the mirrored sunset on a quiet lake.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#ffb060",
+			"files": {
+				"gif": "capes/lake.gif"
+			}
+		},
+		{
+			"id": "cape_campfire",
+			"type": "cape",
+			"name": "Campfire",
+			"description": "A tent, a crackling fire and the whole Milky Way above.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#ff8a30",
+			"files": {
+				"gif": "capes/campfire.gif"
+			}
+		},
+		{
+			"id": "cape_pagoda",
+			"type": "cape",
+			"name": "Thousand Petals",
+			"description": "Cherry petals fall past a pagoda in front of a giant moon.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#ffe2a8",
+			"files": {
+				"gif": "capes/pagoda.gif"
+			}
+		},
+		{
+			"id": "cape_lighthouse",
+			"type": "cape",
+			"name": "Storm Light",
+			"description": "A lighthouse sweeps its beam over a rough sea in the rain.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#e04848",
+			"files": {
+				"gif": "capes/lighthouse.gif"
+			}
+		},
+		{
+			"id": "cape_falls",
+			"type": "cape",
+			"name": "Hidden Falls",
+			"description": "A waterfall drops into a turquoise pool deep in the jungle.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#45c4cc",
+			"files": {
+				"gif": "capes/falls.gif"
+			}
+		},
+		{
+			"id": "cape_ringworld",
+			"type": "cape",
+			"name": "Ringworld",
+			"description": "An astronaut plants a flag below a giant planet with bright rings.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#f7a86a",
+			"files": {
+				"gif": "capes/ringworld.gif"
+			}
+		},
+		{
+			"id": "cape_viaduct",
+			"type": "cape",
+			"name": "Evening Express",
+			"description": "A steam train crosses the old viaduct while the valley turns pink.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#f08f86",
+			"files": {
+				"gif": "capes/viaduct.gif"
+			}
+		},
+		{
+			"id": "cape_cabin",
+			"type": "cape",
+			"name": "Northern Cabin",
+			"description": "A snowed-in log cabin glows under dancing northern lights.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#3fd69a",
+			"files": {
+				"gif": "capes/cabin.gif"
+			}
+		},
+		{
+			"id": "cape_wreck",
+			"type": "cape",
+			"name": "Sunken Ship",
+			"description": "A whale glides over a wreck and the treasure it left behind.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#2aa6cc",
+			"files": {
+				"gif": "capes/wreck.gif"
+			}
+		},
+		{
+			"id": "cape_outrun",
+			"type": "cape",
+			"name": "Night Drive",
+			"description": "A red coupe chases a neon sun down an endless grid road.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#ff4a86",
+			"files": {
+				"gif": "capes/outrun.gif"
+			}
+		},
+		{
+			"id": "cape_titanic",
+			"type": "cape",
+			"name": "Titanic",
+			"description": "The great ship goes down with her lights on, a distress rocket above her.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#e8a848",
+			"files": {
+				"gif": "capes/titanic.gif"
+			}
+		},
+		{
+			"id": "cape_lofi",
+			"type": "cape",
+			"name": "Late Night",
+			"description": "A desk, a warm lamp and a cat watching the rain over the city.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#ffb070",
+			"files": {
+				"gif": "capes/lofi.gif"
+			}
+		},
+		{
+			"id": "cape_samurai",
+			"type": "cape",
+			"name": "Red Maple",
+			"description": "A swordsman waits under a red maple while the wind takes the leaves.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#e8463a",
+			"files": {
+				"gif": "capes/samurai.gif"
+			}
+		},
+		{
+			"id": "cape_balloons",
+			"type": "cape",
+			"name": "Canyon Drift",
+			"description": "Hot air balloons float over a red canyon in the morning.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#dc3a40",
+			"files": {
+				"gif": "capes/balloons.gif"
+			}
+		},
+		{
+			"id": "cape_skyland",
+			"type": "cape",
+			"name": "Skyland",
+			"description": "A cottage on a floating island, its brook falling into the clouds.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#8cc6f0",
+			"files": {
+				"gif": "capes/skyland.gif"
+			}
+		},
+		{
+			"id": "cape_glowwood",
+			"type": "cape",
+			"name": "Glowwood",
+			"description": "A mushroom house in a forest that glows on its own.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#5ff0d0",
+			"files": {
+				"gif": "capes/glowwood.gif"
+			}
+		},
+		{
+			"id": "cape_caravan",
+			"type": "cape",
+			"name": "Caravan",
+			"description": "Camels cross the dunes in front of the pyramids and a huge low sun.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#f4bc68",
+			"files": {
+				"gif": "capes/caravan.gif"
+			}
+		},
+		{
+			"id": "cape_volcano",
+			"type": "cape",
+			"name": "Eruption",
+			"description": "Lava pours from a volcano into the sea while the ash cloud boils.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#ff6a2a",
+			"files": {
+				"gif": "capes/volcano.gif"
+			}
+		},
+		{
+			"id": "cape_galleon",
+			"type": "cape",
+			"name": "Moonlit Voyage",
+			"description": "A tall ship rolls over the waves under a full moon.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "pixel_scenes",
+			"accent": "#fdf6dc",
+			"files": {
+				"gif": "capes/galleon.gif"
 			}
 		},
 		{

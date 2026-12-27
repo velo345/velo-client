@@ -1,4 +1,4 @@
-"""Builds the Forge cloaks: stencil prints (relief.py, ink.py) or path traced drafts (scenes.py in Blender) -> cape GIFs.
+"""Builds the Forge cloaks: stencil prints (relief.py, ink.py), pixel scenes (pixels.py, pixels2.py) or path traced drafts (scenes.py in Blender) -> cape GIFs.
 
     python tools/cosmetics/forge/make.py [--reuse] [cloak ...]
 
@@ -17,6 +17,8 @@ from scipy import ndimage
 
 import prep
 import ink as solo
+import pixels
+import pixels2  # noqa: F401  (adds its scenes to pixels.ART)
 import relief
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -48,6 +50,27 @@ CLOAKS = {
 	"eightball": (None, 0.0, "#fbfaf8", "#e4e2dc"),
 	"echo": (None, 0.0, "#060606", "#1a1a1a"),
 	"drip": (None, 0.0, "#fbfaf8", "#e4e2dc"),
+	# pixel scenes: mark = cloth, so the inside stays plain
+	"alley": (None, 0.0, "#0c0820", "#0c0820"),
+	"lake": (None, 0.0, "#170b22", "#170b22"),
+	"campfire": (None, 0.0, "#0b1026", "#0b1026"),
+	"pagoda": (None, 0.0, "#1c1540", "#1c1540"),
+	"lighthouse": (None, 0.0, "#0e2630", "#0e2630"),
+	"falls": (None, 0.0, "#12302c", "#12302c"),
+	"ringworld": (None, 0.0, "#120b30", "#120b30"),
+	"viaduct": (None, 0.0, "#22285c", "#22285c"),
+	"cabin": (None, 0.0, "#0a1433", "#0a1433"),
+	"wreck": (None, 0.0, "#0d2856", "#0d2856"),
+	"outrun": (None, 0.0, "#170a38", "#170a38"),
+	"titanic": (None, 0.0, "#0e2046", "#0e2046"),
+	"lofi": (None, 0.0, "#2a1a3e", "#2a1a3e"),
+	"samurai": (None, 0.0, "#33282e", "#33282e"),
+	"balloons": (None, 0.0, "#8f3434", "#8f3434"),
+	"skyland": (None, 0.0, "#3f7fd0", "#3f7fd0"),
+	"glowwood": (None, 0.0, "#06202c", "#06202c"),
+	"caravan": (None, 0.0, "#8c483c", "#8c483c"),
+	"volcano": (None, 0.0, "#1a1030", "#1a1030"),
+	"galleon": (None, 0.0, "#0e1c54", "#0e1c54"),
 	"totality": (None, 0.15, "#080706", "#1c1813"),
 	"mercury": ("liquid", 0.0, "#070708", "#17181b"),
 	"razorwire": (None, 0.0, "#0a0304", "#2a0a0f"),
@@ -56,7 +79,7 @@ CLOAKS = {
 	"frostbane": (None, 0.30, "#04070b", "#0f1c2a"),
 }
 
-PRINTS = (*relief.ART, *solo.ART)   # the rest are unreviewed Blender drafts
+PRINTS = (*relief.ART, *solo.ART, *pixels.ART)   # the rest are unreviewed Blender drafts
 
 
 def rgb(v):
@@ -128,7 +151,7 @@ def make(name, reuse):
 		if sim and not (reuse and (WORK / f"{sim}_{FRAMES - 1:03d}.npy").exists()):
 			getattr(prep, sim)()
 		with Pool(6) as pool:
-			faces = pool.starmap((solo if name in solo.ART else relief).frame, [(name, i) for i in range(FRAMES)], chunksize=8)
+			faces = pool.starmap(next(m for m in (solo, pixels, relief) if name in m.ART).frame, [(name, i) for i in range(FRAMES)], chunksize=8)
 	else:
 		faces = traced(name, sim, bloom, reuse)
 	inside = lining(base, ink)
