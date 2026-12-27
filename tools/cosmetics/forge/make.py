@@ -32,8 +32,6 @@ MAX_BYTES = 8_000_000   # RemoteCapeCache refuses more than 8 MB
 
 # id: (simulation, lens bloom, lining colour, lining mark colour)
 CLOAKS = {
-	"hellfire": ("fire", 0.0, "#060606", "#1a1a1a"),
-	"overvolt": (None, 0.0, "#060606", "#1a1a1a"),
 	"longsword": (None, 0.0, "#060606", "#1a1a1a"),
 	"viper": (None, 0.0, "#060606", "#1a1a1a"),
 	"thorn": ("burn", 0.0, "#060606", "#1a1a1a"),

@@ -146,67 +146,8 @@ def strokes(items):
 
 # ---- lightning ----
 
-def zigzag(a, b, rng, w, steps, side, swing=0.42):
-	"""A drawn bolt: few straight runs with hard corners, thick at the start, a needle at the end. Returns (points, widths)."""
-	a, b = np.array(a, float), np.array(b, float)
-	d = (b - a) / steps
-	nrm = np.array([-d[1], d[0]])
-	pts = [a]
-	for k in range(1, steps):   # long run forward, short cut back: that is what reads as lightning
-		pts.append(a + d * (k + (0.22 if k % 2 else -0.22)) + nrm * side * (1 if k % 2 else -1) * swing * rng.uniform(0.75, 1.15))
-	pts.append(b)
-	return np.array(pts), w * np.linspace(1, 0, steps + 1) ** 0.6
-
-
-def blades(items, scale=1.0):
-	"""Fills bolts as sharp polygons with mitred corners."""
-	def fn(k, paint):
-		for p, w in items:
-			d = np.diff(p, axis=0)
-			d /= np.linalg.norm(d, axis=1, keepdims=True)
-			n = np.stack([-d[:, 1], d[:, 0]], 1)
-			m = np.vstack([n[:1], n[:-1] + n[1:], n[-1:]])
-			m /= np.linalg.norm(m, axis=1, keepdims=True)
-			c = np.concatenate([[1], np.maximum((m[1:-1] * n[1:]).sum(1), 0.45), [1]])
-			off = m * (w * scale / 2 / c)[:, None]
-			s = skia.Path()
-			s.addPoly([skia.Point(*map(float, q)) for q in np.vstack([p + off, (p - off)[::-1]])], True)
-			k.drawPath(s, paint)
-	return draw(fn)
-
-
 STRIKES = ((1, 5), (17, 8), (33, 21))   # frame, seed
 LIFE = (1.0, 1.0, 0.7, 1.0, 1.0, 1.0, 0.92, 0.84, 0.74, 0.62, 0.48, 0.34, 0.18)   # thickness of a strike, frame by frame
-
-
-class Overvolt:
-	BLUE = "#1f4dff"
-
-	def __init__(self):
-		self.m = Mark(7.6, 5, 8)
-		top = self.top = min(p[1] for q in self.m.polys for p in q)
-		self.bolts = []
-		for (_, seed), (start, hit) in zip(STRIKES, (((6.9, -0.6, 1), (5.2, top + 1.6)), ((3.6, -0.6, -1), (2.6, top + 0.1)), ((6.6, -0.6, -1), (8.3, top + 0.1)))):
-			rng = np.random.default_rng(seed)
-			p, w = zigzag(start[:2], hit, rng, 0.78, 5, start[2])
-			items = [(p, w)]
-			for k, run in ((2, 1.7), (3, 1.3)):   # forks shoot straight on where the bolt turns
-				d = p[k] - p[k - 1]
-				d = d / np.linalg.norm(d) + np.array([0, 0.5])
-				items.append(zigzag(p[k], p[k] + d / np.linalg.norm(d) * run, rng, w[k] * 0.6, 3, start[2] * (-1) ** k, 0.22))
-			self.bolts.append(items)
-
-	def frame(self, i):
-		e = np.zeros((H, W), np.float32)
-		for (at, _), items in zip(STRIKES, self.bolts):
-			age = (i - at) % N
-			if age < len(LIFE):
-				e = np.maximum(e, blades(items, LIFE[age]))
-		a = np.zeros((H, W, 3), np.float32)
-		a = brand(a, self.m, "#1a3fd4", "#3d68ff")
-		a = a * (1 - around(e, 0.20))[..., None]      # black keyline, then blue outline, then the white core
-		a = over(a, rgb(self.BLUE), around(e, 0.10))
-		return out(over(a, INK, e))
 
 
 # ---- sword ----
@@ -399,31 +340,7 @@ class Viper:
 
 # ---- flames ----
 
-class Hellfire:
-	"""Real flame shapes from prep.fire(), smoothed and laid out as three flat colours behind the centred orange mark."""
-	FLAT = ((0.0, "#c4121f"), (0.21, "#ff5a14"), (0.50, "#ffc42e"))
-
-	def __init__(self):
-		self.m = Mark(7.6, 5, 8)
-		self.top = min(p[1] for q in self.m.polys for p in q)
-
-	def frame(self, i):
-		fire = np.minimum(np.load(prep.OUT / f"fire_{i:03d}.npy").astype(np.float32), 1.1)
-		fire = ndimage.gaussian_filter(fire, (5.5, 4.0))
-		h, w = fire.shape
-		at = ((YY + 7.2 - self.top) / 16 * h, ((XX - 5) / 0.90 + 5) / 10 * w)   # its hearth sits on the top edge of the mark
-		fire = ndimage.map_coordinates(fire, at, order=3, mode="constant")
-		up = np.clip((self.top - YY) / self.top, 0, 1)
-		side = np.abs(XX - 5) / 4.2
-		f = fire - 0.17 - 0.16 * up - 0.30 * up * side ** 2 - 0.42 * np.clip(YY - self.top, 0, 3) - 0.9 * smoothstep(0.86, 1.05, side)
-		a = np.zeros((H, W, 3), np.float32)
-		for level, colour in self.FLAT:
-			a = over(a, rgb(colour), smoothstep(-0.006, 0.006, f - level * (1 + 0.45 * up)))
-		a = a * (1 - self.m.gap)[..., None]
-		return out(brand(a, self.m, "#d63c0a", "#ff6a1e"))
-
-
-ART = {"hellfire": Hellfire, "overvolt": Overvolt, "longsword": Longsword, "viper": Viper}
+ART = {"longsword": Longsword, "viper": Viper}
 _made = {}
 
 
