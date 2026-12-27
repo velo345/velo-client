@@ -750,7 +750,224 @@ class Ace:
 		return out(moved(a, *seat(0.88, 0.0), PAPER))
 
 
-ART = {"kitsune": Kitsune, "sakura": Sakura, "ace": Ace, "thorn": Thorn, "bloom": Bloom, "reaper": Reaper, "koi": Koi, "torii": Torii, "pierced": Pierced}
+class Wave:
+	SEA, LIGHT, SUN = "#1b4fa8", "#6db4f2", "#e8262f"
+
+	def __init__(self):
+		self.disc = np.hypot(XX - 5, YY - 8)
+		self.hull = shape(((0.95, 9.4), ((2.2, 10.6), (3.9, 10.8), (5.0, 10.0)), ((6.1, 9.1), (6.3, 7.6), (5.3, 6.9)), ((4.5, 6.3), (3.5, 6.5), (2.9, 7.3)), ((2.3, 5.2), (4.0, 3.4), (6.0, 3.6)),
+		                   ((8.2, 3.8), (9.2, 6.2), (8.95, 8.6)), ((8.6, 11.0), (7.0, 12.1), (5.0, 12.1)), ((3.0, 12.1), (1.4, 11.2), (0.95, 9.4))))
+		self.lines = slivers((((4.2, 11.6), (6.6, 10.7), (7.4, 8.4), (6.6, 6.2), (4.9, 5.5)), 0.42), (((5.6, 11.8), (7.6, 10.6), (8.3, 8.4), (7.7, 6.0), (6.4, 4.9)), 0.34), (((3.4, 11.1), (5.6, 10.3), (6.6, 8.6), (6.2, 7.0), (5.2, 6.3)), 0.22))
+		p, _ = spline(((7.7, 4.3), (6.4, 3.65), (4.9, 3.85), (3.6, 4.8), (2.95, 6.1), (2.95, 7.1)), 13)
+		self.crest = p
+		self.claws = [((6.3, 4.2), (6.0, 5.0), (5.5, 5.35)), ((5.2, 4.4), (5.0, 5.3), (4.45, 5.75)), ((4.4, 4.9), (4.4, 5.9), (3.85, 6.5)), ((3.1, 6.2), (3.2, 7.2), (2.6, 7.85)), ((3.0, 5.6), (2.3, 6.2), (1.75, 6.25))]
+
+	def frame(self, i):
+		p = i / N
+		a = sheet()
+		put(a, self.SUN, dots((3.9, 6.6, 2.9)), 0)
+		w = sheet() * 0 + np.array([0, 1, 0], np.float32)      # a key colour, so the wave can lean as one piece
+		put(w, self.SEA, self.hull, 0.09)
+		put(w, self.LIGHT, self.lines * self.hull, 0)
+		foam = dots(*[(x, y, 0.40 + 0.13 * np.sin(k * 2.4) + 0.05 * np.sin(TAU * p + k)) for k, (x, y) in enumerate(self.crest)])
+		hooks = [limb((q[0], q[1], (q[2][0] + 0.10 * np.sin(TAU * p + k), q[2][1] + 0.08 * np.cos(TAU * p + k))), 0.62, 0.10) for k, q in enumerate(self.claws)]
+		foam = np.maximum(foam, np.max(hooks, 0))
+		put(w, PAPER, foam, 0.075)
+		put(w, self.LIGHT, slivers(*[(((x + 0.18, y + 0.02), (x + 0.02, y + 0.18), (x - 0.18, y + 0.14)), 0.08) for x, y in self.crest[1:-2:2]]) * foam, 0)
+		up = np.clip((11.5 - YY) / 8, 0, 1) ** 1.4
+		solid = np.maximum(self.hull, foam)
+		solid = np.maximum(solid, around(solid, 0.08))
+		x, y = XX + 0.20 * np.sin(TAU * p) * up, YY + 0.12 * np.cos(TAU * p) * up
+		cover = moved(np.repeat(solid[..., None], 3, -1), x, y)
+		a = a * (1 - cover) + moved(w * solid[..., None], x, y)
+		# two low swells run through in front, cut round by the emblem
+		round_ = np.clip((4.12 - self.disc) * U + 0.5, 0, 1)
+		for y0, h, ph, col in ((10.55, 0.26, 0.0, self.LIGHT), (11.15, 0.24, 0.45, self.SEA)):
+			top = y0 + h * np.sin(TAU * (XX / 3.3 + p + ph)) + 0.08 * np.sin(TAU * (XX / 1.65 + 2 * p + ph))
+			band = np.clip((YY - top) * U * 0.8 + 0.5, 0, 1) * round_
+			put(a, PAPER, band, 0.08)
+			put(a, "#000000", np.clip((YY - top - 0.20) * U * 0.8 + 0.5, 0, 1) * round_, 0)
+			put(a, col, np.clip((YY - top - 0.28) * U * 0.8 + 0.5, 0, 1) * round_, 0)
+		# spray thrown off the crest
+		for k, (sx, sy, vx, vy, r) in enumerate(((3.4, 4.3, -1.5, -2.2, 0.15), (4.6, 3.4, -1.2, -2.0, 0.12), (2.6, 5.6, -1.3, -1.4, 0.13), (5.6, 3.2, -1.7, -1.7, 0.10), (2.9, 4.9, -1.9, -1.9, 0.09))):
+			q = (p + k * 0.37) % 1
+			size = r * smoothstep(0, 0.15, q) * smoothstep(1, 0.75, q)
+			if size > 0.02:
+				put(a, PAPER, dots((sx + vx * q, sy + vy * q + 2.9 * q * q, size)), 0.055)
+		return out(moved(a, *seat(0.94, 0.1), PAPER))
+
+
+class Medusa:
+	NIGHT, PALE, MID, DEEP = "#070c20", "#d6f1ff", "#6cc4ff", "#2a63d9"
+
+	def frame(self, i):
+		p = i / N
+		a = np.ones((H, W, 3), np.float32) * rgb(self.NIGHT)
+		beat = np.sin(TAU * p)
+		wide, tall = 1 + 0.07 * beat, 1 - 0.06 * beat
+		f = lambda x, y: (5 + x * wide, 6.2 + y * tall)
+
+		def strand(x0, length, sway, ph):
+			k = np.linspace(0, 1, 9)
+			return list(zip(5 + x0 * wide * (1 - 0.2 * k) + sway * k ** 0.9 * np.sin(TAU * (p - 0.8 * k + ph)), 6.2 + k * length))
+		for x0, n, h in ((-2.2, 5.6, 0.0), (-0.75, 7.4, 0.1), (0.75, 7.0, 0.18), (2.2, 5.2, 0.06)):
+			put(a, self.DEEP, limb(strand(x0, n, 0.4, h), 0.17, 0.07), 0)
+		for x0, n, h in ((-1.45, 5.0, 0.05), (1.45, 4.7, 0.15), (0.0, 6.0, 0.1)):
+			put(a, self.MID, limb(strand(x0, n, 0.5, h), 0.80, 0.06), 0.08)
+		hem = []
+		for k in range(5):
+			x1 = 3.0 - 1.2 * (k + 1)
+			hem.append((f(x1 + 1.0, 0.65), f(x1 + 0.2, 0.65), f(x1, 0.05)))
+		dome = shape((f(-3.0, 0.05), (f(-3.4, -2.5), f(-1.9, -4.1), f(0, -4.1)), (f(1.9, -4.1), f(3.4, -2.5), f(3.0, 0.05)), *hem))
+		put(a, self.PALE, dome, 0.08)
+		# one flat shadow along the right side and the hem
+		lit = shape((f(-4, 1), (f(-4, -5),), (f(1.2, -5),), (f(2.9, -2.6), f(2.2, -0.75), f(-0.2, -0.7)), (f(-1.6, -0.65), f(-2.6, -0.8), f(-4, -1.1)), (f(-4, 1),)))
+		low = shape((f(-4, -1.1), (f(-2.6, -0.8), f(-1.6, -0.65), f(-0.2, -0.7)), (f(2.2, -0.75), f(2.9, -2.6), f(1.2, -5)), (f(5, -5),), (f(5, 2),), (f(-4, 2),), (f(-4, -1.1),)))
+		put(a, self.MID, dome * np.maximum(low, 1 - np.maximum(lit, low)), 0)
+		put(a, "#ffffff", slivers(((f(-2.3, -1.7), f(-1.95, -2.75), f(-1.1, -3.4)), 0.22)), 0)
+		x, y = seat(0.84, 0.4 - 0.18 * np.sin(TAU * p - 1.1), 0.16)
+		return out(moved(a, x, y, rgb(self.NIGHT)))
+
+
+class Eightball:
+	FIRE = ("#e8261c", "#ff8a14", "#ffd633")
+	# x of the root, height, half width, phase, speed
+	TONGUES = ((2.75, 4.6, 0.55, 0.1, 1), (3.55, 6.7, 0.72, 0.55, 1), (4.45, 6.0, 0.75, 0.9, 2), (5.25, 8.3, 0.85, 0.3, 1), (6.15, 6.2, 0.75, 0.7, 2), (6.85, 6.9, 0.66, 0.05, 1), (7.4, 4.2, 0.5, 0.45, 1))
+	C, R = (5.0, 10.0), 2.75
+
+	def flames(self, p):
+		total = np.zeros((H, W), np.float32)
+		for bx, tall, half, ph, speed in self.TONGUES:
+			tall = tall * (1 + 0.10 * np.sin(TAU * (speed * p + ph)))
+			c = (self.C[1] + 0.4 - YY) / tall
+			over, c = np.maximum(c - 1, 0) * tall, np.clip(c, 0, 1)
+			mid = bx + 0.55 * c ** 1.1 * np.sin(TAU * (speed * p + ph - 0.75 * c))
+			wide = half * (1 + 0.4 * np.sin(np.pi * np.clip(c * 1.4, 0, 1))) * (1 - c ** 1.4)
+			total += np.exp(np.clip(wide - np.abs(XX - mid) - 2 * over, -4, 2) * 11)
+		f = np.log(total) / 11
+		ball = self.R + 0.38 - np.hypot(XX - self.C[0], YY - self.C[1])
+		# under the middle of the ball the fire only hugs it
+		f = f - 1.6 * np.maximum(YY - self.C[1], 0) ** 1.5
+		return np.logaddexp(f * 6, ball * 6) / 6
+
+	def frame(self, i):
+		p = i / N
+		a = sheet()
+		f = self.flames(p)
+		up = np.clip((9.0 - YY) / 6.5, 0, 1)
+		for k, (level, lift) in enumerate(((0.0, 0.0), (0.20, 0.10), (0.42, 0.30))):
+			put(a, self.FIRE[k], np.clip((f - level - lift * up) * U + 0.5, 0, 1), 0 if k else 0.09)
+		# sparks that come loose from the tips
+		for k, (x, r) in enumerate(((3.1, 0.15), (6.9, 0.17), (4.4, 0.12), (6.0, 0.11))):
+			q = (p + k * 0.27) % 1
+			size = r * smoothstep(0, 0.2, q) * smoothstep(1, 0.6, q)
+			if size > 0.03:
+				put(a, self.FIRE[1], dots((x + 0.3 * np.sin(TAU * q + k), 4.6 - 2.6 * q, size)), 0.055)
+		cx, cy = self.C
+		r = np.hypot(XX - cx, YY - cy)
+		ball = np.clip((self.R - r) * U + 0.5, 0, 1)
+		put(a, "#0b0b0d", ball, 0.05)
+		put(a, PAPER, slivers((((cx - 2.25, cy - 0.75), (cx - 1.85, cy - 1.6), (cx - 1.0, cy - 2.2)), 0.30)), 0)
+		# the number rocks a little, as if the ball rolled to and fro
+		t = 0.16 * np.sin(TAU * p)
+		nx, ny = cx + 0.30 + 0.35 * np.sin(TAU * p), cy - 0.05
+		put(a, PAPER, dots((nx, ny, 1.32)), 0)
+		u, v = (XX - nx) * np.cos(t) + (YY - ny) * np.sin(t), -(XX - nx) * np.sin(t) + (YY - ny) * np.cos(t)
+		oval = lambda y0, rx, ry: np.clip((1 - np.hypot(u / rx, (v - y0) / ry)) * min(rx, ry) * U + 0.5, 0, 1)
+		eight = np.maximum(oval(-0.42, 0.50, 0.46), oval(0.40, 0.60, 0.54)) * (1 - oval(-0.42, 0.20, 0.21)) * (1 - oval(0.40, 0.26, 0.26))
+		put(a, "#0b0b0d", eight, 0)
+		return out(moved(a, *seat(0.88, 0.35), PAPER))
+
+
+class Katana:
+	STEEL, KEEN, RED, DARK, GOLD = "#ffffff", "#b4c3d6", "#e3202c", "#9c1020", "#f2b632"
+
+	def __init__(self):
+		y = np.linspace(10.5, 1.9, 60)
+		mid = 5 + 0.95 * ((10.5 - y) / 9.4) ** 2
+		self.mid = lambda v: 5 + 0.95 * ((10.5 - v) / 9.4) ** 2
+		poly = lambda l, r, tip: draw(lambda c, paint: c.drawPath(_poly(np.vstack([np.stack([mid + l, y], 1), tip, np.stack([mid + r, y], 1)[::-1]])), paint))
+		self.blade = poly(-0.33, 0.33, [(5.62, 1.45), (5.88, 1.05), (6.36, 0.62)])
+		self.keen = poly(-0.33, -0.06, [(5.62, 1.45), (5.88, 1.05), (6.36, 0.62), (5.98, 1.35)])
+		a = sheet()
+		put(a, self.STEEL, self.blade, 0.09)
+		put(a, self.KEEN, self.keen, 0)
+		groove = [(self.mid(v) + 0.14, v) for v in (9.9, 7.5, 5.0, 3.0)]
+		put(a, "#000000", limb(groove, 0.07, 0.04), 0)
+		bar = lambda x, y0, y1: shape(((5 - x, y0), ((5 + x, y0),), ((5 + x, y1),), ((5 - x, y1),), ((5 - x, y0),)))
+		put(a, self.GOLD, bar(0.50, 10.05, 10.6), 0.07)
+		put(a, "#0b0b0d", bar(0.46, 10.9, 15.0), 0.05)
+		for k in range(6):
+			v = 11.35 + 0.64 * k
+			put(a, self.RED, shape(((5, v - 0.27), ((5.27, v),), ((5, v + 0.27),), ((4.73, v),), ((5, v - 0.27),))), 0)
+			if k < 5:
+				put(a, self.RED, shape(((5.46, v + 0.10), ((5.46, v + 0.54),), ((5.24, v + 0.32),), ((5.46, v + 0.10),)), ((4.54, v + 0.10), ((4.54, v + 0.54),), ((4.76, v + 0.32),), ((4.54, v + 0.10),))), 0)
+		put(a, self.GOLD, np.clip((1 - np.hypot((XX - 5) / 1.25, (YY - 10.75) / 0.27)) * 0.27 * U + 0.5, 0, 1), 0.09)
+		put(a, self.GOLD, bar(0.52, 14.9, 15.3), 0.08)
+		self.sword = a
+
+	def frame(self, i):
+		p = i / N
+		a = self.sword.copy()
+		# a light runs up the steel once per loop
+		at = 11.5 - 13 * smoothstep(0.05, 0.60, p)
+		band = np.clip((0.42 - np.abs(YY - at + 0.6 * (XX - 5))) * U + 0.5, 0, 1) + np.clip((0.10 - np.abs(YY - at - 0.75 + 0.6 * (XX - 5))) * U + 0.5, 0, 1)
+		put(a, "#ff8d95", np.clip(band, 0, 1) * self.blade, 0)
+		turn = 0.52
+		x, y = seat(0.84, -0.1, -turn)
+		a = moved(a, x, y, PAPER)
+		# the ribbon is tied to the end of the handle and blows in the wind, so it is drawn upright
+		cx, cy = 5 + 0.84 * np.sin(turn) * 7.0, 7.9 + 0.84 * np.cos(turn) * 7.0
+		for n, drop, wide, ph, col in ((-4.6, 0.9, 0.46, 0.30, self.DARK), (-5.6, -0.7, 0.54, 0.0, self.RED)):
+			k = np.linspace(0, 1, 120)
+			amp = 0.55 * k ** 0.8
+			q = np.stack([cx + n * k, cy + drop * k + amp * np.sin(TAU * (1.15 * k - p + ph))], 1)
+			w = wide / 2 * (0.45 + 0.55 * np.sin(np.pi * np.clip(k * 1.1 + 0.12, 0, 1)) ** 0.7)
+			line = np.vstack([q - np.stack([0 * k, w], 1), [q[-1] + (0.35, 0)], (q + np.stack([0 * k, w], 1))[::-1]])
+			put(a, col, draw(lambda c, paint, line=line: c.drawPath(_poly(line), paint)), 0.08)
+		put(a, self.RED, dots((cx, cy, 0.34)), 0.08)
+		return out(a)
+
+
+class Blackcat:
+	GOLD, AMBER = "#ffcf3f", "#f0a21c"
+
+	def frame(self, i):
+		p = i / N
+		a = sheet()
+		moon = dots((5, 8, 3.8)) * (1 - dots((6.15, 6.85, 3.25)))
+		put(a, self.AMBER, moon, 0.09)
+		put(a, self.GOLD, moon * dots((5.45, 7.55, 3.86)), 0)
+		put(a, self.AMBER, dots((2.35, 9.1, 0.24), (3.15, 10.0, 0.16), (2.1, 7.7, 0.14)) * moon, 0)
+		for k, (x, y, r) in enumerate(((8.3, 4.5, 0.50), (3.7, 3.9, 0.36), (8.9, 7.3, 0.30), (6.3, 3.0, 0.26))):
+			r = r * (0.75 + 0.35 * np.sin(TAU * p + k * 1.9))
+			tips = [(x, y - 1.35 * r), (x + r, y), (x, y + 1.35 * r), (x - r, y), (x, y - 1.35 * r)]
+			put(a, self.GOLD, shape((tips[0], *[((x + 0.12 * (u[0] - x), y + 0.12 * (u[1] - y)), (x + 0.12 * (v[0] - x), y + 0.12 * (v[1] - y)), v) for u, v in zip(tips, tips[1:])])), 0.06)
+		k = 1.18
+		breath = 1 + 0.012 * np.sin(TAU * p)
+		f = lambda x, y: (6.0 + k * x, 10.12 + k * y * breath)
+		sway = np.sin(TAU * p)
+		put(a, "#000000", limb((f(0.75, -0.25), f(1.55, 0.15), f(1.75 + 0.10 * sway, 1.1), f(1.45 + 0.35 * sway, 2.0), f(1.75 + 0.75 * sway, 2.75)), 0.46, 0.34), 0)
+		put(a, "#000000", dots((*f(1.75 + 0.75 * sway, 2.75), 0.17)), 0)
+		body = lambda m: (f(0, -2.8), (f(m * 0.55, -2.7), f(m * 0.72, -2.2), f(m * 0.78, -1.75)), (f(m * 0.95, -1.2), f(m * 1.3, -0.6), f(m * 1.08, 0.02)), (f(m * 0.9, 0.2), f(m * 0.3, 0.2), f(0, 0.12)))
+		put(a, "#000000", np.maximum(shape(body(1), body(-1)), limb((f(0, -2.7), f(0, -1.5), f(0, 0.03)), 0.2, 0.2)), 0)
+		tilt = 0.07 * np.sin(TAU * p + 0.9)
+		hx, hy = f(0, -2.9)
+		g = lambda x, y: (hx + k * (x * np.cos(tilt) - y * np.sin(tilt)), hy + k * (x * np.sin(tilt) + y * np.cos(tilt)))
+		head = lambda m: (g(0, -0.80), (g(m * 0.2, -0.82), g(m * 0.32, -0.80), g(m * 0.42, -0.76)), (g(m * 0.55, -1.05), g(m * 0.75, -1.4), g(m * 0.92, -1.55)), (g(m * 1.08, -1.1), g(m * 1.16, -0.55), g(m * 1.10, -0.05)), (g(m * 1.0, 0.5), g(m * 0.5, 0.72), g(0, 0.72)))
+		put(a, "#000000", np.maximum(shape(head(1), head(-1)), limb((g(0, -0.77), g(0, 0), g(0, 0.69)), 0.2, 0.2)), 0)
+		lid = 1 - 0.94 * np.exp(-((p - 0.55) / 0.03) ** 2)
+		for m in (1, -1):
+			put(a, "#ff7fa6", shape((g(m * 0.60, -0.82), (g(m * 0.88, -1.27),), (g(m * 0.94, -0.70),), (g(m * 0.60, -0.82),))), 0)
+			eye = shape((g(m * 0.18, 0.02), (g(m * 0.30, 0.02 - 0.36 * lid), g(m * 0.66, 0.02 - 0.46 * lid), g(m * 0.86, -0.18)), (g(m * 0.80, -0.1 + 0.36 * lid), g(m * 0.40, 0.0 + 0.36 * lid), g(m * 0.18, 0.02))))
+			put(a, self.GOLD, eye, 0)
+			put(a, "#000000", eye * slivers(((g(m * 0.50, -0.42), g(m * 0.50, -0.05), g(m * 0.50, 0.32)), 0.17)), 0)
+		put(a, "#ff7fa6", shape((g(-0.09, 0.26), (g(0.09, 0.26),), (g(0, 0.37),), (g(-0.09, 0.26),))), 0)
+		put(a, PAPER, slivers(((f(-0.02, -0.85), f(0.0, -0.4), f(0.0, 0.05)), 0.05), ((f(-0.62, -0.95), f(-0.42, -0.5), f(-0.46, 0.02)), 0.05), ((f(0.62, -0.95), f(0.42, -0.5), f(0.46, 0.02)), 0.05)), 0)
+		return out(moved(a, *seat(0.92, 0.1), PAPER))
+
+
+ART = {"katana": Katana, "blackcat": Blackcat, "wave": Wave, "medusa": Medusa, "eightball": Eightball, "kitsune": Kitsune, "sakura": Sakura, "ace": Ace, "thorn": Thorn, "bloom": Bloom, "reaper": Reaper, "koi": Koi, "torii": Torii, "pierced": Pierced}
 _made = {}
 
 

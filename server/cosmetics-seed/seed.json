@@ -2444,6 +2444,71 @@
 			}
 		},
 		{
+			"id": "cape_wave",
+			"type": "cape",
+			"name": "Wave",
+			"description": "A great wave breaks in front of a red sun on white cloth.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#1b4fa8",
+			"files": {
+				"gif": "capes/wave.gif"
+			}
+		},
+		{
+			"id": "cape_medusa",
+			"type": "cape",
+			"name": "Medusa",
+			"description": "A pale blue jellyfish drifts on blue-black cloth.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#6cc4ff",
+			"files": {
+				"gif": "capes/medusa.gif"
+			}
+		},
+		{
+			"id": "cape_eightball",
+			"type": "cape",
+			"name": "Eight Ball",
+			"description": "A black eight ball on fire on white cloth.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#e3202c",
+			"files": {
+				"gif": "capes/eightball.gif"
+			}
+		},
+		{
+			"id": "cape_katana",
+			"type": "cape",
+			"name": "Katana",
+			"description": "A katana with a red ribbon in the wind on white cloth.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#e3202c",
+			"files": {
+				"gif": "capes/katana.gif"
+			}
+		},
+		{
+			"id": "cape_blackcat",
+			"type": "cape",
+			"name": "Black Cat",
+			"description": "A black cat sits on a golden crescent moon on white cloth.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#ffcf3f",
+			"files": {
+				"gif": "capes/blackcat.gif"
+			}
+		},
+		{
 			"id": "wear_sneakers",
 			"rev": 4,
 			"hash": "5327e411075efae8",
