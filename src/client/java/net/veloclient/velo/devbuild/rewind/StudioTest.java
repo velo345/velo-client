@@ -166,12 +166,21 @@ final class StudioTest {
 
 	private static long painting;
 	private static long longest;
+	private static double lastTime = -1;
+	private static double back;
+	private static double jump;
 	private static int frames;
 	private static long since;
 
 	/** How long one frame of the editor took. */
 	static void painted(long nanos) {
 		painting += nanos;
+		if (Studio.playing && lastTime >= 0) {
+			double step = Studio.time - lastTime;
+			back = Math.min(back, step);
+			jump = Math.max(jump, step);
+		}
+		lastTime = Studio.playing ? Studio.time : -1;
 		longest = Math.max(longest, nanos);
 		frames++;
 	}
@@ -204,8 +213,9 @@ final class StudioTest {
 					+ " " + StudioExport.framesDone() + "/" + StudioExport.framesTotal() + " " + StudioExport.output;
 			case "bench" -> { // starts counting, "bench end" says how fast the editor was
 				long now = System.nanoTime();
-				String out = a.length < 2 ? "" : String.format(java.util.Locale.ROOT, "%.0f fps, editor %.2f ms, longest %.1f ms", frames * 1e9 / (now - since),
-						painting / 1e6 / Math.max(1, frames), longest / 1e6);
+				String out = a.length < 2 ? "" : String.format(java.util.Locale.ROOT, "%.0f fps, editor %.2f ms, longest %.1f ms, playhead steps %.4f to %.4f s", frames * 1e9 / (now - since),
+						painting / 1e6 / Math.max(1, frames), longest / 1e6, back, jump);
+				back = jump = 0;
 				painting = 0;
 				longest = 0;
 				frames = 0;
@@ -318,6 +328,14 @@ final class StudioTest {
 			case "play" -> {
 				Studio.play(!Studio.playing);
 				yield Studio.playing;
+			}
+			case "aim" -> { // who the camera follows and where it is
+				RewindPlayer r = RewindPlayer.current();
+				var id = r == null ? null : StudioCamera.target(r.edits.clip());
+				var e = StudioWorld.find(id);
+				yield id + " found " + (e == null ? null : java.util.Arrays.toString(StudioWorld.pos(e, 1))) + " camera "
+						+ java.util.Arrays.toString(StudioWorld.camera()) + " viewer " + java.util.Arrays.toString(StudioWorld.viewer(1))
+						+ " of " + StudioWorld.entities().size() + (r == null ? "" : " self " + r.selfEntityId() + " at " + r.position());
 			}
 			case "camera" -> Studio.camera = !Studio.camera;
 			case "export" -> {

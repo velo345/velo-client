@@ -174,6 +174,11 @@ final class GuiPreview {
 		boolean can = StudioWorld.here() && !Studio.playing && gui.sceneItem() != null && !StudioExport.active() && !ui.popup();
 		if (!can) {
 			fly = null;
+			if (freed && !ui.popup()) {
+				// nothing holds the free view any more (another clip, no world): the clip's camera takes over
+				freed = false;
+				Studio.camera = true;
+			}
 			return;
 		}
 		if (ui.pressed[1] && ui.over(x, y, w, h)) {

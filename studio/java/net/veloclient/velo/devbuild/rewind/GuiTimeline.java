@@ -391,7 +391,9 @@ final class GuiTimeline {
 		double px = at(Studio.time);
 		if (px >= tx - 5) {
 			// only a stub where the empty view has its words
-			c.fine(px - c.pixel() / 2, top + 8, Math.max(1, c.pixel()), empty ? RULER - 8 : h, ui.accent);
+			// whole pixels: a width of 1.5 would flicker between one and two while it moves
+			double line = Math.max(1, Math.ceil(1 / c.pixel() - 0.01)) * c.pixel();
+			c.rect(Math.round((px - line / 2) / c.pixel()) * c.pixel(), top + 8, line, empty ? RULER - 8 : h, ui.accent);
 			c.shape("tl head", px - 4.5, top + 2, 9, 11, () -> {
 				java.awt.geom.Path2D g = new java.awt.geom.Path2D.Double();
 				g.moveTo(0.1, 0);

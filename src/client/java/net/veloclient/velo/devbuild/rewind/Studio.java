@@ -172,6 +172,9 @@ public final class Studio {
 		file = f;
 		time = 0;
 		playing = false;
+		// a view left flying last time would start inside the recorded player's head
+		camera = true;
+		StudioCamera.reset();
 		scrubbed = true;
 		liveId = null;
 		view = null;
