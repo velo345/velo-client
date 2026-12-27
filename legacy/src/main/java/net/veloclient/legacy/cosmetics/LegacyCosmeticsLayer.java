@@ -252,6 +252,35 @@ public final class LegacyCosmeticsLayer implements EntityRenderLayer<ClientPlaye
 
 	// ---------------------------------------------------------------- wings
 
+	/** Animated textures (the pixel wings) by item id, one texture per frame; empty: couldn't be read, the still one stays. */
+	private static final Map<String, Identifier[]> WING_FRAMES = new HashMap<>();
+
+	private static Identifier[] wingFrames(String id, WingModel model) {
+		Identifier[] known = WING_FRAMES.get(id);
+		if (known != null) {
+			return known;
+		}
+		Identifier[] frames = new Identifier[0];
+		if (model.framesPng != null) {
+			try {
+				BufferedImage strip = ImageIO.read(new java.io.ByteArrayInputStream(model.framesPng));
+				int w = strip.getWidth();
+				int h = strip.getHeight() / model.frameCount;
+				Identifier[] cut = new Identifier[model.frameCount];
+				for (int i = 0; i < cut.length; i++) {
+					BufferedImage frame = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+					frame.setRGB(0, 0, w, h, strip.getRGB(0, i * h, w, h, null, 0, w), 0, w);
+					cut[i] = Minecraft.getInstance().getTextureManager().register("velo_wingframe", new DynamicTexture(frame));
+				}
+				frames = cut;
+			} catch (Exception e) {
+				VeloLegacy.LOGGER.warn("Couldn't load the animated texture of {}", id, e);
+			}
+		}
+		WING_FRAMES.put(id, frames);
+		return frames;
+	}
+
 	private static final class Pose {
 		WingModel model;
 		float[][] scratch;
@@ -320,8 +349,9 @@ public final class LegacyCosmeticsLayer implements EntityRenderLayer<ClientPlaye
 			GL11.glEnd();
 			GL11.glEndList();
 		}
-		int tint = WingRigs.recolorable(worn.wings.id()) ? WingRigs.tint(worn.wings.settings().color(), now / 1.0e9f) : -1;
-		Minecraft.getInstance().getTextureManager().bind(texture);
+		int tint = WingRigs.recolorable(worn.wings.id()) ? WingRigs.tint(worn.wings.id(), worn.wings.settings().color(), now / 1.0e9f) : -1;
+		Identifier[] frames = wingFrames(entry.id(), model);
+		Minecraft.getInstance().getTextureManager().bind(frames.length == 0 ? texture : frames[model.frameAt(now / 1.0e9)]);
 		GlStateManager.pushMatrix();
 		if (player.isSneaking()) {
 			GlStateManager.translatef(0f, 0.2f, 0f);
@@ -332,9 +362,37 @@ public final class LegacyCosmeticsLayer implements EntityRenderLayer<ClientPlaye
 		}
 		GlStateManager.disableCull();
 		GlStateManager.callList(pose.list);
-		GlStateManager.enableCull();
 		GlStateManager.color4f(1f, 1f, 1f, 1f);
+		if (frames.length > 0) {
+			frameGlow(pose.list, player.getLightLevel(tickDelta));
+		}
+		GlStateManager.enableCull();
 		GlStateManager.popMatrix();
+	}
+
+	/** The lower half of an animated frame: what glows, over the same faces, unlit and in its own colours. */
+	private static void frameGlow(int list, int light) {
+		GLX.multiTexCoord2f(GLX.GL_TEXTURE1, 240f, 240f);
+		GlStateManager.disableLighting();
+		GlStateManager.enableBlend();
+		GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+		GlStateManager.depthMask(false);
+		GlStateManager.enablePolygonOffset();
+		GlStateManager.polygonOffset(-1f, -4f);
+		GlStateManager.matrixMode(GL11.GL_TEXTURE);
+		GlStateManager.pushMatrix();
+		GlStateManager.translatef(0f, 0.5f, 0f);
+		GlStateManager.matrixMode(GL11.GL_MODELVIEW);
+		GlStateManager.callList(list);
+		GlStateManager.matrixMode(GL11.GL_TEXTURE);
+		GlStateManager.popMatrix();
+		GlStateManager.matrixMode(GL11.GL_MODELVIEW);
+		GlStateManager.polygonOffset(0f, 0f);
+		GlStateManager.disablePolygonOffset();
+		GlStateManager.depthMask(true);
+		GlStateManager.disableBlend();
+		GlStateManager.enableLighting();
+		GLX.multiTexCoord2f(GLX.GL_TEXTURE1, light & 0xFFFF, light >>> 16);
 	}
 
 	// ---------------------------------------------------------------- auras

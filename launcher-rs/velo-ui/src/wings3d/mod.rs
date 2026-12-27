@@ -44,6 +44,56 @@ pub struct Model {
     texture: Arc<Texture>,
     pixels: Vec<u32>,
     texture_size: (usize, usize),
+    /// An animated texture (the pixel wings): per frame what is lit and what glows on top.
+    frames: Option<Frames>,
+}
+
+struct Frames {
+    millis: u32,
+    pictures: Vec<(Arc<Texture>, Arc<Texture>)>,
+}
+
+/// The "VFR1" part at the end of a `.vmesh`: frame count, milliseconds per frame, the frames below each other as a PNG.
+fn read_frames(bytes: &[u8]) -> Option<(usize, u32, &[u8])> {
+    let at = bytes.windows(4).rposition(|w| w == b"VFR1")?;
+    let mut r = Reader(&bytes[at + 4..]);
+    let (count, millis, length) = (r.int()?, r.int()?, r.int()?);
+    let sound = (2..=64).contains(&count) && (20..=5000).contains(&millis) && length > 8 && length as usize == r.0.len();
+    sound.then_some((count as usize, millis as u32, r.0))
+}
+
+/// Cuts the strip apart. A frame's upper half is the picture, its lower half what glows over it (alpha: how much). Returns
+/// the pictures with the first frame's pixels and size; they only hold the upper half, so the coordinates' v doubles.
+#[allow(clippy::type_complexity)]
+fn cut_frames(strip: &Image, count: usize, millis: u32) -> Option<(Frames, Vec<u32>, (usize, usize))> {
+    const ZOOM: usize = 4; // the 3D view filters smoothly: enlarged first, the pixels keep their hard edges
+    let (w, all) = (strip.width() as usize, strip.height() as usize);
+    if w == 0 || w > 512 || all > 16_384 || all % (count * 2) != 0 || all == 0 {
+        return None;
+    }
+    let h = all / count / 2;
+    let px = strip.argb_pixels();
+    let (zw, zh) = (w * ZOOM, h * ZOOM);
+    let mut first = Vec::new();
+    let mut pictures = Vec::with_capacity(count);
+    for f in 0..count {
+        let (mut lit, mut glows) = (vec![0u32; zw * zh], vec![0u32; zw * zh]);
+        for y in 0..zh {
+            for x in 0..zw {
+                let at = |row: usize| px[(f * h * 2 + row) * w + x / ZOOM];
+                let (body, glow) = (at(y / ZOOM), at(h + y / ZOOM));
+                let k = glow >> 24;
+                let dim = |shift: u32| ((body >> shift & 255) * (255 - k) / 255) << shift;
+                lit[y * zw + x] = body & 0xFF00_0000 | dim(16) | dim(8) | dim(0);
+                glows[y * zw + x] = glow;
+            }
+        }
+        pictures.push((Texture::from_argb(zw, zh, &lit), Texture::from_argb(zw, zh, &glows)));
+        if f == 0 {
+            first = lit;
+        }
+    }
+    Some((Frames { millis, pictures }, first, (zw, zh)))
 }
 
 /// A living pair's files: per half per vertex along / row, per triangle crown or not; its two textures.
@@ -176,9 +226,18 @@ fn load(env: &EnvRef, id: &str) -> Option<Arc<Model>> {
     let kind = catalog::by_id(env, id)?;
     let raw = catalog::open(env, &format!("{id}.vmesh"))?;
     let png = catalog::open(env, &format!("textures/{id}.png"))?;
-    let halves = parse_vmesh(&raw, kind.scale)?;
-    let (texture, pixels, texture_size) = texture_of(&Image::from_bytes(&png)?);
-    let model = Arc::new(Model { halves, texture, pixels, texture_size });
+    let mut halves = parse_vmesh(&raw, kind.scale)?;
+    let animated = read_frames(&raw).and_then(|(count, millis, strip)| cut_frames(&Image::from_bytes(strip)?, count, millis));
+    let model = if let Some((frames, pixels, texture_size)) = animated {
+        for half in &mut halves {
+            half.uv.iter_mut().skip(1).step_by(2).for_each(|v| *v *= 2.0);
+        }
+        Model { halves, texture: frames.pictures[0].0.clone(), pixels, texture_size, frames: Some(frames) }
+    } else {
+        let (texture, pixels, texture_size) = texture_of(&Image::from_bytes(&png)?);
+        Model { halves, texture, pixels, texture_size, frames: None }
+    };
+    let model = Arc::new(model);
     let mut held = lock(cache);
     // a wing model is tens of MB (mesh, texture, mips): the two last used stay, the pages that used the others are gone
     if held.len() >= 2 {
@@ -672,6 +731,10 @@ fn build(s: &mut Scene3D, st: &mut State, next: WingType, m: Arc<Model>) {
         body.specular_color = Some(rgb(shine.color));
         body.specular_power = 22.0;
     }
+    if let Some(frames) = &m.frames {
+        body.specular_color = None; // pixel art: flat
+        body.self_illum_map = Some(frames.pictures[0].1.clone());
+    }
     let material = add_material(s, body);
     let rig = rigs::rig(&id);
     let shine = if light { None } else { rigs::shine(&id) };
@@ -941,6 +1004,14 @@ impl State {
             self.shown_tint = tint;
             let c = if tint < 0 { 0xFF_FFFF } else { tint };
             s.material_mut(pair.material).diffuse_color = Rgba::rgb((c >> 16) as u8, (c >> 8) as u8, c as u8);
+        }
+        if let Some(frames) = &pair.model.frames {
+            let (lit, glows) = &frames.pictures[(seconds * 1000.0) as usize / frames.millis as usize % frames.pictures.len()];
+            if !s.material(pair.material).diffuse_map.as_ref().is_some_and(|now| Arc::ptr_eq(now, lit)) {
+                let m = s.material_mut(pair.material);
+                m.diffuse_map = Some(lit.clone());
+                m.self_illum_map = Some(glows.clone());
+            }
         }
         if let (Some(glow), Some(material)) = (pair.glow, pair.glow_material) {
             let drawn = if tint >= 0 { rigs::tinted(&glow, tint) } else { glow };

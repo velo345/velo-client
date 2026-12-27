@@ -66,11 +66,13 @@ public final class ItemArt {
 		return show(context, "wings:" + id, x, y, w, h, 0.22f, (entry, sway, seconds) -> {
 			WingAnimator.Pose pose = WingAnimator.pose(key, WingsPreview.Showcase.IDLE.motion, type.style(), settings, id);
 			entry.wingBuffer = WingAnimator.deform(model, pose, settings, type.offsetY(), entry.wingBuffer);
-			int tint = WingRigs.recolorable(id) ? WingRigs.tint(settings.color(), pose.seconds()) : -1;
+			int tint = WingRigs.recolorable(id) ? WingRigs.tint(id, settings.color(), pose.seconds()) : -1;
+			Identifier frame = WingsManager.texture(id, model, pose.seconds());
+			Identifier shown = frame != null ? frame : texture;
 			// from behind: that's where wings are seen
 			ModelScene scene = new ModelScene((float) Math.PI + sway, 0.14f);
 			for (int i = 0; i < model.halves.length; i++) {
-				scene.triangles(texture, entry.wingBuffer[i], model.halves[i].uv, model.halves[i].triangles, tint < 0 ? 0xFFFFFF : tint);
+				scene.triangles(shown, entry.wingBuffer[i], model.halves[i].uv, model.halves[i].triangles, tint < 0 ? 0xFFFFFF : tint);
 			}
 			return scene;
 		});

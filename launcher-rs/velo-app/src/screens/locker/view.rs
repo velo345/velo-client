@@ -2853,11 +2853,13 @@ fn wings_settings(ui: &mut Ui, page: NodeId, kind: &wings::WingType) -> NodeId {
         ui.on_key_released(slider, move |_, _| save2());
     }
     // `WingRigs.recolorable`: the hues round the wheel, then white, then a cycling rainbow
-    if kind.id == "neon" {
+    if velo_ui::wings3d::rigs::recolorable(&kind.id) {
+        // a pair with its own colour starts at "Own"
+        let own = velo_ui::wings3d::rigs::own_tint(&kind.id) >= 0;
         const WHITE: f64 = 361.0;
         const RAINBOW: f64 = 362.0;
         let code = current.get().color;
-        let slider = ui.slider(1.0, RAINBOW, if code <= 0 { WHITE } else { f64::from(code) });
+        let slider = ui.slider(if own { 0.0 } else { 1.0 }, RAINBOW, if code > 0 { f64::from(code) } else if own { 0.0 } else { WHITE });
         ui.set_block_increment(slider, 1.0);
         let row = slider_row(
             ui,

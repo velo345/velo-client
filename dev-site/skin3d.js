@@ -109,6 +109,41 @@ function parseVmesh(buffer) {
 	return halves;
 }
 
+/**
+ * The animated texture at the end of a .vmesh (the pixel wings): "VFR1", frames, ms per frame, length, a PNG with the frames
+ * below each other; a frame's upper half is the picture, its lower half what glows over it. Null without one. The textures
+ * only hold one half, so the mesh's v doubles.
+ */
+async function loadWingFrames(buffer) {
+	const b = new Uint8Array(buffer), dv = new DataView(buffer);
+	let at = b.length - 16;
+	while (at >= 0 && !(b[at] === 86 && b[at + 1] === 70 && b[at + 2] === 82 && b[at + 3] === 49 && dv.getInt32(at + 12) === b.length - at - 16)) at--;
+	if (at < 0) return null;
+	const count = dv.getInt32(at + 4), millis = dv.getInt32(at + 8);
+	if (count < 2 || count > 64 || millis < 20) return null;
+	try {
+		const strip = await createImageBitmap(new Blob([b.subarray(at + 16)], { type: "image/png" }));
+		const w = strip.width, h = strip.height / count / 2;
+		if (!Number.isInteger(h)) return null;
+		const cut = (y) => {
+			const c = document.createElement("canvas");
+			c.width = w; c.height = h;
+			c.getContext("2d").drawImage(strip, 0, y, w, h, 0, 0, w, h);
+			const t = new THREE.CanvasTexture(c);
+			t.flipY = false;
+			t.colorSpace = THREE.SRGBColorSpace;
+			t.magFilter = THREE.NearestFilter;
+			return t;
+		};
+		return { millis, pictures: Array.from({ length: count }, (_, i) => ({ body: cut(i * h * 2), glow: cut(i * h * 2 + h) })) };
+	} catch (e) {
+		return null;
+	}
+}
+
+/** Pairs with grey art, coloured by the wearer: their own colour (the game's WingRigs.ownTint). */
+const WING_TINTS = { soulfire: 0x2c7cff };
+
 /*
  * Wing effects: the game's WingRigs (src/client/.../cosmetics/wings/WingRigs.java, ported number for number to the
  * Rust launcher in launcher-rs/velo-ui/src/wings3d/rigs.rs - this follows that port). Arms that move one by one
@@ -790,6 +825,8 @@ async function player3d(container, options) {
 			loadImage(options.fileUrl(item.files.texture)),
 		]);
 		const halves = parseVmesh(buf);
+		const frames = await loadWingFrames(buf);
+		if (frames) for (const hf of halves) for (let i = 1; i < hf.uv.length; i += 2) hf.uv[i] *= 2;
 		const living = await loadLivingWings(item.id, halves);
 		const id = String(item.id || "").replace(/^wings_/, "");
 		// what the pair does on top of its beat (the game's WingRigs); living pairs only run their energy
@@ -805,6 +842,11 @@ async function player3d(container, options) {
 		const mat = item.glow ? new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.4 })
 			: shineColor !== null ? new THREE.MeshPhongMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.4, specular: shineColor, shininess: 22 })
 				: new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.4 });
+		if (WING_TINTS[id] !== undefined) mat.color.setHex(WING_TINTS[id]);
+		// what glows in the current frame, unlit and untinted over the same faces
+		const frameGlow = frames ? new THREE.MeshBasicMaterial({ map: frames.pictures[0].glow, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+			polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }) : null;
+		if (frames) mat.map = frames.pictures[0].body;
 		const span = Math.max(...halves.map((hf) => hf.span));
 		const scale = (13 * (item.scale || 1)) / span;
 		const typeScale = item.scale || 1;
@@ -887,6 +929,7 @@ async function player3d(container, options) {
 			};
 			const add = (geo, material) => { const m = new THREE.Mesh(geo, material); m.frustumCulled = !arms; body.add(m); return m; };
 			add(geometry(new THREE.BufferAttribute(hf.uv, 2)), mat);
+			if (frameGlow) add(geometry(new THREE.BufferAttribute(hf.uv, 2)), frameGlow).renderOrder = 1;
 			let glowMask = null;
 			if (glowMat) {
 				// per vertex: u = its glow key, v = how much it glows - the strip redrawn every frame does the rest
@@ -959,6 +1002,11 @@ async function player3d(container, options) {
 			if (living) living.tick(seconds);
 			if (seconds === last) return;
 			last = seconds;
+			if (frames) {
+				const now = frames.pictures[Math.floor(seconds * 1000 / frames.millis) % frames.pictures.length];
+				mat.map = now.body;
+				frameGlow.map = now.glow;
+			}
 			// arms: bent one by one along their chains, membranes billowing (the game's 0.45 writhe at the idle pace)
 			const writhe = (seconds * 0.55) % WR.LOOP;
 			for (const P of posed) {
