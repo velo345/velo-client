@@ -31,7 +31,7 @@ import java.util.Map;
  * bottom right, account / friends / guide / quit at the top right. Every number is a pixel of the 1920x1080 mockup
  * (design/ingame-glass), scaled like the classic deck's fonts.
  */
-final class GlassTitle {
+public final class GlassTitle {
 
 	private static final int RED = 0xFFEE243E;
 	private static final int ICON_SRC = 64;
@@ -140,6 +140,26 @@ final class GlassTitle {
 		flowTail += (row - flowTail) * (1 - (float) Math.exp(-dt * 12));
 	}
 
+	/**
+	 * The mockup is 1080 tall and the steps are a 30th of the screen's height, so a large window gets large buttons at any
+	 * GUI scale. The big steps have fonts only for the GUI scales they can occur at.
+	 */
+	private static int size(int width, int height) {
+		int scale = net.veloclient.velo.client.util.ClientCompat.guiScale();
+		// from a little below the mockup's own height (30 steps): a window with a title bar must not fall back to small ones
+		int fits = Math.min(height / 26, width / 35);
+		if (fits >= 36 && scale <= 2) {
+			return 36;
+		}
+		if (fits >= 24 && scale <= 3) {
+			return 24;
+		}
+		if (fits >= 18 && scale <= 4) {
+			return 18;
+		}
+		return height < 255 ? 8 : height < 285 ? 9 : height < 330 ? 10 : 12;
+	}
+
 	private static float slide(float open, int index) {
 		float local = Math.max(0f, Math.min(1f, (open * 900f - index * 45f) / 380f));
 		return 1f - (float) Math.pow(1f - local, 3);
@@ -149,7 +169,7 @@ final class GlassTitle {
 			Map<String, ClickableWidget> byKey, TitleMenu.Row modsRow, List<TitleMenu.Row> modRows, List<TitleMenu.Icon> icons,
 			boolean essential, float open) {
 		ScreenLook.Title look = ScreenLook.title();
-		TitleMenu.deckK = height < 255 ? 8 : height < 285 ? 9 : height < 330 ? 10 : 12;
+		TitleMenu.deckK = size(width, height);
 		TitleMenu.deckU = TitleMenu.deckK / 30f;
 		int accent = look.accent >= 0 ? MenuKit.accent() : GlassPrefs.accent() != GlassPrefs.DEFAULT_ACCENT ? GlassPrefs.accent() : RED;
 		int white = look.color >= 0 ? 0xFF000000 | look.color : 0xFFFFFFFF;
@@ -226,7 +246,7 @@ final class GlassTitle {
 			ws[i] = w;
 			TitleMenu.deckPlace(widget, x, y, w, rowH);
 			panel(x, y, w, rowH, rowR);
-			PAINT.add(() -> sheet(context, x, y, w, rowH, rowR, 0x80000000 | TitleKit.GLASS));
+			PAINT.add(() -> sheet(context, x, y, w, rowH, rowR, 0xA0000000 | TitleKit.GLASS));
 		}
 		int on = active;
 		boolean pointed = entries[on] != null && TitleMenu.hovered(mouseX, mouseY, entries[on]);
@@ -261,9 +281,9 @@ final class GlassTitle {
 		int rowY = r(730 + below) + Math.round(shift);
 		float rowEnter = travel * (1 - slide(open, 4));
 		int ox = left - Math.round(rowEnter);
-		small(context, renderer, options, ox, rowY, r(138), "gear", options == null ? "Options" : words(options, "Options"), white, mouseX, mouseY);
-		small(context, renderer, locker, ox + r(149), rowY, r(138), "hanger", "Locker", white, mouseX, mouseY);
-		small(context, renderer, TitleMenu.storeRow, ox + r(298), rowY, r(94), "bag", null, white, mouseX, mouseY);
+		small(context, renderer, options, ox, rowY, r(123), "gear", options == null ? "Options" : words(options, "Options"), white, mouseX, mouseY);
+		small(context, renderer, locker, ox + r(134), rowY, r(123), "hanger", "Locker", white, mouseX, mouseY);
+		small(context, renderer, TitleMenu.storeRow, ox + r(268), rowY, r(390) - r(268), "bag", "Store", white, mouseX, mouseY);
 
 		// ---- what other mods add ----
 		int ex = ox;
@@ -272,13 +292,13 @@ final class GlassTitle {
 		extras.addAll(modRows);
 		for (TitleMenu.Row row : extras) {
 			Text label = MenuKit.fit(renderer, font(row.label().getString(), "label"), r(180));
-			int w = Math.round(MenuKit.width(renderer, label) + m(34));
+			int w = Math.round(MenuKit.width(renderer, label) + m(63));
 			if (ex + w > width / 2) {
 				ex = ox;
 				extraY += r(54);
 			}
 			env.undraw(row.widget());
-			small(context, renderer, row.widget(), ex, extraY, w, null, label.getString(), white, mouseX, mouseY);
+			small(context, renderer, row.widget(), ex, extraY, w, "nav:d_puzzle", label.getString(), white, mouseX, mouseY);
 			ex += w + r(11);
 		}
 		int square = r(44);
@@ -308,7 +328,7 @@ final class GlassTitle {
 			Identifier picture = VeloNavIcons.of(extra.key());
 			panel(x, y, square, square, radius);
 			PAINT.add(() -> {
-				sheet(context, x, y, square, square, radius, hover ? 0xC0000000 | TitleKit.RED_GLOW : 0x88000000 | TitleKit.GLASS);
+				sheet(context, x, y, square, square, radius, hover ? 0xC0000000 | TitleKit.RED_GLOW : 0xA6000000 | TitleKit.GLASS);
 				TitleMenu.d1Icon(context, picture, 1024, x + square / 2f, y + square / 2f, m(20), white);
 			});
 			ex += square + r(11);
@@ -344,7 +364,7 @@ final class GlassTitle {
 		boolean chipHover = TitleMenu.hovered(mouseX, mouseY, TitleMenu.accountPill);
 		panel(cx, ty, chipW, square, radius);
 		PAINT.add(() -> {
-			sheet(context, cx, ty, chipW, square, radius, chipHover ? 0xC0000000 | TitleKit.RED_GLOW : 0x88000000 | TitleKit.GLASS);
+			sheet(context, cx, ty, chipW, square, radius, chipHover ? 0xC0000000 | TitleKit.RED_GLOW : 0xA6000000 | TitleKit.GLASS);
 			if (name != null && !name.isEmpty()) {
 				PlayerHeads.draw(context, MenuInfo.uuid(), name, cx + r(6), ty + r(6), r(32));
 			}
@@ -357,7 +377,7 @@ final class GlassTitle {
 		// ---- bottom right: the song, the last server above it ----
 		int cardW = r(520);
 		int cardX = width - r(32) - cardW + Math.round(travel * (1 - slide(open, 3)));
-		int bottom = height - Math.max(r(34), 14);   // the copyright line runs below
+		int bottom = height - Math.round(m(39)) - 4 - r(12);   // the copyright line runs below
 		MediaState song = null;
 		if (MediaControls.available()) {
 			NowPlaying.syncCover();
@@ -408,7 +428,7 @@ final class GlassTitle {
 		env.undraw(widget);
 		Text line = MenuKit.inFont(widget.getMessage().getString(), "title_fine");
 		int w = MenuKit.width(renderer, line);
-		int x = width - w - 4, y = height - 9;
+		int x = width - r(32) - w, y = height - Math.round(m(39)) - 5;
 		TitleMenu.deckPlace(widget, x, y, w, 8);
 		int color = TitleMenu.hovered(mouseX, mouseY, widget) ? 0xD0FFFFFF : 0x60FFFFFF;
 		PAINT.add(() -> {
@@ -425,17 +445,27 @@ final class GlassTitle {
 		boolean steady = now - dragSeen < 300_000_000L;   // a press that began on another screen isn't ours
 		dragSeen = now;
 		boolean down = net.veloclient.velo.client.util.Keys.isMouseDown(net.veloclient.velo.client.util.Keys.MOUSE_LEFT);
-		if (!down || !steady || !TitleScreenTheme.lobbyShown()) {
+		boolean place = TitleScreenTheme.lobbyShown();
+		if (!down || !steady || !place && !EntityPreviewWidget.STANDING) {
 			dragging = false;
 		} else if (!dragging && !wasDown && free(env, mouseX, mouseY)) {
 			dragging = true;
 		} else if (dragging && (mouseX != lastX || mouseY != lastY)) {
 			int scale = Math.max(1, net.veloclient.velo.client.util.ClientCompat.guiScale());
-			net.veloclient.velo.client.lobby.Lobby.drag((mouseX - lastX) * scale, (mouseY - lastY) * scale);
+			turn((mouseX - lastX) * scale, (mouseY - lastY) * scale);
 		}
 		wasDown = down;
 		lastX = mouseX;
 		lastY = mouseY;
+	}
+
+	/** A drag of that many screen pixels: the camera goes around you in the 3D place; a picture can't turn, there you do. */
+	public static void turn(float dx, float dy) {
+		if (TitleScreenTheme.lobbyShown()) {
+			net.veloclient.velo.client.lobby.Lobby.drag(dx, dy);
+		} else {
+			figureYaw = (figureYaw + dx * 0.5f) % 360f;
+		}
 	}
 
 	/** Nothing to click under the mouse: no button, no panel, no open account list. */
@@ -456,13 +486,17 @@ final class GlassTitle {
 		return true;
 	}
 
+	private static float figureYaw = 18f;
+
 	/** You with every cosmetic you wear, and your pet (no 3D place to stand in). */
 	private static void figure(DrawContext context, int width, int height) {
-		int size = Math.max(20, Math.round(height * 0.305f));
+		int size = Math.max(16, Math.round(height * 0.208f));   // a block of the picture where you stand
 		int cx = Math.round(width * 0.6f);
-		int middle = Math.round(height * 0.71f) - Math.round(size * 0.9f);
+		int feet = Math.round(height * 0.78f);
+		int middle = feet - Math.round(size * 0.9f);
+		net.veloclient.velo.client.gui.window.MenuScene.shadow(context, cx, feet, size, 0.2f);
 		net.veloclient.velo.dev.pets.PetsModule.besideMenuAvatar(net.veloclient.velo.client.util.ClientCompat.currentScreen());
-		EntityPreviewWidget.drawStanding(context, cx - size * 2, middle - size * 8 / 5, cx + size * 2, middle + size * 8 / 5, size, 18f);
+		EntityPreviewWidget.drawStanding(context, cx - size * 2, middle - size * 8 / 5, cx + size * 2, middle + size * 8 / 5, size, figureYaw);
 	}
 
 	/** A button's words in the player's language, without the dots. */
@@ -484,7 +518,7 @@ final class GlassTitle {
 		panel(x, y, w, h, radius);
 		Text label = words == null ? null : MenuKit.fit(renderer, font(words, "label"), Math.round(w - m(picture == null ? 16 : 44)));
 		PAINT.add(() -> {
-			sheet(context, x, y, w, h, radius, hover ? 0xC0000000 | TitleKit.RED_GLOW : 0x88000000 | TitleKit.GLASS);
+			sheet(context, x, y, w, h, radius, hover ? 0xC0000000 | TitleKit.RED_GLOW : 0xA6000000 | TitleKit.GLASS);
 			float iconW = picture == null ? 0 : m(20);
 			float gap = picture == null || label == null ? 0 : m(9);
 			float start = x + (w - iconW - gap - (label == null ? 0 : MenuKit.width(renderer, label))) / 2f;
@@ -507,7 +541,7 @@ final class GlassTitle {
 		boolean hover = TitleMenu.hovered(mouseX, mouseY, widget);
 		panel(x, y, size, size, radius);
 		PAINT.add(() -> {
-			sheet(context, x, y, size, size, radius, hover ? 0xC0000000 | TitleKit.RED_GLOW : 0x88000000 | TitleKit.GLASS);
+			sheet(context, x, y, size, size, radius, hover ? 0xC0000000 | TitleKit.RED_GLOW : 0xA6000000 | TitleKit.GLASS);
 			icon(context, picture, x + size / 2f, y + size / 2f, m(20), 0xFFFFFFFF);
 		});
 	}
@@ -528,7 +562,7 @@ final class GlassTitle {
 		int online = LastServer.online();
 		Text join = font("Join", "menu");
 		PAINT.add(() -> {
-			sheet(context, x, y, w, h, radius, 0x88000000 | TitleKit.GLASS);
+			sheet(context, x, y, w, h, radius, 0xA6000000 | TitleKit.GLASS);
 			if (favicon != null) {
 				TitleMenu.d1Icon(context, favicon, 64, x + r(14) + iconSize / 2f, y + h / 2f, iconSize, 0xFFFFFFFF);
 			}
@@ -569,11 +603,13 @@ final class GlassTitle {
 		Text at = font(NowPlaying.time(now), "small");
 		Text length = font(NowPlaying.time(song.lengthMs()), "small");
 		PAINT.add(() -> {
-			sheet(context, x, y, w, h, radius, 0x88000000 | TitleKit.GLASS);
+			sheet(context, x, y, w, h, radius, 0xA6000000 | TitleKit.GLASS);
 			int coverY = y + (h - cover) / 2;
 			VeloDraw.fillRounded(context, x + pad, coverY, cover, cover, r(9), 0x26FFFFFF);
 			if (CoverArt.has()) {
 				CoverArt.draw(context, x + pad, coverY, cover, 1f);
+			} else {
+				icon(context, "nav:volume", x + pad + cover / 2f, coverY + cover / 2f, m(28), 0x99FFFFFF);
 			}
 			text(context, renderer, title, tx, y + m(23), 17, white);
 			text(context, renderer, artist, tx, y + m(44), 14, 0x99FFFFFF);

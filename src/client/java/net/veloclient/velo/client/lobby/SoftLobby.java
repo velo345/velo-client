@@ -210,6 +210,7 @@ final class SoftLobby {
 				SceneData data = SceneStore.load(id);
 				if (data == null) {
 					failedKey = key;
+					SceneStore.unusable(id);
 					loadingKey = null;
 					return;
 				}
@@ -220,6 +221,7 @@ final class SoftLobby {
 				prepared = next;
 			} catch (RuntimeException | LinkageError e) {
 				failedKey = key;
+				SceneStore.unusable(id);
 				loadingKey = null;
 				net.veloclient.velo.VeloClient.LOGGER.warn("[Velo] Lobby place {} can't be built", id, e);
 			}
