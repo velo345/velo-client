@@ -1323,7 +1323,7 @@ public final class SkyboxMakerScreen extends VeloWindow {
 			int index = i;
 			PackUi.glyph(context, layer.visible ? "eye" : "eye_off", x + 11, ly + 10, 12, layer.visible ? 0xFFFFFFFF : 0xFF6E6E78);
 			Text label = MenuKit.fit(this.textRenderer, on ? MenuKit.uiBold(layer.name) : MenuKit.ui(layer.name), w - 60);
-			MenuKit.text(context, this.textRenderer, label, x + 24, ly + 6, layer.visible ? MenuKit.TEXT : MenuKit.TEXT_3);
+			MenuKit.text(context, this.textRenderer, label, x + 24, ly + 7, layer.visible ? MenuKit.TEXT : MenuKit.TEXT_3);
 			Text pct = MenuKit.small(Math.round(layer.opacity * 100) + "%");
 			MenuKit.text(context, this.textRenderer, pct, x + w - 6 - this.textRenderer.getWidth(pct), ly + 7, MenuKit.TEXT_3);
 			hit(new VeloUi.Hit(x + 22, ly, w - 22, 20, () -> {
@@ -1495,7 +1495,7 @@ public final class SkyboxMakerScreen extends VeloWindow {
 			boolean hovered = over(mouseX, mouseY, x, y, w, 16);
 			VeloDraw.fillRounded(context, x, y, w, 16, 4, hovered ? 0x20FFFFFF : 0x0CFFFFFF);
 			Text label = MenuKit.fit(this.textRenderer, MenuKit.ui(sky), w - 12);
-			MenuKit.text(context, this.textRenderer, label, x + 6, y + 4, hovered ? MenuKit.TEXT : MenuKit.TEXT_2);
+			MenuKit.text(context, this.textRenderer, label, x + 6, y + 5, hovered ? MenuKit.TEXT : MenuKit.TEXT_2);
 			hit(new VeloUi.Hit(x, y, w, 16, () -> addSkyLayer(sky)));
 			y += 18;
 		}

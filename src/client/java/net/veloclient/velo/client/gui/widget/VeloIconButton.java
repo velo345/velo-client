@@ -99,9 +99,9 @@ public final class VeloIconButton extends ClickableWidget {
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, icon, iconX, y + (h - iconSize) / 2, 0f, 0f, iconSize, iconSize,
 				ICON_SOURCE_SIZE, ICON_SOURCE_SIZE, ICON_SOURCE_SIZE, ICON_SOURCE_SIZE, iconColor);
 		if (accentWithLabel) {
-			context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, getMessage(), iconX + iconSize + 5, y + (h - 8) / 2, 0xFFFFFFFF);
+			context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, getMessage(), iconX + iconSize + 5, y + (h - net.veloclient.velo.client.gui.title.MenuKit.CAP_UI) / 2, 0xFFFFFFFF);
 		} else if (plainWithLabel) {
-			context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, getMessage(), iconX + iconSize + 5, y + (h - 8) / 2, iconColor);
+			context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, getMessage(), iconX + iconSize + 5, y + (h - net.veloclient.velo.client.gui.title.MenuKit.CAP_UI) / 2, iconColor);
 		}
 		int count = badge.getAsInt();
 		if (count > 0) {

@@ -364,6 +364,12 @@ final class StudioTest {
 					if (a.length > 3 && ClientCompat.currentScreen() instanceof net.veloclient.velo.client.gui.CapeEquipScreen locker) {
 						locker.tryOnForTour(a[3]);
 					}
+				} else if (a[1].equals("rshift")) { // "screen rshift" the Velo menu, "screen rshift settings" goes on to that window
+					if (a.length > 2 && ClientCompat.currentScreen() instanceof net.veloclient.velo.client.gui.drawer.VeloDrawerScreen menu) {
+						menu.openForTest(a[2]);
+					} else {
+						mc.setScreen(new net.veloclient.velo.client.gui.drawer.VeloDrawerScreen());
+					}
 				} else if (a.length > 1) { // "screen menu" the pause menu, "screen null" none
 					mc.setScreen(a[1].equals("menu") ? new net.minecraft.client.gui.screen.GameMenuScreen(true) : null);
 				}

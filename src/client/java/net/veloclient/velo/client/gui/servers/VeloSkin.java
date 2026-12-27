@@ -162,7 +162,7 @@ public final class VeloSkin {
 		String words = MenuKit.plainLabel(tab.getMessage().getString(), "");
 		Text label = on ? MenuKit.uiBold(words) : MenuKit.ui(words);
 		int color = on ? 0xFF14151A : hovered ? 0xFFFFFFFF : 0xFFD6D8DE;
-		MenuKit.text(context, textRenderer, label, tab.getX() + (tab.getWidth() - MenuKit.width(textRenderer, label)) / 2, y + (height - 8) / 2, color);
+		MenuKit.text(context, textRenderer, label, tab.getX() + (tab.getWidth() - MenuKit.width(textRenderer, label)) / 2, y + (height - MenuKit.CAP_UI) / 2, color);
 	}
 
 	private static void paintSlider(ClickableWidget w, DrawContext context, int mouseX, int mouseY) {
@@ -185,7 +185,7 @@ public final class VeloSkin {
 			knobColor = knobColor & 0x00FFFFFF | 0x48000000;   // under the words: never white on white
 		}
 		VeloDraw.fillRounded(context, knob, y + 3, 4, height - 6, 2f, knobColor);
-		MenuKit.text(context, textRenderer, label, textX, y + (height - 8) / 2, 0xFFFFFFFF);
+		MenuKit.text(context, textRenderer, label, textX, y + (height - MenuKit.CAP_UI) / 2, 0xFFFFFFFF);
 	}
 
 	private static boolean isSlider(Object widget) {
@@ -351,7 +351,7 @@ public final class VeloSkin {
 			var textRenderer = MinecraftClient.getInstance().textRenderer;
 			Text title = MenuKit.uiBold(MenuKit.plainLabel(w.getMessage().getString(), ""));   // never cut: labels are sized to vanilla's narrower font
 			MenuKit.text(context, textRenderer, title, w.getX() + (w.getWidth() - MenuKit.width(textRenderer, title)) / 2,
-					w.getY() + (w.getHeight() - 8) / 2, MenuKit.TEXT);
+					w.getY() + (w.getHeight() - MenuKit.CAP_UI) / 2, MenuKit.TEXT);
 			return true;
 		}
 		if (scene) {
@@ -395,7 +395,7 @@ public final class VeloSkin {
 		Text label = MenuKit.fit(textRenderer, primary ? MenuKit.uiBold(MenuKit.plainLabel(w.getMessage().getString(), ""))
 				: MenuKit.ui(MenuKit.plainLabel(w.getMessage().getString(), "")), width - 10);
 		int color = !w.active ? MenuKit.TEXT_3 : primary ? MenuKit.onAccent() | 0xFF000000 : MenuKit.TEXT;
-		MenuKit.text(context, textRenderer, label, x + (width - MenuKit.width(textRenderer, label)) / 2, y + (height - 8) / 2, color);
+		MenuKit.text(context, textRenderer, label, x + (width - MenuKit.width(textRenderer, label)) / 2, y + (height - MenuKit.CAP_UI) / 2, color);
 		return true;
 	}
 }

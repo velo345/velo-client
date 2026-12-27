@@ -103,7 +103,7 @@ public final class TitleKit {
 		}
 		int ink = alpha << 24 | (on || hovered ? ink(accent) & 0xFFFFFF : 0xE6E7EC);
 		MenuKit.icon(context, icon, r[0] + 9, r[1] + (r[3] - 12) / 2, 12, ink);
-		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(words), r[2] - 32), r[0] + 27, r[1] + (r[3] - 8) / 2, ink);
+		MenuKit.text(context, renderer, MenuKit.fit(renderer, MenuKit.ui(words), r[2] - 32), r[0] + 27, r[1] + (r[3] - MenuKit.CAP_UI) / 2, ink);
 	}
 
 	/** One of the title's buttons: glass, and the theme colour with a passing glint under the pointer (or if primary). */
@@ -156,6 +156,6 @@ public final class TitleKit {
 		if (icon != null) {
 			MenuKit.icon(context, icon, left, y + (h - 9) / 2, 9, iconColor);
 		}
-		MenuKit.text(context, renderer, label, left + iconW, y + (h - 8) / 2, color);
+		MenuKit.text(context, renderer, label, left + iconW, y + (h - MenuKit.CAP_UI) / 2, color);
 	}
 }

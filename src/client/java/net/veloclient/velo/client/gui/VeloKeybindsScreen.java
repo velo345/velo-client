@@ -325,17 +325,17 @@ public final class VeloKeybindsScreen extends VeloWindow {
 			VeloDraw.fillRounded(context, x + 26, rowY + 5, 18, 18, 9, 0x1FFFFFFF);
 			drawIcon(context, icon(id), x + 29, rowY + 8, 12, 0xFFFFFFFF);
 			Text label = MenuKit.uiBold(entry.getValue());
-			MenuKit.text(context, this.textRenderer, label, x + 52, rowY + 10, MenuKit.TEXT);
+			MenuKit.text(context, this.textRenderer, label, x + 52, rowY + 11, MenuKit.TEXT);
 			Text count = MenuKit.small(String.valueOf(rows.size()));
 			int countX = x + 52 + this.textRenderer.getWidth(label) + 8;
 			int cw = this.textRenderer.getWidth(count) + 10;
 			VeloDraw.fillRounded(context, countX, rowY + 8, cw, 12, 6, 0x14FFFFFF);
-			MenuKit.text(context, this.textRenderer, count, countX + 5, rowY + 10, MenuKit.TEXT_2);
+			MenuKit.text(context, this.textRenderer, count, countX + 5, rowY + 11, MenuKit.TEXT_2);
 			if (groupConflicts > 0) {
 				Text warn = MenuKit.small(groupConflicts + (groupConflicts == 1 ? " CONFLICT" : " CONFLICTS"));
 				int ww = this.textRenderer.getWidth(warn) + 10;
 				VeloDraw.fillRounded(context, x + width - ww - 10, rowY + 8, ww, 12, 6, 0x26FF5A5A);
-				MenuKit.text(context, this.textRenderer, warn, x + width - ww - 5, rowY + 10, 0xFFFF8A8A);
+				MenuKit.text(context, this.textRenderer, warn, x + width - ww - 5, rowY + 11, 0xFFFF8A8A);
 			}
 			if (rowY + 28 > top && rowY < bottom && !filtering) {
 				int hy = Math.max(rowY, top);
@@ -414,10 +414,10 @@ public final class VeloKeybindsScreen extends VeloWindow {
 		if (hovered || conflict) {
 			VeloDraw.fillRounded(context, x, y, width, 22, 6, conflict ? 0x14FF5A5A : 0x0DFFFFFF);
 		}
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(BindingAccess.name(binding)), width / 2 - 10), x + 8, y + 7, MenuKit.TEXT);
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(BindingAccess.name(binding)), width / 2 - 10), x + 8, y + 8, MenuKit.TEXT);
 		if (conflict) {
 			String with = "Same key as " + BindingAccess.name(conflicts.get(0)) + (conflicts.size() > 1 ? " +" + (conflicts.size() - 1) : "");
-			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(with), width / 2 - 150), x + width / 2, y + 7, 0xFFFF8A8A);
+			MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(with), width / 2 - 150), x + width / 2, y + 8, 0xFFFF8A8A);
 		}
 		boolean isListening = binding == listening;
 		String key = isListening ? "Press a key..." : BindingAccess.isUnbound(binding) ? "Not bound" : BindingAccess.keyText(binding);

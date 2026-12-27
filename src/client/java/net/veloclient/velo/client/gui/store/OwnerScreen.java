@@ -981,7 +981,7 @@ public final class OwnerScreen extends VeloWindow {
 		VeloUi.chevron(context, x + 7, y + 7, false, hover && mouseX < x + w / 2);
 		VeloUi.chevron(context, x + w - 7, y + 7, true, hover && mouseX >= x + w / 2);
 		Text text = MenuKit.fit(this.textRenderer, MenuKit.ui(value), w - 28);
-		MenuKit.text(context, this.textRenderer, text, x + (w - this.textRenderer.getWidth(text)) / 2, y + 3, MenuKit.TEXT);
+		MenuKit.text(context, this.textRenderer, text, x + (w - this.textRenderer.getWidth(text)) / 2, y + 4, MenuKit.TEXT);
 		hits.add(new VeloUi.Hit(x, y, w / 2, 14, () -> step.accept(-1)));
 		hits.add(new VeloUi.Hit(x + w / 2, y, w - w / 2, 14, () -> step.accept(1)));
 	}

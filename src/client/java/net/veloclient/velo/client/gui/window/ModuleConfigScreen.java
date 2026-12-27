@@ -439,7 +439,7 @@ public final class ModuleConfigScreen extends VeloWindow {
 						net.veloclient.velo.client.gui.title.MenuKit.small(fit(summary, navW - 20)), r[0] + 10, r[1] + r[3] / 2 + 3,
 						i == selected ? VeloUi.withAlpha(theme.accentStart(), 0xFF) : VeloStyle.textFaint());
 			} else {
-				context.drawTextWithShadow(this.textRenderer, fit(sections.get(i), navW - 20), r[0] + 10, r[1] + (r[3] - 8) / 2, color);
+				context.drawTextWithShadow(this.textRenderer, fit(sections.get(i), navW - 20), r[0] + 10, r[1] + (r[3] - net.veloclient.velo.client.gui.title.MenuKit.CAP_UI) / 2, color);
 			}
 		}
 		context.fill(x + navW + 6, listTop, x + navW + 7, contentBottom() - 30, VeloStyle.border());
@@ -734,7 +734,7 @@ public final class ModuleConfigScreen extends VeloWindow {
 			if (selected) {
 				VeloDraw.fillCircle(context, box[0] + 10f, y + OPTION_H / 2f, 2.2f, theme.accentStart() | 0xFF000000);
 			}
-			context.drawTextWithShadow(this.textRenderer, optionLabel(option), box[0] + 18, y + (OPTION_H - 8) / 2,
+			context.drawTextWithShadow(this.textRenderer, optionLabel(option), box[0] + 18, y + (OPTION_H - net.veloclient.velo.client.gui.title.MenuKit.CAP_UI) / 2,
 					selected || hovered ? VeloStyle.text() : VeloStyle.textMuted());
 			y += OPTION_H;
 		}

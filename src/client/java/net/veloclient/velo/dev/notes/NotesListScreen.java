@@ -76,7 +76,7 @@ public final class NotesListScreen extends VeloWindow {
 			search = searchField.getText();
 		}
 		this.clearChildren();
-		searchField = new TextFieldWidget(this.textRenderer, contentX() + 20, contentY() + 3, 200, 14, Text.literal("Search"));
+		searchField = new TextFieldWidget(this.textRenderer, contentX() + 20, contentY() + 4, 200, 14, Text.literal("Search"));
 		searchField.setDrawsBackground(false);
 		searchField.setPlaceholder(VeloUi.placeholder("Search notes, checklists, people..."));
 		searchField.setText(search);

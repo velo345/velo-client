@@ -141,7 +141,7 @@ public final class VeloModuleCard extends ClickableWidget {
 		int textW = w - (textX - x) - SWITCH_W - 18;
 		if (style == COMPACT) {
 			// small tile: just the name, centred
-			MenuKit.fitted(context, renderer, MenuKit.uiBold(module.displayName()), textX, y + (h - 8) / 2, textW, VeloUi.withAlpha(0xFFEDE6E6, fade));
+			MenuKit.fitted(context, renderer, MenuKit.uiBold(module.displayName()), textX, y + (h - MenuKit.CAP_UI) / 2, textW, VeloUi.withAlpha(0xFFEDE6E6, fade));
 		} else {
 		int nameW = style == LIST ? Math.min(textW, 150) : textW;
 		MenuKit.fitted(context, renderer, MenuKit.uiBold(module.displayName()), textX, y + (style == LIST ? 5 : style == GRID ? 12 : 7), nameW,

@@ -779,7 +779,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 			for (String[] member : hosted.allowed()) {
 				VeloDraw.fillRounded(context, x, sy, w, 28, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF131318, 0x12FFFFFF));
 				PlayerHeads.draw(context, member[0], member[1], x + 7, sy + 6, 16);
-				MenuKit.text(context, this.textRenderer, MenuKit.ui(member[1]), x + 30, sy + 10, MenuKit.TEXT);
+				MenuKit.text(context, this.textRenderer, MenuKit.ui(member[1]), x + 30, sy + 11, MenuKit.TEXT);
 				pill(context, x + w - 140, sy + 4, 66, 20, "Remove", false, mouseX, mouseY, dt,
 						() -> run("Removing...", d -> WorldHosting.remove(member[0], member[1], false, d)));
 				pill(context, x + w - 70, sy + 4, 64, 20, "Ban", false, mouseX, mouseY, dt,
@@ -801,7 +801,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 			int ty = sy + (i / 2) * 32;
 			float knob = ease("rule:" + t[0], on, dt);
 			VeloDraw.fillRounded(context, tx, ty, colW, 26, 8, net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF131318, 0x12FFFFFF));
-			MenuKit.text(context, this.textRenderer, MenuKit.ui(t[1]), tx + 10, ty + 9, MenuKit.TEXT);
+			MenuKit.text(context, this.textRenderer, MenuKit.ui(t[1]), tx + 10, ty + 10, MenuKit.TEXT);
 			MenuKit.toggle(context, tx + colW - 26, ty + 8, knob);
 			hit(tx, ty, colW, 26, () -> {
 				rules.put(t[0], String.valueOf(!on));
@@ -850,7 +850,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 			if (friend.online) {
 				VeloDraw.fillCircle(context, fx + 17, sy + 17, 2.5f, MenuKit.GREEN);
 			}
-			MenuKit.text(context, this.textRenderer, MenuKit.ui(label), fx + 24, sy + 7, invited ? MenuKit.GREEN : MenuKit.TEXT);
+			MenuKit.text(context, this.textRenderer, MenuKit.ui(label), fx + 24, sy + 8, invited ? MenuKit.GREEN : MenuKit.TEXT);
 			hit(fx, sy, fw, 22, invited ? () -> say(friend.username + " is invited", true)
 					: () -> run("Inviting " + friend.username + "...", d -> WorldHosting.inviteFriend(friend.uuid, d)));
 			fx += fw + 6;
@@ -907,7 +907,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 
 	private int emptyLine(DrawContext context, int x, int y, int w, String text) {
 		VeloDraw.fillRounded(context, x, y, w, 30, 9, 0x0CFFFFFF);
-		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(text), w - 24), x + 12, y + 11, MenuKit.TEXT_3);
+		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, MenuKit.ui(text), w - 24), x + 12, y + 12, MenuKit.TEXT_3);
 		return y + 38;
 	}
 
@@ -1011,7 +1011,7 @@ public final class WorldHostScreen extends VeloWindow implements net.veloclient.
 		}
 		Text text = MenuKit.uiBold(label);
 		MenuKit.text(context, this.textRenderer, MenuKit.fit(this.textRenderer, text, w - 6), x + Math.max(3, (w - this.textRenderer.getWidth(text)) / 2),
-				y - lift + (h - 8) / 2, primary && !themed ? MenuKit.DARK_TEXT : MenuKit.TEXT);
+				y - lift + (h - MenuKit.CAP_UI) / 2, primary && !themed ? MenuKit.DARK_TEXT : MenuKit.TEXT);
 		hit(x, y, w, h, action);
 	}
 

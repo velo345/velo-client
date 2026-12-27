@@ -320,7 +320,7 @@ public final class NotesRenderer {
 			context.getMatrices().popMatrix();
 			tx += 14;
 		}
-		MenuKit.text(context, renderer, title, tx, y + 3, NoteCard.fade(0xFFF2F4F8, alpha));
+		MenuKit.text(context, renderer, title, tx, y + 4, NoteCard.fade(0xFFF2F4F8, alpha));
 		if (note.unread) {
 			VeloDraw.fillCircle(context, x + w - 2, y + 2, 3, NoteCard.fade(0xFFFF5D73, alpha));
 		}

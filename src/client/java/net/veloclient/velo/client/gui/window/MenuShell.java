@@ -170,7 +170,7 @@ public final class MenuShell {
 			VeloDraw.fillRounded(context, tx, ty, w, 18, 6, VeloUi.withAlpha(net.veloclient.velo.client.gui.widget.VeloStyle.glassOr(0xFF18191B, 0xFF141418), alpha));
 			VeloDraw.strokeRounded(context, tx, ty, w, 18, 6, VeloUi.withAlpha(MenuKit.accent(), Math.round(0x70 * eased)));
 			context.enableScissor(tx, ty, tx + w, ty + 18);
-			MenuKit.text(context, renderer, label, tx + 8, ty + 5, VeloUi.withAlpha(MenuKit.TEXT, alpha));
+			MenuKit.text(context, renderer, label, tx + 8, ty + 6, VeloUi.withAlpha(MenuKit.TEXT, alpha));
 			context.disableScissor();
 		}
 	}

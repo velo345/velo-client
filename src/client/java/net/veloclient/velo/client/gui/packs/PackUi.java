@@ -67,7 +67,7 @@ public final class PackUi {
 			VeloDraw.fillRounded(context, x, y, w, h, Math.min(h / 2, 6), 0x08FFFFFF);
 			var renderer = MinecraftClient.getInstance().textRenderer;
 			var shown = MenuKit.fit(renderer, MenuKit.ui(label), w - 8);
-			MenuKit.text(context, renderer, shown, x + (w - renderer.getWidth(shown)) / 2, y + (h - 8) / 2, 0xFF5E5E68);
+			MenuKit.text(context, renderer, shown, x + (w - renderer.getWidth(shown)) / 2, y + (h - MenuKit.CAP_UI) / 2, 0xFF5E5E68);
 			return new VeloUi.Hit(x, y, 0, 0, () -> {
 			});
 		}

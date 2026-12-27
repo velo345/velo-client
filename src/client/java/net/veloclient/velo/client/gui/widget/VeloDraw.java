@@ -363,6 +363,35 @@ public final class VeloDraw {
 		submit(context);
 	}
 
+	/** The four bits between a box and the rounded shape inside it: dims the corners around a rounded cut-out. */
+	public static void fillOutsideCorners(DrawContext context, float x, float y, float width, float height, float radius, int color) {
+		float r = Math.max(0f, Math.min(radius, Math.min(width, height) / 2f));
+		if (r <= 0f) {
+			return;
+		}
+		begin();
+		int steps = segmentsFor(r) * 2;
+		for (int corner = 0; corner < 4; corner++) {
+			float sx = (corner & 1) == 0 ? -1f : 1f;
+			float sy = corner < 2 ? -1f : 1f;
+			float tipX = sx < 0 ? x : x + width;
+			float tipY = sy < 0 ? y : y + height;
+			float cx = tipX - sx * r;
+			float cy = tipY - sy * r;
+			float px = cx + sx * r;
+			float py = cy;
+			for (int i = 1; i <= steps; i++) {
+				double angle = Math.PI / 2 * i / steps;
+				float nx = cx + sx * r * (float) Math.cos(angle);
+				float ny = cy + sy * r * (float) Math.sin(angle);
+				quad(tipX, tipY, color, px, py, color, nx, ny, color, nx, ny, color);
+				px = nx;
+				py = ny;
+			}
+		}
+		submit(context);
+	}
+
 	/** One-unit rounded outline matching {@link #fillRounded}'s curve exactly. */
 	public static void strokeRounded(DrawContext context, int x, int y, int width, int height, int radius, int color) {
 		strokeRounded(context, (float) x, y, width, height, radius, 1f, color);

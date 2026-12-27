@@ -159,7 +159,7 @@ final class BridgeModsScreen extends VeloWindow {
 			boolean forbidden = (Boolean) row[1];
 			net.veloclient.velo.client.gui.widget.VeloDraw.fillRounded(context, x, y, w, 22, 6, 0x14FFFFFF);
 			net.veloclient.velo.client.gui.VeloModsScreen.drawIcon(context, h.label(), h.files(), x + 3, y + 3, 16);
-			MenuKit.text(context, this.textRenderer, MenuKit.uiBold(VeloUi.trim(h.label(), w - 110)), x + 25, y + 7, VeloStyle.text());
+			MenuKit.text(context, this.textRenderer, MenuKit.uiBold(VeloUi.trim(h.label(), w - 110)), x + 25, y + 8, VeloStyle.text());
 			String chip = forbidden ? "NOT ALLOWED" : "RECOMMENDED";
 			int chipColor = forbidden ? 0xFFFF6B73 : 0xFF7FB2FF;
 			var chipText = MenuKit.mono(chip);

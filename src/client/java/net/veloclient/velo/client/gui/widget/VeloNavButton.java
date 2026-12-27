@@ -98,7 +98,7 @@ public final class VeloNavButton extends ClickableWidget {
 		context.drawTextWithShadow(textRenderer,
 				VeloUi.trimStyled(getMessage(), x + w - (iconX + ICON_SIZE + 7) - 6,
 						t -> selected ? TitleScreenTheme.tileFont(t.getString()) : TitleScreenTheme.bodyFont(t)),
-				iconX + ICON_SIZE + 7, y + (h - 8) / 2, textColor);
+				iconX + ICON_SIZE + 7, y + (h - net.veloclient.velo.client.gui.title.MenuKit.CAP_UI) / 2, textColor);
 		context.getMatrices().popMatrix();
 		VeloStyle.popScale(context);
 	}

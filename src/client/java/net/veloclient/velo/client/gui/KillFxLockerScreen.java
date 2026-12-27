@@ -210,7 +210,7 @@ public final class KillFxLockerScreen extends VeloWindow implements net.veloclie
 			if (customChosen) {
 				VeloDraw.strokeRounded(context, cx - 2, sy - 2, SWATCH + 4, SWATCH + 4, 5, 0xFFFFFFFF);
 			} else {
-				MenuKit.text(context, this.textRenderer, MenuKit.uiBold("+"), cx + (SWATCH - 5) / 2, sy + (SWATCH - 8) / 2, 0xFFFFFFFF);
+				MenuKit.text(context, this.textRenderer, MenuKit.uiBold("+"), cx + (SWATCH - 5) / 2, sy + (SWATCH - MenuKit.CAP_UI) / 2, 0xFFFFFFFF);
 			}
 			String target = selected;
 			hits.add(new Hit(cx, sy, SWATCH, SWATCH, () -> {

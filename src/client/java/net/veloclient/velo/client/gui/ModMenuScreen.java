@@ -384,7 +384,7 @@ public final class ModMenuScreen extends VeloWindow implements ModuleConfigScree
 			VeloDraw.fillRounded(context, tx, ty, w, 18, 6, VeloUi.withAlpha(0xFF18191B, alpha));
 			VeloDraw.strokeRounded(context, tx, ty, w, 18, 6, VeloUi.withAlpha(MenuKit.accent(), Math.round(0x70 * eased)));
 			context.enableScissor(tx, ty, tx + w, ty + 18);
-			MenuKit.text(context, this.textRenderer, label, tx + 8, ty + 5, VeloUi.withAlpha(MenuKit.TEXT, alpha));
+			MenuKit.text(context, this.textRenderer, label, tx + 8, ty + 6, VeloUi.withAlpha(MenuKit.TEXT, alpha));
 			context.disableScissor();
 		}
 		media.renderPanel(context, this.textRenderer, mouseX, mouseY, this.width, this.height);
@@ -577,7 +577,7 @@ public final class ModMenuScreen extends VeloWindow implements ModuleConfigScree
 		boolean hover = MenuKit.inside(mouseX, mouseY, ox, y, onW, 16);
 		VeloDraw.fillRounded(context, ox, y, onW, 16, 5, onlyOn ? VeloUi.withAlpha(MenuKit.accent(), 0x26) : hover ? 0x12FFFFFF : 0x00FFFFFF);
 		VeloDraw.strokeRounded(context, ox, y, onW, 16, 5, onlyOn ? VeloUi.withAlpha(MenuKit.accent(), 0x90) : 0x16FFFFFF);
-		MenuKit.text(context, this.textRenderer, onLabel, ox + 7, y + 4, onlyOn ? MenuKit.accentText() : 0xFF9A8E8F);
+		MenuKit.text(context, this.textRenderer, onLabel, ox + 7, y + 5, onlyOn ? MenuKit.accentText() : 0xFF9A8E8F);
 		hits.add(new VeloUi.Hit(ox, y, onW, 16, () -> {
 			onlyOn = !onlyOn;
 			rebuildPage();

@@ -329,7 +329,7 @@ public final class LyricsStudioScreen extends Screen {
 		boolean hov = VeloUi.inside(mouseX, mouseY, x, y, w, 16);
 		VeloDraw.fillRounded(context, x, y, w, 16, 8, hov ? MenuKit.accent() : 0xFF26262E);
 		Text t = MenuKit.uiBold(label);
-		MenuKit.text(context, textRenderer, t, x + (w - MenuKit.width(textRenderer, t)) / 2, y + 4, 0xFFFFFFFF);
+		MenuKit.text(context, textRenderer, t, x + (w - MenuKit.width(textRenderer, t)) / 2, y + 5, 0xFFFFFFFF);
 		return new VeloUi.Hit(x, y, w, 16, action);
 	}
 

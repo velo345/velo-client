@@ -212,7 +212,7 @@ public final class AccountSwitcher {
 		// the real face from Mojang via Velo's head cache (the same one as the title footer) - a bare GameProfile has no
 		// textures, so vanilla's skin lookup handed back a default skin: someone else's face next to your name (1.5.1)
 		net.veloclient.velo.client.gui.PlayerHeads.draw(g, current, user.getUsername(), x + 5, y + 5, 12);
-		MenuKit.text(g, font, name, x + 23, y + (h - MenuKit.H_UI) / 2, MenuKit.TEXT);
+		MenuKit.text(g, font, name, x + 23, y + (h - MenuKit.CAP_UI) / 2, MenuKit.TEXT);
 		// chevron
 		float cx = x + w - 11;
 		float cy = y + h / 2f;
@@ -229,7 +229,7 @@ public final class AccountSwitcher {
 			VeloDraw.strokeRounded(g, rx, y, rw, h, 8, 0x26FFFFFF);
 			VeloDraw.fillCircle(g, rx + 11f, y + h / 2f, 3.5f, 0xFFFF4D57);
 			VeloDraw.strokeArc(g, rx + 11f, y + h / 2f, 6f, 1.1f, 0, 360, 0x80FF4D57);
-			MenuKit.text(g, font, label, rx + 22, y + (h - MenuKit.H_UI) / 2, MenuKit.TEXT);
+			MenuKit.text(g, font, label, rx + 22, y + (h - MenuKit.CAP_UI) / 2, MenuKit.TEXT);
 			HITS.add(new Hit(rx, y, rw, h, AccountSwitcher::openRewind));
 		}
 		if (status != null && deck == null) {
@@ -267,7 +267,7 @@ public final class AccountSwitcher {
 				VeloDraw.fillRounded(g, x + 4, ry, lw - 8, rowH, 6, on ? 0x1EFFFFFF : (Math.round(0x14 * rh) << 24) | 0xFFFFFF);
 			}
 			net.veloclient.velo.client.gui.PlayerHeads.draw(g, acc.uuid(), acc.name(), x + 10, ry + 4, 12);
-			MenuKit.text(g, font, MenuKit.ui(acc.name()), x + 28, ry + (rowH - MenuKit.H_UI) / 2, on ? MenuKit.TEXT : MenuKit.TEXT_2);
+			MenuKit.text(g, font, MenuKit.ui(acc.name()), x + 28, ry + (rowH - MenuKit.CAP_UI) / 2, on ? MenuKit.TEXT : MenuKit.TEXT_2);
 			if (on) {
 				VeloDraw.line(g, x + lw - 20, ry + 10, x + lw - 17, ry + 13, 1.4f, (a << 24) | (MenuKit.accent() & 0xFFFFFF));
 				VeloDraw.line(g, x + lw - 17, ry + 13, x + lw - 12, ry + 7, 1.4f, (a << 24) | (MenuKit.accent() & 0xFFFFFF));
@@ -779,7 +779,7 @@ public final class AccountSwitcher {
 		// the real face from Mojang via Velo's head cache (the same one as the title footer) - a bare GameProfile has no
 		// textures, so vanilla's skin lookup handed back a default skin: someone else's face next to your name (1.5.1)
 		net.veloclient.velo.client.gui.PlayerHeads.draw(g, current, user.getName(), x + 5, y + 5, 12);
-		MenuKit.text(g, font, name, x + 23, y + (h - MenuKit.H_UI) / 2, MenuKit.TEXT);
+		MenuKit.text(g, font, name, x + 23, y + (h - MenuKit.CAP_UI) / 2, MenuKit.TEXT);
 		// chevron
 		float cx = x + w - 11;
 		float cy = y + h / 2f;
@@ -796,7 +796,7 @@ public final class AccountSwitcher {
 			VeloDraw.strokeRounded(g, rx, y, rw, h, 8, 0x26FFFFFF);
 			VeloDraw.fillCircle(g, rx + 11f, y + h / 2f, 3.5f, 0xFFFF4D57);
 			VeloDraw.strokeArc(g, rx + 11f, y + h / 2f, 6f, 1.1f, 0, 360, 0x80FF4D57);
-			MenuKit.text(g, font, label, rx + 22, y + (h - MenuKit.H_UI) / 2, MenuKit.TEXT);
+			MenuKit.text(g, font, label, rx + 22, y + (h - MenuKit.CAP_UI) / 2, MenuKit.TEXT);
 			HITS.add(new Hit(rx, y, rw, h, AccountSwitcher::openRewind));
 		}
 		if (status != null && deck == null) {
@@ -834,7 +834,7 @@ public final class AccountSwitcher {
 				VeloDraw.fillRounded(g, x + 4, ry, lw - 8, rowH, 6, on ? 0x1EFFFFFF : (Math.round(0x14 * rh) << 24) | 0xFFFFFF);
 			}
 			net.veloclient.velo.client.gui.PlayerHeads.draw(g, acc.uuid(), acc.name(), x + 10, ry + 4, 12);
-			MenuKit.text(g, font, MenuKit.ui(acc.name()), x + 28, ry + (rowH - MenuKit.H_UI) / 2, on ? MenuKit.TEXT : MenuKit.TEXT_2);
+			MenuKit.text(g, font, MenuKit.ui(acc.name()), x + 28, ry + (rowH - MenuKit.CAP_UI) / 2, on ? MenuKit.TEXT : MenuKit.TEXT_2);
 			if (on) {
 				VeloDraw.line(g, x + lw - 20, ry + 10, x + lw - 17, ry + 13, 1.4f, (a << 24) | (MenuKit.accent() & 0xFFFFFF));
 				VeloDraw.line(g, x + lw - 17, ry + 13, x + lw - 12, ry + 7, 1.4f, (a << 24) | (MenuKit.accent() & 0xFFFFFF));

@@ -64,7 +64,7 @@ public final class StoreCard {
 		if (price > 0) {
 			coin(context, right - w + 7f, y + 6f, 3.5f);
 		}
-		net.veloclient.velo.client.gui.title.MenuKit.text(context, renderer, text, right - w + lead, y + 2, 0xFFFFD56A);
+		net.veloclient.velo.client.gui.title.MenuKit.text(context, renderer, text, right - w + lead, y + 3, 0xFFFFD56A);
 		return w;
 	}
 

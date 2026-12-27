@@ -251,7 +251,7 @@ final class KeyboardMapView {
 		int fw = MenuKit.width(renderer, freeLabel) + 20;
 		VeloDraw.fillRounded(context, x, y, fw, 16, 8, showFree ? 0x223DDC97 : CARD);
 		VeloDraw.fillCircle(context, x + 9, y + 8f, 2.5f, showFree ? FREE : 0xFF6E6E78);
-		MenuKit.text(context, renderer, freeLabel, x + 15, y + 4, showFree ? 0xFFA6F0CF : MenuKit.TEXT_2);
+		MenuKit.text(context, renderer, freeLabel, x + 15, y + 5, showFree ? 0xFFA6F0CF : MenuKit.TEXT_2);
 		hits.add(new VeloUi.Hit(x, y, fw, 16, () -> showFree = !showFree));
 
 		// Setup, on the right: what is drawn, and why if you ask.
@@ -261,7 +261,7 @@ final class KeyboardMapView {
 		int sx = x + w - sw;
 		boolean hover = VeloUi.inside(mouseX, mouseY, sx, y, sw, 16);
 		VeloDraw.fillRounded(context, sx, y, sw, 16, 8, setupOpen || hover ? 0x28FFFFFF : CARD);
-		MenuKit.text(context, renderer, setup, sx + 9, y + 4, MenuKit.TEXT);
+		MenuKit.text(context, renderer, setup, sx + 9, y + 5, MenuKit.TEXT);
 		VeloDraw.chevron(context, sx + sw - 9, y + 8, 5, 1.2f, setupOpen ? 0 : 2, MenuKit.TEXT_2);
 		hits.add(new VeloUi.Hit(sx, y, sw, 16, () -> setupOpen = !setupOpen));
 
@@ -273,7 +273,7 @@ final class KeyboardMapView {
 				break;
 			}
 			VeloDraw.fillRounded(context, lx, y + 7, 8, 3, 1.5f, (int) legend[1]);
-			MenuKit.text(context, renderer, label, lx + 11, y + 4, MenuKit.TEXT_2);
+			MenuKit.text(context, renderer, label, lx + 11, y + 5, MenuKit.TEXT_2);
 			lx += lw + 7;
 		}
 	}
@@ -328,7 +328,7 @@ final class KeyboardMapView {
 			boolean hover = VeloUi.inside(mouseX, mouseY, at, y, cw, 16);
 			drawing.add(() -> {
 				VeloDraw.fillRounded(context, at, y, cw, 16, 6, on ? MenuKit.accent() : hover ? 0x2AFFFFFF : CARD);
-				MenuKit.text(context, renderer, label, at + 5, y + 4, on ? MenuKit.onAccent() : MenuKit.TEXT);
+				MenuKit.text(context, renderer, label, at + 5, y + 5, on ? MenuKit.onAccent() : MenuKit.TEXT);
 			});
 			hits.add(new VeloUi.Hit(at, y, cw, 16, (Runnable) option[2]));
 			cx += cw + 2;

@@ -98,7 +98,7 @@ public final class VeloUi {
 		Text shown = MenuKit.fit(textRenderer,
 				tone == 0 ? MenuKit.ui(label) : MenuKit.uiBold(label), width - 8);
 		MenuKit.text(context, textRenderer, shown, x + (width - textRenderer.getWidth(shown)) / 2,
-				y + (height - 8) / 2, tone == 0 ? theme.text() : tone == 1 ? MenuKit.onAccent() : tone == 4 ? 0xFF17141A : 0xFFFFFFFF);
+				y + (height - MenuKit.CAP_UI) / 2, tone == 0 ? theme.text() : tone == 1 ? MenuKit.onAccent() : tone == 4 ? 0xFF17141A : 0xFFFFFFFF);
 		return new Hit(x, y, width, height, action);
 	}
 
@@ -122,7 +122,7 @@ public final class VeloUi {
 			VeloDraw.fillRounded(context, x, y, width, height, radius, withAlpha(MenuKit.accent(), Math.round(255f * state[0])));
 		}
 		int rest = VeloAnim.lerpArgb(muted(), 0xFFFFFFFF, state[1]);
-		MenuKit.text(context, textRenderer, shown, x + (width - tw) / 2, y + (height - 8) / 2,
+		MenuKit.text(context, textRenderer, shown, x + (width - tw) / 2, y + (height - MenuKit.CAP_UI) / 2,
 				VeloAnim.lerpArgb(rest, MenuKit.onAccent(), state[0]));
 	}
 
