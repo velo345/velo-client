@@ -13,12 +13,13 @@ import zipfile
 import numpy as np
 from PIL import Image
 
+import aura_anim_art
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 JAVA = ROOT / "src/client/java/net/veloclient/velo/client/cosmetics/aura/AuraEffects.java"
 JAR = pathlib.Path.home() / ".gradle/caches/fabric-loom/1.21.11/minecraft-client.jar"
-SIZE, STEP, COLUMNS, TOP, HEIGHT = 48, 50, 40, 2048, 256
+SIZE, STEP, COLUMNS, TOP, HEIGHT = 48, 50, 40, 2048, 768
 SHAPES, MOST = 100, 156
-# sub-cells (column, row of the 16 x 16 grid) earlier versions of these textures lay in
 
 
 def c(h):
@@ -44,6 +45,22 @@ def grey(px):
     out = px.copy()
     lum = px[..., :3].max(axis=2).astype(float)
     out[..., :3] = np.clip(lum * 255 / max(1, lum.max()), 0, 255).astype(np.uint8)[..., None]
+    return out
+
+
+def twins(run):
+    """A run of frames in grey: its darkest shade a third as bright as its brightest, so the drawing survives any tint."""
+    lum = [px[..., :3] @ np.array((0.3, 0.59, 0.11)) for px in run]
+    seen = np.concatenate([v[px[..., 3] > 0] for v, px in zip(lum, run)])
+    low, high = seen.min(), seen.max()
+    floor = min(0.32, low / max(1, high))
+    out = []
+    for px, v in zip(run, lum):
+        px = px.copy()
+        k = floor + (1 - floor) * (v - low) / (high - low) if high > low else np.ones_like(v)
+        # half way to the plain grey twin: that one alone is flat, this one alone is dark
+        px[..., :3] = np.clip(k * 127 + grey(px)[..., 0] * 0.5, 0, 255).astype(np.uint8)[..., None]
+        out.append(px)
     return out
 
 
@@ -156,9 +173,8 @@ def build():
     heart = lambda n: s.tex("gui/sprites/hud/heart/" + n)
     bar, lit = heart("container"), heart("container_blinking")
     # full, half, empty, then the flash of a hit: still there, just lost
-    hearts = [over(bar, heart("full")), over(bar, heart("half")), bar, over(lit, heart("full")), over(lit, heart("full_blinking"))]
-    s.run("M_HEART", *hearts, *map(grey, hearts))
-    s.java.append(f"private static final int HEARTS = {len(hearts)};")
+    hearts = [over(bar, heart("full")), over(bar, heart("half")), bar, over(lit, heart("full")), over(lit, heart("half")), lit,
+              over(lit, heart("full_blinking")), over(lit, heart("half_blinking")), over(over(lit, heart("full_blinking")), heart("half"))]
     s.run("M_NOTE", s.tex("particle/note"))
     orbs = s.tex("entity/experience_orb")
     s.run("M_ORB", *[orbs[n // 4 * 16:n // 4 * 16 + 16, n % 4 * 16:n % 4 * 16 + 16] for n in (2, 4, 6)])
@@ -200,6 +216,16 @@ def build():
         s.ints(f"FISH_FIN_T_{n}", s.box(fish, 10, -5, 0, 3, 6))
     s.java.append("private static final int[][] ITEM_EDGES = {" + ", ".join("{" + ", ".join(map(str, s.item(px))) + "}" for px in items) + "};")
     assert len(s.cells) <= MOST, len(s.cells)
+    # the drawn animations: numbered on their own, behind these, each picture again in grey for a chosen colour
+    first, pictures, dyed = len(s.cells), [], []
+    s.java.append(f"private static final int ANIM_CELLS = {first};")
+    for name, run in aura_anim_art.frames() + [("A_HEART", hearts)]:
+        s.java.append(f"private static final int {name} = {len(pictures)};")
+        pictures += run
+        dyed += twins(run) if name != "A_HEART" else [grey(px) for px in run]
+    s.java.append(f"private static final int A_TWIN = {len(pictures)};")
+    s.cells += pictures + dyed
+    assert -(-len(s.cells) // COLUMNS) * STEP <= HEIGHT, len(s.cells)
     return s
 
 

@@ -26,7 +26,8 @@ public final class AuraManager {
 			"raincloud", "koi", "blades", "lantern", "chrono", "pyjama", "lucky",
 			"payday", "cosmos", "runes", "toxic", "stacker", "satellite", "dominoes", "isles",
 			"bees", "coaster", "library", "hearts", "bubbles", "reef", "blaze", "snowflakes",
-			"gems", "wyrm", "armory", "monarchs", "imperial", "jukebox", "levelup");
+			"gems", "wyrm", "armory", "monarchs", "imperial", "jukebox", "levelup",
+			"wildfire", "riptide", "overgrowth", "voltage", "spiritfire", "crescent", "cyclone", "shade", "frostbite", "starburst");
 
 	public record AuraType(String id, String name, String description, int price, boolean inStore, int accent) {
 		public String itemId() {
@@ -58,7 +59,7 @@ public final class AuraManager {
 			Map.entry("hologram", new String[] {"Hologram", "A hexagon plate glows under you while scan rings sweep up your body, data glyphs orbit and bits of light rise."}),
 			Map.entry("festive", new String[] {"Festive", "A garland of Christmas lights spirals up around you, baubles circle, a star shines above and snow drifts down."}),
 			Map.entry("seraph", new String[] {"Seraph", "A golden halo floats above your head, soft light falls around you and glowing feathers drift down, rocking as they fall."}),
-			Map.entry("sakura", new String[] {"Sakura Storm", "Cherry-blossom petals whirl up around you in a spiral of wind while blossoms circle your feet."}),
+			Map.entry("sakura", new String[] {"Sakura Storm", "Pixel cherry blossom petals drift down round you, tumbling as they fall."}),
 			Map.entry("galaxy", new String[] {"Galaxy", "A spiral galaxy turns at your feet - star arms, glowing nebula clouds, rising star dust and shooting stars overhead."}),
 			Map.entry("crystal", new String[] {"Amethyst", "Crystals float around you, slowly turning and flashing in the light, shedding sparkles over a ring of small crystals."}),
 			Map.entry("soul", new String[] {"Soulfire", "Soul flames circle you like will-o'-wisps, trailing ghostly smoke above a ring of flickering blue flames."}),
@@ -85,8 +86,8 @@ public final class AuraManager {
 			Map.entry("bees", new String[] {"Busy Bees", "Striped little bees buzz round you and dip down to a ring of pixel flowers at your feet, honey dripping behind them."}),
 			Map.entry("coaster", new String[] {"Mine Coaster", "Three minecarts race round your legs on floating rails, slow over the top and fast through the valley."}),
 			Map.entry("library", new String[] {"Enchanter", "Bookshelves ring your feet while enchanting letters drift to the open book turning over your head."}),
-			Map.entry("hearts", new String[] {"Full Health", "The ten hearts of your health bar circle you, regenerating, flashing when they take a hit and filling up again."}),
-			Map.entry("bubbles", new String[] {"Deep Breath", "Breath bar bubbles straight from the HUD drift up round you and pop."}),
+			Map.entry("hearts", new String[] {"Full Health", "Your own ten hearts circle you: they show your real health and flash when you take a hit."}),
+			Map.entry("bubbles", new String[] {"Deep Breath", "Breath bar bubbles drift up round you. Under water they line up and pop one by one as your air runs out."}),
 			Map.entry("reef", new String[] {"Coral Reef", "Corals and swaying kelp grow round your feet while shoals of pixel fish swim circles round you."}),
 			Map.entry("blaze", new String[] {"Little Blazes", "Three little blazes float round you, their rods turning, smoke rising off them."}),
 			Map.entry("snowflakes", new String[] {"Snowflakes", "Big pixel snowflakes turn slowly round you while snow falls."}),
@@ -96,7 +97,17 @@ public final class AuraManager {
 			Map.entry("monarchs", new String[] {"Monarchs", "Pixel butterflies in orange, gold and blue flutter round you both ways."}),
 			Map.entry("imperial", new String[] {"Chinese Dragon", "A long red and gold Chinese dragon coils round you from your feet to your shoulders, chasing a glowing pearl."}),
 			Map.entry("jukebox", new String[] {"Jukebox", "A jukebox and three records circle you, jumping to the beat as pixel notes float out of them."}),
-			Map.entry("levelup", new String[] {"Level Up", "Experience orbs wind up round you and stream in until rings of them shoot up."}));
+			Map.entry("levelup", new String[] {"Level Up", "Experience orbs wind up round you and stream in until rings of them shoot up."}),
+			Map.entry("wildfire", new String[] {"Wildfire", "Pixel flames lick up round your legs, frame by frame, and tear off into little fires."}),
+			Map.entry("riptide", new String[] {"Riptide", "Pixel waves roll round your waist, curl over, break into foam and throw drops."}),
+			Map.entry("overgrowth", new String[] {"Overgrowth", "Vines climb up round you, unfold their leaves, bud and burst into flower."}),
+			Map.entry("voltage", new String[] {"Voltage", "Pixel lightning cracks round you, bolt after bolt, and leaves sparks hanging in the air."}),
+			Map.entry("spiritfire", new String[] {"Spirit Fire", "Little ghost flames with faces drift round you, trailing blue fire."}),
+			Map.entry("crescent", new String[] {"Crescent", "A pixel sword slash sweeps round you, first one way, then the other."}),
+			Map.entry("cyclone", new String[] {"Cyclone", "Pixel gusts of wind whip round you, curl up and blow out."}),
+			Map.entry("shade", new String[] {"Shade", "Shadow tendrils sway up round your legs while eyes open and blink in the dark."}),
+			Map.entry("frostbite", new String[] {"Frostbite", "Ice crystals grow in the air round you, glint and shatter."}),
+			Map.entry("starburst", new String[] {"Starburst", "Little pixel fireworks go off all round you in every colour."}));
 
 	private static boolean loaded;
 	private static String equippedId;

@@ -280,6 +280,14 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		return built;
 	}
 
+	/** Tells the wearer's aura how they are doing (hearts and breath bubbles show it). */
+	private static void vitals(Object key, AuraManager.Worn worn, float health, float most, int hurt, int air, int airMost) {
+		AuraEffects.Kind kind = worn == null ? null : AuraEffects.kind(worn.id());
+		if (kind == AuraEffects.Kind.HEARTS || kind == AuraEffects.Kind.BUBBLES) {
+			AuraManager.emitter(key, kind).vitals(health, most, hurt, air, airMost);
+		}
+	}
+
 	/** Builds this frame's geometry for a player (or null when they wear no aura). */
 	private static float[] geometry(Object key, AuraManager.Worn worn, double x, double y, double z) {
 		AuraEffects.Kind kind = worn == null ? null : AuraEffects.kind(worn.id());
@@ -485,6 +493,9 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		matrices.push();
 		toWorld(matrices, state.bodyYaw);
 		aim(matrices.peek().getPositionMatrix());
+		if (player != null) {
+			vitals(state.id, worn, player.getHealth(), player.getMaxHealth(), player.hurtTime, player.getAir(), player.getMaxAir());
+		}
 		AuraEffects.particleScale = particles;
 		float[] geometry;
 		try {
@@ -658,6 +669,9 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		matrices.pushPose();
 		toWorld(matrices, state.bodyRot);
 		aim(matrices.last().pose());
+		if (player != null) {
+			vitals(state.id, worn, player.getHealth(), player.getMaxHealth(), player.hurtTime, player.getAirSupply(), player.getMaxAirSupply());
+		}
 		AuraEffects.particleScale = particles;
 		float[] geometry;
 		try {

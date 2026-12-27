@@ -16,7 +16,8 @@ from PIL import Image, ImageDraw
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 JAVA = Path("/usr/lib/jvm/java-25-amazon-corretto/bin")
-IDS = "bees,coaster,library,hearts,bubbles,reef,blaze,snowflakes,gems,wyrm,armory,monarchs,imperial,jukebox,levelup"
+IDS = "bees,coaster,library,hearts,bubbles,reef,blaze,snowflakes,gems,wyrm,armory,monarchs,imperial,jukebox,levelup," \
+    "wildfire,riptide,overgrowth,voltage,spiritfire,crescent,cyclone,shade,frostbite,starburst,sakura"
 SIZE = 400
 
 

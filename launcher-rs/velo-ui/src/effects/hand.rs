@@ -59,6 +59,16 @@ pub mod aura {
             "imperial" => Kind::IMPERIAL,
             "jukebox" => Kind::JUKEBOX,
             "levelup" => Kind::LEVELUP,
+            "wildfire" => Kind::WILDFIRE,
+            "riptide" => Kind::RIPTIDE,
+            "overgrowth" => Kind::OVERGROWTH,
+            "voltage" => Kind::VOLTAGE,
+            "spiritfire" => Kind::SPIRITFIRE,
+            "crescent" => Kind::CRESCENT,
+            "cyclone" => Kind::CYCLONE,
+            "shade" => Kind::SHADE,
+            "frostbite" => Kind::FROSTBITE,
+            "starburst" => Kind::STARBURST,
             _ => return None,
         })
     }

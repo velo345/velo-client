@@ -161,7 +161,14 @@ public final class AuraShot {
 			AuraEffects.Emitter e = new AuraEffects.Emitter(AuraEffects.kind(id));
 			for (int i = 0; i < 150; i++) e.update(0.02f, s, 0, 0, z += walk * 0.02);
 			int most = 0;
+			int air = 300;
+			float hp = 20;
 			for (int n = 0; n < frames; n++) {
+				// a hit after one second, three hearts gone, healing half a heart at a time; the bubbles dive for most of the clip, faster than the real 15 s
+				float at = n / 25f;
+				hp = n == 25 ? 13 : n > 60 && n % 10 == 0 ? Math.min(20, hp + 1) : hp;
+				air = at > 1 && at < frames / 25f * 0.65f ? Math.max(0, air - 4) : Math.min(300, air + 6);
+				e.vitals(hp, 20, n >= 25 && n < 38 ? 10 - (n - 25) * 10 / 13 : 0, air, 300);
 				for (int k = 0; k < 2; k++) e.update(0.02f, s, 0, 0, z += walk * 0.02);
 				BufferedImage both = new BufferedImage(size * 2, size, BufferedImage.TYPE_INT_RGB);
 				lookY = 1.08f;
