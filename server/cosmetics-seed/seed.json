@@ -3021,19 +3021,6 @@
 			}
 		},
 		{
-			"id": "cape_bongo_cat",
-			"type": "cape",
-			"name": "Bongo Cat",
-			"description": "Two paws, two drums, no breaks.",
-			"price": 1700,
-			"status": "testing",
-			"collection": "memes",
-			"accent": "#e8542c",
-			"files": {
-				"gif": "capes/bongo.gif"
-			}
-		},
-		{
 			"id": "cape_capybara",
 			"type": "cape",
 			"name": "OK I Pull Up",

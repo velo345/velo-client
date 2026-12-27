@@ -390,50 +390,6 @@ class Blush(Toon):
 		k.restore()
 
 
-class Bongo(Toon):
-	"""The cat that plays the bongos."""
-	def draw(self, i, p):
-		k, pink = self.k, "#ff9cab"
-		hit = [max(0, np.cos(TAU * (4 * p + s / 2))) ** 0.7 for s in (0, 1)]     # 1: paw on the drum
-		for q in range(4):                                      # notes float up
-			t = (p + q / 4) % 1
-			x, y, z = (1.7, 8.2, 3.2, 6.8)[q] + 0.35 * np.sin(TAU * (t + q / 4)), 6.2 - 4.2 * t, np.sin(np.pi * t) ** 0.5
-			col = ("#ffc93c", "#ff6b7c", "#4cc8f0", "#7ee08a")[q]
-			k.save()
-			k.translate(x, y)
-			k.scale(z, z)
-			self.fill(oval(-0.22, 0.4, 0.3, 0.23), col)
-			self.line(smooth((0.03, 0.35), (0.03, -0.65), closed=False), col, 0.12)
-			self.line(smooth((0.03, -0.62), (0.4, -0.4), (0.42, -0.05), closed=False), col, 0.14)
-			k.restore()
-		k.save()
-		k.translate(0, 0.1 * np.cos(TAU * 8 * p))
-		k.rotate(2 * np.sin(TAU * 4 * p + 0.6) + np.sin(TAU * p), 5, 11)
-		body = smooth((2.4, 13.5), (1.75, 9.9), (2.0, 8.2), (2.1, 6.5), (2.55, 6.2), (3.7, 7.15), (5, 6.95), (6.3, 7.15), (7.45, 6.2), (7.9, 6.5), (8.0, 8.2), (8.25, 9.9), (7.6, 13.5))
-		self.part(body, "#ffffff", (poly((2.4, 7.5), (2.45, 6.6), (3.3, 7.3)), pink), (poly((7.6, 7.5), (7.55, 6.6), (6.7, 7.3)), pink))
-		for x in (-1, 1):
-			self.fill(oval(5 + x * 1.45, 8.0, 0.24, 0.3), LINE)
-			self.fill(oval(5 + x * 1.38, 7.9, 0.08), "#ffffff")
-			self.fill(oval(5 + x * 2.1, 8.55, 0.42, 0.24), pink)
-		self.line(smooth((4.3, 8.35), (4.62, 8.7), (5, 8.35), (5.38, 8.7), (5.7, 8.35), closed=False), w=0.15)
-		k.restore()
-		for s, x in ((0, 3.1), (1, 6.9)):                       # drums
-			y = 11.5 + 0.1 * hit[s]
-			self.part(join(poly((x - 1.75, y), (x + 1.75, y), (x + 1.35, 14.1), (x - 1.35, 14.1)), oval(x, 14.1, 1.35, 0.35)), "#e8542c",
-			          (slab(x + 0.75, 10, 2, 5), "#b83a1c"), (slab(x - 1.35, 10, 0.3, 5), "#ff8a5c"))
-			self.part(oval(x, y, 1.75, 0.55), "#ffc93c")
-			self.fill(oval(x, y - 0.06, 1.42, 0.38), "#fff0cc")
-		for s, x in ((0, 3.1), (1, 6.9)):                       # paws
-			up, side = 1 - hit[s], (-1, 1)[s]
-			y = 11.15 - 1.15 * up
-			paw = smooth((x - 0.62, y + 0.1), (x - 0.55, y - 0.75), (x, y - 1.05), (x + 0.55, y - 0.75), (x + 0.62, y + 0.1), (x + 0.4, y + 0.5), (x, y + 0.58), (x - 0.4, y + 0.5))
-			self.part(paw, "#ffffff", (oval(x, y + 0.12, 0.26 * min(1, 2 * up), 0.2 * min(1, 2 * up)), pink))
-			if hit[s] > 0.6:
-				for a in (-0.5, 0, 0.5):
-					c, d = np.cos(a), np.sin(a)
-					self.line(smooth((x + side * (1.95 + 0.1 * c), 11.2 + 0.7 * d), (x + side * (1.95 + 0.65 * c * hit[s]), 11.2 + 1.5 * d), closed=False), "#ffffff", 0.12)
-
-
 class Capybara(Toon):
 	"""The calmest animal there is, in a bath, with an orange on its head."""
 	CLOTH = WHITE
@@ -599,7 +555,7 @@ class Reverse(Toon):
 
 
 ART = {"money": Money, "nyan": Nyan, "stonks": Stonks, "deal": Deal, "fine": Fine,
-       "blush": Blush, "bongo": Bongo, "capybara": Capybara, "think": Think, "reverse": Reverse}
+       "blush": Blush, "capybara": Capybara, "think": Think, "reverse": Reverse}
 _READY = {}
 
 
