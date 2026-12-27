@@ -1,4 +1,4 @@
-"""Builds the Forge cloaks: stencil prints (relief.py) or path traced drafts (scenes.py in Blender) -> cape GIFs.
+"""Builds the Forge cloaks: stencil prints (relief.py, ink.py) or path traced drafts (scenes.py in Blender) -> cape GIFs.
 
     python tools/cosmetics/forge/make.py [--reuse] [cloak ...]
 
@@ -16,6 +16,7 @@ from PIL import Image
 from scipy import ndimage
 
 import prep
+import ink as solo
 import relief
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -31,16 +32,19 @@ CLOAKS = {
 	"overvolt": (None, 0.0, "#060606", "#1a1a1a"),
 	"longsword": (None, 0.0, "#060606", "#1a1a1a"),
 	"viper": (None, 0.0, "#060606", "#1a1a1a"),
+	"seraph": (None, 0.0, "#060606", "#1a1a1a"),
+	"mortis": (None, 0.0, "#060606", "#1a1a1a"),
+	"thorn": (None, 0.0, "#060606", "#1a1a1a"),
+	"scorpion": (None, 0.0, "#060606", "#1a1a1a"),
 	"totality": (None, 0.15, "#080706", "#1c1813"),
 	"mercury": ("liquid", 0.0, "#070708", "#17181b"),
 	"razorwire": (None, 0.0, "#0a0304", "#2a0a0f"),
 	"shatter": (None, 0.12, "#0b0204", "#2e0810"),
 	"wraith": ("smoke", 0.0, "#070708", "#18181b"),
-	"seraph": (None, 0.0, "#060709", "#151820"),
 	"frostbane": (None, 0.30, "#04070b", "#0f1c2a"),
 }
 
-PRINTS = ("hellfire", "overvolt", "longsword", "viper")   # relief.py; the rest are unreviewed Blender drafts
+PRINTS = (*relief.ART, *solo.ART)   # the rest are unreviewed Blender drafts
 
 
 def rgb(v):
@@ -110,7 +114,7 @@ def make(name, reuse):
 		if sim and not (reuse and (WORK / f"{sim}_{FRAMES - 1:03d}.npy").exists()):
 			getattr(prep, sim)()
 		with Pool(6) as pool:
-			faces = pool.starmap(relief.frame, [(name, i) for i in range(FRAMES)], chunksize=8)
+			faces = pool.starmap((solo if name in solo.ART else relief).frame, [(name, i) for i in range(FRAMES)], chunksize=8)
 	else:
 		faces = traced(name, sim, bloom, reuse)
 	inside = lining(base, ink)

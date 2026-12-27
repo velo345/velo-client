@@ -2327,6 +2327,58 @@
 			}
 		},
 		{
+			"id": "cape_seraph",
+			"type": "cape",
+			"name": "Seraph",
+			"description": "A seraph winds around the Velo mark, scale by scale in white on black.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#f1f0ec",
+			"files": {
+				"gif": "capes/seraph.gif"
+			}
+		},
+		{
+			"id": "cape_mortis",
+			"type": "cape",
+			"name": "Mortis",
+			"description": "A mortis winds around the Velo mark, scale by scale in white on black.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#f1f0ec",
+			"files": {
+				"gif": "capes/mortis.gif"
+			}
+		},
+		{
+			"id": "cape_thorn",
+			"type": "cape",
+			"name": "Thorn",
+			"description": "A thorn winds around the Velo mark, scale by scale in white on black.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#f1f0ec",
+			"files": {
+				"gif": "capes/thorn.gif"
+			}
+		},
+		{
+			"id": "cape_scorpion",
+			"type": "cape",
+			"name": "Scorpion",
+			"description": "A scorpion winds around the Velo mark, scale by scale in white on black.",
+			"price": 1700,
+			"status": "testing",
+			"collection": "velo_originals",
+			"accent": "#f1f0ec",
+			"files": {
+				"gif": "capes/scorpion.gif"
+			}
+		},
+		{
 			"id": "wear_sneakers",
 			"rev": 4,
 			"hash": "5327e411075efae8",
