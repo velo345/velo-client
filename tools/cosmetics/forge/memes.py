@@ -484,43 +484,53 @@ class Capybara(Toon):
 		self.orange(1.95, 11.75 + 0.14 * np.sin(TAU * (1.95 / 4.3 - p)), 0.55, -8 * np.sin(TAU * p))
 
 
-class Dead(Toon):
-	"""Laughing so hard it died: a skull with a rattling jaw and flying tears."""
+class Think(Toon):
+	"""A monkey deep in thought, tapping its chin."""
 	def draw(self, i, p):
-		k, bone, shade, deep = self.k, "#f8f7f5", "#c9cad6", "#16161c"
-		laugh = 0.5 - 0.5 * np.cos(TAU * 8 * p)                  # jaw, eight ha's per loop
-		rock = np.sin(TAU * p)
-		for q in range(8):                                       # tears fly off to both sides
-			t = (p * 2 + q / 8) % 1
-			d = -1 if q % 2 else 1
-			z = 0.42 * np.sin(np.pi * min(1, t + 0.1)) ** 0.6
-			if z < 0.07:
-				continue
+		k, fur, dark, face, lite = self.k, "#b9824a", "#7a4e2a", "#f4c9a0", "#e2b67c"
+		tap = max(0, np.sin(TAU * 4 * p)) ** 0.7
+		look = np.sin(TAU * p)
+		for q in range(4):                                       # questions rise
+			t = (p + q / 4) % 1
 			k.save()
-			k.translate(5 + d * (2.9 + 1.9 * t), 7.6 - (1.5 + q % 3 * 0.5) * np.sin(np.pi * t * 0.9) + 3.2 * t * t)
-			k.rotate(d * (-70 + 110 * t))
-			self.part(smooth((0, -z * 1.8), (z, z * 0.3), (0, z), (-z, z * 0.3)), "#5cc4f8", w=0.12)
+			k.translate((1.5, 8.3, 3.4, 6.7)[q] + 0.25 * np.sin(TAU * (t + q / 4)), 5.4 - 3.9 * t)
+			k.rotate((-14, 12, 8, -10)[q])
+			self.text("?", 0, 0, 0.05 + (1.7, 1.9, 1.3, 1.4)[q] * np.sin(np.pi * t) ** 0.6, ("#ffc93c", "#4cc8f0", "#ff6b7c", "#7ee08a")[q])
 			k.restore()
+		self.part(smooth((3.2, 11.2), (6.8, 11.2), (8.3, 12.4), (8.9, 14.4), (9.0, 17.5), (1.0, 17.5), (1.1, 14.4), (1.7, 12.4)), fur,
+		          (smooth((3.4, 12.6), (5, 12.2), (6.6, 12.6), (7.0, 15), (6.6, 18), (3.4, 18), (3.0, 15)), lite), (smooth((7.6, 11.8), (7.9, 14), (8.0, 18), (10, 18), (10, 11.8)), dark))
 		k.save()
-		k.translate(0, -0.22 * laugh)
-		k.rotate(9 * rock + 1.5 * np.sin(TAU * 8 * p), 5, 9)
-		k.translate(0.8, 1.3)
-		k.scale(0.84, 0.84)
-		drop = 0.35 + 1.15 * laugh
-		self.fill(slab(3.35, 9.6, 3.3, 1.5 + drop, 0.5), deep)   # open mouth
-		self.part(smooth((2.75, 10.1 + drop), (3.35, 10.5 + drop), (5, 10.75 + drop), (6.65, 10.5 + drop), (7.25, 10.1 + drop), (7.1, 11.7 + drop), (6.2, 12.6 + drop), (5, 12.8 + drop), (3.8, 12.6 + drop), (2.9, 11.7 + drop)), bone,
-		          (smooth((2.6, 11.7 + drop), (5, 12.3 + drop), (7.4, 11.5 + drop), (7, 13.2 + drop), (3, 13.2 + drop)), shade))
-		for q in range(4):
-			self.part(slab(3.52 + q * 0.75, 9.95 + drop, 0.7, 0.85, 0.18), "#ffffff", w=0.12)
-		cap = smooth((5, 2.5), (7.3, 3.0), (8.7, 4.8), (8.75, 6.9), (8.0, 8.4), (7.2, 9.0), (6.95, 10.1), (5, 10.45), (3.05, 10.1), (2.8, 9.0), (2.0, 8.4), (1.25, 6.9), (1.3, 4.8), (2.7, 3.0))
-		self.part(cap, bone, (smooth((7.2, 2.4), (7.9, 5), (7.5, 7.6), (6.6, 9.2), (6.5, 11), (9.5, 11), (9.5, 2.4)), shade), (smooth((2.0, 5.5), (2.5, 4.2), (3.4, 3.6), (3.0, 4.6), (2.4, 5.9)), "#ffffff"))
-		for q in (-1, 1):                                        # eyes squeezed shut from laughing
-			x = 5 + q * 1.75
-			self.line(smooth((x - 1.0, 7.1), (x - 0.62, 6.15), (x, 5.8), (x + 0.62, 6.15), (x + 1.0, 7.1), closed=False), deep, 0.62)
-		self.fill(smooth((5, 7.35), (5.5, 8.35), (5.2, 8.6), (5, 8.35), (4.8, 8.6), (4.5, 8.35)), deep)
-		for q in range(4):
-			self.part(slab(3.52 + q * 0.75, 9.55, 0.7, 0.95, 0.18), "#ffffff", w=0.12)
-		self.line(smooth((6.4, 2.95), (6.05, 3.7), (6.6, 4.1), (6.3, 4.8), closed=False), deep, 0.13)
+		k.translate(0, 0.08 * np.cos(TAU * 2 * p))
+		k.rotate(-5 + 3 * look, 5, 11.5)
+		for q in (-1, 1):                                        # ears
+			self.part(oval(5 + q * 3.45, 7.9, 0.95, 1.1), fur, (oval(5 + q * 3.5, 7.95, 0.52, 0.66), face))
+		self.part(smooth((5, 4.3), (6.9, 4.7), (8.1, 6.2), (8.3, 8.4), (7.7, 10.6), (6.4, 11.9), (5, 12.2), (3.6, 11.9), (2.3, 10.6), (1.7, 8.4), (1.9, 6.2), (3.1, 4.7)), fur,
+		          (smooth((7.3, 4), (7.5, 7), (7.1, 10), (6.2, 12.6), (9, 12.6), (9, 4)), dark), (smooth((2.5, 6.6), (3.0, 5.6), (3.8, 5.0), (3.5, 5.8), (2.9, 7.0)), lite))
+		self.part(smooth((5, 6.75), (6.0, 6.15), (7.1, 6.6), (7.4, 7.7), (6.8, 8.7), (7.0, 10.0), (6.3, 11.2), (5, 11.6), (3.7, 11.2), (3.0, 10.0), (3.2, 8.7), (2.6, 7.7), (2.9, 6.6), (4.0, 6.15)), face,
+		          (smooth((3.0, 10.6), (5, 11.1), (7.0, 10.6), (6.4, 12), (3.6, 12)), "#dca47a"), w=0.16)
+		shut = max(0, 1 - abs(p * 48 - 40) / 2.2)
+		for q in (-1, 1):                                        # eyes wander along the ceiling
+			x = 5 + q * 1.1
+			if shut > 0.5:
+				self.line(smooth((x - 0.55, 7.6), (x, 7.8), (x + 0.55, 7.6), closed=False), w=0.17)
+			else:
+				self.part(oval(x, 7.55, 0.68, 0.74), "#ffffff", w=0.14)
+				self.fill(oval(x + 0.3 * look, 7.2 + 0.06 * abs(look), 0.31), LINE)
+				self.fill(oval(x + 0.3 * look - 0.1, 7.1 + 0.06 * abs(look), 0.1), "#ffffff")
+			up = 0.35 if q > 0 else 0.0
+			self.line(smooth((x - 0.65, 6.45 - up + 0.12 * q), (x, 6.2 - up), (x + 0.65, 6.45 - up - 0.12 * q), closed=False), dark, 0.3)
+		for q in (-1, 1):
+			self.fill(oval(5 + q * 0.27, 9.0, 0.15, 0.2), dark)
+		self.line(smooth((4.0, 10.15), (4.6, 9.98), (5.3, 10.05), (5.9, 9.85), closed=False), w=0.17)
+		k.restore()
+		y = 11.5 - 0.35 * tap                                    # arm up, finger on the chin
+		self.part(smooth((8.5, 17.5), (9.1, 15.2), (8.3, 13.4), (7.3, y + 0.75), (6.2, y + 1.3), (6.5, 14.2), (6.6, 15.6), (6.2, 17.5)), fur, (smooth((8.0, 13), (8.4, 15.2), (7.8, 18), (10, 18), (10, 13)), dark))
+		for x, d in ((7.05, 0.35), (6.55, 0.62), (6.05, 0.86)):  # curled fingers
+			self.part(slab(x - 0.42, y + d - 0.15, 1.15, 0.85, 0.4), "#5c3a22", w=0.14)
+		k.save()
+		k.translate(6.75, y + 0.65)
+		k.rotate(-42)
+		self.part(slab(-0.36, -1.75, 0.74, 2.1, 0.37), "#5c3a22", (slab(-0.18, -1.5, 0.16, 1.0, 0.08), "#8a6040"), w=0.14)
 		k.restore()
 
 
@@ -572,7 +582,7 @@ class Reverse(Toon):
 
 
 ART = {"money": Money, "nyan": Nyan, "stonks": Stonks, "deal": Deal, "fine": Fine,
-       "blush": Blush, "bongo": Bongo, "capybara": Capybara, "dead": Dead, "reverse": Reverse}
+       "blush": Blush, "bongo": Bongo, "capybara": Capybara, "think": Think, "reverse": Reverse}
 _READY = {}
 
 

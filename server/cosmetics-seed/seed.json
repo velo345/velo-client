@@ -3047,16 +3047,16 @@
 			}
 		},
 		{
-			"id": "cape_im_dead",
+			"id": "cape_thinking_monkey",
 			"type": "cape",
-			"name": "I'm Dead",
-			"description": "Laughed so hard it died.",
+			"name": "Thinking Monkey",
+			"description": "Hmm. Deep in thought, no answer yet.",
 			"price": 1700,
 			"status": "testing",
 			"collection": "memes",
-			"accent": "#f8f7f5",
+			"accent": "#b9824a",
 			"files": {
-				"gif": "capes/dead.gif"
+				"gif": "capes/think.gif"
 			}
 		},
 		{
