@@ -51,6 +51,30 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 			return this;
 		}
 
+		private long[] order = new long[0];
+		private float[] sorted = new float[0];
+
+		/** Puts the quads far to near, seen from the viewer: nothing writes depth, so boxes behind others would show through them. */
+		public void sort() {
+			int quads = size / 48;
+			if (order.length < quads) {
+				order = new long[quads + 256];
+				sorted = new float[(quads + 256) * 48];
+			}
+			for (int q = 0; q < quads; q++) {
+				int o = q * 48;
+				// (the middle between two opposite corners)
+				float dx = (data[o] + data[o + 12]) / 2 - camX, dy = (data[o + 1] + data[o + 13]) / 2 - camY, dz = (data[o + 2] + data[o + 14]) / 2 - camZ;
+				order[q] = (long) Float.floatToRawIntBits(dx * dx + dy * dy + dz * dz) << 32 | (quads - q);
+			}
+			java.util.Arrays.sort(order, 0, quads);
+			for (int q = 0; q < quads; q++) {
+				int from = quads - (int) (order[quads - 1 - q] & 0xFFFFFFFFL);
+				System.arraycopy(data, from * 48, sorted, q * 48, 48);
+			}
+			System.arraycopy(sorted, 0, data, 0, quads * 48);
+		}
+
 		void vertex(float x, float y, float z, float u, float v, int color) {
 			if (size + 6 > data.length) {
 				data = java.util.Arrays.copyOf(data, data.length * 2);
@@ -256,6 +280,14 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		return built;
 	}
 
+	/** Tells the wearer's aura how they are doing (hearts and breath bubbles show it). */
+	private static void vitals(Object key, AuraManager.Worn worn, float health, float most, int hurt, int air, int airMost) {
+		AuraEffects.Kind kind = worn == null ? null : AuraEffects.kind(worn.id());
+		if (kind == AuraEffects.Kind.HEARTS || kind == AuraEffects.Kind.BUBBLES) {
+			AuraManager.emitter(key, kind).vitals(health, most, hurt, air, airMost);
+		}
+	}
+
 	/** Builds this frame's geometry for a player (or null when they wear no aura). */
 	private static float[] geometry(Object key, AuraManager.Worn worn, double x, double y, double z) {
 		AuraEffects.Kind kind = worn == null ? null : AuraEffects.kind(worn.id());
@@ -272,6 +304,9 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		emitter.update(dt, worn.settings(), x, y, z);
 		Mesh mesh = SCRATCH.reset();
 		emitter.draw(worn.settings(), x, y, z, mesh);
+		if (AuraEffects.voxel(kind)) {
+			mesh.sort();
+		}
 		return java.util.Arrays.copyOf(mesh.data, mesh.size);
 	}
 
@@ -458,6 +493,9 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		matrices.push();
 		toWorld(matrices, state.bodyYaw);
 		aim(matrices.peek().getPositionMatrix());
+		if (player != null) {
+			vitals(state.id, worn, player.getHealth(), player.getMaxHealth(), player.hurtTime, player.getAir(), player.getMaxAir());
+		}
 		AuraEffects.particleScale = particles;
 		float[] geometry;
 		try {
@@ -631,6 +669,9 @@ public final class AuraFeatureRenderer extends net.minecraft.client.render.entit
 		matrices.pushPose();
 		toWorld(matrices, state.bodyRot);
 		aim(matrices.last().pose());
+		if (player != null) {
+			vitals(state.id, worn, player.getHealth(), player.getMaxHealth(), player.hurtTime, player.getAirSupply(), player.getMaxAirSupply());
+		}
 		AuraEffects.particleScale = particles;
 		float[] geometry;
 		try {

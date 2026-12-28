@@ -376,6 +376,7 @@ class Grey:
 SPRITES = [block, spark, bill_small, cash_face, planet_small, moonlet, spiral] + [lambda i=i: rune_small(i) for i in range(6)] \
           + [lambda i=i: rune_face(i) for i in range(4)] + [slime_small, drip, splat_small, lambda: Grey(bill_small())]
 # sub-cells 21.. : the hand and foot effects' sprites (limb_fx_art.py; they're plain 16 x 16 arrays, wrapped to look like an Art)
+import aura_mini_art  # noqa: E402
 import limb_fx_art  # noqa: E402
 
 
@@ -399,7 +400,8 @@ def paint(atlas):
         atlas.paste(Image.new("RGBA", (SUB, SUB), (0, 0, 0, 0)), slot(n))
     for n, make in enumerate(SPRITES):
         atlas.paste(Image.fromarray(make().image(), "RGBA"), slot(n))
-    return atlas
+    # the block-model auras' small textures lie below the grid
+    return aura_mini_art.paint(atlas)
 
 
 def main():

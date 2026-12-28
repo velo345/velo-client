@@ -664,7 +664,7 @@ def main():
     rgba = Image.merge("RGBA", (Image.new("L", atlas.size, 255),) * 3 + (atlas,))
     # the voxel auras' pixel-art sprites, in colour, in the free cells 50-63
     import aura_pixel_art
-    aura_pixel_art.paint(rgba)
+    rgba = aura_pixel_art.paint(rgba)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     rgba.save(OUT, optimize=True)
     print("wrote", OUT.relative_to(ROOT), rgba.size)
