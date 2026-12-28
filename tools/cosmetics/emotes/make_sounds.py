@@ -553,7 +553,7 @@ def update_sounds_json(entries):
     path = ASSETS / "sounds.json"
     data = json.loads(path.read_text()) if path.exists() else {}
     data.update(entries)
-    path.write_text(json.dumps(dict(sorted(data.items())), indent=1) + "\n")
+    path.write_text(json.dumps(data, indent=2) + "\n")
 
 
 def main():

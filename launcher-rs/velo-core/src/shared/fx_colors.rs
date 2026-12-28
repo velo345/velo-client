@@ -125,11 +125,11 @@ const AURAS: [(&str, [i32; 2]); 72] = [
     ("tempest", [0x98A4C4, 0x4F9CF0]),
 ];
 
-const KILL_FX: [(&str, [i32; 2]); 20] = [
+const KILL_FX: [(&str, [i32; 2]); 30] = [
     ("shatter", [0xE6F7FF, 0x5CC8FF]),
     ("orbital", [0xF0FBFF, 0xFF4D3D]),
     ("blackhole", [0xE2B8FF, 0x7A2BFF]),
-    ("ufo", [0xFFE17A, 0xFF4A1C]),
+    ("phoenix", [0xFFE17A, 0xFF4A1C]),
     ("reaper", [0xC8FFEA, 0x1FCF8A]),
     ("glitch", [0x3FF0FF, 0xFF3FD8]),
     ("supernova", [0xFFF4D6, 0xFF7A3D]),
@@ -146,6 +146,16 @@ const KILL_FX: [(&str, [i32; 2]); 20] = [
     ("cuberocket", [0xFFE86B, 0xFF4FA0]),
     ("gg", [0xFFF27A, 0xFFA21F]),
     ("vortex", [0xD7B8FF, 0x6A35E8]),
+    ("nuke", [0xFFF3B0, 0xF0621A]),
+    ("hellfire", [0xFFE872, 0xE8401C]),
+    ("maneater", [0xFF5C8A, 0xC42A5C]),
+    ("tsunami", [0x8FE0FF, 0x1C6CD0]),
+    ("combo", [0xFF5C8A, 0xC81E50]),
+    ("bonk", [0xFFC22E, 0xD23A3A]),
+    ("zapped", [0x68B4FF, 0x3450E0]),
+    ("abducted", [0x5CFF9A, 0xB9C2DA]),
+    ("highscore", [0x5CFF6A, 0xFF7A1C]),
+    ("ascended", [0xFFF3A0, 0xFFD23A]),
 ];
 
 pub fn mix(a: i32, b: i32, t: f32) -> i32 {

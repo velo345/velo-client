@@ -26,9 +26,19 @@ pub enum Kind {
     CUBEROCKET,
     GG,
     VORTEX,
+    NUKE,
+    HELLFIRE,
+    MANEATER,
+    TSUNAMI,
+    COMBO,
+    BONK,
+    ZAPPED,
+    ABDUCTED,
+    HIGHSCORE,
+    ASCENDED,
 }
 impl Kind {
-    pub const VALUES: [Kind; 20] = [Kind::SHATTER, Kind::ORBITAL, Kind::BLACKHOLE, Kind::PHOENIX, Kind::REAPER, Kind::GLITCH, Kind::SUPERNOVA, Kind::FROSTBITE, Kind::METEOR, Kind::TORNADO, Kind::GRAVE, Kind::THUNDER, Kind::SHADOW, Kind::KATANA, Kind::JACKPOT, Kind::VOXELBREAK, Kind::LINECLEAR, Kind::CUBEROCKET, Kind::GG, Kind::VORTEX, ];
+    pub const VALUES: [Kind; 30] = [Kind::SHATTER, Kind::ORBITAL, Kind::BLACKHOLE, Kind::PHOENIX, Kind::REAPER, Kind::GLITCH, Kind::SUPERNOVA, Kind::FROSTBITE, Kind::METEOR, Kind::TORNADO, Kind::GRAVE, Kind::THUNDER, Kind::SHADOW, Kind::KATANA, Kind::JACKPOT, Kind::VOXELBREAK, Kind::LINECLEAR, Kind::CUBEROCKET, Kind::GG, Kind::VORTEX, Kind::NUKE, Kind::HELLFIRE, Kind::MANEATER, Kind::TSUNAMI, Kind::COMBO, Kind::BONK, Kind::ZAPPED, Kind::ABDUCTED, Kind::HIGHSCORE, Kind::ASCENDED, ];
 }
 pub const TAU: f32 = (((std::f64::consts::PI * 2.0f64)) as f32);
 
@@ -102,6 +112,7 @@ pub const GG_PIXEL: f32 = 0.1f32;
 thread_local!(pub static GG_ROWS: Arr<i32> = Arr::of(vec![(15i32), (16i32), (23i32), (17i32), (14i32)]));
 pub const VORTEX_POP: f32 = 1.58f32;
 pub const VOXELS: i32 = (128i32);
+pub const BODY: f32 = 2.76f32;
 
 #[derive(Default)]
 pub struct Burst {
@@ -146,6 +157,14 @@ self.voxel_order.set(Arr::<i32>::new(VOXELS));
 
 pub fn kind(&self) -> Kind {
 return self.kind.get();
+}
+
+pub fn turn(&self, mut dx: f64, mut dz: f64) {
+let mut l: f64 = math::sqrt_f64(((dx * dx) + (dz * dz)));
+if (l > 1.0E-4f64) {
+{ let v__ = (((dx / l)) as f32); self.face_x.set(v__.clone()); };
+{ let v__ = (((dz / l)) as f32); self.face_z.set(v__.clone()); };
+}
 }
 
 pub fn card_10(&self, mut out: &dyn Out, mut x: f32, mut y: f32, mut z: f32, mut w: f32, mut h: f32, mut rot: f32, mut cell: i32, mut rgb: i32, mut alpha: f32) {
@@ -940,7 +959,37 @@ let _ = self.break_body();
 Kind::LINECLEAR => {
 let _ = self.line_clear_crumbs();
 }
-Kind::CUBEROCKET | Kind::GG | Kind::VORTEX => {
+Kind::CUBEROCKET | Kind::GG | Kind::VORTEX | Kind::HELLFIRE | Kind::ZAPPED | Kind::ABDUCTED | Kind::ASCENDED => {
+}
+Kind::NUKE => {
+if self.at(0.36f32) {
+let _ = self.crumbs((16i32), 0.5f32, 5.0f32, 0.09f32);
+}
+}
+Kind::MANEATER => {
+if self.at(1.52f32) {
+let _ = self.crumbs((7i32), 1.9f32, 3.0f32, 0.08f32);
+}
+}
+Kind::TSUNAMI => {
+if self.at(0.74f32) {
+let _ = self.crumbs((18i32), 0.6f32, 4.5f32, 0.07f32);
+}
+}
+Kind::COMBO => {
+if self.at(0.66f32) {
+let _ = self.crumbs((12i32), 1.0f32, 3.0f32, 0.06f32);
+}
+}
+Kind::BONK => {
+if self.at(0.38f32) {
+let _ = self.crumbs((10i32), 0.1f32, 3.0f32, 0.07f32);
+}
+}
+Kind::HIGHSCORE => {
+if self.at(0.66f32) {
+let _ = self.crumbs((12i32), 1.0f32, 4.0f32, 0.09f32);
+}
 }
 _ => {}
 }
@@ -1051,6 +1100,36 @@ let _ = self.draw_gg(s, out);
 }
 Kind::VORTEX => {
 let _ = self.draw_vortex(s, out);
+}
+Kind::NUKE => {
+let _ = self.draw_nuke(s, out);
+}
+Kind::HELLFIRE => {
+let _ = self.draw_hellfire(s, out);
+}
+Kind::MANEATER => {
+let _ = self.draw_maneater(s, out);
+}
+Kind::TSUNAMI => {
+let _ = self.draw_tsunami(s, out);
+}
+Kind::COMBO => {
+let _ = self.draw_combo(s, out);
+}
+Kind::BONK => {
+let _ = self.draw_bonk(s, out);
+}
+Kind::ZAPPED => {
+let _ = self.draw_zapped(s, out);
+}
+Kind::ABDUCTED => {
+let _ = self.draw_abducted(s, out);
+}
+Kind::HIGHSCORE => {
+let _ = self.draw_highscore(s, out);
+}
+Kind::ASCENDED => {
+let _ = self.draw_ascended(s, out);
 }
 _ => {}
 }
@@ -2176,6 +2255,9 @@ pub fn viewer(&self, mut x: f64, mut y: f64, mut z: f64) {
 { let v__ = ((y) as f32); self.view_y.set(v__.clone()); };
 { let v__ = ((z) as f32); self.view_z.set(v__.clone()); };
 { let v__ = true; self.viewed.set(v__.clone()); };
+if (self.kind.get().ordinal() >= Kind::NUKE.ordinal()) {
+let _ = self.turn(x, z);
+}
 }
 
 pub fn voxel(&self, mut out: &dyn Out, mut x: f32, mut y: f32, mut z: f32, mut hx: f32, mut hy: f32, mut hz: f32, mut yaw: f32, mut tilt: f32, mut rgb: i32) {
@@ -2599,6 +2681,362 @@ let _ = self.voxel(out, ((x * c) + (z * sn)), ((1.0f32 + y) - ((0.5f32 * f) * f)
 }
 }
 }
+
+pub fn pic_9(&self, mut s: Settings, mut out: &dyn Out, mut side: f32, mut y: f32, mut front: f32, mut w: f32, mut h: f32, mut n: i32, mut f: f32) {
+let _ = self.pic_11(s, out, side, y, front, w, h, n, f, 0.0f32, false);
+}
+
+pub fn pic_11(&self, mut s: Settings, mut out: &dyn Out, mut side: f32, mut y: f32, mut front: f32, mut w: f32, mut h: f32, mut n: i32, mut f: f32, mut rot: f32, mut flip: bool) {
+let mut x: f32 = ((self.face_z.get() * side) + (self.face_x.get() * front));
+let mut z: f32 = (((-self.face_x.get()) * side) + (self.face_z.get() * front));
+let mut kept: i32 = aura::keeps(s, n);
+if (kept >= (0i32)) {
+let _ = self.card_11(out, x, (y + (h / 2.0f32)), z, w, h, rot, kept, (16777215i32), 1.0f32, flip);
+}
+let _ = self.card_11(out, x, (y + (h / 2.0f32)), z, w, h, rot, aura::picture(s, n), (if aura::dyes(s, n) { self.color(s, f, f) } else { (16777215i32) }), 1.0f32, flip);
+}
+
+pub fn body(&self, mut s: Settings, mut out: &dyn Out, mut side: f32, mut y: f32, mut pose: i32) {
+let _ = self.pic_9(s, out, side, y, 0.0f32, BODY, BODY, (aura::K_VICTIM).wrapping_add(pose), 0.4f32);
+}
+
+pub fn panic(&self) -> i32 {
+return ((1i32)).wrapping_add(((((self.time.get() * 9.0f32)) as i32)).wrapping_rem((2i32)));
+}
+
+pub fn step(&self, mut from: f32, mut each: f32, mut n: i32) -> i32 {
+let mut k: i32 = ((math::floor_f64(((((self.time.get() - from) / each)) as f64))) as i32);
+return (if ((self.time.get() < from) || (k >= n)) { (-1i32) } else { k });
+}
+
+pub fn crumbs(&self, mut n: i32, mut y: f32, mut speed: f32, mut size: f32) {
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l88: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < n)) { break 'l88; }
+let mut a: f32 = self.rnd(0.0f32, TAU);
+let mut v: f32 = (self.rnd(0.3f32, 0.7f32) * speed);
+let mut p: Rc<P> = self.add((0.2f32 * cos(a)), y, (0.2f32 * sin(a)), self.rnd(0.7f32, 1.2f32), (self.rnd(0.5f32, 1.0f32) * size), VOXEL);
+{ let v__ = (v * cos(a)); p.clone().vx.set(v__.clone()); };
+{ let v__ = (v * sin(a)); p.clone().vz.set(v__.clone()); };
+{ let v__ = (self.rnd(0.7f32, 1.4f32) * speed); p.clone().vy.set(v__.clone()); };
+{ let v__ = 15.0f32; p.clone().gravity.set(v__.clone()); };
+{ let v__ = self.rnd((-9.0f32), 9.0f32); p.clone().spin.set(v__.clone()); };
+{ let v__ = p.clone().seed.get(); p.clone().tone.set(v__.clone()); };
+}
+}
+}
+
+pub fn draw_nuke(&self, mut s: Settings, mut out: &dyn Out) {
+let mut hit: f32 = 0.36f32;
+if (self.time.get() < hit) {
+let _ = self.body(s, out, 0.0f32, 0.0f32, (if (self.time.get() < 0.14f32) { (0i32) } else { self.panic() }));
+let mut w: f32 = (self.time.get() / hit);
+let _ = self.pic_9(s, out, 0.0f32, (1.2f32 + (6.0f32 * (1.0f32 - (w * w)))), 0.1f32, 0.85f32, 1.7f32, aura::K_BOMB, 0.8f32);
+return;
+}
+let mut d: i32 = self.step((hit + 0.04f32), 0.09f32, (5i32));
+let mut n: i32 = self.step((hit + 0.1f32), 0.165f32, (12i32));
+if (n >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.0f32, 5.0f32, 5.0f32, (aura::K_NUKE).wrapping_add(n), 0.35f32);
+}
+if (d >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.2f32, 5.6f32, 2.8f32, (aura::K_DUST).wrapping_add(d), 0.5f32);
+}
+let mut b: i32 = self.step(hit, 0.05f32, (4i32));
+if (b >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, (-1.0f32), 0.3f32, 4.4f32, 4.4f32, (aura::K_BOOM).wrapping_add(b), 0.2f32);
+}
+}
+
+pub fn pillar(&self, mut s: Settings, mut out: &dyn Out, mut side: f32, mut front: f32, mut from: f32, mut until: f32, mut w: f32, mut h: f32, mut flip: bool) {
+let mut n: i32 = self.step(from, 0.06f32, (3i32));
+if ((n < (0i32)) && (self.time.get() >= from)) {
+{ n = (if (self.time.get() < until) { ((3i32)).wrapping_add((((((self.time.get() - from) * 13.0f32)) as i32)).wrapping_rem((4i32))) } else { (if (self.step(until, 0.07f32, (3i32)) < (0i32)) { (-1i32) } else { ((7i32)).wrapping_add(self.step(until, 0.07f32, (3i32))) }) }); };
+}
+if (n >= (0i32)) {
+let _ = self.pic_11(s, out, side, 0.0f32, front, w, h, (aura::K_PILLAR).wrapping_add(n), 0.4f32, 0.0f32, flip);
+}
+}
+
+pub fn draw_hellfire(&self, mut s: Settings, mut out: &dyn Out) {
+let _ = self.pillar(s, out, (-0.95f32), (-0.3f32), 0.16f32, 1.5f32, 1.4f32, 2.8f32, true);
+let _ = self.pillar(s, out, 0.95f32, (-0.3f32), 0.24f32, 1.4f32, 1.3f32, 2.6f32, false);
+if (self.time.get() < 0.34f32) {
+let _ = self.body(s, out, 0.0f32, 0.0f32, self.panic());
+}
+let _ = self.pillar(s, out, 0.0f32, 0.05f32, 0.04f32, 1.5f32, 2.3f32, 4.4f32, false);
+let mut t: f32 = (self.time.get() - 0.42f32);
+if ((t > 0.0f32) && Burst::shows(self.time.get(), 2.1f32, 0.3f32)) {
+let mut up: f32 = ease_out((t / 0.4f32));
+let mut jaw: i32 = (if (t < 0.35f32) { (0i32) } else { Arr::of(vec![(1i32), (2i32), (2i32), (1i32), (0i32)]).get((((((t - 0.35f32) * 15.0f32)) as i32)).wrapping_rem((5i32))) });
+let mut shake: f32 = (if (t < 0.35f32) { 0.0f32 } else { (0.05f32 * ((((((self.time.get() * 15.0f32)) as i32)).wrapping_rem((2i32))) as f32)) });
+let _ = self.pic_9(s, out, 0.0f32, (((0.4f32 + (1.0f32 * up)) + shake) + (0.25f32 * t)), 0.3f32, 1.8f32, 2.4f32, (aura::K_SKULL).wrapping_add(jaw), 0.4f32);
+}
+}
+
+pub fn draw_maneater(&self, mut s: Settings, mut out: &dyn Out) {
+let mut n: i32;
+if (self.time.get() < 0.5f32) {
+{ n = math::min_i32((4i32), (((self.time.get() / 0.075f32)) as i32)); };
+} else {
+if (self.time.get() < 0.56f32) {
+{ n = (5i32); };
+} else {
+if (self.time.get() < 1.5f32) {
+{ n = ((6i32)).wrapping_add((((((self.time.get() - 0.56f32) * 8.0f32)) as i32)).wrapping_rem((3i32))); };
+} else {
+if (self.time.get() < 1.75f32) {
+{ n = (9i32); };
+} else {
+{ n = (if (self.time.get() < 1.92f32) { (6i32) } else { (if (self.time.get() < 2.02f32) { (1i32) } else { (if (self.time.get() < 2.12f32) { (0i32) } else { (-1i32) }) }) }); };
+}
+}
+}
+}
+if (self.time.get() < 0.54f32) {
+let mut up: f32 = (1.3f32 * ease_out((self.time.get() / 0.3f32)));
+let _ = self.body(s, out, 0.0f32, (if (self.time.get() < 0.4f32) { up } else { (up - (((9.0f32 * (self.time.get() - 0.4f32)) * (self.time.get() - 0.4f32)) * 5.0f32)) }), (if (self.time.get() < 0.08f32) { (0i32) } else { self.panic() }));
+}
+if (n >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.15f32, 3.9f32, 3.9f32, (aura::K_CHOMP).wrapping_add(n), 0.4f32);
+}
+}
+
+pub fn draw_tsunami(&self, mut s: Settings, mut out: &dyn Out) {
+let mut hit: f32 = 0.74f32;
+if (self.time.get() < hit) {
+let _ = self.body(s, out, 0.35f32, 0.0f32, (if (self.time.get() < 0.2f32) { (0i32) } else { self.panic() }));
+let mut n: i32 = math::min_i32((6i32), (((self.time.get() / 0.105f32)) as i32));
+let _ = self.pic_9(s, out, ((-2.0f32) + (2.0f32 * ease((self.time.get() / 0.6f32)))), 0.0f32, 0.15f32, 4.4f32, 4.4f32, (aura::K_SURF).wrapping_add(n), 0.5f32);
+return;
+}
+let mut t: f32 = (self.time.get() - hit);
+if Burst::shows(t, 0.75f32, 0.2f32) {
+let _ = self.pic_11(s, out, (0.35f32 + (0.8f32 * t)), ((0.3f32 + (6.0f32 * t)) - ((6.5f32 * t) * t)), 0.0f32, BODY, BODY, (aura::K_VICTIM).wrapping_add(self.panic()), 0.4f32, (t * 9.0f32), false);
+}
+let mut n: i32 = (if (t < 0.12f32) { (0i32) } else { (if (t < 0.42f32) { (1i32) } else { (if (t < 0.72f32) { (2i32) } else { (-1i32) }) }) });
+if (n >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.15f32, 4.6f32, (4.6f32 * (if (n == (1i32)) { (1.0f32 - (0.25f32 * (t - 0.12f32))) } else { 1.0f32 })), ((aura::K_SURF).wrapping_add((7i32))).wrapping_add(n), 0.5f32);
+}
+}
+
+pub fn draw_combo(&self, mut s: Settings, mut out: &dyn Out) {
+if (self.time.get() < 0.66f32) {
+let mut hits: i32 = (if (self.time.get() < 0.04f32) { (0i32) } else { ((1i32)).wrapping_add(((((self.time.get() - 0.04f32) / 0.15f32)) as i32)) });
+let mut kick: f32 = (if ((hits == (0i32)) || (self.time.get() > 0.44f32)) { 0.0f32 } else { ((0.14f32 * (((((hits).wrapping_rem((2i32))).wrapping_mul((2i32))).wrapping_sub((1i32))) as f32)) * (1.0f32 - (((self.time.get() - 0.04f32) % 0.15f32) / 0.15f32))) });
+let _ = self.body(s, out, kick, 0.0f32, (if (hits == (0i32)) { (0i32) } else { ((1i32)).wrapping_add((hits).wrapping_rem((2i32))) }));
+}
+if ((self.time.get() >= 0.66f32) && Burst::shows(self.time.get(), 1.9f32, 0.35f32)) {
+let mut t: f32 = math::max_f32(0.0f32, (self.time.get() - 0.8f32));
+let mut fall: f32 = math::min_f32(1.0f32, (t * 2.2f32));
+let mut lie: f32 = (fall * fall);
+let _ = self.pic_11(s, out, (0.12f32 * lie), ((-0.42f32) * lie), 0.0f32, BODY, BODY, (aura::K_HALF).wrapping_add((1i32)), 0.4f32, ((-0.9f32) * lie), false);
+let _ = self.pic_11(s, out, ((-0.12f32) - (0.85f32 * math::min_f32(1.0f32, (t * 1.8f32)))), (0.08f32 - (1.3f32 * lie)), 0.05f32, BODY, BODY, aura::K_HALF, 0.4f32, (1.25f32 * lie), false);
+}
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l89: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < (3i32))) { break 'l89; }
+let mut n: i32 = self.step((0.04f32 + (0.15f32 * ((k) as f32))), 0.045f32, (5i32));
+if (n >= (0i32)) {
+let _ = self.pic_11(s, out, 0.0f32, (if (k == (2i32)) { 0.1f32 } else { (-0.85f32) }), (0.3f32 + (0.05f32 * ((k) as f32))), 3.3f32, 3.3f32, (aura::K_CUT).wrapping_add(n), 0.4f32, Arr::of(vec![0.3f32, (-0.2f32), (-2.3f32)]).get(k), (k == (1i32)));
+}
+}
+}
+let mut n: i32 = self.step(0.62f32, 0.06f32, (5i32));
+if (n >= (0i32)) {
+let _ = self.pic_11(s, out, 0.0f32, (-1.7f32), 0.4f32, 4.8f32, 4.8f32, (aura::K_CUT).wrapping_add(n), 0.6f32, (-0.45f32), false);
+}
+{ n = self.step(0.62f32, 0.07f32, (4i32)); };
+if (n >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, (-1.2f32), 0.5f32, 4.6f32, 4.6f32, (aura::K_CLASH).wrapping_add(n), 0.4f32);
+}
+}
+
+pub fn draw_bonk(&self, mut s: Settings, mut out: &dyn Out) {
+let mut hit: f32 = 0.38f32;
+let mut flat: bool = (self.time.get() >= hit);
+if ((!flat) || Burst::shows(self.time.get(), 2.0f32, 0.35f32)) {
+let _ = self.body(s, out, 0.0f32, 0.0f32, (if flat { (3i32) } else { (if (self.time.get() < 0.12f32) { (0i32) } else { self.panic() }) }));
+}
+let mut n: i32 = (if (self.time.get() < 0.1f32) { (0i32) } else { (if (self.time.get() < 0.28f32) { (1i32) } else { (if (self.time.get() < 0.33f32) { (2i32) } else { (if (self.time.get() < hit) { (3i32) } else { (if (self.time.get() < 0.8f32) { (4i32) } else { (if (self.time.get() < 0.88f32) { (3i32) } else { (if (self.time.get() < 0.95f32) { (2i32) } else { (if (self.time.get() < 1.02f32) { (0i32) } else { (-1i32) }) }) }) }) }) }) }) });
+if (n >= (0i32)) {
+let mut hop: f32 = (if (flat && (self.time.get() < 0.55f32)) { ((0.35f32 * ((math::abs_f64(math::sin_f64((((((self.time.get() - hit) / 0.17f32)) as f64) * std::f64::consts::PI)))) as f32)) * (1.0f32 - ((self.time.get() - hit) / 0.17f32))) } else { 0.0f32 });
+let _ = self.pic_9(s, out, 1.13f32, hop, 0.2f32, 3.6f32, 3.6f32, (aura::K_HAMMER).wrapping_add(n), 0.6f32);
+}
+let mut d: i32 = self.step(hit, 0.07f32, (5i32));
+if (d >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.3f32, 4.2f32, 2.1f32, (aura::K_DUST).wrapping_add(d), 0.5f32);
+}
+if (flat && Burst::shows(self.time.get(), 1.05f32, 0.15f32)) {
+let mut pop: f32 = (if ((self.time.get() - hit) < 0.1f32) { (0.6f32 + (7.0f32 * (self.time.get() - hit))) } else { (1.3f32 - (0.3f32 * ease_out((((self.time.get() - hit) - 0.1f32) / 0.12f32)))) });
+let _ = self.pic_11(s, out, (-0.2f32), (2.7f32 - (0.75f32 * pop)), 0.5f32, (3.0f32 * pop), (1.5f32 * pop), aura::K_BONK, 0.15f32, 0.12f32, false);
+}
+if ((self.time.get() > 1.0f32) && Burst::shows(self.time.get(), 2.0f32, 0.35f32)) {
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l90: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < (4i32))) { break 'l90; }
+let mut a: f32 = ((self.time.get() * 5.0f32) + ((((k) as f32) * TAU) / 4.0f32));
+let _ = self.pic_9(s, out, (0.6f32 * cos(a)), (0.55f32 + (0.12f32 * sin(a))), ((-0.4f32) * sin(a)), 0.3f32, 0.3f32, aura::K_STAR, 0.0f32);
+}
+}
+}
+}
+
+pub fn draw_zapped(&self, mut s: Settings, mut out: &dyn Out) {
+let mut hot: bool = ((self.time.get() > 0.32f32) && (self.time.get() < 1.0f32));
+let mut beat: i32 = (((self.time.get() * 14.0f32)) as i32);
+if ((self.time.get() < 1.75f32) || Burst::shows(self.time.get(), 2.0f32, 0.25f32)) {
+let mut in_: f32 = ease_out((self.time.get() / 0.25f32));
+let mut c: i32 = (if (hot && ((beat).wrapping_rem((3i32)) != (2i32))) { ((3i32)).wrapping_add((beat).wrapping_rem((2i32))) } else { ((((self.time.get() * 6.0f32)) as i32)).wrapping_rem((3i32)) });
+let _ = self.pic_9(s, out, 0.0f32, (2.55f32 + ((1.0f32 - in_) * 1.2f32)), 0.1f32, (2.3f32 * in_), (2.3f32 * in_), (aura::A_CLOUD).wrapping_add(c), 0.5f32);
+}
+if (self.time.get() < 1.0f32) {
+if (hot && ((beat).wrapping_rem((3i32)) != (2i32))) {
+let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.0f32, BODY, BODY, (aura::K_BONES).wrapping_add((beat).wrapping_rem((2i32))), 0.0f32);
+} else {
+let _ = self.body(s, out, 0.0f32, 0.0f32, (if (self.time.get() < 0.15f32) { (0i32) } else { self.panic() }));
+}
+} else {
+if Burst::shows(self.time.get(), 2.45f32, 0.25f32) {
+let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.0f32, BODY, BODY, (aura::K_ASH).wrapping_add((if (self.time.get() < 1.3f32) { (0i32) } else { (if (self.time.get() < 1.4f32) { (1i32) } else { (if (self.time.get() < 1.75f32) { (2i32) } else { (if (self.time.get() < 1.83f32) { (1i32) } else { (3i32) }) }) }) })), 0.0f32);
+}
+}
+if hot {
+let mut n: i32 = (beat).wrapping_rem((3i32));
+let _ = self.pic_11(s, out, 0.05f32, 1.35f32, 0.2f32, 1.1f32, 2.1f32, (aura::K_STRIKE).wrapping_add(n), 0.5f32, 0.0f32, ((beat).wrapping_rem((2i32)) == (0i32)));
+}
+}
+
+pub fn draw_abducted(&self, mut s: Settings, mut out: &dyn Out) {
+let mut in_: f32 = ease_out((self.time.get() / 0.32f32));
+let mut gone: f32 = math::max_f32(0.0f32, (self.time.get() - 1.75f32));
+let mut side: f32 = (((-4.5f32) * (1.0f32 - in_)) + ((26.0f32 * gone) * gone));
+let mut high: f32 = (((3.1f32 + (1.5f32 * (1.0f32 - in_))) + ((9.0f32 * gone) * gone)) + (0.06f32 * sin((self.time.get() * 6.0f32))));
+let mut lit: bool = ((self.time.get() > 0.32f32) && (self.time.get() < 1.35f32));
+if lit {
+let mut w: f32 = (clamp01(((self.time.get() - 0.32f32) / 0.12f32)) * clamp01(((1.35f32 - self.time.get()) / 0.1f32)));
+let _ = self.pic_9(s, out, 0.0f32, 0.0f32, (-0.1f32), (2.3f32 * w), 3.75f32, (aura::A_BEAM).wrapping_add(((((self.time.get() * 10.0f32)) as i32)).wrapping_rem((4i32))), 0.2f32);
+}
+let mut up: f32 = ease(((self.time.get() - 0.42f32) / 0.85f32));
+if (up < 0.98f32) {
+let mut k: f32 = (1.0f32 - ((0.75f32 * up) * up));
+let _ = self.pic_11(s, out, ((0.12f32 * sin((self.time.get() * 9.0f32))) * up), (3.1f32 * up), 0.0f32, (BODY * k), (BODY * k), (aura::K_VICTIM).wrapping_add((if (self.time.get() < 0.3f32) { (0i32) } else { self.panic() })), 0.4f32, ((0.5f32 * sin((self.time.get() * 5.0f32))) * up), false);
+}
+let mut fall: f32 = (self.time.get() - 1.45f32);
+if ((fall > 0.0f32) && Burst::shows(self.time.get(), 2.9f32, 0.3f32)) {
+let mut y: f32 = (3.0f32 - ((11.0f32 * fall) * fall));
+if (y < 0.0f32) {
+let mut t: f32 = (fall - 0.522f32);
+{ y = math::max_f32(0.0f32, ((1.6f32 * t) - ((6.0f32 * t) * t))); };
+}
+let _ = self.pic_9(s, out, 0.0f32, (y - 0.35f32), 0.1f32, 1.7f32, 1.7f32, aura::A_COW, 0.0f32);
+}
+if (gone < 0.6f32) {
+let _ = self.pic_11(s, out, side, high, 0.2f32, 2.9f32, 2.9f32, (aura::A_SAUCER).wrapping_add(((((self.time.get() * 10.0f32)) as i32)).wrapping_rem((6i32))), 0.2f32, (if (gone > 0.0f32) { (-0.35f32) } else { (0.35f32 * (1.0f32 - in_)) }), false);
+}
+}
+
+pub fn draw_highscore(&self, mut s: Settings, mut out: &dyn Out) {
+let mut hit: f32 = 0.66f32;
+let mut in_: f32 = ease_out((self.time.get() / 0.18f32));
+let mut gone: f32 = math::max_f32(0.0f32, (self.time.get() - 1.35f32));
+let mut side: f32 = (if (self.time.get() < 0.6f32) { ((0.7f32 * sin((self.time.get() * 11.0f32))) * in_) } else { ((0.7f32 * sin(6.6f32)) * math::max_f32(0.0f32, (1.0f32 - ((self.time.get() - 0.6f32) * 5.0f32)))) });
+if (self.time.get() < hit) {
+let _ = self.body(s, out, (0.06f32 * ((((((self.time.get() * 30.0f32)) as i32)).wrapping_rem((2i32))) as f32)), 0.0f32, (if (self.time.get() < 0.15f32) { (0i32) } else { self.panic() }));
+}
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l91: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < (4i32))) { break 'l91; }
+let mut t: f32 = ((self.time.get() - 0.14f32) - (0.13f32 * ((k) as f32)));
+if ((t > 0.0f32) && (t < 0.13f32)) {
+let mut from: f32 = (0.7f32 * sin(((0.14f32 + (0.13f32 * ((k) as f32))) * 11.0f32)));
+let _ = self.pic_9(s, out, (from * (1.0f32 - (t / 0.13f32))), (3.0f32 - (13.0f32 * t)), 0.15f32, 0.12f32, 0.5f32, (aura::K_PILLAR).wrapping_add((1i32)), 0.2f32);
+} else {
+if ((t >= 0.13f32) && (t < 0.2f32)) {
+let _ = self.pic_9(s, out, (0.2f32 * (((((k).wrapping_rem((2i32))).wrapping_mul((2i32))).wrapping_sub((1i32))) as f32)), 0.75f32, 0.2f32, 1.1f32, 1.1f32, (aura::K_BOOM).wrapping_add((1i32)), 0.3f32);
+}
+}
+}
+}
+let mut n: i32 = self.step(hit, 0.075f32, (8i32));
+if (n >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, (-1.2f32), 0.25f32, 4.4f32, 4.4f32, (aura::K_BOOM).wrapping_add(n), 0.3f32);
+}
+let mut t: f32 = (self.time.get() - 1.04f32);
+if ((t > 0.0f32) && Burst::shows(self.time.get(), 2.05f32, 0.3f32)) {
+let mut pop: f32 = (if (t < 0.08f32) { (0.5f32 + (9.0f32 * t)) } else { (1.22f32 - (0.22f32 * ease_out(((t - 0.08f32) / 0.12f32)))) });
+let _ = self.pic_9(s, out, 0.0f32, (1.3f32 + (0.5f32 * ease_out((t / 0.7f32)))), 0.4f32, (2.6f32 * pop), (1.3f32 * pop), aura::K_SCORE, 0.2f32);
+}
+if (gone < 0.5f32) {
+let _ = self.pic_11(s, out, side, ((3.0f32 + (2.5f32 * (1.0f32 - in_))) + ((14.0f32 * gone) * gone)), 0.1f32, 1.15f32, 1.15f32, (aura::A_SHIP).wrapping_add(((((self.time.get() * 12.0f32)) as i32)).wrapping_rem((3i32))), 0.4f32, (if (gone > 0.0f32) { 0.0f32 } else { ((std::f64::consts::PI) as f32) }), false);
+}
+}
+
+pub fn draw_ascended(&self, mut s: Settings, mut out: &dyn Out) {
+let mut w: f32 = ((2.1f32 * math::min_f32(1.0f32, ((((((self.time.get() * 24.0f32)) as i32)) as f32) / 4.0f32))) * math::min_f32(1.0f32, (((math::max_i32((0i32), ((((2.35f32 - self.time.get()) * 24.0f32)) as i32))) as f32) / 4.0f32)));
+if (w > 0.0f32) {
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l92: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < (2i32))) { break 'l92; }
+let _ = self.pic_9(s, out, 0.0f32, (4.2f32 * ((k) as f32)), (-0.3f32), w, 4.2f32, (aura::K_RAY).wrapping_add(((((self.time.get() * 6.0f32)) as i32)).wrapping_rem((2i32))), 0.15f32);
+}
+}
+}
+if Burst::shows(self.time.get(), 1.3f32, 0.35f32) {
+let _ = self.body(s, out, 0.0f32, 0.0f32, (if (self.time.get() < 0.12f32) { (0i32) } else { (3i32) }));
+}
+let mut t: f32 = (self.time.get() - 0.2f32);
+if (t > 0.0f32) {
+let mut up: f32 = ((0.2f32 + (0.8f32 * t)) + ((0.75f32 * t) * t));
+let mut k: f32 = clamp01((t / 0.12f32));
+let _ = self.pic_9(s, out, (0.16f32 * sin((t * 4.0f32))), (up - 0.5f32), 0.1f32, (2.5f32 * k), (2.5f32 * k), (aura::K_ANGEL).wrapping_add(((((self.time.get() * 9.0f32)) as i32)).wrapping_rem((4i32))), 0.1f32);
+}
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l93: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < (7i32))) { break 'l93; }
+let mut n: i32 = self.step((0.25f32 + (0.24f32 * ((k) as f32))), 0.09f32, (4i32));
+if (n >= (0i32)) {
+let _ = self.pic_9(s, out, (0.95f32 * sin((((k) as f32) * 2.4f32))), ((0.5f32 + (0.35f32 * ((k) as f32))) + (((((k).wrapping_mul((5i32))).wrapping_rem((3i32))) as f32) * 0.3f32)), 0.25f32, 0.5f32, 0.5f32, (aura::K_GLINT).wrapping_add(n), 0.1f32);
+}
+}
+}
+}
 }
 
 pub fn defaults(mut kind: Kind) -> Arr<i32> {
@@ -2623,6 +3061,16 @@ Kind::LINECLEAR => Arr::of(vec![(3528434i32), (11033840i32)]),
 Kind::CUBEROCKET => Arr::of(vec![(16771179i32), (16732064i32)]),
 Kind::GG => Arr::of(vec![(16773754i32), (16753183i32)]),
 Kind::VORTEX => Arr::of(vec![(14137599i32), (6960616i32)]),
+Kind::NUKE => Arr::of(vec![(16774064i32), (15753754i32)]),
+Kind::HELLFIRE => Arr::of(vec![(16771186i32), (15220764i32)]),
+Kind::MANEATER => Arr::of(vec![(16735370i32), (12855900i32)]),
+Kind::TSUNAMI => Arr::of(vec![(9429247i32), (1862864i32)]),
+Kind::COMBO => Arr::of(vec![(16735370i32), (13114960i32)]),
+Kind::BONK => Arr::of(vec![(16761390i32), (13777466i32)]),
+Kind::ZAPPED => Arr::of(vec![(6862079i32), (3428576i32)]),
+Kind::ABDUCTED => Arr::of(vec![(6094746i32), (12174042i32)]),
+Kind::HIGHSCORE => Arr::of(vec![(6094698i32), (16742940i32)]),
+Kind::ASCENDED => Arr::of(vec![(16774048i32), (16765498i32)]),
 });
 }
 
@@ -2636,6 +3084,16 @@ Kind::PHOENIX | Kind::REAPER | Kind::SUPERNOVA | Kind::GRAVE | Kind::TORNADO => 
 Kind::BLACKHOLE | Kind::GG => 2.4f32,
 Kind::LINECLEAR | Kind::VORTEX => 2.3f32,
 Kind::CUBEROCKET => 2.1f32,
+Kind::NUKE => 2.5f32,
+Kind::HELLFIRE => 2.2f32,
+Kind::MANEATER => 2.2f32,
+Kind::TSUNAMI => 1.9f32,
+Kind::COMBO => 2.0f32,
+Kind::BONK => 2.1f32,
+Kind::ZAPPED => 2.5f32,
+Kind::ABDUCTED => 2.4f32,
+Kind::HIGHSCORE => 2.1f32,
+Kind::ASCENDED => 2.4f32,
 _ => 2.2f32,
 });
 }
@@ -2646,6 +3104,16 @@ Kind::PHOENIX => Arr::of(vec![2.7f32, 1.55f32]),
 Kind::SUPERNOVA | Kind::TORNADO => Arr::of(vec![1.6f32, 1.3f32]),
 Kind::JACKPOT | Kind::GRAVE => Arr::of(vec![1.4f32, 1.0f32]),
 Kind::CUBEROCKET => Arr::of(vec![1.9f32, 1.3f32]),
+Kind::NUKE => Arr::of(vec![2.3f32, 1.45f32]),
+Kind::HELLFIRE => Arr::of(vec![2.0f32, 1.25f32]),
+Kind::MANEATER => Arr::of(vec![1.5f32, 1.1f32]),
+Kind::TSUNAMI => Arr::of(vec![1.7f32, 1.2f32]),
+Kind::COMBO => Arr::of(vec![1.3f32, 1.1f32]),
+Kind::BONK => Arr::of(vec![1.6f32, 1.15f32]),
+Kind::ZAPPED => Arr::of(vec![1.8f32, 1.2f32]),
+Kind::ABDUCTED => Arr::of(vec![2.4f32, 1.5f32]),
+Kind::HIGHSCORE => Arr::of(vec![1.9f32, 1.25f32]),
+Kind::ASCENDED => Arr::of(vec![1.9f32, 1.3f32]),
 Kind::VOXELBREAK | Kind::LINECLEAR | Kind::GG | Kind::VORTEX => Arr::of(vec![1.2f32, 1.0f32]),
 _ => Arr::of(vec![1.6f32, 1.0f32]),
 });
@@ -2664,6 +3132,16 @@ Kind::VOXELBREAK => 0.45f32,
 Kind::LINECLEAR => 0.68f32,
 Kind::CUBEROCKET | Kind::VORTEX => 0.95f32,
 Kind::GG => 0.9f32,
+Kind::NUKE => 1.0f32,
+Kind::HELLFIRE => 1.05f32,
+Kind::MANEATER => 0.4f32,
+Kind::TSUNAMI => 0.62f32,
+Kind::COMBO => 0.22f32,
+Kind::BONK => 0.62f32,
+Kind::ZAPPED => 0.4f32,
+Kind::ABDUCTED => 0.8f32,
+Kind::HIGHSCORE => 0.82f32,
+Kind::ASCENDED => 1.1f32,
 _ => 1.0f32,
 });
 }

@@ -15,11 +15,12 @@ from PIL import Image
 
 import aura_anim_art
 import aura_anim_more
+import killfx_anim_art
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 JAVA = ROOT / "src/client/java/net/veloclient/velo/client/cosmetics/aura/AuraEffects.java"
 JAR = pathlib.Path.home() / ".gradle/caches/fabric-loom/1.21.11/minecraft-client.jar"
-SIZE, STEP, COLUMNS, TOP, HEIGHT = 48, 50, 40, 2048, 1792
+SIZE, STEP, COLUMNS, TOP, HEIGHT = 48, 50, 40, 2048, 2048
 SHAPES, MOST = 100, 156
 
 
@@ -313,14 +314,14 @@ def build():
     # a heart keeps its shine and the white rim of a hit
     shine = {int(v) for px in hearts for v in (px[..., :3] @ np.array((65536, 256, 1)))[px[..., :3].min(axis=2) > 200]}
     assert shine
-    keep = {**aura_anim_more.KEEP, "A_HEART": tuple(shine)}
-    runs = aura_anim_art.frames() + aura_anim_more.frames() + [("A_HEART", hearts)]
+    keep = {**aura_anim_more.KEEP, **killfx_anim_art.KEEP, "A_HEART": tuple(shine)}
+    runs = aura_anim_art.frames() + aura_anim_more.frames() + [("A_HEART", hearts)] + killfx_anim_art.frames()
     assert keep.keys() <= {name for name, _ in runs}
     order = lambda name: 0 if name not in keep else 2 if keep[name] == aura_anim_more.ALL else 1
     kept, starts = [], {}
     for name, run in sorted(runs, key=lambda r: order(r[0])):
         starts.setdefault(order(name), len(pictures))
-        s.java.append(f"private static final int {name} = {len(pictures)};")
+        s.java.append(f"public static final int {name} = {len(pictures)};")
         pictures += run
         if order(name) == 0:
             dyed += twins(run)

@@ -163,11 +163,14 @@ public final class KillShot {
 			for (; t < end; t += 1 / 30f, n++) {
 				if (t >= 0 && e == null) e = new KillFxEffects.Burst(kind, 7).facing(Math.sin(0.3), Math.cos(0.3));
 				if (e != null && t > 0) { e.update(1 / 60f, s); e.update(1 / 60f, s); }
-				float figure = t < 0 ? 1 : Math.max(0, 1 - t * 5);
+				float figure = t < 0 ? 1 : kind.ordinal() >= KillFxEffects.Kind.NUKE.ordinal() ? 0 : Math.max(0, 1 - t * 5);
 				BufferedImage both = new BufferedImage(size * 2, size, BufferedImage.TYPE_INT_RGB);
-				lookY = 1.75f;
-				both.getGraphics().drawImage(shot(e, s, size, size, 0.3f, 8.2f, 2.6f, figure), 0, 0, null);
-				both.getGraphics().drawImage(shot(e, s, size, size, 0.3f + 2.3f, 8.2f, 2.6f, figure), size, 0, null);
+				float[] framing = KillFxEffects.previewFraming(kind);
+				boolean drawn = kind.ordinal() >= KillFxEffects.Kind.NUKE.ordinal();
+				lookY = drawn ? framing[0] : 1.75f;
+				float dist = drawn ? 8.2f * framing[1] : 8.2f;
+				both.getGraphics().drawImage(shot(e, s, size, size, 0.3f, dist, 2.6f, figure), 0, 0, null);
+				both.getGraphics().drawImage(shot(e, s, size, size, 0.3f + 2.3f, dist, 2.6f, figure), size, 0, null);
 				ImageIO.write(both, "png", new File(dir, String.format("f%03d.png", n)));
 			}
 			System.out.println(id + " frames " + n);

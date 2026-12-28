@@ -118,5 +118,65 @@
   "sounds": [
    "velo-client:killfx/voxelbreak"
   ]
+ },
+ "killfx.nuke": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/nuke"
+  ]
+ },
+ "killfx.hellfire": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/hellfire"
+  ]
+ },
+ "killfx.maneater": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/maneater"
+  ]
+ },
+ "killfx.tsunami": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/tsunami"
+  ]
+ },
+ "killfx.combo": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/combo"
+  ]
+ },
+ "killfx.bonk": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/bonk"
+  ]
+ },
+ "killfx.zapped": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/zapped"
+  ]
+ },
+ "killfx.abducted": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/abducted"
+  ]
+ },
+ "killfx.highscore": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/highscore"
+  ]
+ },
+ "killfx.ascended": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/ascended"
+  ]
  }
 }

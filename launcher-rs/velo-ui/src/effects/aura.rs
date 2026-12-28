@@ -184,49 +184,71 @@ pub const A_EYES: i32 = (76i32);
 pub const A_BURST: i32 = (79i32);
 pub const A_PETAL: i32 = (100i32);
 pub const A_BEAM: i32 = (101i32);
-pub const A_WAVE: i32 = (105i32);
-pub const A_PLANT: i32 = (121i32);
-pub const A_WISP: i32 = (145i32);
-pub const A_SLASH: i32 = (154i32);
-pub const A_CRYSTAL: i32 = (202i32);
-pub const A_HOLE: i32 = (210i32);
-pub const A_GLOBE: i32 = (218i32);
-pub const A_SPIRAL: i32 = (258i32);
-pub const A_COMET: i32 = (266i32);
-pub const A_BAT: i32 = (270i32);
-pub const A_JELLY: i32 = (276i32);
-pub const A_SAUCER: i32 = (284i32);
-pub const A_GLITCH: i32 = (290i32);
-pub const A_GHOST: i32 = (298i32);
-pub const A_CRITTER: i32 = (311i32);
-pub const A_SHIP: i32 = (321i32);
-pub const A_HEART: i32 = (324i32);
-pub const A_VINE: i32 = (333i32);
-pub const A_COW: i32 = (334i32);
-pub const A_CLOUD: i32 = (335i32);
-pub const A_PART: i32 = (105i32);
-pub const A_STILL: i32 = (333i32);
-pub const A_TWIN: i32 = (340i32);
-pub const A_KEPT: i32 = (673i32);
-thread_local!(pub static IMPERIAL_SKULL: Arr<i32> = Arr::of(vec![(901i32), (902i32), (903i32), (904i32), (905i32), (906i32), (907i32), (908i32), (909i32), (910i32), (911i32), (-1i32)]));
-thread_local!(pub static IMPERIAL_SNOUT: Arr<i32> = Arr::of(vec![(912i32), (913i32), (914i32), (915i32), (916i32), (917i32), (918i32), (919i32), (920i32), (921i32), (922i32), (-1i32)]));
-thread_local!(pub static IMPERIAL_JAW: Arr<i32> = Arr::of(vec![(923i32), (924i32), (925i32), (926i32), (927i32), (928i32), (929i32), (927i32), (930i32), (-1i32), (-1i32), (931i32)]));
-thread_local!(pub static IMPERIAL_EYE: Arr<i32> = Arr::of(vec![(-1i32), (932i32), (933i32), (-1i32), (934i32), (935i32), (-1i32), (936i32), (937i32), (-1i32), (938i32), (-1i32)]));
-thread_local!(pub static IMPERIAL_EYE_L: Arr<i32> = Arr::of(vec![(-1i32), (939i32), (940i32), (-1i32), (934i32), (935i32), (-1i32), (936i32), (937i32), (-1i32), (938i32), (-1i32)]));
-thread_local!(pub static WYRM_SKULL: Arr<i32> = Arr::of(vec![(941i32), (-1i32), (903i32), (942i32), (-1i32), (906i32), (943i32), (-1i32), (909i32), (944i32), (-1i32), (-1i32)]));
-thread_local!(pub static WYRM_SNOUT: Arr<i32> = Arr::of(vec![(945i32), (-1i32), (914i32), (946i32), (-1i32), (917i32), (947i32), (-1i32), (920i32), (948i32), (-1i32), (-1i32)]));
-thread_local!(pub static WYRM_JAW: Arr<i32> = Arr::of(vec![(949i32), (-1i32), (925i32), (950i32), (-1i32), (928i32), (951i32), (-1i32), (930i32), (-1i32), (-1i32), (931i32)]));
-thread_local!(pub static WYRM_EYE: Arr<i32> = Arr::of(vec![(952i32), (953i32), (954i32), (955i32), (956i32), (954i32), (957i32), (958i32), (954i32), (938i32), (-1i32), (-1i32)]));
-thread_local!(pub static WYRM_EYE_L: Arr<i32> = Arr::of(vec![(959i32), (960i32), (954i32), (955i32), (956i32), (954i32), (957i32), (958i32), (954i32), (938i32), (-1i32), (-1i32)]));
-thread_local!(pub static DYED_PART: Arr<i32> = Arr::of(vec![(-1i32), (-1i32), (1133i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1111i32), (-1i32), (-1i32), (-1i32), (-1i32), (1106i32), (1107i32), (1108i32), (1109i32), (1110i32), (1128i32), (1129i32), (1130i32), (1131i32), (1132i32), (-1i32), (-1i32), (1168i32), (1170i32), (1172i32), (1174i32), (1176i32), (1178i32), (1180i32), (1169i32), (1171i32), (1173i32), (1175i32), (1177i32), (1179i32), (1181i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1134i32), (1135i32), (1136i32), (1137i32), (1138i32), (1139i32), (1140i32), (1141i32), (1142i32), (1143i32), (1144i32), (1145i32), (1101i32), (1102i32), (1103i32), (-1i32), (1104i32), (1105i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1118i32), (1119i32), (1120i32), (1121i32), (1122i32), (1123i32), (1124i32), (1125i32), (1126i32), (1127i32), (1112i32), (1113i32), (1114i32), (1115i32), (1116i32), (1117i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1146i32), (1147i32), (1148i32), (1149i32), (1150i32), (1151i32), (1152i32), (1153i32), (1154i32), (1155i32), (1156i32), (1157i32), (1158i32), (1159i32), (1160i32), (1161i32), (1162i32), (1163i32), (1164i32), (1165i32), (1154i32), (1155i32), (1166i32), (1167i32)]));
-thread_local!(pub static KEPT_PART: Arr<i32> = Arr::of(vec![(-1i32), (-1i32), (1193i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1192i32), (12i32), (13i32), (14i32), (15i32), (1187i32), (1188i32), (1189i32), (1190i32), (1191i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (26i32), (27i32), (1214i32), (1216i32), (1218i32), (1220i32), (1220i32), (1220i32), (1222i32), (1215i32), (1217i32), (1219i32), (1221i32), (1221i32), (1221i32), (1223i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1194i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1182i32), (1183i32), (1184i32), (81i32), (1185i32), (1186i32), (84i32), (85i32), (86i32), (87i32), (88i32), (89i32), (90i32), (91i32), (92i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (109i32), (110i32), (111i32), (112i32), (113i32), (114i32), (115i32), (-1i32), (1195i32), (1196i32), (1197i32), (1198i32), (1198i32), (1199i32), (1200i32), (1201i32), (1202i32), (-1i32), (-1i32), (1203i32), (1204i32), (1205i32), (1206i32), (1207i32), (-1i32), (1208i32), (1209i32), (1210i32), (1211i32), (1212i32), (1213i32)]));
+pub const K_PILLAR: i32 = (105i32);
+pub const K_RAY: i32 = (115i32);
+pub const A_WAVE: i32 = (117i32);
+pub const A_PLANT: i32 = (133i32);
+pub const A_WISP: i32 = (157i32);
+pub const A_SLASH: i32 = (166i32);
+pub const A_CRYSTAL: i32 = (214i32);
+pub const A_HOLE: i32 = (222i32);
+pub const A_GLOBE: i32 = (230i32);
+pub const A_SPIRAL: i32 = (270i32);
+pub const A_COMET: i32 = (278i32);
+pub const A_BAT: i32 = (282i32);
+pub const A_JELLY: i32 = (288i32);
+pub const A_SAUCER: i32 = (296i32);
+pub const A_GLITCH: i32 = (302i32);
+pub const A_GHOST: i32 = (310i32);
+pub const A_CRITTER: i32 = (323i32);
+pub const A_SHIP: i32 = (333i32);
+pub const A_HEART: i32 = (336i32);
+pub const K_VICTIM: i32 = (345i32);
+pub const K_HALF: i32 = (349i32);
+pub const K_BOMB: i32 = (351i32);
+pub const K_NUKE: i32 = (352i32);
+pub const K_SKULL: i32 = (364i32);
+pub const K_CHOMP: i32 = (367i32);
+pub const K_SURF: i32 = (377i32);
+pub const K_CUT: i32 = (387i32);
+pub const K_CLASH: i32 = (392i32);
+pub const K_HAMMER: i32 = (396i32);
+pub const K_BONK: i32 = (401i32);
+pub const K_STRIKE: i32 = (402i32);
+pub const K_BOOM: i32 = (405i32);
+pub const K_SCORE: i32 = (413i32);
+pub const K_ANGEL: i32 = (414i32);
+pub const K_GLINT: i32 = (418i32);
+pub const A_VINE: i32 = (422i32);
+pub const A_COW: i32 = (423i32);
+pub const A_CLOUD: i32 = (424i32);
+pub const K_BONES: i32 = (429i32);
+pub const K_ASH: i32 = (431i32);
+pub const K_DUST: i32 = (435i32);
+pub const K_STAR: i32 = (440i32);
+pub const A_PART: i32 = (117i32);
+pub const A_STILL: i32 = (422i32);
+pub const A_TWIN: i32 = (441i32);
+pub const A_KEPT: i32 = (863i32);
+thread_local!(pub static IMPERIAL_SKULL: Arr<i32> = Arr::of(vec![(1168i32), (1169i32), (1170i32), (1171i32), (1172i32), (1173i32), (1174i32), (1175i32), (1176i32), (1177i32), (1178i32), (-1i32)]));
+thread_local!(pub static IMPERIAL_SNOUT: Arr<i32> = Arr::of(vec![(1179i32), (1180i32), (1181i32), (1182i32), (1183i32), (1184i32), (1185i32), (1186i32), (1187i32), (1188i32), (1189i32), (-1i32)]));
+thread_local!(pub static IMPERIAL_JAW: Arr<i32> = Arr::of(vec![(1190i32), (1191i32), (1192i32), (1193i32), (1194i32), (1195i32), (1196i32), (1194i32), (1197i32), (-1i32), (-1i32), (1198i32)]));
+thread_local!(pub static IMPERIAL_EYE: Arr<i32> = Arr::of(vec![(-1i32), (1199i32), (1200i32), (-1i32), (1201i32), (1202i32), (-1i32), (1203i32), (1204i32), (-1i32), (1205i32), (-1i32)]));
+thread_local!(pub static IMPERIAL_EYE_L: Arr<i32> = Arr::of(vec![(-1i32), (1206i32), (1207i32), (-1i32), (1201i32), (1202i32), (-1i32), (1203i32), (1204i32), (-1i32), (1205i32), (-1i32)]));
+thread_local!(pub static WYRM_SKULL: Arr<i32> = Arr::of(vec![(1208i32), (-1i32), (1170i32), (1209i32), (-1i32), (1173i32), (1210i32), (-1i32), (1176i32), (1211i32), (-1i32), (-1i32)]));
+thread_local!(pub static WYRM_SNOUT: Arr<i32> = Arr::of(vec![(1212i32), (-1i32), (1181i32), (1213i32), (-1i32), (1184i32), (1214i32), (-1i32), (1187i32), (1215i32), (-1i32), (-1i32)]));
+thread_local!(pub static WYRM_JAW: Arr<i32> = Arr::of(vec![(1216i32), (-1i32), (1192i32), (1217i32), (-1i32), (1195i32), (1218i32), (-1i32), (1197i32), (-1i32), (-1i32), (1198i32)]));
+thread_local!(pub static WYRM_EYE: Arr<i32> = Arr::of(vec![(1219i32), (1220i32), (1221i32), (1222i32), (1223i32), (1221i32), (1224i32), (1225i32), (1221i32), (1205i32), (-1i32), (-1i32)]));
+thread_local!(pub static WYRM_EYE_L: Arr<i32> = Arr::of(vec![(1226i32), (1227i32), (1221i32), (1222i32), (1223i32), (1221i32), (1224i32), (1225i32), (1221i32), (1205i32), (-1i32), (-1i32)]));
+thread_local!(pub static DYED_PART: Arr<i32> = Arr::of(vec![(-1i32), (-1i32), (1400i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1378i32), (-1i32), (-1i32), (-1i32), (-1i32), (1373i32), (1374i32), (1375i32), (1376i32), (1377i32), (1395i32), (1396i32), (1397i32), (1398i32), (1399i32), (-1i32), (-1i32), (1435i32), (1437i32), (1439i32), (1441i32), (1443i32), (1445i32), (1447i32), (1436i32), (1438i32), (1440i32), (1442i32), (1444i32), (1446i32), (1448i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1401i32), (1402i32), (1403i32), (1404i32), (1405i32), (1406i32), (1407i32), (1408i32), (1409i32), (1410i32), (1411i32), (1412i32), (1368i32), (1369i32), (1370i32), (-1i32), (1371i32), (1372i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1385i32), (1386i32), (1387i32), (1388i32), (1389i32), (1390i32), (1391i32), (1392i32), (1393i32), (1394i32), (1379i32), (1380i32), (1381i32), (1382i32), (1383i32), (1384i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1413i32), (1414i32), (1415i32), (1416i32), (1417i32), (1418i32), (1419i32), (1420i32), (1421i32), (1422i32), (1423i32), (1424i32), (1425i32), (1426i32), (1427i32), (1428i32), (1429i32), (1430i32), (1431i32), (1432i32), (1421i32), (1422i32), (1433i32), (1434i32)]));
+thread_local!(pub static KEPT_PART: Arr<i32> = Arr::of(vec![(-1i32), (-1i32), (1460i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1459i32), (12i32), (13i32), (14i32), (15i32), (1454i32), (1455i32), (1456i32), (1457i32), (1458i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (26i32), (27i32), (1481i32), (1483i32), (1485i32), (1487i32), (1487i32), (1487i32), (1489i32), (1482i32), (1484i32), (1486i32), (1488i32), (1488i32), (1488i32), (1490i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1461i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (1449i32), (1450i32), (1451i32), (81i32), (1452i32), (1453i32), (84i32), (85i32), (86i32), (87i32), (88i32), (89i32), (90i32), (91i32), (92i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (-1i32), (109i32), (110i32), (111i32), (112i32), (113i32), (114i32), (115i32), (-1i32), (1462i32), (1463i32), (1464i32), (1465i32), (1465i32), (1466i32), (1467i32), (1468i32), (1469i32), (-1i32), (-1i32), (1470i32), (1471i32), (1472i32), (1473i32), (1474i32), (-1i32), (1475i32), (1476i32), (1477i32), (1478i32), (1479i32), (1480i32)]));
 pub const FLAT: i32 = ((1i32)).wrapping_shl(((8i32)) as u32);
 pub const UPRIGHT: i32 = ((1i32)).wrapping_shl(((9i32)) as u32);
 pub const FACING: i32 = ((1i32)).wrapping_shl(((10i32)) as u32);
 pub const FRAME: i32 = ((1i32)).wrapping_shl(((17i32)) as u32);
 pub const ATLAS_CELL: i32 = (256i32);
 pub const ATLAS_COLUMNS: i32 = (8i32);
-pub const ATLAS_ROWS: i32 = (15i32);
+pub const ATLAS_ROWS: i32 = (16i32);
 pub const PIXEL_CELLS: i32 = (256i32);
 pub const PIXEL_CELL_SIZE: i32 = (128i32);
 pub const PIXEL_ART_SIZE: i32 = (112i32);
@@ -6507,6 +6529,18 @@ if is_custom(color) {
 return (color & (16777215i32));
 }
 return (if ((color >= (1i32)) && (color <= (9i32))) { PALETTE.with(Arr::clone).get((color).wrapping_sub((1i32))) } else { (-1i32) });
+}
+
+pub fn picture(mut s: Settings, mut n: i32) -> i32 {
+return ((MINI_CELLS).wrapping_add(ANIM_CELLS)).wrapping_add((if ((s.color == (0i32)) || (n >= A_STILL)) { n } else { (n).wrapping_add(A_TWIN) }));
+}
+
+pub fn dyes(mut s: Settings, mut n: i32) -> bool {
+return ((s.color != (0i32)) && (n < A_STILL));
+}
+
+pub fn keeps(mut s: Settings, mut n: i32) -> i32 {
+return (if (((s.color != (0i32)) && (n >= A_PART)) && (n < A_STILL)) { ((((MINI_CELLS).wrapping_add(ANIM_CELLS)).wrapping_add(n)).wrapping_sub(A_PART)).wrapping_add(A_KEPT) } else { (-1i32) });
 }
 
 pub fn cell(mut shape: i32) -> i32 {

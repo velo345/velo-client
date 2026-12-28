@@ -20,7 +20,8 @@ public final class KillFxManager {
 
 	/** The kill effects, in the order the Store shows them. */
 	public static final List<String> IDS = List.of("shatter", "orbital", "blackhole", "phoenix", "reaper", "glitch", "supernova", "frostbite",
-			"meteor", "tornado", "grave", "thunder", "shadow", "katana", "jackpot", "voxelbreak", "lineclear", "cuberocket", "gg", "vortex");
+			"meteor", "tornado", "grave", "thunder", "shadow", "katana", "jackpot", "voxelbreak", "lineclear", "cuberocket", "gg", "vortex",
+			"nuke", "hellfire", "maneater", "tsunami", "combo", "bonk", "zapped", "abducted", "highscore", "ascended");
 
 	public record KillFxType(String id, String name, String description, int price, boolean inStore, int accent) {
 		public String itemId() {
@@ -69,7 +70,17 @@ public final class KillFxManager {
 			Map.entry("lineclear", new String[] {"Line Clear", "Three block pieces drop into place where they fell, the rows flash and clear one by one."}),
 			Map.entry("cuberocket", new String[] {"Block Rocket", "A cube ducks, shoots up on a dotted trail and bursts into a square of cubes."}),
 			Map.entry("gg", new String[] {"GG", "A blocky GG spins up out of the ground, swings to a stop and comes apart square by square."}),
-			Map.entry("vortex", new String[] {"Cube Vortex", "Their cubes are pulled in a spiral into one spinning cube, which squeezes tight and pops into eight."}));
+			Map.entry("vortex", new String[] {"Cube Vortex", "Their cubes are pulled in a spiral into one spinning cube, which squeezes tight and pops into eight."}),
+			Map.entry("nuke", new String[] {"Pixel Nuke", "A bomb whistles down and a pixel mushroom cloud swells up, glows out and breaks into puffs of smoke."}),
+			Map.entry("hellfire", new String[] {"Hellfire", "Pillars of pixel fire burst out of the ground and a laughing skull rises out of the flames."}),
+			Map.entry("maneater", new String[] {"Man-Eater", "A giant flytrap shoots up under your victim, snaps shut, chews them up and spits out the rest."}),
+			Map.entry("tsunami", new String[] {"Tidal Wave", "A pixel wave swells up, curls over and crashes down on your victim in a fountain of foam."}),
+			Map.entry("combo", new String[] {"Blade Combo", "Three quick slashes, a heartbeat of silence, then one huge cut that takes them apart."}),
+			Map.entry("bonk", new String[] {"Bonk", "A mallet as tall as a house flattens your victim. Stars circle over what is left."}),
+			Map.entry("zapped", new String[] {"Zapped", "A storm cloud zaps your victim until the bones show. All that is left is a heap of ash, blinking."}),
+			Map.entry("abducted", new String[] {"Abducted", "A saucer beams your victim up, drops a cow in exchange and is gone."}),
+			Map.entry("highscore", new String[] {"High Score", "An arcade ship drops in, shoots your victim to pieces and takes the points."}),
+			Map.entry("ascended", new String[] {"Ascended", "Light falls from the sky and their soul flies up in it, with wings, a halo and a smile."}));
 
 	private static boolean loaded;
 	private static String equippedId;

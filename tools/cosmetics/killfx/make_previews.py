@@ -3,7 +3,7 @@
 (a small software rasterizer over the 1.8.9 mesh builder), renders 30 fps frames in two views and packs them into
 tools/cosmetics/killfx/preview/killfx_<id>_preview.gif (720x360, looping) plus contact_sheet.png (six moments per effect).
 
-    python3 tools/cosmetics/killfx/make_previews.py [colour]
+    python3 tools/cosmetics/killfx/make_previews.py [colour] [id,id,...]
 
 With a colour (1-9 the picker's palette, 10 rainbow) only contact_sheet_c<colour>.png is written - a recolour check.
 """
@@ -22,12 +22,20 @@ JAVA = Path("/usr/lib/jvm/java-25-amazon-corretto/bin")
 FX = [("voxelbreak", "Voxel Break", [0.0, 0.13, 0.3, 0.6, 1.1, 1.75]), ("lineclear", "Line Clear", [0.15, 0.4, 0.7, 0.98, 1.3, 1.6]),
       ("cuberocket", "Block Rocket", [0.12, 0.4, 0.68, 0.95, 1.4, 1.8]), ("gg", "GG", [0.08, 0.25, 0.6, 1.2, 1.55, 1.85]),
       ("vortex", "Cube Vortex", [0.05, 0.45, 0.85, 1.25, 1.52, 1.75])]
+FX += [("nuke", "Pixel Nuke", [0.2, 0.45, 0.8, 1.2, 1.7, 2.2]), ("hellfire", "Hellfire", [0.12, 0.3, 0.6, 1.0, 1.5, 1.8]),
+       ("maneater", "Man-Eater", [0.1, 0.25, 0.4, 0.53, 1.0, 1.6]), ("tsunami", "Tidal Wave", [0.15, 0.35, 0.55, 0.72, 0.95, 1.3]),
+       ("combo", "Blade Combo", [0.1, 0.24, 0.4, 0.7, 1.0, 1.4]), ("bonk", "Bonk", [0.2, 0.35, 0.42, 0.7, 0.92, 1.4]),
+       ("zapped", "Zapped", [0.2, 0.4, 0.47, 1.1, 1.5, 2.0]), ("abducted", "Abducted", [0.15, 0.4, 0.8, 1.2, 1.75, 2.1]),
+       ("highscore", "High Score", [0.12, 0.35, 0.72, 0.9, 1.2, 1.6]), ("ascended", "Ascended", [0.1, 0.4, 0.8, 1.2, 1.6, 2.0])]
 CELL = 300
 
 
 def main():
     colour = sys.argv[1] if len(sys.argv) > 1 else "0"
     suffix = "" if colour == "0" else f"_c{colour}"
+    global FX
+    if len(sys.argv) > 2:
+        FX = [fx for fx in FX if fx[0] in sys.argv[2].split(",")]
     OUT.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
         mod = ROOT / "src/client/java/net/veloclient/velo/client/cosmetics"

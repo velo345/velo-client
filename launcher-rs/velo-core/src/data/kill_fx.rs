@@ -34,6 +34,16 @@ const FALLBACK: &[(&str, &str, &str)] = &[
     ("cuberocket", "Block Rocket", "A cube ducks, shoots up on a dotted trail and bursts into a square of cubes."),
     ("gg", "GG", "A blocky GG spins up out of the ground, swings to a stop and comes apart square by square."),
     ("vortex", "Cube Vortex", "Their cubes are pulled in a spiral into one spinning cube, which squeezes tight and pops into eight."),
+    ("nuke", "Pixel Nuke", "A bomb whistles down and a pixel mushroom cloud swells up, glows out and breaks into puffs of smoke."),
+    ("hellfire", "Hellfire", "Pillars of pixel fire burst out of the ground and a laughing skull rises out of the flames."),
+    ("maneater", "Man-Eater", "A giant flytrap shoots up under your victim, snaps shut, chews them up and spits out the rest."),
+    ("tsunami", "Tidal Wave", "A pixel wave swells up, curls over and crashes down on your victim in a fountain of foam."),
+    ("combo", "Blade Combo", "Three quick slashes, a heartbeat of silence, then one huge cut that takes them apart."),
+    ("bonk", "Bonk", "A mallet as tall as a house flattens your victim. Stars circle over what is left."),
+    ("zapped", "Zapped", "A storm cloud zaps your victim until the bones show. All that is left is a heap of ash, blinking."),
+    ("abducted", "Abducted", "A saucer beams your victim up, drops a cow in exchange and is gone."),
+    ("highscore", "High Score", "An arcade ship drops in, shoots your victim to pieces and takes the points."),
+    ("ascended", "Ascended", "Light falls from the sky and their soul flies up in it, with wings, a halo and a smile."),
 ];
 
 /// The free kill effects, played by the game's Kill Effects module: (id, name). Always yours.

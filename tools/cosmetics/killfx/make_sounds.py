@@ -374,10 +374,147 @@ def vortex():
     return reverb(mixdown(at(mixdown(whirl, tone), 0.1), gulps, at(squeeze, 1.38), at(pop, 1.58)), 1.2, 0.24, 8000)
 
 
+# ---- the pixel ones: arcade voices (square waves, stepped pitches, coarse noise) over a real body
+
+def crush(x, hold=6, steps=24):
+    """Coarse, old-console sound: every value held for a few samples and rounded."""
+    return np.round(np.repeat(x[::hold], hold)[:len(x)] * steps) / steps
+
+
+def slide(f0, f1, d, level=0.3):
+    t = t_(d)
+    return lp(square(f0 * (f1 / f0) ** (t / d), d), 6000) * env(d, 0.004, d) * level
+
+
+def grunt(d, f0, f1, formant=700):
+    """A short throaty voice."""
+    t = t_(d)
+    f = f0 * (f1 / f0) ** (t / d) * (1 + 0.03 * np.sin(2 * np.pi * 24 * t))
+    return mixdown(bandpass(saw(f, d), formant, 1.6), lp(saw(f, d), 420) * 0.6) * env(d, 0.012, d)
+
+
+def nuke():
+    # The bomb whistles down (0 - 0.36 s), the blast, a long rolling rumble under the mushroom.
+    whistle = slide(2100, 520, 0.36, 0.3)
+    d = 2.1
+    roll = lp(noise(d), 260, 2) * env(d, 0.25, 1.6) * (0.7 + 0.3 * np.sin(2 * np.pi * 7 * t_(d))) * 2.2
+    blast = mixdown(explosion(2.2, 1.1), crush(lp(noise(0.7), 1800) * env(0.7, 0.001, 0.5), 9) * 1.1, roll)
+    return reverb(mixdown(whistle, at(blast, 0.36)), 1.8, 0.28, 4200)
+
+
+def hellfire():
+    # The fire bursts out of the ground, the skull lands with a low hit (0.42 s) and laughs (0.77 - 1.9 s).
+    d = 1.9
+    t = t_(d)
+    roar = lp(noise(d), 500 + 1800 * np.exp(-t * 2.5), 2) * env(d, 0.08, 1.5) * 1.7
+    spit = np.zeros(int(d * SR))
+    for _ in range(110):
+        spit = mixdown(spit, at(crack(0.008, 2400) * RNG.random() * 0.4, RNG.random() * 1.7))
+    ha = mixdown(*[at(grunt(0.17, 150 - 9 * k, 92 - 6 * k, 620) * (1.5 - 0.1 * k), 0.77 + 0.19 * k) for k in range(6)])
+    return reverb(mixdown(roar, spit, thump(0.5, 110, 40, 0.3) * 0.7, at(thump(0.6, 85, 36, 0.4), 0.42), ha * 1.5), 1.9, 0.32, 4000)
+
+
+def maneater():
+    # Sprouts (0 - 0.3 s), snaps shut (0.53 s), chews eight times a second and burps (1.5 s).
+    sprout = mixdown(slide(140, 620, 0.3, 0.22), *[at(bandpass(noise(0.03), 1400 + 300 * k, 3) * env(0.03, 0.001, 0.025), 0.05 * k) for k in range(6)])
+    snap = mixdown(thump(0.35, 150, 50, 0.2), clack(700, 0.9), crack(0.05, 1200))
+    chew = mixdown(*[at(mixdown(lp(noise(0.07), 1300 if k % 2 else 850, 2) * env(0.07, 0.002, 0.05) * 1.6, clack(420 + 90 * (k % 2), 0.35)), 0.68 + 0.125 * k) for k in range(7)])
+    burp = grunt(0.42, 120, 68, 480) * 1.7
+    return reverb(mixdown(sprout, at(snap, 0.53), chew, at(burp, 1.52)), 0.9, 0.16, 6000)
+
+
+def tsunami():
+    # The swell comes in (0 - 0.7 s), breaks over the body (0.74 s) and runs out.
+    d = 0.8
+    t = t_(d)
+    swell = lp(noise(d), 250 + 1700 * (t / d) ** 2, 2) * (t / d) ** 1.3 * 1.8
+    dc = 1.9
+    tc = t_(dc)
+    crash = mixdown(thump(0.7, 100, 36, 0.5), lp(noise(dc), 500 + 5500 * np.exp(-tc * 2.4), 2) * env(dc, 0.004, 1.4) * 1.7)
+    drops = mixdown(*[at(sine(700 + 900 * RNG.random() + 1500 * t_(0.05), 0.05) * env(0.05, 0.002, 0.04) * 0.22, 1.0 + 1.1 * RNG.random()) for _ in range(16)])
+    return reverb(mixdown(swell, at(crash, 0.74), drops), 1.5, 0.26, 6500)
+
+
+def combo():
+    # Three quick cuts (0.04, 0.19, 0.34 s), a breath, the big one (0.62 s), then the halves drop.
+    cuts = mixdown(*[at(mixdown(swish(0.15, 5000 + 900 * k, 900) * 1.1, at(crack(0.02, 3200) * 0.7, 0.05), at(blip(523 * 1.19 ** k, 0.05, 0.22), 0.05)), 0.04 + 0.15 * k) for k in range(3)])
+    ring = mixdown(*[bell(f, 1.1, 1.3) * 0.22 for f in (1760, 2637, 3951)])
+    big = mixdown(swish(0.3, 8000, 400) * 1.5, crack(0.05, 2200) * 1.3, thump(0.5, 120, 40, 0.3), ring)
+    falls = mixdown(at(thump(0.25, 100, 48, 0.12) * 0.55, 1.16), at(thump(0.25, 85, 44, 0.12) * 0.5, 1.27))
+    return reverb(mixdown(cuts, at(big, 0.6), falls), 1.3, 0.24, 8000)
+
+
+def bonk():
+    # The hammer swings (0.28 s) and lands (0.38 s) with a hollow wooden bonk; little birds over the flat body.
+    d = 0.4
+    wood = mixdown(sine(330 * np.exp(-t_(d) * 5) + 190, d) * env(d, 0.001, 0.22), sine(905, d) * env(d, 0.001, 0.07) * 0.5)
+    hit = mixdown(wood * 1.3, thump(0.4, 130, 45, 0.25) * 0.8, clack(600, 0.8))
+    spring = sine(260 + 90 * np.sin(2 * np.pi * 13 * t_(0.5)), 0.5) * env(0.5, 0.01, 0.4) * 0.22
+    birds = mixdown(*[at(sine(2300 + 900 * np.sin(np.pi * t_(0.08) / 0.08) + 250 * (k % 2), 0.08) * env(0.08, 0.008, 0.07) * 0.24, 1.02 + 0.13 * k) for k in range(8)])
+    return reverb(mixdown(at(swish(0.16, 700, 2600) * 0.7, 0.24), at(hit, 0.38), at(spring, 0.5), birds), 0.9, 0.16, 8000)
+
+
+def zapped():
+    # The cloud grumbles in, the bolt buzzes (0.32 - 1.0 s), the ash pile blinks twice and falls in (1.83 s).
+    grumble = lp(noise(0.5), 170, 2) * env(0.5, 0.12, 0.4) * 2
+    d = 0.68
+    t = t_(d)
+    gate = np.where((t * 15) % 1 < 0.62, 1.0, 0.3)
+    buzz = mixdown(drive(saw(98, d) + square(147, d) * 0.5, 2.0) * 0.4, hp(noise(d), 2600) * 0.45) * gate * env(d, 0.002, None, release=0.05)
+    blinks = mixdown(*[at(blip(f, 0.05, 0.28), w) for f, w in ((880, 1.3), (660, 1.4))])
+    sigh = lp(noise(0.35), 1100, 2) * env(0.35, 0.02, 0.28) * 0.7
+    return reverb(mixdown(grumble, at(mixdown(crack(0.07, 1200) * 1.4, thump(0.4, 110, 45, 0.25) * 0.8), 0.32), at(buzz, 0.32), blinks,
+                          at(mixdown(sigh, slide(400, 120, 0.25, 0.12)), 1.83)), 1.1, 0.22, 8000)
+
+
+def abducted():
+    # The saucer warbles in, its beam pulls the body up (0.32 - 1.35 s), a cow drops out (1.45 s), lands and moos; off it goes.
+    d = 1.75
+    t = t_(d)
+    hum = sine(330 + 70 * np.sin(2 * np.pi * 7 * t), d) * env(d, 0.15, None, release=0.2) * 0.22
+    db = 1.03
+    tb = t_(db)
+    beam = lp(square(240 * (3.4 ** (tb / db)) * (1 + 0.05 * np.sin(2 * np.pi * 15 * tb)), db), 3500) * env(db, 0.05, None, release=0.08) * 0.2
+    drop = slide(900, 260, 0.45, 0.16)
+    dm = 0.75
+    tm = t_(dm)
+    f = (150 + 45 * np.sin(np.pi * np.clip(tm / dm, 0, 1))) * (1 + 0.012 * np.sin(2 * np.pi * 6 * tm))
+    moo = mixdown(lp(saw(f, dm), 480 + 500 * np.sin(np.pi * tm / dm), 2), bandpass(saw(f, dm), 850, 3) * 0.4) * env(dm, 0.09, None, release=0.25)
+    away = sine(420 * (5 ** (t_(0.4) / 0.4)), 0.4) * env(0.4, 0.02, 0.35) * 0.2
+    return reverb(mixdown(hum, at(beam, 0.32), at(blip(1319, 0.08, 0.3), 1.35), at(drop, 1.47), at(away, 1.75), at(thump(0.25, 120, 55, 0.12), 1.97),
+                          at(moo * 1.2, 2.02)), 1.1, 0.2, 7000)
+
+
+def highscore():
+    # Four shots (0.14, 0.27, 0.40, 0.53 s), the explosion (0.66 s), the points jingle (1.04 s), the ship flies off (1.35 s).
+    shots = mixdown(*[at(slide(1900, 320, 0.11, 0.34), 0.14 + 0.13 * k) for k in range(4)])
+    boom = mixdown(crush(lp(noise(0.8), 2400 * np.exp(-t_(0.8) * 3) + 200) * env(0.8, 0.001, 0.6), 12, 14) * 1.5, thump(0.5, 120, 38, 0.35))
+    jingle = mixdown(*[at(blip(f, 0.07 if k < 5 else 0.3, 0.36), 0.07 * k) for k, f in enumerate([659, 784, 1319, 1047, 1175, 1568])])
+    return reverb(mixdown(shots, at(boom, 0.66), at(jingle, 1.04), at(slide(300, 1500, 0.5, 0.13), 1.38)), 0.9, 0.15, 8500)
+
+
+def ascended():
+    # The light comes down, a harp runs up and a soft choir holds while the soul rises (0.2 - 2.3 s).
+    shine = mixdown(*[at(bell(f, 0.9, 1.2) * 0.16, 0.02 * k) for k, f in enumerate([2093, 3136, 4186])])
+    scale = [523, 659, 784, 988, 1047, 1319, 1568, 1976, 2093, 2637]
+    harp = mixdown(*[at(bell(f, 1.0, 1.0) * 0.3, 0.22 + 0.085 * k) for k, f in enumerate(scale)])
+    d = 2.1
+    t = t_(d)
+    choir = np.zeros(len(t))
+    for f in (262, 330, 392, 523):
+        for det in (0.995, 1.004):
+            v = saw(f * det * (1 + 0.006 * np.sin(2 * np.pi * 5.2 * t + f)), d)
+            choir = choir + bandpass(v, 800, 1.8) * 0.12 + bandpass(v, 1150, 3) * 0.06
+    choir = choir * env(d, 0.45, None, release=0.8)
+    return reverb(mixdown(shine, harp, at(choir, 0.2)), 2.4, 0.4, 7000)
+
+
 SOUNDS = {"shatter": shatter, "orbital": orbital, "blackhole": blackhole, "phoenix": phoenix, "reaper": reaper,
           "glitch": glitch, "supernova": supernova, "frostbite": frostbite, "meteor": meteor, "tornado": tornado,
           "grave": grave, "thunder": thunder, "shadow": shadow, "katana": katana, "jackpot": jackpot,
-          "voxelbreak": voxelbreak, "lineclear": lineclear, "cuberocket": cuberocket, "gg": gg, "vortex": vortex}
+          "voxelbreak": voxelbreak, "lineclear": lineclear, "cuberocket": cuberocket, "gg": gg, "vortex": vortex,
+          "nuke": nuke, "hellfire": hellfire, "maneater": maneater, "tsunami": tsunami, "combo": combo, "bonk": bonk,
+          "zapped": zapped, "abducted": abducted, "highscore": highscore, "ascended": ascended}
 
 
 def write_mp3(ogg, path):

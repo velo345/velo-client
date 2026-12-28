@@ -59,7 +59,27 @@ public final class KillFxEffects {
 		/** A blocky "GG" spins up out of the ground, swings to a stop and comes apart square by square. */
 		GG,
 		/** The body's cubes are pulled in a spiral into one spinning cube, which squeezes and pops into eight. */
-		VORTEX
+		VORTEX,
+		/** A bomb whistles down and a pixel mushroom cloud swells up, glows out and breaks into puffs of smoke. */
+		NUKE,
+		/** Pillars of pixel fire burst out of the ground and a laughing skull rises out of the flames. */
+		HELLFIRE,
+		/** A giant flytrap shoots up under your victim, snaps shut, chews them up and spits out the rest. */
+		MANEATER,
+		/** A pixel wave swells up, curls over and crashes down on your victim in a fountain of foam. */
+		TSUNAMI,
+		/** Three quick slashes, a heartbeat of silence, then one huge cut that takes them apart. */
+		COMBO,
+		/** A mallet as tall as a house flattens your victim. Stars circle over what is left. */
+		BONK,
+		/** A storm cloud zaps your victim until the bones show. All that is left is a heap of ash, blinking. */
+		ZAPPED,
+		/** A saucer beams your victim up, drops a cow in exchange and is gone. */
+		ABDUCTED,
+		/** An arcade ship drops in, shoots your victim to pieces and takes the points. */
+		HIGHSCORE,
+		/** Light falls from the sky and their soul flies up in it, with wings, a halo and a smile. */
+		ASCENDED
 	}
 
 	private static final float TAU = (float) (Math.PI * 2);
@@ -89,6 +109,16 @@ public final class KillFxEffects {
 			case "cuberocket" -> Kind.CUBEROCKET;
 			case "gg" -> Kind.GG;
 			case "vortex" -> Kind.VORTEX;
+			case "nuke" -> Kind.NUKE;
+			case "hellfire" -> Kind.HELLFIRE;
+			case "maneater" -> Kind.MANEATER;
+			case "tsunami" -> Kind.TSUNAMI;
+			case "combo" -> Kind.COMBO;
+			case "bonk" -> Kind.BONK;
+			case "zapped" -> Kind.ZAPPED;
+			case "abducted" -> Kind.ABDUCTED;
+			case "highscore" -> Kind.HIGHSCORE;
+			case "ascended" -> Kind.ASCENDED;
 			default -> null;
 		};
 	}
@@ -121,6 +151,16 @@ public final class KillFxEffects {
 			case CUBEROCKET -> new int[] {0xFFE86B, 0xFF4FA0};
 			case GG -> new int[] {0xFFF27A, 0xFFA21F};
 			case VORTEX -> new int[] {0xD7B8FF, 0x6A35E8};
+			case NUKE -> new int[] {0xFFF3B0, 0xF0621A};
+			case HELLFIRE -> new int[] {0xFFE872, 0xE8401C};
+			case MANEATER -> new int[] {0xFF5C8A, 0xC42A5C};
+			case TSUNAMI -> new int[] {0x8FE0FF, 0x1C6CD0};
+			case COMBO -> new int[] {0xFF5C8A, 0xC81E50};
+			case BONK -> new int[] {0xFFC22E, 0xD23A3A};
+			case ZAPPED -> new int[] {0x68B4FF, 0x3450E0};
+			case ABDUCTED -> new int[] {0x5CFF9A, 0xB9C2DA};
+			case HIGHSCORE -> new int[] {0x5CFF6A, 0xFF7A1C};
+			case ASCENDED -> new int[] {0xFFF3A0, 0xFFD23A};
 		};
 	}
 
@@ -136,6 +176,16 @@ public final class KillFxEffects {
 			case BLACKHOLE, GG -> 2.4f;
 			case LINECLEAR, VORTEX -> 2.3f;
 			case CUBEROCKET -> 2.1f;
+			case NUKE -> 2.5f;
+			case HELLFIRE -> 2.2f;
+			case MANEATER -> 2.2f;
+			case TSUNAMI -> 1.9f;
+			case COMBO -> 2.0f;
+			case BONK -> 2.1f;
+			case ZAPPED -> 2.5f;
+			case ABDUCTED -> 2.4f;
+			case HIGHSCORE -> 2.1f;
+			case ASCENDED -> 2.4f;
 			default -> 2.2f;
 		};
 	}
@@ -147,6 +197,16 @@ public final class KillFxEffects {
 			case SUPERNOVA, TORNADO -> new float[] {1.6f, 1.3f};
 			case JACKPOT, GRAVE -> new float[] {1.4f, 1f};
 			case CUBEROCKET -> new float[] {1.9f, 1.3f};
+			case NUKE -> new float[] {2.3f, 1.45f};
+			case HELLFIRE -> new float[] {2.0f, 1.25f};
+			case MANEATER -> new float[] {1.5f, 1.1f};
+			case TSUNAMI -> new float[] {1.7f, 1.2f};
+			case COMBO -> new float[] {1.3f, 1.1f};
+			case BONK -> new float[] {1.6f, 1.15f};
+			case ZAPPED -> new float[] {1.8f, 1.2f};
+			case ABDUCTED -> new float[] {2.4f, 1.5f};
+			case HIGHSCORE -> new float[] {1.9f, 1.25f};
+			case ASCENDED -> new float[] {1.9f, 1.3f};
 			case VOXELBREAK, LINECLEAR, GG, VORTEX -> new float[] {1.2f, 1f};
 			default -> new float[] {1.6f, 1f};
 		};
@@ -166,6 +226,16 @@ public final class KillFxEffects {
 			case LINECLEAR -> 0.68f;
 			case CUBEROCKET, VORTEX -> 0.95f;
 			case GG -> 0.9f;
+			case NUKE -> 1.0f;
+			case HELLFIRE -> 1.05f;
+			case MANEATER -> 0.4f;
+			case TSUNAMI -> 0.62f;
+			case COMBO -> 0.22f;
+			case BONK -> 0.62f;
+			case ZAPPED -> 0.4f;
+			case ABDUCTED -> 0.8f;
+			case HIGHSCORE -> 0.82f;
+			case ASCENDED -> 1.1f;
 			default -> 1.0f;
 		};
 	}
@@ -267,12 +337,16 @@ public final class KillFxEffects {
 
 		/** Turns the parts that face the viewer towards (dx, dz) from the victim. */
 		public Burst facing(double dx, double dz) {
+			turn(dx, dz);
+			return this;
+		}
+
+		private void turn(double dx, double dz) {
 			double l = Math.sqrt(dx * dx + dz * dz);
 			if (l > 1e-4) {
 				faceX = (float) (dx / l);
 				faceZ = (float) (dz / l);
 			}
-			return this;
 		}
 
 		/**
@@ -836,7 +910,37 @@ public final class KillFxEffects {
 					}
 				}
 				case LINECLEAR -> lineClearCrumbs();
-				case CUBEROCKET, GG, VORTEX -> {
+				case CUBEROCKET, GG, VORTEX, HELLFIRE, ZAPPED, ABDUCTED, ASCENDED -> {
+				}
+				case NUKE -> {
+					if (at(0.36f)) {
+						crumbs(16, 0.5f, 5f, 0.09f);
+					}
+				}
+				case MANEATER -> {
+					if (at(1.52f)) {
+						crumbs(7, 1.9f, 3f, 0.08f);
+					}
+				}
+				case TSUNAMI -> {
+					if (at(0.74f)) {
+						crumbs(18, 0.6f, 4.5f, 0.07f);
+					}
+				}
+				case COMBO -> {
+					if (at(0.66f)) {
+						crumbs(12, 1f, 3f, 0.06f);
+					}
+				}
+				case BONK -> {
+					if (at(0.38f)) {
+						crumbs(10, 0.1f, 3f, 0.07f);
+					}
+				}
+				case HIGHSCORE -> {
+					if (at(0.66f)) {
+						crumbs(12, 1f, 4f, 0.09f);
+					}
 				}
 			}
 		}
@@ -892,6 +996,16 @@ public final class KillFxEffects {
 				case CUBEROCKET -> drawCubeRocket(s, out);
 				case GG -> drawGg(s, out);
 				case VORTEX -> drawVortex(s, out);
+				case NUKE -> drawNuke(s, out);
+				case HELLFIRE -> drawHellfire(s, out);
+				case MANEATER -> drawManeater(s, out);
+				case TSUNAMI -> drawTsunami(s, out);
+				case COMBO -> drawCombo(s, out);
+				case BONK -> drawBonk(s, out);
+				case ZAPPED -> drawZapped(s, out);
+				case ABDUCTED -> drawAbducted(s, out);
+				case HIGHSCORE -> drawHighscore(s, out);
+				case ASCENDED -> drawAscended(s, out);
 			}
 			for (P p : particles) {
 				drawParticle(p, s, out);
@@ -1762,6 +1876,10 @@ public final class KillFxEffects {
 			viewY = (float) y;
 			viewZ = (float) z;
 			viewed = true;
+			if (kind.ordinal() >= Kind.NUKE.ordinal()) {
+				// The drawn pictures keep turning towards whoever watches.
+				turn(x, z);
+			}
 		}
 
 		private void voxel(Out out, float x, float y, float z, float hx, float hy, float hz, float yaw, float tilt, int rgb) {
@@ -2071,6 +2189,316 @@ public final class KillFxEffects {
 					float y = (i / 4 * 2 - 1) * d;
 					int rgb = mix(color(s, i % 2 * 0.7f + 0.15f, i * 0.1f), 0xFFFFFF, clamp01(1 - f * 8));
 					voxel(out, x * c + z * sn, 1f + y - 0.5f * f * f, -x * sn + z * c, 0.08f, 0.08f, 0.08f, yaw + f * 3, f * 2, rgb);
+				}
+			}
+		}
+
+		// ---- The pixel effects: drawn frame by frame (tools/cosmetics/killfx_anim_art.py), played on cards facing the viewer ----
+
+		/** The side of the victim's 48 pixel picture. */
+		private static final float BODY = 2.76f;
+
+		/**
+		 * Picture {@code n}, its lower edge at {@code y}, {@code side} to the viewer's right of the middle and {@code front} towards
+		 * them; a chosen colour (at {@code f} between its two shades) dyes what may be dyed.
+		 */
+		private void pic(Settings s, Out out, float side, float y, float front, float w, float h, int n, float f) {
+			pic(s, out, side, y, front, w, h, n, f, 0, false);
+		}
+
+		private void pic(Settings s, Out out, float side, float y, float front, float w, float h, int n, float f, float rot, boolean flip) {
+			float x = faceZ * side + faceX * front;
+			float z = -faceX * side + faceZ * front;
+			int kept = AuraEffects.keeps(s, n);
+			if (kept >= 0) {
+				card(out, x, y + h / 2, z, w, h, rot, kept, 0xFFFFFF, 1f, flip);
+			}
+			card(out, x, y + h / 2, z, w, h, rot, AuraEffects.picture(s, n), AuraEffects.dyes(s, n) ? color(s, f, f) : 0xFFFFFF, 1f, flip);
+		}
+
+		private void body(Settings s, Out out, float side, float y, int pose) {
+			pic(s, out, side, y, 0, BODY, BODY, K_VICTIM + pose, 0.4f);
+		}
+
+		/** Waving both arms: pose 1 or 2. */
+		private int panic() {
+			return 1 + (int) (time * 9) % 2;
+		}
+
+		/** Which of {@code n} pictures shows, {@code each} seconds apiece from {@code from} on; -1 before and after. */
+		private int step(float from, float each, int n) {
+			int k = (int) Math.floor((time - from) / each);
+			return time < from || k >= n ? -1 : k;
+		}
+
+		private void crumbs(int n, float y, float speed, float size) {
+			for (int k = 0; k < n; k++) {
+				float a = rnd(0, TAU);
+				float v = rnd(0.3f, 0.7f) * speed;
+				P p = add(0.2f * cos(a), y, 0.2f * sin(a), rnd(0.7f, 1.2f), rnd(0.5f, 1f) * size, VOXEL);
+				p.vx = v * cos(a);
+				p.vz = v * sin(a);
+				p.vy = rnd(0.7f, 1.4f) * speed;
+				p.gravity = 15f;
+				p.spin = rnd(-9, 9);
+				p.tone = p.seed;
+			}
+		}
+
+		private void drawNuke(Settings s, Out out) {
+			float hit = 0.36f;
+			if (time < hit) {
+				body(s, out, 0, 0, time < 0.14f ? 0 : panic());
+				float w = time / hit;
+				pic(s, out, 0, 1.2f + 6f * (1 - w * w), 0.1f, 0.85f, 1.7f, K_BOMB, 0.8f);
+				return;
+			}
+			int d = step(hit + 0.04f, 0.09f, 5);
+			int n = step(hit + 0.1f, 0.165f, 12);
+			if (n >= 0) {
+				pic(s, out, 0, 0, 0, 5f, 5f, K_NUKE + n, 0.35f);
+			}
+			if (d >= 0) {
+				pic(s, out, 0, 0, 0.2f, 5.6f, 2.8f, K_DUST + d, 0.5f);
+			}
+			int b = step(hit, 0.05f, 4);
+			if (b >= 0) {
+				pic(s, out, 0, -1f, 0.3f, 4.4f, 4.4f, K_BOOM + b, 0.2f);
+			}
+		}
+
+		private void pillar(Settings s, Out out, float side, float front, float from, float until, float w, float h, boolean flip) {
+			int n = step(from, 0.06f, 3);
+			if (n < 0 && time >= from) {
+				n = time < until ? 3 + (int) ((time - from) * 13) % 4 : step(until, 0.07f, 3) < 0 ? -1 : 7 + step(until, 0.07f, 3);
+			}
+			if (n >= 0) {
+				pic(s, out, side, 0, front, w, h, K_PILLAR + n, 0.4f, 0, flip);
+			}
+		}
+
+		private void drawHellfire(Settings s, Out out) {
+			pillar(s, out, -0.95f, -0.3f, 0.16f, 1.5f, 1.4f, 2.8f, true);
+			pillar(s, out, 0.95f, -0.3f, 0.24f, 1.4f, 1.3f, 2.6f, false);
+			if (time < 0.34f) {
+				body(s, out, 0, 0, panic());
+			}
+			pillar(s, out, 0, 0.05f, 0.04f, 1.5f, 2.3f, 4.4f, false);
+			float t = time - 0.42f;
+			if (t > 0 && shows(time, 2.1f, 0.3f)) {
+				// Up out of the fire, then laughing: the jaw goes up and down.
+				float up = easeOut(t / 0.4f);
+				int jaw = t < 0.35f ? 0 : new int[] {1, 2, 2, 1, 0}[(int) ((t - 0.35f) * 15) % 5];
+				float shake = t < 0.35f ? 0 : 0.05f * ((int) (time * 15) % 2);
+				pic(s, out, 0, 0.4f + 1f * up + shake + 0.25f * t, 0.3f, 1.8f, 2.4f, K_SKULL + jaw, 0.4f);
+			}
+		}
+
+		private void drawManeater(Settings s, Out out) {
+			int n;
+			if (time < 0.5f) {
+				n = Math.min(4, (int) (time / 0.075f));
+			} else if (time < 0.56f) {
+				n = 5;
+			} else if (time < 1.5f) {
+				n = 6 + (int) ((time - 0.56f) * 8) % 3;
+			} else if (time < 1.75f) {
+				n = 9;
+			} else {
+				n = time < 1.92f ? 6 : time < 2.02f ? 1 : time < 2.12f ? 0 : -1;
+			}
+			if (time < 0.54f) {
+				// Lifted by the opening jaws, hanging a moment, then down the throat.
+				float up = 1.3f * easeOut(time / 0.3f);
+				body(s, out, 0, time < 0.4f ? up : up - 9 * (time - 0.4f) * (time - 0.4f) * 5, time < 0.08f ? 0 : panic());
+			}
+			if (n >= 0) {
+				pic(s, out, 0, 0, 0.15f, 3.9f, 3.9f, K_CHOMP + n, 0.4f);
+			}
+		}
+
+		private void drawTsunami(Settings s, Out out) {
+			float hit = 0.74f;
+			if (time < hit) {
+				body(s, out, 0.35f, 0, time < 0.2f ? 0 : panic());
+				int n = Math.min(6, (int) (time / 0.105f));
+				pic(s, out, -2f + 2f * ease(time / 0.6f), 0, 0.15f, 4.4f, 4.4f, K_SURF + n, 0.5f);
+				return;
+			}
+			float t = time - hit;
+			// Thrown up by the splash, head over heels.
+			if (shows(t, 0.75f, 0.2f)) {
+				pic(s, out, 0.35f + 0.8f * t, 0.3f + 6f * t - 6.5f * t * t, 0, BODY, BODY, K_VICTIM + panic(), 0.4f, t * 9, false);
+			}
+			int n = t < 0.12f ? 0 : t < 0.42f ? 1 : t < 0.72f ? 2 : -1;
+			if (n >= 0) {
+				pic(s, out, 0, 0, 0.15f, 4.6f, 4.6f * (n == 1 ? 1 - 0.25f * (t - 0.12f) : 1), K_SURF + 7 + n, 0.5f);
+			}
+		}
+
+		private void drawCombo(Settings s, Out out) {
+			if (time < 0.66f) {
+				int hits = time < 0.04f ? 0 : 1 + (int) ((time - 0.04f) / 0.15f);
+				float kick = hits == 0 || time > 0.44f ? 0 : 0.14f * (hits % 2 * 2 - 1) * (1 - ((time - 0.04f) % 0.15f) / 0.15f);
+				body(s, out, kick, 0, hits == 0 ? 0 : 1 + hits % 2);
+			}
+			if (time >= 0.66f && shows(time, 1.9f, 0.35f)) {
+				// A breath, then the upper half slides off along the cut and both fall over.
+				float t = Math.max(0, time - 0.8f);
+				float fall = Math.min(1, t * 2.2f);
+				float lie = fall * fall;
+				pic(s, out, 0.12f * lie, -0.42f * lie, 0, BODY, BODY, K_HALF + 1, 0.4f, -0.9f * lie, false);
+				pic(s, out, -0.12f - 0.85f * Math.min(1, t * 1.8f), 0.08f - 1.3f * lie, 0.05f, BODY, BODY, K_HALF, 0.4f, 1.25f * lie, false);
+			}
+			for (int k = 0; k < 3; k++) {
+				int n = step(0.04f + 0.15f * k, 0.045f, 5);
+				if (n >= 0) {
+					pic(s, out, 0, k == 2 ? 0.1f : -0.85f, 0.3f + 0.05f * k, 3.3f, 3.3f, K_CUT + n, 0.4f, new float[] {0.3f, -0.2f, -2.3f}[k], k == 1);
+				}
+			}
+			int n = step(0.62f, 0.06f, 5);
+			if (n >= 0) {
+				pic(s, out, 0, -1.7f, 0.4f, 4.8f, 4.8f, K_CUT + n, 0.6f, -0.45f, false);
+			}
+			n = step(0.62f, 0.07f, 4);
+			if (n >= 0) {
+				pic(s, out, 0, -1.2f, 0.5f, 4.6f, 4.6f, K_CLASH + n, 0.4f);
+			}
+		}
+
+		private void drawBonk(Settings s, Out out) {
+			float hit = 0.38f;
+			boolean flat = time >= hit;
+			if (!flat || shows(time, 2f, 0.35f)) {
+				body(s, out, 0, 0, flat ? 3 : time < 0.12f ? 0 : panic());
+			}
+			int n = time < 0.1f ? 0 : time < 0.28f ? 1 : time < 0.33f ? 2 : time < hit ? 3 : time < 0.8f ? 4 : time < 0.88f ? 3 : time < 0.95f ? 2 : time < 1.02f ? 0 : -1;
+			if (n >= 0) {
+				// The head lands on the middle; it bounces once.
+				float hop = flat && time < 0.55f ? 0.35f * (float) Math.abs(Math.sin((time - hit) / 0.17f * Math.PI)) * (1 - (time - hit) / 0.17f) : 0;
+				pic(s, out, 1.13f, hop, 0.2f, 3.6f, 3.6f, K_HAMMER + n, 0.6f);
+			}
+			int d = step(hit, 0.07f, 5);
+			if (d >= 0) {
+				pic(s, out, 0, 0, 0.3f, 4.2f, 2.1f, K_DUST + d, 0.5f);
+			}
+			if (flat && shows(time, 1.05f, 0.15f)) {
+				float pop = time - hit < 0.1f ? 0.6f + 7f * (time - hit) : 1.3f - 0.3f * easeOut((time - hit - 0.1f) / 0.12f);
+				pic(s, out, -0.2f, 2.7f - 0.75f * pop, 0.5f, 3f * pop, 1.5f * pop, K_BONK, 0.15f, 0.12f, false);
+			}
+			if (time > 1f && shows(time, 2f, 0.35f)) {
+				// Seeing stars.
+				for (int k = 0; k < 4; k++) {
+					float a = time * 5 + k * TAU / 4;
+					pic(s, out, 0.6f * cos(a), 0.55f + 0.12f * sin(a), -0.4f * sin(a), 0.3f, 0.3f, K_STAR, 0);
+				}
+			}
+		}
+
+		private void drawZapped(Settings s, Out out) {
+			boolean hot = time > 0.32f && time < 1f;
+			int beat = (int) (time * 14);
+			if (time < 1.75f || shows(time, 2f, 0.25f)) {
+				float in = easeOut(time / 0.25f);
+				int c = hot && beat % 3 != 2 ? 3 + beat % 2 : (int) (time * 6) % 3;
+				pic(s, out, 0, 2.55f + (1 - in) * 1.2f, 0.1f, 2.3f * in, 2.3f * in, A_CLOUD + c, 0.5f);
+			}
+			if (time < 1f) {
+				if (hot && beat % 3 != 2) {
+					pic(s, out, 0, 0, 0, BODY, BODY, K_BONES + beat % 2, 0);
+				} else {
+					body(s, out, 0, 0, time < 0.15f ? 0 : panic());
+				}
+			} else if (shows(time, 2.45f, 0.25f)) {
+				pic(s, out, 0, 0, 0, BODY, BODY, K_ASH + (time < 1.3f ? 0 : time < 1.4f ? 1 : time < 1.75f ? 2 : time < 1.83f ? 1 : 3), 0);
+			}
+			if (hot) {
+				int n = beat % 3;
+				pic(s, out, 0.05f, 1.35f, 0.2f, 1.1f, 2.1f, K_STRIKE + n, 0.5f, 0, beat % 2 == 0);
+			}
+		}
+
+		private void drawAbducted(Settings s, Out out) {
+			float in = easeOut(time / 0.32f);
+			float gone = Math.max(0, time - 1.75f);
+			float side = -4.5f * (1 - in) + 26 * gone * gone;
+			float high = 3.1f + 1.5f * (1 - in) + 9 * gone * gone + 0.06f * sin(time * 6);
+			boolean lit = time > 0.32f && time < 1.35f;
+			if (lit) {
+				float w = clamp01((time - 0.32f) / 0.12f) * clamp01((1.35f - time) / 0.1f);
+				pic(s, out, 0, 0, -0.1f, 2.3f * w, 3.75f, A_BEAM + (int) (time * 10) % 4, 0.2f);
+			}
+			float up = ease((time - 0.42f) / 0.85f);
+			if (up < 0.98f) {
+				float k = 1 - 0.75f * up * up;
+				pic(s, out, 0.12f * sin(time * 9) * up, 3.1f * up, 0, BODY * k, BODY * k, K_VICTIM + (time < 0.3f ? 0 : panic()), 0.4f, 0.5f * sin(time * 5) * up, false);
+			}
+			float fall = time - 1.45f;
+			if (fall > 0 && shows(time, 2.9f, 0.3f)) {
+				// Fair is fair: a cow for it.
+				float y = 3f - 11 * fall * fall;
+				if (y < 0) {
+					float t = fall - 0.522f;
+					y = Math.max(0, 1.6f * t - 6f * t * t);
+				}
+				pic(s, out, 0, y - 0.35f, 0.1f, 1.7f, 1.7f, A_COW, 0);
+			}
+			if (gone < 0.6f) {
+				pic(s, out, side, high, 0.2f, 2.9f, 2.9f, A_SAUCER + (int) (time * 10) % 6, 0.2f, gone > 0 ? -0.35f : 0.35f * (1 - in), false);
+			}
+		}
+
+		private void drawHighscore(Settings s, Out out) {
+			float hit = 0.66f;
+			float in = easeOut(time / 0.18f);
+			float gone = Math.max(0, time - 1.35f);
+			float side = time < 0.6f ? 0.7f * sin(time * 11) * in : 0.7f * sin(6.6f) * Math.max(0, 1 - (time - 0.6f) * 5);
+			if (time < hit) {
+				body(s, out, 0.06f * ((int) (time * 30) % 2), 0, time < 0.15f ? 0 : panic());
+			}
+			for (int k = 0; k < 4; k++) {
+				float t = time - 0.14f - 0.13f * k;
+				if (t > 0 && t < 0.13f) {
+					float from = 0.7f * sin((0.14f + 0.13f * k) * 11);
+					pic(s, out, from * (1 - t / 0.13f), 3f - 13f * t, 0.15f, 0.12f, 0.5f, K_PILLAR + 1, 0.2f);
+				} else if (t >= 0.13f && t < 0.2f) {
+					pic(s, out, 0.2f * (k % 2 * 2 - 1), 0.75f, 0.2f, 1.1f, 1.1f, K_BOOM + 1, 0.3f);
+				}
+			}
+			int n = step(hit, 0.075f, 8);
+			if (n >= 0) {
+				pic(s, out, 0, -1.2f, 0.25f, 4.4f, 4.4f, K_BOOM + n, 0.3f);
+			}
+			float t = time - 1.04f;
+			if (t > 0 && shows(time, 2.05f, 0.3f)) {
+				float pop = t < 0.08f ? 0.5f + 9 * t : 1.22f - 0.22f * easeOut((t - 0.08f) / 0.12f);
+				pic(s, out, 0, 1.3f + 0.5f * easeOut(t / 0.7f), 0.4f, 2.6f * pop, 1.3f * pop, K_SCORE, 0.2f);
+			}
+			if (gone < 0.5f) {
+				pic(s, out, side, 3f + 2.5f * (1 - in) + 14 * gone * gone, 0.1f, 1.15f, 1.15f, A_SHIP + (int) (time * 12) % 3, 0.4f, gone > 0 ? 0 : (float) Math.PI, false);
+			}
+		}
+
+		private void drawAscended(Settings s, Out out) {
+			float w = 2.1f * Math.min(1, (int) (time * 24) / 4f) * Math.min(1, Math.max(0, (int) ((2.35f - time) * 24)) / 4f);
+			if (w > 0) {
+				for (int k = 0; k < 2; k++) {
+					pic(s, out, 0, 4.2f * k, -0.3f, w, 4.2f, K_RAY + (int) (time * 6) % 2, 0.15f);
+				}
+			}
+			if (shows(time, 1.3f, 0.35f)) {
+				body(s, out, 0, 0, time < 0.12f ? 0 : 3);
+			}
+			float t = time - 0.2f;
+			if (t > 0) {
+				float up = 0.2f + 0.8f * t + 0.75f * t * t;
+				float k = clamp01(t / 0.12f);
+				pic(s, out, 0.16f * sin(t * 4), up - 0.5f, 0.1f, 2.5f * k, 2.5f * k, K_ANGEL + (int) (time * 9) % 4, 0.1f);
+			}
+			for (int k = 0; k < 7; k++) {
+				int n = step(0.25f + 0.24f * k, 0.09f, 4);
+				if (n >= 0) {
+					pic(s, out, 0.95f * sin(k * 2.4f), 0.5f + 0.35f * k + (k * 5 % 3) * 0.3f, 0.25f, 0.5f, 0.5f, K_GLINT + n, 0.1f);
 				}
 			}
 		}

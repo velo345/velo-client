@@ -143,12 +143,15 @@ pub mod killfx {
     impl Burst {
         /// Turns the parts that face the viewer towards (dx, dz) from the victim.
         pub fn facing(self: &Rc<Self>, dx: f64, dz: f64) -> Rc<Burst> {
-            let l = (dx * dx + dz * dz).sqrt();
-            if l > 1e-4 {
-                self.face_x.set((dx / l) as f32);
-                self.face_z.set((dz / l) as f32);
-            }
+            self.turn(dx, dz);
             self.clone()
+        }
+    }
+
+    impl Kind {
+        /// Java's `ordinal()`.
+        pub fn ordinal(self) -> i32 {
+            self as i32
         }
     }
 }

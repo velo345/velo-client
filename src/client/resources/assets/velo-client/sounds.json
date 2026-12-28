@@ -727,5 +727,75 @@
         "attenuation_distance": 32
       }
     ]
+  },
+  "killfx.abducted": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/abducted"
+      }
+    ]
+  },
+  "killfx.ascended": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/ascended"
+      }
+    ]
+  },
+  "killfx.bonk": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/bonk"
+      }
+    ]
+  },
+  "killfx.combo": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/combo"
+      }
+    ]
+  },
+  "killfx.hellfire": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/hellfire"
+      }
+    ]
+  },
+  "killfx.highscore": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/highscore"
+      }
+    ]
+  },
+  "killfx.maneater": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/maneater"
+      }
+    ]
+  },
+  "killfx.nuke": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/nuke"
+      }
+    ]
+  },
+  "killfx.tsunami": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/tsunami"
+      }
+    ]
+  },
+  "killfx.zapped": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/zapped"
+      }
+    ]
   }
 }
