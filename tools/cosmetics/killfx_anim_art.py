@@ -352,6 +352,9 @@ GLYPHS = {
     "B": ("####.", "##.##", "####.", "##.##", "##.##", "####."), "O": (".###.", "##.##", "##.##", "##.##", "##.##", ".###."),
     "N": ("##..#", "###.#", "#####", "##.##", "##..#", "##..#"), "K": ("##.##", "##.#.", "###..", "###..", "##.#.", "##.##"),
     "!": ("##", "##", "##", "##", "..", "##"), "+": (".....", "..#..", "..#..", "#####", "..#..", "..#.."),
+    "J": ("..###", "...##", "...##", "##.##", "##.##", ".###."), "A": (".###.", "##.##", "##.##", "#####", "##.##", "##.##"),
+    "C": (".####", "##...", "##...", "##...", "##...", ".####"), "P": ("####.", "##.##", "##.##", "####.", "##...", "##..."),
+    "T": ("######", "..##..", "..##..", "..##..", "..##..", "..##.."),
     "1": (".##..", "###..", ".##..", ".##..", ".##..", "####."), "0": (".###.", "##.##", "##.##", "##.##", "##.##", ".###."),
 }
 
@@ -493,6 +496,330 @@ def glint(f):
     return px
 
 
+# ---- Samurai
+
+def katana():
+    """The sword lying across the picture, grip at the lower left, its edge to the lower right."""
+    px = blank(S, S)
+    bend = lambda q: (5 + 38 * q + 2.6 * np.sin(np.pi * q), 43 - 38 * q + 2.6 * np.sin(np.pi * q))
+    run = lambda a, b, off, width, col: stroke(px, [(bend(q)[0] + off, bend(q)[1] + off) for q in np.linspace(a, b, 14)], width, col)
+    run(0.28, 0.99, 0, 4, 0x8E9CB8)
+    run(0.28, 1.0, -0.6, 3, 0xD6DEEE)
+    run(0.28, 0.97, 1, 1, WHITE)
+    run(0.0, 0.25, 0, 4, 0x2A2438)
+    for k in range(4):
+        x, y = bend(0.03 + 0.06 * k)
+        box(px, x - 1, y - 1, 2, 2, 0xD23A5A)
+    x, y = bend(0.265)
+    stroke(px, [(x - 4, y - 4), (x + 4, y + 4)], 3, 0xF0B02E)
+    stroke(px, [(x - 4, y - 4), (x + 1, y + 1)], 1, 0xFFE68A)
+    return rim(px, INK)
+
+
+def slash(f):
+    """One straight cut: racing out, whole, thin, torn."""
+    px = blank(S, S)
+    lo, hi, wide = ((0, 0.62, 3.6), (0, 1, 5), (0.1, 1, 3.4), (0.25, 1, 2.4))[f]
+    q = np.clip((xx / S - lo) / (hi - lo), 0, 1)
+    w = wide * np.sin(np.pi * q ** 1.5) ** 0.7
+    on = (np.abs(yy - 24) < w) & (xx / S > lo) & (xx / S < hi)
+    if f == 3:
+        on &= noise(xx * 0.3, yy * 0, 16, 2, 8) > 0.35
+    fill(px, on, 0xE0407A)
+    fill(px, on & (np.abs(yy - 24) < w * 0.72), 0xFF9CC4)
+    fill(px, on & (np.abs(yy - 24) < w * 0.45), WHITE)
+    return px
+
+
+PETALS = [
+    ("..BB....BB..", ".BAAB..BAAB.", ".BAAABBAAAB.", "BAAAAAAAAAAC", "BAAAAAAAAAAC", "BAAAAAAAAAAC", ".BAAAAAAAAC.", ".BAAAAAAAAC.", "..CAAAAAAC..", "...CDAADC...", "....CDDC....", ".....CC....."),
+    ("............", "............", "........BB..", "...BBBBBAAB.", ".BBAAAAAABC.", "BAAAAAAAAC..", "CDAAAAAAAAB.", ".CCDDAAAAAC.", "...CCCCCCC..", "............", "............", "............"),
+    ("....BB......", "...BAAB.BB..", "...BAAABAAB.", "...BAAAAAAC.", "..BAAAAAAAC.", "..BAAAAAAC..", "..BAAAAAAC..", "..BAAAAAC...", "..CAAAAC....", "..CDAAC.....", "..CDCC......", "..CC........")]
+
+
+def petal(f):
+    return rows(PETALS[f], {"A": 0xFFB7D5, "B": 0xFFE0EE, "C": 0xE86A9E, "D": 0xF58AB8})
+
+
+# ---- Lucky Sevens
+
+SLOT_GOLD = (0xB06A14, 0xFFC22E, 0xFFEE9A)
+
+
+def slot(f):
+    """The machine: 0 lever up, 1 lever down, 2 as 0 with the other lamps lit. The three reels (12 x 12 each) come on top at (3, 17)."""
+    px = blank(S, S)
+    # lever
+    box(px, 41, 28, 4, 5, 0x5A6172)
+    if f == 1:
+        box(px, 44, 30, 2, 10, 0xB9C2DA)
+        box(px, 42, 38, 5, 5, 0xE8303A)
+        box(px, 43, 39, 2, 2, 0xFF9A9A)
+    else:
+        box(px, 44, 17, 2, 14, 0xB9C2DA)
+        box(px, 42, 13, 5, 5, 0xE8303A)
+        box(px, 43, 14, 2, 2, 0xFF9A9A)
+    # the crown with its lamps
+    fill(px, np.hypot((xx - 21) / 17, (yy - 14) / 13) < 1, SLOT_GOLD[1])
+    fill(px, np.hypot((xx - 21) / 14, (yy - 14.5) / 10.5) < 1, 0x8E1428)
+    for k in range(7):
+        a = np.pi * (k + 0.5) / 7
+        box(px, 21 - np.cos(a) * 15.5 - 1, 14 - np.sin(a) * 11.6 - 1, 2, 2, WHITE if (k + f // 2) % 2 else 0xE8303A)
+    for k in range(3):       # three small stars
+        x, y = 13 + k * 8, 9 - (k == 1) * 2
+        box(px, x - 1, y, 3, 1, 0xFFEE9A)
+        box(px, x, y - 1, 1, 3, 0xFFEE9A)
+    # the body
+    box(px, 1, 14, 40, 31, 0xD8283C)
+    box(px, 1, 14, 2, 31, 0xFF6A6A)
+    box(px, 38, 14, 3, 31, 0x8E1428)
+    box(px, 1, 14, 40, 2, SLOT_GOLD[1])
+    box(px, 2, 16, 38, 14, SLOT_GOLD[1])
+    box(px, 2, 29, 38, 1, SLOT_GOLD[0])
+    box(px, 2, 16, 38, 1, SLOT_GOLD[2])
+    box(px, 3, 17, 36, 12, 0xF6EFDC)
+    # buttons and the tray
+    for k in range(3):
+        box(px, 8 + k * 10, 32, 6, 2, (0xFFC22E, 0x5CFF9A, 0x68B4FF)[k] if (f != 2) else WHITE)
+        box(px, 8 + k * 10, 34, 6, 1, 0x8E1428)
+    box(px, 8, 37, 26, 6, SLOT_GOLD[0])
+    box(px, 9, 38, 24, 5, INK)
+    box(px, 0, 45, 42, 3, SLOT_GOLD[1])
+    box(px, 0, 47, 42, 1, SLOT_GOLD[0])
+    return rim(px, INK)
+
+
+REELS = [
+    ("KWWWWWWWWWWK", "KWOOOOOOOOWK", "KWORRRRRROWK", "KWOPRRRRROWK", "KWOOOORRROWK", "KWWWWORROOWK", "KWWWORRROWWK", "KWWWORROOWWK", "KWWORRROWWWK", "KWWORRROWWWK", "KWWOOOOOWWWK", "KSSSSSSSSSSK"),
+    ("KWWWWWWWWWWK", "KWWWWWWGGWWK", "KWWWWWGGGGWK", "KWWWWGWGWWWK", "KWWWGWWGWWWK", "KWWGWWWWGWWK", "KWRRRWWRRRWK", "KRPRRRRPRRRK", "KRRRRRRRRRRK", "KWRRRWWRRRWK", "KWWWWWWWWWWK", "KSSSSSSSSSSK"),
+    ("KWWWWWWWWWWK", "KWWWWYYWWWWK", "KWWWYYYYWWWK", "KWWYLYYYYWWK", "KWWYLYYYYWWK", "KWWYLYYYYWWK", "KWYYLYYYYYWK", "KWYYYYYYYYWK", "KWTTTTTTTTWK", "KWWWWTTWWWWK", "KWWWWWWWWWWK", "KSSSSSSSSSSK"),
+    ("KSSSSSSSSSSK", "KWWRRRRRRWWK", "KWWWPPPPWWWK", "KSSSSSSSSSSK", "KWWWYYYYWWWK", "KWWYYYYYYWWK", "KSSSSSSSSSSK", "KWWGGGGGGWWK", "KWWWGGGGWWWK", "KSSSSSSSSSSK", "KWWWRRRRWWWK", "KSSSSSSSSSSK")]
+
+
+def reel(f):
+    """What a reel shows: a seven, cherries, a bell, all of it rushing by."""
+    return rows(REELS[f], {"K": 0x3A2A3A, "W": 0xFFFDF2, "S": 0xD8CDB8, "O": INK, "R": 0xE8202E, "P": 0xFF8A8A, "G": 0x2E9A3A, "Y": 0xFFC22E, "L": 0xFFF3B0, "T": 0xB06A14})
+
+
+def coin(f):
+    """A gold coin turning: face, half, edge, half."""
+    px = blank(16, 16)
+    x, y = grid(16, 16)
+    w = (6.4, 4.2, 1.6, 4.2)[f]
+    d = np.hypot(x / w, y / 6.4)
+    fill(px, d < 1, 0xE08A1A)
+    fill(px, (np.hypot((x + 0.5) / w, (y + 0.5) / 6.4) < 0.88), 0xFFD23A)
+    if f != 2:
+        fill(px, (np.abs(x) < w * 0.24) & (np.abs(y) < 3), 0xE08A1A)
+        fill(px, (x < -w * 0.5) & (d < 0.8) & (y < 1), 0xFFF6C0)
+    return rim(px, 0x6A3A0C)
+
+
+# ---- Shark Bite
+
+def shark(f):
+    """Straight up out of the water: 0 the snout, 1 half out, 2 whole with its jaws wide, 3 snapped shut, 4 sliding back."""
+    down = (31, 14, 1, 0, 19)[f]
+    gape = (10, 24, 31, 0, 0)[f]
+    own = blank(S, S)
+    back, dark, belly = 0x4E7396, 0x34506E, 0xEAF2F6
+    Y = 21                    # where the jaws hinge
+    # the trunk
+    left = lambda y: 13 + 2.5 * np.clip((Y + 2 - y) / 8, 0, 1) - 1.5 * np.sin(np.clip((y - Y) / 27, 0, 1) * np.pi)
+    trunk = (yy >= Y - 2) & (xx > left(yy)) & (xx < 34)
+    fill(own, trunk, back)
+    fill(own, trunk & (xx < left(yy) + 3), dark)
+    fill(own, trunk & (xx > 26 - 1.5 * np.sin(yy * 0.5)), belly)
+    # back fin and side fin
+    poly(own, [(13, 28), (3, 41), (4, 44), (13, 42)], dark)
+    poly(own, [(13, 29), (6, 40), (13, 40)], back)
+    # the upper jaw with the snout (left), the lower jaw (right), each turned about the hinge
+    def jaw(pts, a, cols):
+        c, s = np.cos(np.radians(a)), np.sin(np.radians(a))
+        poly(own, [(25 + x * c - y * s, Y + x * s + y * c) for x, y in pts], cols)
+    a = gape * 0.75
+    b = gape * 1.45
+    if gape:
+        poly(own, [(25, Y + 4), (25 - 17 * np.sin(np.radians(a)), Y - 15), (25 + 13 * np.sin(np.radians(b)) + 2, Y - 11)], 0x9A1430)
+        poly(own, [(25, Y + 3), (25 - 10 * np.sin(np.radians(a)), Y - 7), (25 + 9 * np.sin(np.radians(b)) + 1, Y - 6)], 0xE8405A)
+    jaw([(-12, 4), (-11, -8), (-6, -17), (-1, -20), (1, -18), (0, 3)], -a, back)
+    jaw([(-12, 4), (-11, -8), (-6, -17), (-4, -18), (-8, -7), (-9, 4)], -a, dark)
+    jaw([(-2, 2), (-1.5, -16), (1, -18), (0, 3)], -a, 0xE8405A if gape else belly)
+    jaw([(0, 4), (0, -13), (4, -14), (8, -6), (9, 5)], b, belly)
+    jaw([(6, 4), (5, -10), (8, -6), (9, 5)], b, 0xB4C6D4)
+    if gape:
+        jaw([(0, 2), (0, -13), (2, -13), (2, 2)], b, 0xE8405A)
+    else:
+        stroke(own, [(26, Y - 17), (25, Y - 8), (25, Y + 2)], 1, INK)
+    for k in range(5):
+        jaw([(0, -2.5 - 3 * k), (0, -5.5 - 3 * k), (3.4, -4 - 3 * k)], -a, WHITE)
+        if k < 4:
+            jaw([(0, -1 - 3 * k), (0, -4 - 3 * k), (-3.2, -2.5 - 3 * k)], b, WHITE)
+    # eye and gills
+    c, s = np.cos(np.radians(-a)), np.sin(np.radians(-a))
+    ex, ey = 25 - 6 * c + 7 * s, Y - 6 * s - 7 * c
+    box(own, ex - 1, ey - 1, 3, 3, INK)
+    dot(own, ex - 1, ey - 1, WHITE)
+    for k in range(3):
+        stroke(own, [(18 + k * 3, Y + 6), (17 + k * 3, Y + 11)], 1, dark)
+    rim(own, INK)
+    px = blank(S, S)
+    px[down:] = own[:S - down] if down else own
+    # the water it breaks through
+    rng = np.random.default_rng(3 + f)
+    for col, r in ((0x1C6CD0, 0), (0x34A4F0, 1)):
+        fill(px, (yy > 44 + r) & (np.abs(xx - 24) < 21 - 2 * r), col)
+    for k in range(9):
+        ball(px, 6 + k * 4.5, 45.5 - (1.5 if f in (1, 2) else 0) * (k % 2), 2.6 + rng.uniform(0, 1), (0xA8DCF8, 0xE4F6FF, WHITE))
+    for k in range((4, 12, 12, 7, 6)[f]):
+        side = rng.choice((-1, 1))
+        n = 1 + k % 2
+        box(px, 24 + side * rng.uniform(13, 22), rng.uniform(24, 42), n, n, (0xE4F6FF, 0x8FE0FF)[k % 2])
+    return px
+
+
+# ---- Sword Rain
+
+def sword():
+    """A broad sword, point down."""
+    px = blank(24, 48)
+    poly(px, [(8, 15), (15, 15), (15, 41), (12, 47), (11, 47), (8, 41)], 0xAEBBD4)
+    poly(px, [(8, 15), (11, 15), (11, 47), (8, 41)], 0xF2F6FF)
+    box(px, 11, 15, 2, 24, 0x7486A8)
+    box(px, 3, 12, 18, 3, 0xF0B02E)
+    box(px, 3, 12, 18, 1, 0xFFE68A)
+    box(px, 2, 11, 2, 5, 0xB06A14)
+    box(px, 20, 11, 2, 5, 0xB06A14)
+    box(px, 10, 5, 4, 7, 0x6A3A24)
+    box(px, 10, 6, 4, 1, 0xA86C3A)
+    box(px, 10, 9, 4, 1, 0xA86C3A)
+    box(px, 9, 1, 6, 4, 0xF0B02E)
+    box(px, 11, 2, 2, 2, 0x3EA8FF)
+    box(px, 11, 12, 2, 2, 0x3EA8FF)
+    return rim(px, INK)
+
+
+# ---- Volcano
+
+ROCK = (0x2E2630, 0x4A3C46, 0x6B5860)
+
+
+def volcano(f):
+    """0-2 pushing up out of the ground, 3-5 the lava running down."""
+    px = blank(S, S)
+    high = (9, 19, 27, 28, 28, 28)[f]
+    top = 48 - high
+    v = np.clip((yy - top) / high, 0, 1)
+    wide = (5.5 + 17 * v ** 1.35) * (0.55 + 0.45 * high / 28) + 1.3 * (noise(yy * 0.35, xx * 0, 16, 2, 4) - 0.5)
+    on = (yy > top) & (np.abs(xx - 24) < wide)
+    light = (24 - xx) / np.maximum(wide, 1) + (noise(xx * 0.28, yy * 0.22, 16, 16, 11) - 0.5) * 1.5
+    fill(px, on, ROCK[1])
+    fill(px, on & (light > 0.35), ROCK[2])
+    fill(px, on & (light < -0.3), ROCK[0])
+    # glowing cracks, then streams
+    run = (0, 0, 0.12, 0.45, 0.8, 1.02)[f]
+    for start, lean, w, reach in ((-2.5, -9, 2.4, 1.0), (1, 2, 3.0, 0.85), (3.5, 12, 2.2, 0.95), (-1, -3, 1.8, 0.6)):
+        mid = 24 + start + lean * v ** 1.2 + 1.3 * np.sin(v * 9 + start)
+        stream = on & (v < run * reach)
+        tip = np.clip((run * reach - v) * 8, 0.45, 1)
+        fill(px, stream & (np.abs(xx - mid) < w * tip), HELL[1])
+        fill(px, stream & (np.abs(xx - mid) < w * tip * 0.62), HELL[2])
+        fill(px, stream & (np.abs(xx - mid + 0.4) < w * tip * 0.28), HELL[3])
+    rim(px, INK)
+    mouth = np.hypot((xx - 24) / (5.5 * (0.55 + 0.45 * high / 28)), (yy - top - 0.5) / 2)
+    fill(px, mouth < 1, HELL[2])
+    fill(px, mouth < 0.6, HELL[3])
+    return px
+
+
+def lava(f):
+    """A lump of lava."""
+    px = blank(16, 16)
+    x, y = grid(16, 16)
+    d = np.hypot(x, y) / (1 + 0.07 * np.sin(np.arctan2(y, x) * 3 + f * 2))
+    for r, col in zip((6.6, 5.2, 3.6, 2), HELL):
+        fill(px, d < r, col)
+    return px
+
+
+# ---- Kraken
+
+def tentacle(f):
+    """An arm out of the ground at the left: 0-1 shooting up, 2-3 swaying, 4 coming down to the right, 5 flat on the ground."""
+    px = blank(S, S)
+    # control points: root, belly, neck, tip
+    way = [((10, 50), (9, 42), (12, 36), (17, 34)), ((10, 50), (3, 36), (12, 22), (22, 20)), ((10, 50), (0, 28), (10, 2), (27, 8)), ((10, 50), (5, 28), (1, 4), (20, 3)),
+           ((9, 50), (4, 12), (30, 2), (43, 22)), ((9, 50), (10, 24), (26, 40), (46, 43))][f]
+    curl = (4, 6, 8, 8, 5, 2)[f]
+    pts = []
+    for q in np.linspace(0, 1, 90):
+        c = ((1 - q) ** 3, 3 * q * (1 - q) ** 2, 3 * q * q * (1 - q), q ** 3)
+        pts.append((sum(a * p[0] for a, p in zip(c, way)), sum(a * p[1] for a, p in zip(c, way))))
+    # the tip rolls in
+    (ax, ay), (bx, by) = pts[-4], pts[-1]
+    head = np.arctan2(by - ay, bx - ax)
+    for k in range(curl * 5):
+        head += 0.1 + 0.004 * k
+        pts.append((pts[-1][0] + 0.75 * np.cos(head), pts[-1][1] + 0.75 * np.sin(head)))
+    n = len(pts)
+    size = (0.7, 0.85, 1, 1, 1, 1)[f]
+    r = [size * (6.2 * (1 - i / n) ** 0.8 + 1.1) for i in range(n)]
+    dark, mid, light = 0x5A2A8E, 0x8A44C8, 0xBE7CF0
+    for col, dx, q in ((INK, 0, None), (dark, 0, 1), (mid, -0.22, 0.8), (light, -0.5, 0.34)):
+        for i, (x, y) in enumerate(pts):
+            j = min(i + 2, n - 1)
+            ux, uy = pts[j][0] - pts[max(0, j - 4)][0], pts[j][1] - pts[max(0, j - 4)][1]
+            u = max(np.hypot(ux, uy), 0.01)
+            ox, oy = -uy / u, ux / u       # towards the inside of the bend
+            rad = r[i] + 1 if q is None else r[i] * q
+            if rad > 0.6:
+                fill(px, np.hypot(xx - x - ox * r[i] * dx, yy - y - oy * r[i] * dx) < rad, col)
+    # suckers along the inside
+    i = 6
+    while i < n - 10:
+        x, y = pts[i]
+        ux, uy = pts[i + 2][0] - pts[i - 2][0], pts[i + 2][1] - pts[i - 2][1]
+        u = max(np.hypot(ux, uy), 0.01)
+        cx, cy = x - uy / u * r[i] * 0.62, y + ux / u * r[i] * 0.62
+        s = 3 if r[i] > 4 else 2
+        box(px, cx - s / 2, cy - s / 2, s, s, 0xFFB0D8)
+        if s == 3:
+            dot(px, cx - 0.5, cy - 0.5, 0xC05A9A)
+        i += int(6 + r[i] * 1.5)
+    return px
+
+
+# ---- Fireworks
+
+def firework(f, cols):
+    """A shell bursting: a flash, the ball opening, its arms, falling sparks, the last embers."""
+    px = blank(S, S)
+    if f == 0:
+        x, y = grid(S, S)
+        d = np.minimum(np.abs(x) + np.abs(y) * 3, np.abs(y) + np.abs(x) * 3)
+        for r, col in ((15, cols[0]), (11, cols[1]), (6, WHITE)):
+            fill(px, d < r, col)
+        fill(px, np.hypot(x, y) < 5, WHITE)
+        return px
+    reach = (0, 12, 19, 22, 23)[f]
+    for ring, arms in ((1.0, 16), (0.62, 10), (0.28, 5)):
+        for k in range(arms):
+            a = TAU * (k + 0.5 * (ring < 1)) / arms
+            for i in range((0, 4, 5, 3, 1)[f]):
+                rr = reach * ring - i * 2.6
+                if rr < 1 or f == 4 and (k + int(ring * 10)) % 2:
+                    continue
+                x, y = 24 + np.cos(a) * rr, 24 + np.sin(a) * rr + (0, 0, 0, 1.5, 3)[f] * (1 - i * 0.2)
+                s = 3 if i == 0 and f < 3 and ring == 1 else 2 if i < 3 and f < 4 else 1
+                box(px, x - s / 2, y - s / 2, s, s, WHITE if i == 0 and f < 4 else cols[1] if i < 2 and f < 4 and ring != 0.62 else cols[0])
+    return px
+
+
+def rocket():
+    return rim(rows(["....R....", "...RRR...", "..RRRRR..", "...WWR...", "...WRR...", "...RRW...", "...RWW...", "...WWR...", "..DWRRD..", ".DD.K.DD.", "....Y....", "...YLY...", "....Y....", "....Y...."],
+                     {"R": 0xE8303A, "W": 0xFFF6E8, "D": 0x9A1430, "K": 0x6A3A24, "Y": 0xFFB52E, "L": 0xFFF3B0}), INK)
+
+
 ALL = "all"
 KEEP = {
     "K_BOMB": (0x3E4350, 0x5A6172, 0x98A2B8, INK),
@@ -511,6 +838,17 @@ KEEP = {
     "K_SCORE": (INK,),
     "K_ANGEL": (WHITE, 0xC9D6F2, 0x5A6A9C, 0xF4F6FF, 0xC9CFF0, INK, 0xFF9FB4),
     "K_GLINT": (WHITE,),
+    "K_KATANA": ALL,
+    "K_SLASH": (WHITE,),
+    "K_SLOT": (INK, 0xFFEE9A, WHITE, 0xB9C2DA, 0x5A6172, 0xF6EFDC, 0x5CFF9A, 0x68B4FF) + SLOT_GOLD,
+    "K_REEL": ALL,
+    "K_COIN": ALL,
+    "K_JACKPOT": (INK,),
+    "K_SHARK": (INK, WHITE, 0xEAF2F6, 0xB4C6D4, 0x9A1430, 0xE8405A, 0xE4F6FF, 0xA8DCF8),
+    "K_SWORD": (INK, 0xF0B02E, 0xFFE68A, 0xB06A14, 0x6A3A24, 0xA86C3A, 0xAEBBD4, 0xF2F6FF, 0x7486A8),
+    "K_VOLCANO": ROCK + (INK,),
+    "K_TENTACLE": (INK, 0xFFB0D8, 0xC05A9A),
+    "K_ROCKET": ALL,
 }
 
 
@@ -534,6 +872,20 @@ def frames():
         ("K_ANGEL", [angel(f) for f in range(4)]),
         ("K_RAY", [ray(f) for f in range(2)]),
         ("K_GLINT", [glint(f) for f in range(4)]),
+        ("K_KATANA", [katana()]),
+        ("K_SLASH", [slash(f) for f in range(4)]),
+        ("K_PETAL", [petal(f) for f in range(3)]),
+        ("K_SLOT", [slot(f) for f in range(3)]),
+        ("K_REEL", [reel(f) for f in range(4)]),
+        ("K_COIN", [coin(f) for f in range(4)]),
+        ("K_JACKPOT", [word("JACKPOT", 0xFFF3B0, 0xFFC22E, 0xFF7A1C, 1, 0.6)]),
+        ("K_SHARK", [shark(f) for f in range(5)]),
+        ("K_SWORD", [sword()]),
+        ("K_VOLCANO", [volcano(f) for f in range(6)]),
+        ("K_LAVA", [lava(f) for f in range(2)]),
+        ("K_TENTACLE", [tentacle(f) for f in range(6)]),
+        ("K_SHELL", [firework(f, cols) for cols in ((0xE8408A, 0xFFB52E), (0x2A7CF0, 0x5CF0E0)) for f in range(5)]),
+        ("K_ROCKET", [rocket()]),
     ]
 
 

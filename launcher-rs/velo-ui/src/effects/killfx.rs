@@ -36,9 +36,16 @@ pub enum Kind {
     ABDUCTED,
     HIGHSCORE,
     ASCENDED,
+    SAMURAI,
+    SEVENS,
+    SHARK,
+    SWORDRAIN,
+    VOLCANO,
+    KRAKEN,
+    FIREWORKS,
 }
 impl Kind {
-    pub const VALUES: [Kind; 30] = [Kind::SHATTER, Kind::ORBITAL, Kind::BLACKHOLE, Kind::PHOENIX, Kind::REAPER, Kind::GLITCH, Kind::SUPERNOVA, Kind::FROSTBITE, Kind::METEOR, Kind::TORNADO, Kind::GRAVE, Kind::THUNDER, Kind::SHADOW, Kind::KATANA, Kind::JACKPOT, Kind::VOXELBREAK, Kind::LINECLEAR, Kind::CUBEROCKET, Kind::GG, Kind::VORTEX, Kind::NUKE, Kind::HELLFIRE, Kind::MANEATER, Kind::TSUNAMI, Kind::COMBO, Kind::BONK, Kind::ZAPPED, Kind::ABDUCTED, Kind::HIGHSCORE, Kind::ASCENDED, ];
+    pub const VALUES: [Kind; 37] = [Kind::SHATTER, Kind::ORBITAL, Kind::BLACKHOLE, Kind::PHOENIX, Kind::REAPER, Kind::GLITCH, Kind::SUPERNOVA, Kind::FROSTBITE, Kind::METEOR, Kind::TORNADO, Kind::GRAVE, Kind::THUNDER, Kind::SHADOW, Kind::KATANA, Kind::JACKPOT, Kind::VOXELBREAK, Kind::LINECLEAR, Kind::CUBEROCKET, Kind::GG, Kind::VORTEX, Kind::NUKE, Kind::HELLFIRE, Kind::MANEATER, Kind::TSUNAMI, Kind::COMBO, Kind::BONK, Kind::ZAPPED, Kind::ABDUCTED, Kind::HIGHSCORE, Kind::ASCENDED, Kind::SAMURAI, Kind::SEVENS, Kind::SHARK, Kind::SWORDRAIN, Kind::VOLCANO, Kind::KRAKEN, Kind::FIREWORKS, ];
 }
 pub const TAU: f32 = (((std::f64::consts::PI * 2.0f64)) as f32);
 
@@ -958,7 +965,7 @@ let _ = self.break_body();
 Kind::LINECLEAR => {
 let _ = self.line_clear_crumbs();
 }
-Kind::CUBEROCKET | Kind::GG | Kind::VORTEX | Kind::HELLFIRE | Kind::ZAPPED | Kind::ABDUCTED | Kind::ASCENDED => {
+Kind::CUBEROCKET | Kind::GG | Kind::VORTEX | Kind::HELLFIRE | Kind::ZAPPED | Kind::ABDUCTED | Kind::ASCENDED | Kind::SAMURAI | Kind::SEVENS | Kind::SHARK | Kind::FIREWORKS => {
 }
 Kind::NUKE => {
 if self.at(0.36f32) {
@@ -988,6 +995,21 @@ let _ = self.crumbs((10i32), 0.1f32, 3.0f32, 0.07f32);
 Kind::HIGHSCORE => {
 if self.at(0.66f32) {
 let _ = self.crumbs((12i32), 1.0f32, 4.0f32, 0.09f32);
+}
+}
+Kind::SWORDRAIN => {
+if self.at(0.8f32) {
+let _ = self.crumbs((16i32), 0.1f32, 4.5f32, 0.08f32);
+}
+}
+Kind::VOLCANO => {
+if self.at(0.4f32) {
+let _ = self.crumbs((12i32), 2.2f32, 4.0f32, 0.08f32);
+}
+}
+Kind::KRAKEN => {
+if self.at(0.86f32) {
+let _ = self.crumbs((16i32), 0.2f32, 4.5f32, 0.08f32);
 }
 }
 _ => {}
@@ -1129,6 +1151,27 @@ let _ = self.draw_highscore(s, out);
 }
 Kind::ASCENDED => {
 let _ = self.draw_ascended(s, out);
+}
+Kind::SAMURAI => {
+let _ = self.draw_samurai(s, out);
+}
+Kind::SEVENS => {
+let _ = self.draw_sevens(s, out);
+}
+Kind::SHARK => {
+let _ = self.draw_shark(s, out);
+}
+Kind::SWORDRAIN => {
+let _ = self.draw_swordrain(s, out);
+}
+Kind::VOLCANO => {
+let _ = self.draw_volcano(s, out);
+}
+Kind::KRAKEN => {
+let _ = self.draw_kraken(s, out);
+}
+Kind::FIREWORKS => {
+let _ = self.draw_fireworks(s, out);
 }
 _ => {}
 }
@@ -2986,6 +3029,301 @@ let _ = self.pic_9(s, out, (0.95f32 * sin((((k) as f32) * 2.4f32))), ((0.5f32 + 
 }
 }
 }
+
+pub fn draw_samurai(&self, mut s: Settings, mut out: &dyn Out) {
+let mut turn: Arr<f32> = Arr::of(vec![0.62f32, (-0.55f32), 1.35f32]);
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l94: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < (3i32))) { break 'l94; }
+let mut from: f32 = (0.05f32 + (0.15f32 * ((k) as f32)));
+let mut n: i32 = self.step(from, 0.055f32, (4i32));
+if (n >= (0i32)) {
+let _ = self.pic_11(s, out, 0.0f32, (-0.6f32), (0.3f32 + (0.04f32 * ((k) as f32))), 5.2f32, 3.2f32, (aura::K_SLASH).wrapping_add(n), 0.5f32, turn.clone().get(k), false);
+}
+}
+}
+let mut t: f32 = (self.time.get() - 0.5f32);
+if (t < 0.0f32) {
+return;
+}
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l95: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < (34i32))) { break 'l95; }
+let mut a: f32 = (((k) as f32) * 2.4f32);
+let mut far: f32 = ((0.5f32 + ((1.5f32 * ((((k).wrapping_mul((7i32))).wrapping_rem((10i32))) as f32)) / 10.0f32)) * ease_out((t / 0.7f32)));
+let mut swing: f32 = (a + (0.9f32 * t));
+let mut y: f32 = (((1.0f32 + ((1.5f32 * sin((((k) as f32) * 1.7f32))) * ease_out((t / 0.5f32)))) - (((0.55f32 * t) * t) * (0.7f32 + (0.1f32 * (((k).wrapping_rem((5i32))) as f32))))) + (0.06f32 * sin(((t * 7.0f32) + ((k) as f32)))));
+if ((y < 0.05f32) || (t > (1.25f32 + (0.025f32 * (((k).wrapping_rem((17i32))) as f32))))) {
+continue 'l95;
+}
+let mut size: f32 = (0.24f32 + (0.05f32 * (((k).wrapping_rem((4i32))) as f32)));
+let _ = self.pic_11(s, out, (far * cos(swing)), y, (far * sin(swing)), size, size, (aura::K_PETAL).wrapping_add((((((self.time.get() * 8.0f32)) as i32)).wrapping_add(k)).wrapping_rem((3i32))), 0.3f32, (a + ((((((self.time.get() * 8.0f32)) as i32)) as f32) * 0.5f32)), ((k).wrapping_rem((2i32)) == (0i32)));
+}
+}
+if Burst::shows(self.time.get(), 1.75f32, 0.25f32) {
+let mut in_: f32 = clamp01((t / 0.1f32));
+let _ = self.pic_9(s, out, 0.0f32, 0.1f32, 0.45f32, (2.0f32 * in_), (2.0f32 * in_), aura::K_KATANA, 0.0f32);
+let mut g: i32 = self.step(0.72f32, 0.07f32, (4i32));
+if (g >= (0i32)) {
+let mut q: f32 = ((self.time.get() - 0.72f32) / 0.28f32);
+let _ = self.pic_9(s, out, ((-0.15f32) + (0.85f32 * q)), (0.65f32 + (0.85f32 * q)), 0.6f32, 0.9f32, 0.9f32, (aura::K_GLINT).wrapping_add(g), 0.0f32);
+}
+}
+}
+
+pub fn draw_sevens(&self, mut s: Settings, mut out: &dyn Out) {
+let mut in_: f32 = (if (self.time.get() < 0.14f32) { (ease_out((self.time.get() / 0.14f32)) * 1.12f32) } else { (1.0f32 + (0.12f32 * math::max_f32(0.0f32, (1.0f32 - ((self.time.get() - 0.14f32) / 0.08f32))))) });
+let mut size: f32 = ((3.0f32 * in_) * clamp01(((2.65f32 - self.time.get()) / 0.12f32)));
+let mut won: f32 = (self.time.get() - 1.2f32);
+let mut shake: f32 = (if ((self.time.get() > 0.35f32) && (self.time.get() < 1.2f32)) { (0.02f32 * ((((((self.time.get() * 24.0f32)) as i32)).wrapping_rem((2i32))) as f32)) } else { 0.0f32 });
+let mut hop: f32 = (if ((won > 0.0f32) && (won < 0.2f32)) { (0.25f32 * sin(((won / 0.2f32) * ((std::f64::consts::PI) as f32)))) } else { 0.0f32 });
+if (size <= 0.0f32) {
+return;
+}
+let mut px: f32 = (size / 48.0f32);
+let mut lamps: i32 = (if (won > 0.0f32) { (((((self.time.get() * 9.0f32)) as i32)).wrapping_rem((2i32))).wrapping_mul((2i32)) } else { (((((self.time.get() * 5.0f32)) as i32)).wrapping_rem((2i32))).wrapping_mul((2i32)) });
+let _ = self.pic_9(s, out, (shake + (3.0f32 * px)), hop, 0.1f32, size, size, (aura::K_SLOT).wrapping_add((if ((self.time.get() > 0.22f32) && (self.time.get() < 0.5f32)) { (1i32) } else { lamps })), 0.6f32);
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l96: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < (3i32))) { break 'l96; }
+let mut stop: f32 = (0.7f32 + (0.22f32 * ((k) as f32)));
+let mut drop: f32 = 0.0f32;
+let mut n: i32;
+if (self.time.get() >= stop) {
+{ n = (0i32); };
+{ drop = ((0.8f32 * math::max_f32(0.0f32, (1.0f32 - ((self.time.get() - stop) / 0.08f32)))) * px); };
+} else {
+{ n = (if (self.time.get() < 0.35f32) { ((1i32)).wrapping_add((k).wrapping_rem((2i32))) } else { (if ((((((self.time.get() * 22.0f32) + ((k) as f32))) as i32)).wrapping_rem((2i32)) == (0i32)) { (3i32) } else { (((((self.time.get() * 11.0f32) + ((k) as f32))) as i32)).wrapping_rem((3i32)) }) }); };
+}
+let _ = self.pic_9(s, out, (shake + ((((((12i32)).wrapping_mul(k)).wrapping_sub((12i32))) as f32) * px)), ((hop + (19.0f32 * px)) + drop), 0.14f32, (12.0f32 * px), (12.0f32 * px), (aura::K_REEL).wrapping_add(n), 0.0f32);
+}
+}
+if (won > 0.0f32) {
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l97: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < (40i32))) { break 'l97; }
+let mut t: f32 = (won - (0.028f32 * ((k) as f32)));
+if (t <= 0.0f32) {
+continue 'l97;
+}
+let mut tray: bool = ((k).wrapping_rem((4i32)) == (3i32));
+let mut way: f32 = (((((k).wrapping_rem((2i32))).wrapping_mul((2i32))).wrapping_sub((1i32))) as f32);
+let mut x: f32 = (if tray { ((0.9f32 * sin((((k) as f32) * 2.4f32))) * t) } else { (way * (0.5f32 + ((1.5f32 + ((1.3f32 * ((((k).wrapping_mul((3i32))).wrapping_rem((7i32))) as f32)) / 7.0f32)) * t))) });
+let mut y: f32 = (if tray { ((0.4f32 + (1.0f32 * t)) - ((6.0f32 * t) * t)) } else { ((2.5f32 + ((2.0f32 + ((1.8f32 * ((((k).wrapping_mul((3i32))).wrapping_rem((5i32))) as f32)) / 5.0f32)) * t)) - ((6.5f32 * t) * t)) });
+if (y > 0.0f32) {
+let _ = self.pic_9(s, out, x, y, (0.3f32 + (if tray { (1.2f32 * t) } else { ((0.6f32 * cos((((k) as f32) * 2.4f32))) * t) })), 0.36f32, 0.36f32, (aura::K_COIN).wrapping_add((((((self.time.get() * 14.0f32)) as i32)).wrapping_add(k)).wrapping_rem((4i32))), 0.0f32);
+}
+}
+}
+if Burst::shows(self.time.get(), 2.5f32, 0.3f32) {
+let mut pop: f32 = (if (won < 0.08f32) { (0.5f32 + (9.0f32 * won)) } else { (1.22f32 - (0.22f32 * ease_out(((won - 0.08f32) / 0.12f32)))) });
+let _ = self.pic_9(s, out, 0.0f32, ((3.75f32 - (0.75f32 * pop)) + (0.05f32 * ((((((self.time.get() * 8.0f32)) as i32)).wrapping_rem((2i32))) as f32))), 0.4f32, (3.0f32 * pop), (1.5f32 * pop), aura::K_JACKPOT, 0.1f32);
+}
+}
+}
+
+pub fn draw_shark(&self, mut s: Settings, mut out: &dyn Out) {
+let mut n: i32 = (if (self.time.get() < 0.08f32) { (0i32) } else { (if (self.time.get() < 0.16f32) { (1i32) } else { (if (self.time.get() < 0.42f32) { (2i32) } else { (if (self.time.get() < 0.8f32) { (3i32) } else { (if (self.time.get() < 0.92f32) { (4i32) } else { (if (self.time.get() < 1.0f32) { (0i32) } else { (-1i32) }) }) }) }) }) });
+if (n >= (0i32)) {
+let mut shake: f32 = (if ((self.time.get() > 0.46f32) && (self.time.get() < 0.8f32)) { (0.09f32 * ((((((((self.time.get() * 18.0f32)) as i32)).wrapping_rem((2i32))).wrapping_mul((2i32))).wrapping_sub((1i32))) as f32)) } else { 0.0f32 });
+let _ = self.pic_9(s, out, shake, 0.0f32, 0.15f32, 4.2f32, 4.2f32, (aura::K_SHARK).wrapping_add(n), 0.7f32);
+}
+let mut w: i32 = self.step(0.96f32, 0.17f32, (3i32));
+if (w >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.2f32, 3.8f32, (if (w == (0i32)) { 2.6f32 } else { 3.4f32 }), ((aura::K_SURF).wrapping_add((7i32))).wrapping_add(w), 0.4f32);
+}
+}
+
+pub fn draw_swordrain(&self, mut s: Settings, mut out: &dyn Out) {
+let mut sides: Arr<f32> = Arr::of(vec![(-1.25f32), 0.95f32, (-0.45f32), 1.5f32, 0.35f32, (-1.75f32), (-0.9f32)]);
+let mut fronts: Arr<f32> = Arr::of(vec![0.2f32, (-0.35f32), (-0.6f32), 0.3f32, 0.55f32, (-0.2f32), 0.6f32]);
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l98: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < (7i32))) { break 'l98; }
+let _ = self.stab(s, out, sides.clone().get(k), fronts.clone().get(k), (0.12f32 + (0.075f32 * ((k) as f32))), (0.9f32 + (0.1f32 * (((k).wrapping_rem((3i32))) as f32))), (0.16f32 * sin((((k) as f32) * 2.1f32))), (1.45f32 + (0.04f32 * ((k) as f32))));
+}
+}
+let _ = self.stab(s, out, 0.0f32, 0.1f32, 0.8f32, 1.9f32, 0.0f32, 1.75f32);
+let mut d: i32 = self.step(0.8f32, 0.07f32, (5i32));
+if (d >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.35f32, 4.8f32, 2.4f32, (aura::K_DUST).wrapping_add(d), 0.5f32);
+}
+}
+
+pub fn stab(&self, mut s: Settings, mut out: &dyn Out, mut side: f32, mut front: f32, mut hit: f32, mut w: f32, mut lean: f32, mut until: f32) {
+let mut t: f32 = (self.time.get() - hit);
+if ((t < (-0.14f32)) || (!Burst::shows(self.time.get(), until, 0.2f32))) {
+return;
+}
+let mut high: f32 = (if (t < 0.0f32) { ((-t) * 34.0f32) } else { 0.0f32 });
+let mut quiver: f32 = (if ((t > 0.0f32) && (t < 0.25f32)) { ((0.06f32 * (1.0f32 - (t / 0.25f32))) * ((((((((t * 30.0f32)) as i32)).wrapping_rem((2i32))).wrapping_mul((2i32))).wrapping_sub((1i32))) as f32)) } else { 0.0f32 });
+let _ = self.pic_11(s, out, side, (high - (0.12f32 * w)), front, w, (2.0f32 * w), aura::K_SWORD, 0.9f32, (lean + quiver), false);
+let mut g: i32 = self.step(hit, 0.05f32, (4i32));
+if ((g >= (0i32)) && (w < 1.5f32)) {
+let _ = self.pic_9(s, out, side, (-0.3f32), (front + 0.05f32), 0.9f32, 0.9f32, (aura::K_GLINT).wrapping_add(g), 0.0f32);
+}
+}
+
+pub fn draw_volcano(&self, mut s: Settings, mut out: &dyn Out) {
+let mut hit: f32 = 0.4f32;
+let mut n: i32 = (if (self.time.get() < 0.1f32) { (0i32) } else { (if (self.time.get() < 0.22f32) { (1i32) } else { (if (self.time.get() < hit) { (2i32) } else { (if (self.time.get() < 0.6f32) { (3i32) } else { (if (self.time.get() < 0.85f32) { (4i32) } else { (if (self.time.get() < 2.05f32) { (5i32) } else { (if (self.time.get() < 2.15f32) { (2i32) } else { (if (self.time.get() < 2.25f32) { (1i32) } else { (if (self.time.get() < 2.33f32) { (0i32) } else { (-1i32) }) }) }) }) }) }) }) }) });
+let mut size: f32 = 4.0f32;
+let mut top: f32 = ((size * 27.0f32) / 48.0f32);
+let mut shake: f32 = (if (self.time.get() < hit) { (0.04f32 * ((((((((self.time.get() * 30.0f32)) as i32)).wrapping_rem((2i32))).wrapping_mul((2i32))).wrapping_sub((1i32))) as f32)) } else { 0.0f32 });
+if ((self.time.get() > hit) && (self.time.get() < 2.0f32)) {
+let mut f: i32 = (if (self.time.get() < (hit + 0.18f32)) { ((((self.time.get() - hit) / 0.06f32)) as i32) } else { (if (self.time.get() < 1.8f32) { ((3i32)).wrapping_add(((((self.time.get() * 13.0f32)) as i32)).wrapping_rem((4i32))) } else { math::min_i32((9i32), ((7i32)).wrapping_add(((((self.time.get() - 1.8f32) / 0.07f32)) as i32))) }) });
+let _ = self.pic_9(s, out, 0.0f32, (top - 0.15f32), 0.05f32, 1.15f32, 2.3f32, (aura::K_PILLAR).wrapping_add(f), 0.4f32);
+}
+if (n >= (0i32)) {
+let _ = self.pic_9(s, out, shake, 0.0f32, 0.1f32, size, size, (aura::K_VOLCANO).wrapping_add(n), 0.5f32);
+}
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l99: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < (18i32))) { break 'l99; }
+let mut t: f32 = ((self.time.get() - hit) - (0.07f32 * ((k) as f32)));
+if (t <= 0.0f32) {
+continue 'l99;
+}
+let mut y: f32 = ((top + ((3.6f32 + ((1.6f32 * ((((k).wrapping_mul((3i32))).wrapping_rem((5i32))) as f32)) / 5.0f32)) * t)) - ((6.0f32 * t) * t));
+if (y > 0.0f32) {
+let mut w: f32 = (0.32f32 + (0.1f32 * (((k).wrapping_rem((3i32))) as f32)));
+let _ = self.pic_9(s, out, ((2.0f32 * sin((((k) as f32) * 2.4f32))) * t), y, (0.3f32 + ((1.2f32 * cos((((k) as f32) * 2.4f32))) * t)), w, w, (aura::K_LAVA).wrapping_add((((((self.time.get() * 12.0f32)) as i32)).wrapping_add(k)).wrapping_rem((2i32))), 0.4f32);
+}
+}
+}
+let mut b: i32 = self.step(hit, 0.055f32, (4i32));
+if (b >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, (top - 1.5f32), 0.3f32, 3.0f32, 3.0f32, (aura::K_BOOM).wrapping_add(b), 0.3f32);
+}
+}
+
+pub fn draw_kraken(&self, mut s: Settings, mut out: &dyn Out) {
+let _ = self.arm(s, out, (-0.75f32), (-0.45f32), 0.1f32, 3.2f32, false);
+let _ = self.arm(s, out, 0.75f32, (-0.4f32), 0.16f32, 3.2f32, true);
+let _ = self.arm(s, out, (-1.15f32), 0.25f32, 0.0f32, 3.7f32, false);
+let _ = self.arm(s, out, 1.15f32, 0.3f32, 0.06f32, 3.7f32, true);
+let mut d: i32 = self.step(0.86f32, 0.07f32, (5i32));
+if (d >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.6f32, 5.0f32, 2.5f32, (aura::K_DUST).wrapping_add(d), 0.5f32);
+}
+let mut w: i32 = self.step(0.86f32, 0.14f32, (3i32));
+if (w >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.0f32, 3.6f32, 3.6f32, ((aura::K_SURF).wrapping_add((7i32))).wrapping_add(w), 0.4f32);
+}
+}
+
+pub fn arm(&self, mut s: Settings, mut out: &dyn Out, mut side: f32, mut front: f32, mut late: f32, mut size: f32, mut flip: bool) {
+let mut t: f32 = (self.time.get() - late);
+let mut n: i32;
+if (t < 0.0f32) {
+return;
+}
+if (self.time.get() < (0.72f32 + (late / 2.0f32))) {
+{ n = (if (t < 0.08f32) { (0i32) } else { (if (t < 0.16f32) { (1i32) } else { ((2i32)).wrapping_add(((((t * 7.0f32)) as i32)).wrapping_rem((2i32))) }) }); };
+} else {
+if (self.time.get() < (0.82f32 + (late / 2.0f32))) {
+{ n = (4i32); };
+} else {
+let mut u: f32 = ((self.time.get() - 1.35f32) - late);
+{ n = (if (u < 0.0f32) { (5i32) } else { (if (u < 0.1f32) { (4i32) } else { (if (u < 0.2f32) { (1i32) } else { (if (u < 0.3f32) { (0i32) } else { (-1i32) }) }) }) }); };
+}
+}
+if (n >= (0i32)) {
+let _ = self.pic_11(s, out, (side + ((((((if flip { (-1i32) } else { (1i32) })) as f32) * size) * 14.0f32) / 48.0f32)), 0.0f32, front, size, size, (aura::K_TENTACLE).wrapping_add(n), 0.7f32, 0.0f32, flip);
+}
+}
+
+pub fn draw_fireworks(&self, mut s: Settings, mut out: &dyn Out) {
+let mut sides: Arr<f32> = Arr::of(vec![(-1.05f32), 1.15f32, (-0.2f32), 0.1f32]);
+let mut highs: Arr<f32> = Arr::of(vec![2.6f32, 3.1f32, 3.9f32, 2.7f32]);
+let mut sizes: Arr<f32> = Arr::of(vec![2.6f32, 2.8f32, 3.0f32, 4.6f32]);
+{
+let mut k: i32 = (0i32);
+let mut first__ = true;
+'l100: loop {
+if !first__ {
+{ let o__ = k; let v__ = (o__).wrapping_add(1i32); k = v__; };
+}
+first__ = false;
+if !((k < (4i32))) { break 'l100; }
+let mut from: f32 = (if (k == (3i32)) { 0.95f32 } else { (0.2f32 * ((k) as f32)) });
+let mut t: f32 = (self.time.get() - from);
+if (t < 0.0f32) {
+continue 'l100;
+}
+let mut fly: f32 = 0.36f32;
+if (t < fly) {
+let mut q: f32 = ease_out((t / fly));
+let _ = self.pic_11(s, out, (sides.clone().get(k) * q), ((highs.clone().get(k) - 0.5f32) * q), 0.1f32, 0.45f32, 0.63f32, aura::K_ROCKET, 0.0f32, 0.0f32, false);
+if (q > 0.12f32) {
+let _ = self.pic_9(s, out, (sides.clone().get(k) * (q - 0.12f32)), (((highs.clone().get(k) - 0.5f32) * (q - 0.12f32)) - 0.2f32), 0.05f32, 0.3f32, 0.3f32, (aura::K_LAVA).wrapping_add(((((self.time.get() * 20.0f32)) as i32)).wrapping_rem((2i32))), 0.3f32);
+}
+continue 'l100;
+}
+let mut n: i32 = (if (t < (fly + 0.06f32)) { (0i32) } else { ((1i32)).wrapping_add(self.step(((from + fly) + 0.06f32), (if (k == (3i32)) { 0.15f32 } else { 0.11f32 }), (4i32))) });
+if ((n == (0i32)) && (t >= (fly + 0.06f32))) {
+continue 'l100;
+}
+let mut fall: f32 = ((0.35f32 * (t - fly)) * (t - fly));
+let _ = self.pic_9(s, out, sides.clone().get(k), ((highs.clone().get(k) - (sizes.clone().get(k) / 2.0f32)) - fall), (0.1f32 + (0.05f32 * ((k) as f32))), sizes.clone().get(k), sizes.clone().get(k), ((aura::K_SHELL).wrapping_add(((k).wrapping_rem((2i32))).wrapping_mul((5i32)))).wrapping_add(n), (((k).wrapping_rem((2i32))) as f32));
+if ((k == (3i32)) && (n > (1i32))) {
+{
+let mut i: i32 = (0i32);
+let mut first__ = true;
+'l101: loop {
+if !first__ {
+{ let o__ = i; let v__ = (o__).wrapping_add(1i32); i = v__; };
+}
+first__ = false;
+if !((i < (9i32))) { break 'l101; }
+let mut g: i32 = self.step((((from + fly) + 0.22f32) + (0.035f32 * ((i) as f32))), 0.06f32, (4i32));
+if (g >= (0i32)) {
+let mut a: f32 = (((i) as f32) * 2.4f32);
+let mut r: f32 = (0.8f32 + ((0.9f32 * ((((i).wrapping_mul((5i32))).wrapping_rem((9i32))) as f32)) / 9.0f32));
+let _ = self.pic_9(s, out, (sides.clone().get(k) + (r * cos(a))), (((highs.clone().get(k) + (r * sin(a))) - 0.25f32) - fall), 0.4f32, 0.5f32, 0.5f32, (aura::K_GLINT).wrapping_add(g), 0.2f32);
+}
+}
+}
+}
+}
+}
+}
 }
 
 pub fn defaults(mut kind: Kind) -> Arr<i32> {
@@ -3020,6 +3358,13 @@ Kind::ZAPPED => Arr::of(vec![(6862079i32), (3428576i32)]),
 Kind::ABDUCTED => Arr::of(vec![(6094746i32), (12174042i32)]),
 Kind::HIGHSCORE => Arr::of(vec![(6094698i32), (16742940i32)]),
 Kind::ASCENDED => Arr::of(vec![(16774048i32), (16765498i32)]),
+Kind::SAMURAI => Arr::of(vec![(16769262i32), (15751830i32)]),
+Kind::SEVENS => Arr::of(vec![(16774064i32), (15216698i32)]),
+Kind::SHARK => Arr::of(vec![(9429247i32), (5141398i32)]),
+Kind::SWORDRAIN => Arr::of(vec![(14081774i32), (4106495i32)]),
+Kind::VOLCANO => Arr::of(vec![(16771186i32), (15220764i32)]),
+Kind::KRAKEN => Arr::of(vec![(12483824i32), (9061576i32)]),
+Kind::FIREWORKS => Arr::of(vec![(16758062i32), (15220874i32)]),
 });
 }
 
@@ -3043,6 +3388,13 @@ Kind::ZAPPED => 2.0f32,
 Kind::ABDUCTED => 2.4f32,
 Kind::HIGHSCORE => 2.1f32,
 Kind::ASCENDED => 2.4f32,
+Kind::SAMURAI => 2.2f32,
+Kind::SEVENS => 2.7f32,
+Kind::SHARK => 1.5f32,
+Kind::SWORDRAIN => 2.0f32,
+Kind::VOLCANO => 2.4f32,
+Kind::KRAKEN => 1.9f32,
+Kind::FIREWORKS => 2.1f32,
 _ => 2.2f32,
 });
 }
@@ -3063,6 +3415,13 @@ Kind::ZAPPED => Arr::of(vec![1.8f32, 1.2f32]),
 Kind::ABDUCTED => Arr::of(vec![2.4f32, 1.5f32]),
 Kind::HIGHSCORE => Arr::of(vec![1.9f32, 1.25f32]),
 Kind::ASCENDED => Arr::of(vec![1.9f32, 1.3f32]),
+Kind::SAMURAI => Arr::of(vec![1.5f32, 1.1f32]),
+Kind::SEVENS => Arr::of(vec![1.9f32, 1.25f32]),
+Kind::SHARK => Arr::of(vec![1.8f32, 1.2f32]),
+Kind::SWORDRAIN => Arr::of(vec![1.7f32, 1.2f32]),
+Kind::VOLCANO => Arr::of(vec![2.2f32, 1.4f32]),
+Kind::KRAKEN => Arr::of(vec![1.7f32, 1.25f32]),
+Kind::FIREWORKS => Arr::of(vec![2.5f32, 1.5f32]),
 Kind::VOXELBREAK | Kind::LINECLEAR | Kind::GG | Kind::VORTEX => Arr::of(vec![1.2f32, 1.0f32]),
 _ => Arr::of(vec![1.6f32, 1.0f32]),
 });
@@ -3091,6 +3450,13 @@ Kind::ZAPPED => 0.4f32,
 Kind::ABDUCTED => 0.8f32,
 Kind::HIGHSCORE => 0.82f32,
 Kind::ASCENDED => 1.1f32,
+Kind::SAMURAI => 0.62f32,
+Kind::SEVENS => 1.35f32,
+Kind::SHARK => 0.34f32,
+Kind::SWORDRAIN => 0.85f32,
+Kind::VOLCANO => 1.0f32,
+Kind::KRAKEN => 0.6f32,
+Kind::FIREWORKS => 0.95f32,
 _ => 1.0f32,
 });
 }

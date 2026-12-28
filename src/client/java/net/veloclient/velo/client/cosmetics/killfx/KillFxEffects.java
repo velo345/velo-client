@@ -64,22 +64,36 @@ public final class KillFxEffects {
 		NUKE,
 		/** Pillars of pixel fire burst out of the ground and a laughing skull rises out of the flames. */
 		HELLFIRE,
-		/** A giant flytrap shoots up under your victim, snaps shut, chews them up and spits out the rest. */
+		/** A giant flytrap shoots up under your victim, snaps shut, chews and spits out the crumbs. */
 		MANEATER,
 		/** A pixel wave swells up, curls over and crashes down on your victim in a fountain of foam. */
 		TSUNAMI,
-		/** Three quick slashes, a heartbeat of silence, then one huge cut that takes them apart. */
+		/** Three quick slashes, a heartbeat of silence, then one huge cut. */
 		COMBO,
-		/** A mallet as tall as a house flattens your victim. Stars circle over what is left. */
+		/** A mallet as tall as a house slams down and stars circle over the spot. */
 		BONK,
-		/** A storm cloud zaps your victim until the bones show. All that is left is a heap of ash, blinking. */
+		/** A storm cloud strikes again and again and ends in one big blast. */
 		ZAPPED,
-		/** A saucer beams your victim up, drops a cow in exchange and is gone. */
+		/** A saucer lowers its beam, drops off a cow and is gone. */
 		ABDUCTED,
-		/** An arcade ship drops in, shoots your victim to pieces and takes the points. */
+		/** An arcade ship drops in, opens fire and takes the points. */
 		HIGHSCORE,
 		/** Light falls from the sky and their soul flies up in it, with wings, a halo and a smile. */
-		ASCENDED
+		ASCENDED,
+		/** Three katana cuts, the blade gleams, and cherry petals burst out. */
+		SAMURAI,
+		/** A slot machine stops on 7 7 7 and spits out its coins. */
+		SEVENS,
+		/** A shark shoots up out of the ground and snaps its jaws shut. */
+		SHARK,
+		/** Swords rain from the sky, a huge one last. */
+		SWORDRAIN,
+		/** A volcano pushes up, erupts and sinks away. */
+		VOLCANO,
+		/** Four tentacles break out of the ground and slam down together. */
+		KRAKEN,
+		/** Rockets whistle up and burst in the sky. */
+		FIREWORKS
 	}
 
 	private static final float TAU = (float) (Math.PI * 2);
@@ -119,6 +133,13 @@ public final class KillFxEffects {
 			case "abducted" -> Kind.ABDUCTED;
 			case "highscore" -> Kind.HIGHSCORE;
 			case "ascended" -> Kind.ASCENDED;
+			case "samurai" -> Kind.SAMURAI;
+			case "sevens" -> Kind.SEVENS;
+			case "shark" -> Kind.SHARK;
+			case "swordrain" -> Kind.SWORDRAIN;
+			case "volcano" -> Kind.VOLCANO;
+			case "kraken" -> Kind.KRAKEN;
+			case "fireworks" -> Kind.FIREWORKS;
 			default -> null;
 		};
 	}
@@ -161,6 +182,13 @@ public final class KillFxEffects {
 			case ABDUCTED -> new int[] {0x5CFF9A, 0xB9C2DA};
 			case HIGHSCORE -> new int[] {0x5CFF6A, 0xFF7A1C};
 			case ASCENDED -> new int[] {0xFFF3A0, 0xFFD23A};
+			case SAMURAI -> new int[] {0xFFE0EE, 0xF05A96};
+			case SEVENS -> new int[] {0xFFF3B0, 0xE8303A};
+			case SHARK -> new int[] {0x8FE0FF, 0x4E7396};
+			case SWORDRAIN -> new int[] {0xD6DEEE, 0x3EA8FF};
+			case VOLCANO -> new int[] {0xFFE872, 0xE8401C};
+			case KRAKEN -> new int[] {0xBE7CF0, 0x8A44C8};
+			case FIREWORKS -> new int[] {0xFFB52E, 0xE8408A};
 		};
 	}
 
@@ -186,6 +214,13 @@ public final class KillFxEffects {
 			case ABDUCTED -> 2.4f;
 			case HIGHSCORE -> 2.1f;
 			case ASCENDED -> 2.4f;
+			case SAMURAI -> 2.2f;
+			case SEVENS -> 2.7f;
+			case SHARK -> 1.5f;
+			case SWORDRAIN -> 2.0f;
+			case VOLCANO -> 2.4f;
+			case KRAKEN -> 1.9f;
+			case FIREWORKS -> 2.1f;
 			default -> 2.2f;
 		};
 	}
@@ -207,6 +242,13 @@ public final class KillFxEffects {
 			case ABDUCTED -> new float[] {2.4f, 1.5f};
 			case HIGHSCORE -> new float[] {1.9f, 1.25f};
 			case ASCENDED -> new float[] {1.9f, 1.3f};
+			case SAMURAI -> new float[] {1.5f, 1.1f};
+			case SEVENS -> new float[] {1.9f, 1.25f};
+			case SHARK -> new float[] {1.8f, 1.2f};
+			case SWORDRAIN -> new float[] {1.7f, 1.2f};
+			case VOLCANO -> new float[] {2.2f, 1.4f};
+			case KRAKEN -> new float[] {1.7f, 1.25f};
+			case FIREWORKS -> new float[] {2.5f, 1.5f};
 			case VOXELBREAK, LINECLEAR, GG, VORTEX -> new float[] {1.2f, 1f};
 			default -> new float[] {1.6f, 1f};
 		};
@@ -236,6 +278,13 @@ public final class KillFxEffects {
 			case ABDUCTED -> 0.8f;
 			case HIGHSCORE -> 0.82f;
 			case ASCENDED -> 1.1f;
+			case SAMURAI -> 0.62f;
+			case SEVENS -> 1.35f;
+			case SHARK -> 0.34f;
+			case SWORDRAIN -> 0.85f;
+			case VOLCANO -> 1.0f;
+			case KRAKEN -> 0.6f;
+			case FIREWORKS -> 0.95f;
 			default -> 1.0f;
 		};
 	}
@@ -910,7 +959,7 @@ public final class KillFxEffects {
 					}
 				}
 				case LINECLEAR -> lineClearCrumbs();
-				case CUBEROCKET, GG, VORTEX, HELLFIRE, ZAPPED, ABDUCTED, ASCENDED -> {
+				case CUBEROCKET, GG, VORTEX, HELLFIRE, ZAPPED, ABDUCTED, ASCENDED, SAMURAI, SEVENS, SHARK, FIREWORKS -> {
 				}
 				case NUKE -> {
 					if (at(0.36f)) {
@@ -940,6 +989,21 @@ public final class KillFxEffects {
 				case HIGHSCORE -> {
 					if (at(0.66f)) {
 						crumbs(12, 1f, 4f, 0.09f);
+					}
+				}
+				case SWORDRAIN -> {
+					if (at(0.8f)) {
+						crumbs(16, 0.1f, 4.5f, 0.08f);
+					}
+				}
+				case VOLCANO -> {
+					if (at(0.4f)) {
+						crumbs(12, 2.2f, 4f, 0.08f);
+					}
+				}
+				case KRAKEN -> {
+					if (at(0.86f)) {
+						crumbs(16, 0.2f, 4.5f, 0.08f);
 					}
 				}
 			}
@@ -1006,6 +1070,13 @@ public final class KillFxEffects {
 				case ABDUCTED -> drawAbducted(s, out);
 				case HIGHSCORE -> drawHighscore(s, out);
 				case ASCENDED -> drawAscended(s, out);
+				case SAMURAI -> drawSamurai(s, out);
+				case SEVENS -> drawSevens(s, out);
+				case SHARK -> drawShark(s, out);
+				case SWORDRAIN -> drawSwordrain(s, out);
+				case VOLCANO -> drawVolcano(s, out);
+				case KRAKEN -> drawKraken(s, out);
+				case FIREWORKS -> drawFireworks(s, out);
 			}
 			for (P p : particles) {
 				drawParticle(p, s, out);
@@ -2445,6 +2516,238 @@ public final class KillFxEffects {
 				int n = step(0.25f + 0.24f * k, 0.09f, 4);
 				if (n >= 0) {
 					pic(s, out, 0.95f * sin(k * 2.4f), 0.5f + 0.35f * k + (k * 5 % 3) * 0.3f, 0.25f, 0.5f, 0.5f, K_GLINT + n, 0.1f);
+				}
+			}
+		}
+
+		private void drawSamurai(Settings s, Out out) {
+			float[] turn = {0.62f, -0.55f, 1.35f};
+			for (int k = 0; k < 3; k++) {
+				float from = 0.05f + 0.15f * k;
+				int n = step(from, 0.055f, 4);
+				if (n >= 0) {
+					pic(s, out, 0, -0.6f, 0.3f + 0.04f * k, 5.2f, 3.2f, K_SLASH + n, 0.5f, turn[k], false);
+				}
+			}
+			float t = time - 0.5f;
+			if (t < 0) {
+				return;
+			}
+			// Petals burst out, then sail down in a slow whirl.
+			for (int k = 0; k < 34; k++) {
+				float a = k * 2.4f;
+				float far = (0.5f + 1.5f * (k * 7 % 10) / 10f) * easeOut(t / 0.7f);
+				float swing = a + 0.9f * t;
+				float y = 1f + 1.5f * sin(k * 1.7f) * easeOut(t / 0.5f) - 0.55f * t * t * (0.7f + 0.1f * (k % 5)) + 0.06f * sin(t * 7 + k);
+				if (y < 0.05f || t > 1.25f + 0.025f * (k % 17)) {
+					continue;
+				}
+				float size = 0.24f + 0.05f * (k % 4);
+				pic(s, out, far * cos(swing), y, far * sin(swing), size, size, K_PETAL + ((int) (time * 8) + k) % 3, 0.3f, a + (int) (time * 8) * 0.5f, k % 2 == 0);
+			}
+			if (shows(time, 1.75f, 0.25f)) {
+				// The blade held up; a gleam runs along it.
+				float in = clamp01(t / 0.1f);
+				pic(s, out, 0, 0.1f, 0.45f, 2f * in, 2f * in, K_KATANA, 0);
+				int g = step(0.72f, 0.07f, 4);
+				if (g >= 0) {
+					float q = (time - 0.72f) / 0.28f;
+					pic(s, out, -0.15f + 0.85f * q, 0.65f + 0.85f * q, 0.6f, 0.9f, 0.9f, K_GLINT + g, 0);
+				}
+			}
+		}
+
+		private void drawSevens(Settings s, Out out) {
+			float in = time < 0.14f ? easeOut(time / 0.14f) * 1.12f : 1 + 0.12f * Math.max(0, 1 - (time - 0.14f) / 0.08f);
+			float size = 3f * in * clamp01((2.65f - time) / 0.12f);
+			float won = time - 1.2f;
+			// The machine shakes while its reels spin and jumps when it pays out.
+			float shake = time > 0.35f && time < 1.2f ? 0.02f * ((int) (time * 24) % 2) : 0;
+			float hop = won > 0 && won < 0.2f ? 0.25f * sin(won / 0.2f * (float) Math.PI) : 0;
+			if (size <= 0) {
+				return;
+			}
+			float px = size / 48f;
+			int lamps = won > 0 ? (int) (time * 9) % 2 * 2 : (int) (time * 5) % 2 * 2;
+			pic(s, out, shake + 3 * px, hop, 0.1f, size, size, K_SLOT + (time > 0.22f && time < 0.5f ? 1 : lamps), 0.6f);
+			for (int k = 0; k < 3; k++) {
+				float stop = 0.7f + 0.22f * k;
+				float drop = 0;
+				int n;
+				if (time >= stop) {
+					n = 0;
+					drop = 0.8f * Math.max(0, 1 - (time - stop) / 0.08f) * px;
+				} else {
+					n = time < 0.35f ? 1 + k % 2 : (int) (time * 22 + k) % 2 == 0 ? 3 : (int) (time * 11 + k) % 3;
+				}
+				pic(s, out, shake + (12 * k - 12) * px, hop + 19 * px + drop, 0.14f, 12 * px, 12 * px, K_REEL + n, 0);
+			}
+			if (won > 0) {
+				for (int k = 0; k < 40; k++) {
+					// Thrown up over the crown to both sides or poured out of the tray - never across the reels; gone where they land.
+					float t = won - 0.028f * k;
+					if (t <= 0) {
+						continue;
+					}
+					boolean tray = k % 4 == 3;
+					float way = k % 2 * 2 - 1;
+					float x = tray ? 0.9f * sin(k * 2.4f) * t : way * (0.5f + (1.5f + 1.3f * (k * 3 % 7) / 7f) * t);
+					float y = tray ? 0.4f + 1f * t - 6f * t * t : 2.5f + (2f + 1.8f * (k * 3 % 5) / 5f) * t - 6.5f * t * t;
+					if (y > 0) {
+						pic(s, out, x, y, 0.3f + (tray ? 1.2f * t : 0.6f * cos(k * 2.4f) * t), 0.36f, 0.36f, K_COIN + ((int) (time * 14) + k) % 4, 0);
+					}
+				}
+				if (shows(time, 2.5f, 0.3f)) {
+					float pop = won < 0.08f ? 0.5f + 9 * won : 1.22f - 0.22f * easeOut((won - 0.08f) / 0.12f);
+					pic(s, out, 0, 3.75f - 0.75f * pop + 0.05f * ((int) (time * 8) % 2), 0.4f, 3f * pop, 1.5f * pop, K_JACKPOT, 0.1f);
+				}
+			}
+		}
+
+		private void drawShark(Settings s, Out out) {
+			int n = time < 0.08f ? 0 : time < 0.16f ? 1 : time < 0.42f ? 2 : time < 0.8f ? 3 : time < 0.92f ? 4 : time < 1f ? 0 : -1;
+			if (n >= 0) {
+				// It shakes what it caught.
+				float shake = time > 0.46f && time < 0.8f ? 0.09f * ((int) (time * 18) % 2 * 2 - 1) : 0;
+				pic(s, out, shake, 0, 0.15f, 4.2f, 4.2f, K_SHARK + n, 0.7f);
+			}
+			int w = step(0.96f, 0.17f, 3);
+			if (w >= 0) {
+				pic(s, out, 0, 0, 0.2f, 3.8f, w == 0 ? 2.6f : 3.4f, K_SURF + 7 + w, 0.4f);
+			}
+		}
+
+		private void drawSwordrain(Settings s, Out out) {
+			float[] sides = {-1.25f, 0.95f, -0.45f, 1.5f, 0.35f, -1.75f, -0.9f};
+			float[] fronts = {0.2f, -0.35f, -0.6f, 0.3f, 0.55f, -0.2f, 0.6f};
+			for (int k = 0; k < 7; k++) {
+				stab(s, out, sides[k], fronts[k], 0.12f + 0.075f * k, 0.9f + 0.1f * (k % 3), 0.16f * sin(k * 2.1f), 1.45f + 0.04f * k);
+			}
+			stab(s, out, 0, 0.1f, 0.8f, 1.9f, 0, 1.75f);
+			int d = step(0.8f, 0.07f, 5);
+			if (d >= 0) {
+				pic(s, out, 0, 0, 0.35f, 4.8f, 2.4f, K_DUST + d, 0.5f);
+			}
+		}
+
+		/** A sword {@code w} wide falling in to hit the ground at {@code hit}, gone (after some blinking) at {@code until}. */
+		private void stab(Settings s, Out out, float side, float front, float hit, float w, float lean, float until) {
+			float t = time - hit;
+			if (t < -0.14f || !shows(time, until, 0.2f)) {
+				return;
+			}
+			float high = t < 0 ? -t * 34 : 0;
+			// Stuck, it quivers for a moment.
+			float quiver = t > 0 && t < 0.25f ? 0.06f * (1 - t / 0.25f) * ((int) (t * 30) % 2 * 2 - 1) : 0;
+			pic(s, out, side, high - 0.12f * w, front, w, 2 * w, K_SWORD, 0.9f, lean + quiver, false);
+			int g = step(hit, 0.05f, 4);
+			if (g >= 0 && w < 1.5f) {
+				pic(s, out, side, -0.3f, front + 0.05f, 0.9f, 0.9f, K_GLINT + g, 0);
+			}
+		}
+
+		private void drawVolcano(Settings s, Out out) {
+			float hit = 0.4f;
+			int n = time < 0.1f ? 0 : time < 0.22f ? 1 : time < hit ? 2 : time < 0.6f ? 3 : time < 0.85f ? 4 : time < 2.05f ? 5 : time < 2.15f ? 2 : time < 2.25f ? 1 : time < 2.33f ? 0 : -1;
+			float size = 4f;
+			float top = size * 27 / 48f;
+			float shake = time < hit ? 0.04f * ((int) (time * 30) % 2 * 2 - 1) : 0;
+			if (time > hit && time < 2f) {
+				// The fountain, behind the crater's edge.
+				int f = time < hit + 0.18f ? (int) ((time - hit) / 0.06f) : time < 1.8f ? 3 + (int) (time * 13) % 4 : Math.min(9, 7 + (int) ((time - 1.8f) / 0.07f));
+				pic(s, out, 0, top - 0.15f, 0.05f, 1.15f, 2.3f, K_PILLAR + f, 0.4f);
+			}
+			if (n >= 0) {
+				pic(s, out, shake, 0, 0.1f, size, size, K_VOLCANO + n, 0.5f);
+			}
+			for (int k = 0; k < 18; k++) {
+				float t = time - hit - 0.07f * k;
+				if (t <= 0) {
+					continue;
+				}
+				float y = top + (3.6f + 1.6f * (k * 3 % 5) / 5f) * t - 6f * t * t;
+				if (y > 0) {
+					float w = 0.32f + 0.1f * (k % 3);
+					pic(s, out, 2f * sin(k * 2.4f) * t, y, 0.3f + 1.2f * cos(k * 2.4f) * t, w, w, K_LAVA + ((int) (time * 12) + k) % 2, 0.4f);
+				}
+			}
+			int b = step(hit, 0.055f, 4);
+			if (b >= 0) {
+				pic(s, out, 0, top - 1.5f, 0.3f, 3f, 3f, K_BOOM + b, 0.3f);
+			}
+		}
+
+		private void drawKraken(Settings s, Out out) {
+			arm(s, out, -0.75f, -0.45f, 0.1f, 3.2f, false);
+			arm(s, out, 0.75f, -0.4f, 0.16f, 3.2f, true);
+			arm(s, out, -1.15f, 0.25f, 0f, 3.7f, false);
+			arm(s, out, 1.15f, 0.3f, 0.06f, 3.7f, true);
+			int d = step(0.86f, 0.07f, 5);
+			if (d >= 0) {
+				pic(s, out, 0, 0, 0.6f, 5f, 2.5f, K_DUST + d, 0.5f);
+			}
+			int w = step(0.86f, 0.14f, 3);
+			if (w >= 0) {
+				pic(s, out, 0, 0, 0f, 3.6f, 3.6f, K_SURF + 7 + w, 0.4f);
+			}
+		}
+
+		/** A tentacle rooted at {@code side}, reaching to the viewer's right (or left, flipped): up, swaying, slammed down, gone. */
+		private void arm(Settings s, Out out, float side, float front, float late, float size, boolean flip) {
+			float t = time - late;
+			int n;
+			if (t < 0) {
+				return;
+			}
+			if (time < 0.72f + late / 2) {
+				n = t < 0.08f ? 0 : t < 0.16f ? 1 : 2 + (int) (t * 7) % 2;
+			} else if (time < 0.82f + late / 2) {
+				n = 4;
+			} else {
+				float u = time - 1.35f - late;
+				n = u < 0 ? 5 : u < 0.1f ? 4 : u < 0.2f ? 1 : u < 0.3f ? 0 : -1;
+			}
+			if (n >= 0) {
+				// The root sits 10 of 48 pixels from the picture's edge.
+				pic(s, out, side + (flip ? -1 : 1) * size * 14 / 48f, 0, front, size, size, K_TENTACLE + n, 0.7f, 0, flip);
+			}
+		}
+
+		private void drawFireworks(Settings s, Out out) {
+			float[] sides = {-1.05f, 1.15f, -0.2f, 0.1f};
+			float[] highs = {2.6f, 3.1f, 3.9f, 2.7f};
+			float[] sizes = {2.6f, 2.8f, 3f, 4.6f};
+			for (int k = 0; k < 4; k++) {
+				float from = k == 3 ? 0.95f : 0.2f * k;
+				float t = time - from;
+				if (t < 0) {
+					continue;
+				}
+				float fly = 0.36f;
+				if (t < fly) {
+					float q = easeOut(t / fly);
+					pic(s, out, sides[k] * q, (highs[k] - 0.5f) * q, 0.1f, 0.45f, 0.63f, K_ROCKET, 0, 0, false);
+					if (q > 0.12f) {
+						pic(s, out, sides[k] * (q - 0.12f), (highs[k] - 0.5f) * (q - 0.12f) - 0.2f, 0.05f, 0.3f, 0.3f, K_LAVA + (int) (time * 20) % 2, 0.3f);
+					}
+					continue;
+				}
+				int n = t < fly + 0.06f ? 0 : 1 + step(from + fly + 0.06f, k == 3 ? 0.15f : 0.11f, 4);
+				if (n == 0 && t >= fly + 0.06f) {
+					continue;
+				}
+				float fall = 0.35f * (t - fly) * (t - fly);
+				pic(s, out, sides[k], highs[k] - sizes[k] / 2 - fall, 0.1f + 0.05f * k, sizes[k], sizes[k], K_SHELL + k % 2 * 5 + n, k % 2);
+				if (k == 3 && n > 1) {
+					// The big one crackles.
+					for (int i = 0; i < 9; i++) {
+						int g = step(from + fly + 0.22f + 0.035f * i, 0.06f, 4);
+						if (g >= 0) {
+							float a = i * 2.4f;
+							float r = 0.8f + 0.9f * (i * 5 % 9) / 9f;
+							pic(s, out, sides[k] + r * cos(a), highs[k] + r * sin(a) - 0.25f - fall, 0.4f, 0.5f, 0.5f, K_GLINT + g, 0.2f);
+						}
+					}
 				}
 			}
 		}

@@ -44,6 +44,13 @@ const FALLBACK: &[(&str, &str, &str)] = &[
     ("abducted", "Abducted", "A saucer lowers its beam, drops off a cow and is gone."),
     ("highscore", "High Score", "An arcade ship drops in, opens fire and takes the points."),
     ("ascended", "Ascended", "Light falls from the sky and their soul flies up in it, with wings, a halo and a smile."),
+    ("samurai", "Samurai", "Three katana cuts in a blink, the blade gleams and cherry petals burst out."),
+    ("sevens", "Lucky Sevens", "A slot machine pops up, stops on 7 7 7 and showers the spot with coins."),
+    ("shark", "Shark Bite", "A shark shoots up out of the ground, snaps its jaws shut and dives again."),
+    ("swordrain", "Sword Rain", "Swords rain from the sky and stick in the ground, a giant one last."),
+    ("volcano", "Volcano", "A volcano pushes up through the ground, erupts and hurls lava all around."),
+    ("kraken", "Kraken", "Four tentacles break out of the ground, sway and slam down together."),
+    ("fireworks", "Pixel Fireworks", "Rockets whistle up and burst into pixel stars, the biggest one last."),
 ];
 
 /// The free kill effects, played by the game's Kill Effects module: (id, name). Always yours.

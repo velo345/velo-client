@@ -178,5 +178,47 @@
   "sounds": [
    "velo-client:killfx/ascended"
   ]
+ },
+ "killfx.samurai": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/samurai"
+  ]
+ },
+ "killfx.sevens": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/sevens"
+  ]
+ },
+ "killfx.shark": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/shark"
+  ]
+ },
+ "killfx.swordrain": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/swordrain"
+  ]
+ },
+ "killfx.volcano": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/volcano"
+  ]
+ },
+ "killfx.kraken": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/kraken"
+  ]
+ },
+ "killfx.fireworks": {
+  "category": "player",
+  "sounds": [
+   "velo-client:killfx/fireworks"
+  ]
  }
 }

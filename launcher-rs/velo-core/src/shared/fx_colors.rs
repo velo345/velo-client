@@ -125,7 +125,7 @@ const AURAS: [(&str, [i32; 2]); 72] = [
     ("tempest", [0x98A4C4, 0x4F9CF0]),
 ];
 
-const KILL_FX: [(&str, [i32; 2]); 30] = [
+const KILL_FX: [(&str, [i32; 2]); 37] = [
     ("shatter", [0xE6F7FF, 0x5CC8FF]),
     ("orbital", [0xF0FBFF, 0xFF4D3D]),
     ("blackhole", [0xE2B8FF, 0x7A2BFF]),
@@ -156,6 +156,13 @@ const KILL_FX: [(&str, [i32; 2]); 30] = [
     ("abducted", [0x5CFF9A, 0xB9C2DA]),
     ("highscore", [0x5CFF6A, 0xFF7A1C]),
     ("ascended", [0xFFF3A0, 0xFFD23A]),
+    ("samurai", [0xFFE0EE, 0xF05A96]),
+    ("sevens", [0xFFF3B0, 0xE8303A]),
+    ("shark", [0x8FE0FF, 0x4E7396]),
+    ("swordrain", [0xD6DEEE, 0x3EA8FF]),
+    ("volcano", [0xFFE872, 0xE8401C]),
+    ("kraken", [0xBE7CF0, 0x8A44C8]),
+    ("fireworks", [0xFFB52E, 0xE8408A]),
 ];
 
 pub fn mix(a: i32, b: i32, t: f32) -> i32 {

@@ -19,7 +19,8 @@ macro_rules! sounds {
 sounds!(
     "blackhole", "frostbite", "glitch", "grave", "jackpot", "katana", "meteor", "orbital", "phoenix", "reaper", "shadow", "shatter",
     "supernova", "thunder", "tornado", "voxelbreak", "lineclear", "cuberocket", "gg", "vortex",
-    "nuke", "hellfire", "maneater", "tsunami", "combo", "bonk", "zapped", "abducted", "highscore", "ascended"
+    "nuke", "hellfire", "maneater", "tsunami", "combo", "bonk", "zapped", "abducted", "highscore", "ascended",
+    "samurai", "sevens", "shark", "swordrain", "volcano", "kraken", "fireworks"
 );
 
 /// Bumped by every play / stop: the sound of an older number ends.

@@ -797,5 +797,54 @@
         "name": "velo-client:killfx/zapped"
       }
     ]
+  },
+  "killfx.samurai": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/samurai"
+      }
+    ]
+  },
+  "killfx.sevens": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/sevens"
+      }
+    ]
+  },
+  "killfx.shark": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/shark"
+      }
+    ]
+  },
+  "killfx.swordrain": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/swordrain"
+      }
+    ]
+  },
+  "killfx.volcano": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/volcano"
+      }
+    ]
+  },
+  "killfx.kraken": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/kraken"
+      }
+    ]
+  },
+  "killfx.fireworks": {
+    "sounds": [
+      {
+        "name": "velo-client:killfx/fireworks"
+      }
+    ]
   }
 }

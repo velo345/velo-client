@@ -506,12 +506,81 @@ def ascended():
     return reverb(mixdown(shine, harp, at(choir, 0.2)), 2.4, 0.4, 7000)
 
 
+def samurai():
+    # Three cuts (0.05, 0.20, 0.35 s), the petals burst (0.5 s), the blade gleams (0.72 s).
+    cuts = mixdown(*[at(mixdown(swish(0.13, 9000, 1400) * 1.3, crack(0.02, 3500) * 0.6, bell(2900 + 420 * k, 0.8, 1.8) * 0.28), 0.05 + 0.15 * k) for k in range(3)])
+    burst = mixdown(thump(0.4, 130, 50, 0.22) * 0.8, bandpass(noise(0.9), 2600, 1.1) * env(0.9, 0.008, 0.7) * 0.7)
+    gleam = mixdown(*[bell(f, 1.0, 1.4) * 0.22 for f in (2637, 3951, 5274)])
+    koto = mixdown(*[at(bell(f, 0.7, 0.9) * 0.3, 0.09 * k) for k, f in enumerate([880, 1047, 1319, 1397, 1760])])
+    return reverb(mixdown(cuts, at(burst, 0.5), at(gleam, 0.72), at(koto, 0.95)), 1.6, 0.3, 8500)
+
+
+def sevens():
+    # The lever (0.22 s), the reels rattle and stop (0.70, 0.92, 1.14 s), then the win bell, a fanfare and the coins (1.2 s on).
+    lever = mixdown(clack(420, 0.9), at(clack(700, 0.6), 0.08))
+    rattle = mixdown(*[at(blip(520 + 130 * (k % 4), 0.022, 0.2), 0.35 + 0.045 * k) for k in range(17)])
+    stops = mixdown(*[at(mixdown(clack(520, 0.9), thump(0.12, 150, 70, 0.07) * 0.5, blip(784 * 1.19 ** k, 0.09, 0.4)), 0.7 + 0.22 * k) for k in range(3)])
+    win = mixdown(*[at(blip(f, 0.08 if k < 7 else 0.35, 0.36), 0.08 * k) for k, f in enumerate([1047, 1319, 1568, 1047, 1319, 1568, 2093, 2637])])
+    ringer = mixdown(*[at(bell(2350, 0.12, 1.5) * 0.18, 0.05 * k) for k in range(20)])
+    coins = mixdown(*[at(bell(3300 + 2600 * RNG.random(), 0.16, 1.8) * (0.12 + 0.2 * RNG.random()), 0.3 + 1.1 * RNG.random()) for _ in range(46)])
+    return reverb(mixdown(at(lever, 0.22), rattle, stops, at(mixdown(win, ringer, coins), 1.2)), 1.0, 0.18, 9000)
+
+
+def splash(d=0.7, bright=2600):
+    t = t_(d)
+    return mixdown(lp(noise(d), bright * np.exp(-t * 4) + 300, 2) * env(d, 0.006, d * 0.7) * 1.5, thump(0.3, 100, 45, 0.16) * 0.6)
+
+
+def shark():
+    # Two notes everybody knows the feel of, squeezed into the leap; the jaws snap (0.42 s), it shakes, it dives (0.94 s).
+    leap = mixdown(splash(0.5, 3200), at(grunt(0.3, 95, 170, 500) * 0.8, 0.06))
+    snap = mixdown(crack(0.05, 1500) * 1.5, clack(380, 1.3), thump(0.45, 150, 42, 0.28) * 1.2)
+    shakes = mixdown(*[at(mixdown(grunt(0.09, 120, 80, 420) * 0.6, crack(0.02, 2500) * 0.3), 0.5 + 0.1 * k) for k in range(3)])
+    return reverb(mixdown(leap, at(snap, 0.42), shakes, at(splash(0.8, 2400) * 1.1, 0.94)), 1.1, 0.2, 8000)
+
+
+def swordrain():
+    # Seven swords (0.12 s, then every 0.075 s), the giant one (0.80 s).
+    small = mixdown(*[at(mixdown(crack(0.025, 2600) * 0.7, clack(620, 0.4), bell(2100 + 260 * (k * 3 % 5), 0.4, 1.9) * 0.22), 0.12 + 0.075 * k) for k in range(7)])
+    big = mixdown(thump(0.8, 120, 34, 0.5) * 1.3, crack(0.07, 1300) * 1.2, *[bell(f, 1.3, 1.5) * 0.24 for f in (660, 1245, 1980, 3140)])
+    return reverb(mixdown(small, at(swish(0.2, 6000, 700), 0.62), at(big, 0.8)), 1.4, 0.26, 8000)
+
+
+def volcano():
+    # The ground growls, the top blows off (0.4 s), lava spits and hisses.
+    growl = lp(noise(0.5), 150, 2) * env(0.5, 0.08, 0.45) * 3.2
+    blow = crush(explosion(1.7, 0.7), 5, 26)
+    spits = mixdown(*[at(mixdown(thump(0.16, 210, 80, 0.09) * 0.45, crack(0.03, 1600) * 0.3), 0.6 + 0.08 * k + 0.03 * RNG.random()) for k in range(15)])
+    hiss = bandpass(noise(1.5), 3200, 0.9) * env(1.5, 0.3, 1.0) * 0.22
+    return reverb(mixdown(growl, at(blow, 0.4), spits, at(hiss, 0.7)), 1.2, 0.2, 7000)
+
+
+def kraken():
+    # Four arms break out (0 - 0.16 s), a groan from the deep, they slam down (0.86 s) and slip away.
+    out = mixdown(*[at(splash(0.35, 1900) * 0.7, 0.05 * k) for k in range(4)])
+    groan = mixdown(grunt(0.65, 62, 88, 330) * 1.2, sine(48, 0.65) * env(0.65, 0.1, 0.5) * 0.5)
+    slam = mixdown(thump(0.8, 115, 34, 0.45) * 1.4, crack(0.06, 900), splash(0.7, 2600) * 0.9)
+    slurp = mixdown(*[at(bandpass(noise(0.12), 500 + 160 * k, 4) * env(0.12, 0.02, 0.09) * 1.1, 0.07 * k) for k in range(5)])
+    return reverb(mixdown(out, at(groan, 0.15), at(swish(0.16, 900, 260), 0.72), at(slam, 0.86), at(slurp, 1.38)), 1.5, 0.28, 6500)
+
+
+def fireworks():
+    # Four rockets (0, 0.2, 0.4, 0.95 s) whistle for 0.36 s and burst; the last one is the big one and crackles.
+    def one(big):
+        whistle = mixdown(slide(700, 2300, 0.34, 0.12), bandpass(noise(0.34), 3000, 2) * env(0.34, 0.05, 0.3) * 0.25)
+        bang = mixdown(thump(0.5 * big, 140, 42, 0.26 * big), crack(0.06, 1700) * 1.1, lp(noise(0.5), 1500) * env(0.5, 0.002, 0.3) * 0.7)
+        return mixdown(whistle, at(crush(bang, 3, 30) * big * 0.85, 0.36))
+    crackle = mixdown(*[at(crack(0.015, 3500) * (0.25 + 0.5 * RNG.random()), 0.7 * RNG.random()) for _ in range(34)])
+    return reverb(mixdown(*[at(one(1.0), 0.2 * k) for k in range(3)], at(one(1.45), 0.95), at(crackle, 1.45)), 1.5, 0.26, 8500)
+
+
 SOUNDS = {"shatter": shatter, "orbital": orbital, "blackhole": blackhole, "phoenix": phoenix, "reaper": reaper,
           "glitch": glitch, "supernova": supernova, "frostbite": frostbite, "meteor": meteor, "tornado": tornado,
           "grave": grave, "thunder": thunder, "shadow": shadow, "katana": katana, "jackpot": jackpot,
           "voxelbreak": voxelbreak, "lineclear": lineclear, "cuberocket": cuberocket, "gg": gg, "vortex": vortex,
           "nuke": nuke, "hellfire": hellfire, "maneater": maneater, "tsunami": tsunami, "combo": combo, "bonk": bonk,
-          "zapped": zapped, "abducted": abducted, "highscore": highscore, "ascended": ascended}
+          "zapped": zapped, "abducted": abducted, "highscore": highscore, "ascended": ascended,
+          "samurai": samurai, "sevens": sevens, "shark": shark, "swordrain": swordrain, "volcano": volcano, "kraken": kraken, "fireworks": fireworks}
 
 
 def write_mp3(ogg, path):

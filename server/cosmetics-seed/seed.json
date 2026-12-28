@@ -2108,6 +2108,83 @@
 			"files": {}
 		},
 		{
+			"id": "killfx_samurai",
+			"type": "killfx",
+			"name": "Samurai",
+			"description": "Three katana cuts in a blink, the blade gleams and cherry petals burst out.",
+			"price": 1900,
+			"status": "testing",
+			"collection": "kill_effects",
+			"accent": "#f05a96",
+			"files": {}
+		},
+		{
+			"id": "killfx_sevens",
+			"type": "killfx",
+			"name": "Lucky Sevens",
+			"description": "A slot machine pops up, stops on 7 7 7 and showers the spot with coins.",
+			"price": 2000,
+			"status": "testing",
+			"collection": "kill_effects",
+			"accent": "#ffc22e",
+			"files": {}
+		},
+		{
+			"id": "killfx_shark",
+			"type": "killfx",
+			"name": "Shark Bite",
+			"description": "A shark shoots up out of the ground, snaps its jaws shut and dives again.",
+			"price": 1900,
+			"status": "testing",
+			"collection": "kill_effects",
+			"accent": "#4e9ad0",
+			"files": {}
+		},
+		{
+			"id": "killfx_swordrain",
+			"type": "killfx",
+			"name": "Sword Rain",
+			"description": "Swords rain from the sky and stick in the ground, a giant one last.",
+			"price": 1800,
+			"status": "testing",
+			"collection": "kill_effects",
+			"accent": "#3ea8ff",
+			"files": {}
+		},
+		{
+			"id": "killfx_volcano",
+			"type": "killfx",
+			"name": "Volcano",
+			"description": "A volcano pushes up through the ground, erupts and hurls lava all around.",
+			"price": 2000,
+			"status": "testing",
+			"collection": "kill_effects",
+			"accent": "#e8401c",
+			"files": {}
+		},
+		{
+			"id": "killfx_kraken",
+			"type": "killfx",
+			"name": "Kraken",
+			"description": "Four tentacles break out of the ground, sway and slam down together.",
+			"price": 1900,
+			"status": "testing",
+			"collection": "kill_effects",
+			"accent": "#8a44c8",
+			"files": {}
+		},
+		{
+			"id": "killfx_fireworks",
+			"type": "killfx",
+			"name": "Pixel Fireworks",
+			"description": "Rockets whistle up and burst into pixel stars, the biggest one last.",
+			"price": 1800,
+			"status": "testing",
+			"collection": "kill_effects",
+			"accent": "#e8408a",
+			"files": {}
+		},
+		{
 			"id": "wings_gold",
 			"type": "wings",
 			"name": "Golden Wings",

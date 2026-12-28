@@ -21,7 +21,8 @@ public final class KillFxManager {
 	/** The kill effects, in the order the Store shows them. */
 	public static final List<String> IDS = List.of("shatter", "orbital", "blackhole", "phoenix", "reaper", "glitch", "supernova", "frostbite",
 			"meteor", "tornado", "grave", "thunder", "shadow", "katana", "jackpot", "voxelbreak", "lineclear", "cuberocket", "gg", "vortex",
-			"nuke", "hellfire", "maneater", "tsunami", "combo", "bonk", "zapped", "abducted", "highscore", "ascended");
+			"nuke", "hellfire", "maneater", "tsunami", "combo", "bonk", "zapped", "abducted", "highscore", "ascended",
+			"samurai", "sevens", "shark", "swordrain", "volcano", "kraken", "fireworks");
 
 	public record KillFxType(String id, String name, String description, int price, boolean inStore, int accent) {
 		public String itemId() {
@@ -80,7 +81,14 @@ public final class KillFxManager {
 			Map.entry("zapped", new String[] {"Zapped", "A storm cloud rolls in, strikes again and again and ends in one big blast."}),
 			Map.entry("abducted", new String[] {"Abducted", "A saucer lowers its beam, drops off a cow and is gone."}),
 			Map.entry("highscore", new String[] {"High Score", "An arcade ship drops in, opens fire and takes the points."}),
-			Map.entry("ascended", new String[] {"Ascended", "Light falls from the sky and their soul flies up in it, with wings, a halo and a smile."}));
+			Map.entry("ascended", new String[] {"Ascended", "Light falls from the sky and their soul flies up in it, with wings, a halo and a smile."}),
+			Map.entry("samurai", new String[] {"Samurai", "Three katana cuts in a blink, the blade gleams and cherry petals burst out."}),
+			Map.entry("sevens", new String[] {"Lucky Sevens", "A slot machine pops up, stops on 7 7 7 and showers the spot with coins."}),
+			Map.entry("shark", new String[] {"Shark Bite", "A shark shoots up out of the ground, snaps its jaws shut and dives again."}),
+			Map.entry("swordrain", new String[] {"Sword Rain", "Swords rain from the sky and stick in the ground, a giant one last."}),
+			Map.entry("volcano", new String[] {"Volcano", "A volcano pushes up through the ground, erupts and hurls lava all around."}),
+			Map.entry("kraken", new String[] {"Kraken", "Four tentacles break out of the ground, sway and slam down together."}),
+			Map.entry("fireworks", new String[] {"Pixel Fireworks", "Rockets whistle up and burst into pixel stars, the biggest one last."}));
 
 	private static boolean loaded;
 	private static String equippedId;
