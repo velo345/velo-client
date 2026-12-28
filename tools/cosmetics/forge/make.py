@@ -23,6 +23,7 @@ import pixels
 import pixels2  # noqa: F401  (adds its scenes to pixels.ART)
 import relief
 import special
+import vanilla
 
 ROOT = Path(__file__).resolve().parents[3]
 WORK = ROOT / "build/forge"
@@ -94,6 +95,11 @@ CLOAKS = {
 	"booster2": (None, 0.0, "#060606", "#1a1a1a"),
 	"neon2": (None, 0.0, "#060606", "#1a1a1a"),
 	"lucky2": (None, 0.0, "#060606", "#1a1a1a"),
+	"creeper": (None, 0.0, "#0a1f10", "#0a1f10"),
+	"enderman": (None, 0.0, "#120a1c", "#120a1c"),
+	"heart": (None, 0.0, "#22070a", "#22070a"),
+	"wither": (None, 0.0, "#14161d", "#14161d"),
+	"diamond": (None, 0.0, "#062a2e", "#062a2e"),
 	**{f"staff2_{c}": (None, 0.0, "#060606", "#1a1a1a") for c in ("red", "green", "yellow", "orange", "purple", "blue", "aqua", "pink")},
 	"totality": (None, 0.15, "#080706", "#1c1813"),
 	"mercury": ("liquid", 0.0, "#070708", "#17181b"),
@@ -103,7 +109,7 @@ CLOAKS = {
 	"frostbane": (None, 0.30, "#04070b", "#0f1c2a"),
 }
 
-PRINTS = (*relief.ART, *solo.ART, *pixels.ART, *marks.ART, *memes.ART, *special.ART)   # the rest are unreviewed Blender drafts
+PRINTS = (*relief.ART, *solo.ART, *pixels.ART, *marks.ART, *memes.ART, *special.ART, *vanilla.ART)   # the rest are unreviewed Blender drafts
 
 
 def rgb(v):
@@ -171,21 +177,25 @@ def traced(name, sim, bloom, reuse):
 
 def make(name, reuse):
 	sim, bloom, base, ink = CLOAKS[name]
+	count = vanilla.N if name in vanilla.ART else FRAMES
 	if name in PRINTS:
 		if sim and not (reuse and (WORK / f"{sim}_{FRAMES - 1:03d}.npy").exists()):
 			getattr(prep, sim)()
 		with Pool(6) as pool:
-			faces = pool.starmap(next(m for m in (solo, pixels, marks, memes, special, relief) if name in m.ART).frame, [(name, i) for i in range(FRAMES)], chunksize=8)
+			faces = pool.starmap(next(m for m in (solo, pixels, marks, memes, special, vanilla, relief) if name in m.ART).frame, [(name, i) for i in range(count)], chunksize=8)
 	else:
 		faces = traced(name, sim, bloom, reuse)
 	inside = lining(base, ink)
-	frames = quantise([to_texture(f, inside, name in solo.ART and not hasattr(solo.ART[name], "EDGE")) for f in faces])
+	textures = [to_texture(f, inside, name in solo.ART and not hasattr(solo.ART[name], "EDGE")) for f in faces]
+	if name in vanilla.ART:                                    # twice the frames, a quarter of the pixels
+		textures = [t.resize((32 * PX, 16 * PX), Image.NEAREST) for t in textures]
+	frames = quantise(textures)
 	path = SEED / f"{name}.gif"
 	frames[0].save(path, save_all=True, append_images=frames[1:], duration=DELAY_MS, loop=0, disposal=1, optimize=False)
 	PREVIEW.mkdir(parents=True, exist_ok=True)
 	sheet = Image.new("RGB", (8 * 330, 520), (40, 40, 46))
 	for i in range(8):
-		sheet.paste(faces[i * 6], (i * 330 + 5, 4))
+		sheet.paste(faces[i * count // 8], (i * 330 + 5, 4))
 	sheet.save(PREVIEW / f"forge-{name}.png")
 	size = path.stat().st_size
 	print(f"{name}: {size // 1024} KB{'  TOO BIG' if size > MAX_BYTES else ''}", flush=True)
