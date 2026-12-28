@@ -180,9 +180,9 @@ public final class KillFxEffects {
 			case HELLFIRE -> 2.2f;
 			case MANEATER -> 2.2f;
 			case TSUNAMI -> 1.9f;
-			case COMBO -> 2.0f;
+			case COMBO -> 1.2f;
 			case BONK -> 2.1f;
-			case ZAPPED -> 2.5f;
+			case ZAPPED -> 2.0f;
 			case ABDUCTED -> 2.4f;
 			case HIGHSCORE -> 2.1f;
 			case ASCENDED -> 2.4f;
@@ -230,7 +230,7 @@ public final class KillFxEffects {
 			case HELLFIRE -> 1.05f;
 			case MANEATER -> 0.4f;
 			case TSUNAMI -> 0.62f;
-			case COMBO -> 0.22f;
+			case COMBO -> 0.7f;
 			case BONK -> 0.62f;
 			case ZAPPED -> 0.4f;
 			case ABDUCTED -> 0.8f;
@@ -2195,9 +2195,6 @@ public final class KillFxEffects {
 
 		// ---- The pixel effects: drawn frame by frame (tools/cosmetics/killfx_anim_art.py), played on cards facing the viewer ----
 
-		/** The side of the victim's 48 pixel picture. */
-		private static final float BODY = 2.76f;
-
 		/**
 		 * Picture {@code n}, its lower edge at {@code y}, {@code side} to the viewer's right of the middle and {@code front} towards
 		 * them; a chosen colour (at {@code f} between its two shades) dyes what may be dyed.
@@ -2214,15 +2211,6 @@ public final class KillFxEffects {
 				card(out, x, y + h / 2, z, w, h, rot, kept, 0xFFFFFF, 1f, flip);
 			}
 			card(out, x, y + h / 2, z, w, h, rot, AuraEffects.picture(s, n), AuraEffects.dyes(s, n) ? color(s, f, f) : 0xFFFFFF, 1f, flip);
-		}
-
-		private void body(Settings s, Out out, float side, float y, int pose) {
-			pic(s, out, side, y, 0, BODY, BODY, K_VICTIM + pose, 0.4f);
-		}
-
-		/** Waving both arms: pose 1 or 2. */
-		private int panic() {
-			return 1 + (int) (time * 9) % 2;
 		}
 
 		/** Which of {@code n} pictures shows, {@code each} seconds apiece from {@code from} on; -1 before and after. */
@@ -2248,7 +2236,6 @@ public final class KillFxEffects {
 		private void drawNuke(Settings s, Out out) {
 			float hit = 0.36f;
 			if (time < hit) {
-				body(s, out, 0, 0, time < 0.14f ? 0 : panic());
 				float w = time / hit;
 				pic(s, out, 0, 1.2f + 6f * (1 - w * w), 0.1f, 0.85f, 1.7f, K_BOMB, 0.8f);
 				return;
@@ -2280,9 +2267,6 @@ public final class KillFxEffects {
 		private void drawHellfire(Settings s, Out out) {
 			pillar(s, out, -0.95f, -0.3f, 0.16f, 1.5f, 1.4f, 2.8f, true);
 			pillar(s, out, 0.95f, -0.3f, 0.24f, 1.4f, 1.3f, 2.6f, false);
-			if (time < 0.34f) {
-				body(s, out, 0, 0, panic());
-			}
 			pillar(s, out, 0, 0.05f, 0.04f, 1.5f, 2.3f, 4.4f, false);
 			float t = time - 0.42f;
 			if (t > 0 && shows(time, 2.1f, 0.3f)) {
@@ -2307,11 +2291,6 @@ public final class KillFxEffects {
 			} else {
 				n = time < 1.92f ? 6 : time < 2.02f ? 1 : time < 2.12f ? 0 : -1;
 			}
-			if (time < 0.54f) {
-				// Lifted by the opening jaws, hanging a moment, then down the throat.
-				float up = 1.3f * easeOut(time / 0.3f);
-				body(s, out, 0, time < 0.4f ? up : up - 9 * (time - 0.4f) * (time - 0.4f) * 5, time < 0.08f ? 0 : panic());
-			}
 			if (n >= 0) {
 				pic(s, out, 0, 0, 0.15f, 3.9f, 3.9f, K_CHOMP + n, 0.4f);
 			}
@@ -2320,16 +2299,11 @@ public final class KillFxEffects {
 		private void drawTsunami(Settings s, Out out) {
 			float hit = 0.74f;
 			if (time < hit) {
-				body(s, out, 0.35f, 0, time < 0.2f ? 0 : panic());
 				int n = Math.min(6, (int) (time / 0.105f));
 				pic(s, out, -2f + 2f * ease(time / 0.6f), 0, 0.15f, 4.4f, 4.4f, K_SURF + n, 0.5f);
 				return;
 			}
 			float t = time - hit;
-			// Thrown up by the splash, head over heels.
-			if (shows(t, 0.75f, 0.2f)) {
-				pic(s, out, 0.35f + 0.8f * t, 0.3f + 6f * t - 6.5f * t * t, 0, BODY, BODY, K_VICTIM + panic(), 0.4f, t * 9, false);
-			}
 			int n = t < 0.12f ? 0 : t < 0.42f ? 1 : t < 0.72f ? 2 : -1;
 			if (n >= 0) {
 				pic(s, out, 0, 0, 0.15f, 4.6f, 4.6f * (n == 1 ? 1 - 0.25f * (t - 0.12f) : 1), K_SURF + 7 + n, 0.5f);
@@ -2337,19 +2311,6 @@ public final class KillFxEffects {
 		}
 
 		private void drawCombo(Settings s, Out out) {
-			if (time < 0.66f) {
-				int hits = time < 0.04f ? 0 : 1 + (int) ((time - 0.04f) / 0.15f);
-				float kick = hits == 0 || time > 0.44f ? 0 : 0.14f * (hits % 2 * 2 - 1) * (1 - ((time - 0.04f) % 0.15f) / 0.15f);
-				body(s, out, kick, 0, hits == 0 ? 0 : 1 + hits % 2);
-			}
-			if (time >= 0.66f && shows(time, 1.9f, 0.35f)) {
-				// A breath, then the upper half slides off along the cut and both fall over.
-				float t = Math.max(0, time - 0.8f);
-				float fall = Math.min(1, t * 2.2f);
-				float lie = fall * fall;
-				pic(s, out, 0.12f * lie, -0.42f * lie, 0, BODY, BODY, K_HALF + 1, 0.4f, -0.9f * lie, false);
-				pic(s, out, -0.12f - 0.85f * Math.min(1, t * 1.8f), 0.08f - 1.3f * lie, 0.05f, BODY, BODY, K_HALF, 0.4f, 1.25f * lie, false);
-			}
 			for (int k = 0; k < 3; k++) {
 				int n = step(0.04f + 0.15f * k, 0.045f, 5);
 				if (n >= 0) {
@@ -2369,9 +2330,6 @@ public final class KillFxEffects {
 		private void drawBonk(Settings s, Out out) {
 			float hit = 0.38f;
 			boolean flat = time >= hit;
-			if (!flat || shows(time, 2f, 0.35f)) {
-				body(s, out, 0, 0, flat ? 3 : time < 0.12f ? 0 : panic());
-			}
 			int n = time < 0.1f ? 0 : time < 0.28f ? 1 : time < 0.33f ? 2 : time < hit ? 3 : time < 0.8f ? 4 : time < 0.88f ? 3 : time < 0.95f ? 2 : time < 1.02f ? 0 : -1;
 			if (n >= 0) {
 				// The head lands on the middle; it bounces once.
@@ -2403,18 +2361,17 @@ public final class KillFxEffects {
 				int c = hot && beat % 3 != 2 ? 3 + beat % 2 : (int) (time * 6) % 3;
 				pic(s, out, 0, 2.55f + (1 - in) * 1.2f, 0.1f, 2.3f * in, 2.3f * in, A_CLOUD + c, 0.5f);
 			}
-			if (time < 1f) {
-				if (hot && beat % 3 != 2) {
-					pic(s, out, 0, 0, 0, BODY, BODY, K_BONES + beat % 2, 0);
-				} else {
-					body(s, out, 0, 0, time < 0.15f ? 0 : panic());
-				}
-			} else if (shows(time, 2.45f, 0.25f)) {
-				pic(s, out, 0, 0, 0, BODY, BODY, K_ASH + (time < 1.3f ? 0 : time < 1.4f ? 1 : time < 1.75f ? 2 : time < 1.83f ? 1 : 3), 0);
+			// Every strike bursts on the ground, the last one biggest.
+			if (hot) {
+				pic(s, out, 0, -0.75f, 0.15f, 1.9f, 1.9f, K_BOOM + beat % 3, 0.5f);
+			}
+			int b = step(1f, 0.07f, 8);
+			if (b >= 0) {
+				pic(s, out, 0, -1.1f, 0.25f, 3.4f, 3.4f, K_BOOM + b, 0.5f);
 			}
 			if (hot) {
 				int n = beat % 3;
-				pic(s, out, 0.05f, 1.35f, 0.2f, 1.1f, 2.1f, K_STRIKE + n, 0.5f, 0, beat % 2 == 0);
+				pic(s, out, 0.05f, 0.1f, 0.2f, 1.65f, 3.15f, K_STRIKE + n, 0.5f, 0, beat % 2 == 0);
 			}
 		}
 
@@ -2427,11 +2384,6 @@ public final class KillFxEffects {
 			if (lit) {
 				float w = clamp01((time - 0.32f) / 0.12f) * clamp01((1.35f - time) / 0.1f);
 				pic(s, out, 0, 0, -0.1f, 2.3f * w, 3.75f, A_BEAM + (int) (time * 10) % 4, 0.2f);
-			}
-			float up = ease((time - 0.42f) / 0.85f);
-			if (up < 0.98f) {
-				float k = 1 - 0.75f * up * up;
-				pic(s, out, 0.12f * sin(time * 9) * up, 3.1f * up, 0, BODY * k, BODY * k, K_VICTIM + (time < 0.3f ? 0 : panic()), 0.4f, 0.5f * sin(time * 5) * up, false);
 			}
 			float fall = time - 1.45f;
 			if (fall > 0 && shows(time, 2.9f, 0.3f)) {
@@ -2453,9 +2405,6 @@ public final class KillFxEffects {
 			float in = easeOut(time / 0.18f);
 			float gone = Math.max(0, time - 1.35f);
 			float side = time < 0.6f ? 0.7f * sin(time * 11) * in : 0.7f * sin(6.6f) * Math.max(0, 1 - (time - 0.6f) * 5);
-			if (time < hit) {
-				body(s, out, 0.06f * ((int) (time * 30) % 2), 0, time < 0.15f ? 0 : panic());
-			}
 			for (int k = 0; k < 4; k++) {
 				float t = time - 0.14f - 0.13f * k;
 				if (t > 0 && t < 0.13f) {
@@ -2485,9 +2434,6 @@ public final class KillFxEffects {
 				for (int k = 0; k < 2; k++) {
 					pic(s, out, 0, 4.2f * k, -0.3f, w, 4.2f, K_RAY + (int) (time * 6) % 2, 0.15f);
 				}
-			}
-			if (shows(time, 1.3f, 0.35f)) {
-				body(s, out, 0, 0, time < 0.12f ? 0 : 3);
 			}
 			float t = time - 0.2f;
 			if (t > 0) {

@@ -436,16 +436,15 @@ def tsunami():
 
 
 def combo():
-    # Three quick cuts (0.04, 0.19, 0.34 s), a breath, the big one (0.62 s), then the halves drop.
+    # Three quick cuts (0.04, 0.19, 0.34 s), a breath, the big one (0.62 s).
     cuts = mixdown(*[at(mixdown(swish(0.15, 5000 + 900 * k, 900) * 1.1, at(crack(0.02, 3200) * 0.7, 0.05), at(blip(523 * 1.19 ** k, 0.05, 0.22), 0.05)), 0.04 + 0.15 * k) for k in range(3)])
     ring = mixdown(*[bell(f, 1.1, 1.3) * 0.22 for f in (1760, 2637, 3951)])
     big = mixdown(swish(0.3, 8000, 400) * 1.5, crack(0.05, 2200) * 1.3, thump(0.5, 120, 40, 0.3), ring)
-    falls = mixdown(at(thump(0.25, 100, 48, 0.12) * 0.55, 1.16), at(thump(0.25, 85, 44, 0.12) * 0.5, 1.27))
-    return reverb(mixdown(cuts, at(big, 0.6), falls), 1.3, 0.24, 8000)
+    return reverb(mixdown(cuts, at(big, 0.6)), 1.3, 0.24, 8000)
 
 
 def bonk():
-    # The hammer swings (0.28 s) and lands (0.38 s) with a hollow wooden bonk; little birds over the flat body.
+    # The hammer swings (0.28 s) and lands (0.38 s) with a hollow wooden bonk; little birds after it.
     d = 0.4
     wood = mixdown(sine(330 * np.exp(-t_(d) * 5) + 190, d) * env(d, 0.001, 0.22), sine(905, d) * env(d, 0.001, 0.07) * 0.5)
     hit = mixdown(wood * 1.3, thump(0.4, 130, 45, 0.25) * 0.8, clack(600, 0.8))
@@ -455,16 +454,14 @@ def bonk():
 
 
 def zapped():
-    # The cloud grumbles in, the bolt buzzes (0.32 - 1.0 s), the ash pile blinks twice and falls in (1.83 s).
+    # The cloud grumbles in, the bolt buzzes (0.32 - 1.0 s), then the last strike blows up (1.0 s).
     grumble = lp(noise(0.5), 170, 2) * env(0.5, 0.12, 0.4) * 2
     d = 0.68
     t = t_(d)
     gate = np.where((t * 15) % 1 < 0.62, 1.0, 0.3)
     buzz = mixdown(drive(saw(98, d) + square(147, d) * 0.5, 2.0) * 0.4, hp(noise(d), 2600) * 0.45) * gate * env(d, 0.002, None, release=0.05)
-    blinks = mixdown(*[at(blip(f, 0.05, 0.28), w) for f, w in ((880, 1.3), (660, 1.4))])
-    sigh = lp(noise(0.35), 1100, 2) * env(0.35, 0.02, 0.28) * 0.7
-    return reverb(mixdown(grumble, at(mixdown(crack(0.07, 1200) * 1.4, thump(0.4, 110, 45, 0.25) * 0.8), 0.32), at(buzz, 0.32), blinks,
-                          at(mixdown(sigh, slide(400, 120, 0.25, 0.12)), 1.83)), 1.1, 0.22, 8000)
+    blast = mixdown(crack(0.08, 1500) * 1.3, thump(0.6, 100, 36, 0.4) * 1.2, lp(noise(0.7), 900, 2) * env(0.7, 0.003, 0.5) * 1.1)
+    return reverb(mixdown(grumble, at(mixdown(crack(0.07, 1200) * 1.4, thump(0.4, 110, 45, 0.25) * 0.8), 0.32), at(buzz, 0.32), at(blast, 1.0)), 1.1, 0.22, 8000)
 
 
 def abducted():

@@ -40,131 +40,6 @@ def stroke(px, pts, width, col):
     fill(px, np.array(im), col)
 
 
-# ---- the victim, a skin seen from the front: 16 pixels to a block, feet on the picture's lower edge
-
-SKIN, SKIN2, HAIR, SHIRT, SHIRT2, PANTS, PANTS2, SHOE = 0xD09A74, 0xAE7854, 0x4A2E1E, 0x35B4C4, 0x238696, 0x4148A8, 0x30367E, 0x5A5A66
-
-
-def limb(px, x, y, dx, dy, cols, skin, width=4):
-    """An arm or leg from its joint, 11 long, stepping along (dx, dy); the last pixels in `skin`."""
-    n = 11
-    for k in range(n * 2):
-        q = k / 2
-        col = skin if q > n - 3.5 else cols
-        box(px, x + dx * q - width / 2, y + dy * q - width / 2, width, width, col)
-
-
-def victim(pose):
-    px = blank(S, S)
-    if pose == 3:   # flat as a pancake
-        box(px, 9, 45, 30, 3, SHIRT)
-        box(px, 9, 47, 30, 1, SHIRT2)
-        box(px, 4, 45, 6, 3, SKIN)
-        box(px, 38, 45, 6, 3, SHOE)
-        box(px, 17, 43, 14, 3, SKIN)
-        box(px, 17, 42, 14, 2, HAIR)
-        for x in (19, 26):
-            box(px, x, 44, 3, 1, INK)
-        return rim(px, INK)
-    x, y = 24, 24
-    if pose == 0:
-        box(px, 20, 36, 4, 12, PANTS)
-        box(px, 24, 36, 4, 12, PANTS2)
-        box(px, 20, 45, 8, 3, SHOE)
-        for ax, col in ((16, SHIRT2), (28, SHIRT2)):
-            box(px, ax, 24, 4, 12, SKIN)
-            box(px, ax, 24, 4, 5, col)
-    else:
-        up = pose == 1
-        limb(px, 21.5, 37, -0.45 if up else -0.1, 0.8 if up else 0.92, PANTS, SHOE)
-        limb(px, 26.5, 37, 0.1 if up else 0.45, 0.92 if up else 0.8, PANTS2, SHOE)
-        limb(px, 18, 26, -0.75, -0.75 if up else 0.3, SHIRT2, SKIN)
-        limb(px, 30, 26, 0.75, 0.3 if up else -0.75, SHIRT2, SKIN)
-    box(px, 20, 24, 8, 12, SHIRT)
-    box(px, 20, 34, 8, 2, SHIRT2)
-    box(px, 22, 24, 4, 1, SKIN2)
-    box(px, 20, 16, 8, 8, SKIN)
-    box(px, 20, 16, 8, 2, HAIR)
-    box(px, 20, 18, 1, 1, HAIR)
-    box(px, 27, 18, 1, 1, HAIR)
-    if pose:
-        box(px, 20, 19, 3, 2, WHITE)
-        box(px, 25, 19, 3, 2, WHITE)
-        dot(px, 22, 20, INK)
-        dot(px, 25, 20, INK)
-        box(px, 22, 21, 4, 2, 0x7A2A2A)
-    else:
-        dot(px, 21, 20, WHITE)
-        dot(px, 22, 20, INK)
-        dot(px, 25, 20, INK)
-        dot(px, 26, 20, WHITE)
-        box(px, 22, 22, 4, 1, SKIN2)
-    return rim(px, INK)
-
-
-def half(f):
-    """The victim cut in two from the right shoulder to the left hip: the upper part, the lower part."""
-    px = victim(1)
-    line = 30 - (xx - 24) * 0.55
-    px[(yy >= line) if f == 0 else (yy < line)] = 0
-    fill(px, (px[..., 3] > 0) & (np.abs(yy - line) < 1.1), WHITE)
-    return px
-
-
-def bones(pose):
-    """The zapped body: black, its skeleton showing."""
-    px = blank(S, S)
-    dark = victim(1 + pose)
-    fill(px, dark[..., 3] > 0, INK)
-    b, s = 0xF6F3E4, 0xB9B4A6
-    box(px, 20, 16, 8, 6, b)
-    box(px, 21, 22, 6, 2, b)
-    for x in (21, 25):
-        box(px, x, 18, 2, 3, INK)
-    box(px, 23, 21, 2, 1, INK)
-    for x in (22, 24, 26):
-        dot(px, x, 23, s)
-    box(px, 23, 24, 2, 13, b)
-    for y in (26, 28, 30, 32):
-        box(px, 20, y, 8, 1, b)
-        dot(px, 20, y, s)
-        dot(px, 27, y, s)
-    box(px, 21, 35, 6, 2, b)
-    up = pose == 0
-    for x, y, dx, dy in ((21.5, 38, -0.45 if up else -0.1, 0.8 if up else 0.92), (26.5, 38, 0.1 if up else 0.45, 0.92 if up else 0.8),
-                         (18, 26, -0.75, -0.75 if up else 0.3), (30, 26, 0.75, 0.3 if up else -0.75)):
-        for k in range(20):
-            q = k / 2
-            dot(px, x + dx * q - 0.5, y + dy * q - 0.5, s if 4 <= q <= 5 else b)
-        for q in (0, 10):
-            box(px, x + dx * q - 1, y + dy * q - 1, 2, 2, b)
-    return px
-
-
-def ash(f):
-    """A heap of ash that looks round, blinks, looks again and falls flat."""
-    px = blank(S, S)
-    high = (13, 13, 13, 6)[f]
-    top = S - high * np.clip(1 - (np.abs(xx - 24) / (11 if f < 3 else 15)) ** 1.7, 0, 1) - 1.5 * (noise(xx * 0.45, yy * 0, 32, 2, 4) - 0.5)
-    on = yy > top
-    on &= np.abs(xx - 24) < (12 if f < 3 else 15)
-    n = noise(xx * 0.5, yy * 0.5, 24, 24, 8)
-    fill(px, on, 0x4A4752)
-    fill(px, on & (n > 0.58), 0x2F2C36)
-    fill(px, on & (yy < top + 2.5) & (xx < 27), 0x77737F)
-    if f in (0, 2):
-        for x in (18, 25):
-            box(px, x, 38, 5, 5, WHITE)
-            box(px, x + (0 if f == 0 else 3), 40, 2, 2, INK)
-    elif f == 1:
-        for x in (18, 25):
-            box(px, x, 41, 5, 1, WHITE)
-    else:
-        for x in (17, 27):
-            box(px, x, 45, 4, 1, WHITE)
-    return rim(px, INK)
-
-
 # ---- Pixel Nuke
 
 FIRE = (0xB8261A, 0xF0621A, 0xFFB52E, 0xFFF3B0)
@@ -620,10 +495,6 @@ def glint(f):
 
 ALL = "all"
 KEEP = {
-    "K_VICTIM": (SKIN, SKIN2, HAIR, PANTS, PANTS2, SHOE, INK, WHITE, 0x7A2A2A),
-    "K_HALF": (SKIN, SKIN2, HAIR, PANTS, PANTS2, SHOE, INK, WHITE, 0x7A2A2A),
-    "K_BONES": ALL,
-    "K_ASH": ALL,
     "K_BOMB": (0x3E4350, 0x5A6172, 0x98A2B8, INK),
     "K_NUKE": SMOKE + (INK,),
     "K_SKULL": (INK, 0xF6EFDC, 0xBFAF9C),
@@ -645,10 +516,6 @@ KEEP = {
 
 def frames():
     return [
-        ("K_VICTIM", [victim(f) for f in range(4)]),
-        ("K_HALF", [half(f) for f in range(2)]),
-        ("K_BONES", [bones(f) for f in range(2)]),
-        ("K_ASH", [ash(f) for f in range(4)]),
         ("K_BOMB", [bomb()]),
         ("K_NUKE", [nuke(f) for f in range(12)]),
         ("K_PILLAR", [pillar(f) for f in range(10)]),

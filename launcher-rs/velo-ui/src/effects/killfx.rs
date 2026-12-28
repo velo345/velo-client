@@ -112,7 +112,6 @@ pub const GG_PIXEL: f32 = 0.1f32;
 thread_local!(pub static GG_ROWS: Arr<i32> = Arr::of(vec![(15i32), (16i32), (23i32), (17i32), (14i32)]));
 pub const VORTEX_POP: f32 = 1.58f32;
 pub const VOXELS: i32 = (128i32);
-pub const BODY: f32 = 2.76f32;
 
 #[derive(Default)]
 pub struct Burst {
@@ -2696,14 +2695,6 @@ let _ = self.card_11(out, x, (y + (h / 2.0f32)), z, w, h, rot, kept, (16777215i3
 let _ = self.card_11(out, x, (y + (h / 2.0f32)), z, w, h, rot, aura::picture(s, n), (if aura::dyes(s, n) { self.color(s, f, f) } else { (16777215i32) }), 1.0f32, flip);
 }
 
-pub fn body(&self, mut s: Settings, mut out: &dyn Out, mut side: f32, mut y: f32, mut pose: i32) {
-let _ = self.pic_9(s, out, side, y, 0.0f32, BODY, BODY, (aura::K_VICTIM).wrapping_add(pose), 0.4f32);
-}
-
-pub fn panic(&self) -> i32 {
-return ((1i32)).wrapping_add(((((self.time.get() * 9.0f32)) as i32)).wrapping_rem((2i32)));
-}
-
 pub fn step(&self, mut from: f32, mut each: f32, mut n: i32) -> i32 {
 let mut k: i32 = ((math::floor_f64(((((self.time.get() - from) / each)) as f64))) as i32);
 return (if ((self.time.get() < from) || (k >= n)) { (-1i32) } else { k });
@@ -2735,7 +2726,6 @@ let mut p: Rc<P> = self.add((0.2f32 * cos(a)), y, (0.2f32 * sin(a)), self.rnd(0.
 pub fn draw_nuke(&self, mut s: Settings, mut out: &dyn Out) {
 let mut hit: f32 = 0.36f32;
 if (self.time.get() < hit) {
-let _ = self.body(s, out, 0.0f32, 0.0f32, (if (self.time.get() < 0.14f32) { (0i32) } else { self.panic() }));
 let mut w: f32 = (self.time.get() / hit);
 let _ = self.pic_9(s, out, 0.0f32, (1.2f32 + (6.0f32 * (1.0f32 - (w * w)))), 0.1f32, 0.85f32, 1.7f32, aura::K_BOMB, 0.8f32);
 return;
@@ -2767,9 +2757,6 @@ let _ = self.pic_11(s, out, side, 0.0f32, front, w, h, (aura::K_PILLAR).wrapping
 pub fn draw_hellfire(&self, mut s: Settings, mut out: &dyn Out) {
 let _ = self.pillar(s, out, (-0.95f32), (-0.3f32), 0.16f32, 1.5f32, 1.4f32, 2.8f32, true);
 let _ = self.pillar(s, out, 0.95f32, (-0.3f32), 0.24f32, 1.4f32, 1.3f32, 2.6f32, false);
-if (self.time.get() < 0.34f32) {
-let _ = self.body(s, out, 0.0f32, 0.0f32, self.panic());
-}
 let _ = self.pillar(s, out, 0.0f32, 0.05f32, 0.04f32, 1.5f32, 2.3f32, 4.4f32, false);
 let mut t: f32 = (self.time.get() - 0.42f32);
 if ((t > 0.0f32) && Burst::shows(self.time.get(), 2.1f32, 0.3f32)) {
@@ -2799,10 +2786,6 @@ if (self.time.get() < 1.75f32) {
 }
 }
 }
-if (self.time.get() < 0.54f32) {
-let mut up: f32 = (1.3f32 * ease_out((self.time.get() / 0.3f32)));
-let _ = self.body(s, out, 0.0f32, (if (self.time.get() < 0.4f32) { up } else { (up - (((9.0f32 * (self.time.get() - 0.4f32)) * (self.time.get() - 0.4f32)) * 5.0f32)) }), (if (self.time.get() < 0.08f32) { (0i32) } else { self.panic() }));
-}
 if (n >= (0i32)) {
 let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.15f32, 3.9f32, 3.9f32, (aura::K_CHOMP).wrapping_add(n), 0.4f32);
 }
@@ -2811,15 +2794,11 @@ let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.15f32, 3.9f32, 3.9f32, (aura::K_CHO
 pub fn draw_tsunami(&self, mut s: Settings, mut out: &dyn Out) {
 let mut hit: f32 = 0.74f32;
 if (self.time.get() < hit) {
-let _ = self.body(s, out, 0.35f32, 0.0f32, (if (self.time.get() < 0.2f32) { (0i32) } else { self.panic() }));
 let mut n: i32 = math::min_i32((6i32), (((self.time.get() / 0.105f32)) as i32));
 let _ = self.pic_9(s, out, ((-2.0f32) + (2.0f32 * ease((self.time.get() / 0.6f32)))), 0.0f32, 0.15f32, 4.4f32, 4.4f32, (aura::K_SURF).wrapping_add(n), 0.5f32);
 return;
 }
 let mut t: f32 = (self.time.get() - hit);
-if Burst::shows(t, 0.75f32, 0.2f32) {
-let _ = self.pic_11(s, out, (0.35f32 + (0.8f32 * t)), ((0.3f32 + (6.0f32 * t)) - ((6.5f32 * t) * t)), 0.0f32, BODY, BODY, (aura::K_VICTIM).wrapping_add(self.panic()), 0.4f32, (t * 9.0f32), false);
-}
 let mut n: i32 = (if (t < 0.12f32) { (0i32) } else { (if (t < 0.42f32) { (1i32) } else { (if (t < 0.72f32) { (2i32) } else { (-1i32) }) }) });
 if (n >= (0i32)) {
 let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.15f32, 4.6f32, (4.6f32 * (if (n == (1i32)) { (1.0f32 - (0.25f32 * (t - 0.12f32))) } else { 1.0f32 })), ((aura::K_SURF).wrapping_add((7i32))).wrapping_add(n), 0.5f32);
@@ -2827,18 +2806,6 @@ let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.15f32, 4.6f32, (4.6f32 * (if (n == 
 }
 
 pub fn draw_combo(&self, mut s: Settings, mut out: &dyn Out) {
-if (self.time.get() < 0.66f32) {
-let mut hits: i32 = (if (self.time.get() < 0.04f32) { (0i32) } else { ((1i32)).wrapping_add(((((self.time.get() - 0.04f32) / 0.15f32)) as i32)) });
-let mut kick: f32 = (if ((hits == (0i32)) || (self.time.get() > 0.44f32)) { 0.0f32 } else { ((0.14f32 * (((((hits).wrapping_rem((2i32))).wrapping_mul((2i32))).wrapping_sub((1i32))) as f32)) * (1.0f32 - (((self.time.get() - 0.04f32) % 0.15f32) / 0.15f32))) });
-let _ = self.body(s, out, kick, 0.0f32, (if (hits == (0i32)) { (0i32) } else { ((1i32)).wrapping_add((hits).wrapping_rem((2i32))) }));
-}
-if ((self.time.get() >= 0.66f32) && Burst::shows(self.time.get(), 1.9f32, 0.35f32)) {
-let mut t: f32 = math::max_f32(0.0f32, (self.time.get() - 0.8f32));
-let mut fall: f32 = math::min_f32(1.0f32, (t * 2.2f32));
-let mut lie: f32 = (fall * fall);
-let _ = self.pic_11(s, out, (0.12f32 * lie), ((-0.42f32) * lie), 0.0f32, BODY, BODY, (aura::K_HALF).wrapping_add((1i32)), 0.4f32, ((-0.9f32) * lie), false);
-let _ = self.pic_11(s, out, ((-0.12f32) - (0.85f32 * math::min_f32(1.0f32, (t * 1.8f32)))), (0.08f32 - (1.3f32 * lie)), 0.05f32, BODY, BODY, aura::K_HALF, 0.4f32, (1.25f32 * lie), false);
-}
 {
 let mut k: i32 = (0i32);
 let mut first__ = true;
@@ -2867,9 +2834,6 @@ let _ = self.pic_9(s, out, 0.0f32, (-1.2f32), 0.5f32, 4.6f32, 4.6f32, (aura::K_C
 pub fn draw_bonk(&self, mut s: Settings, mut out: &dyn Out) {
 let mut hit: f32 = 0.38f32;
 let mut flat: bool = (self.time.get() >= hit);
-if ((!flat) || Burst::shows(self.time.get(), 2.0f32, 0.35f32)) {
-let _ = self.body(s, out, 0.0f32, 0.0f32, (if flat { (3i32) } else { (if (self.time.get() < 0.12f32) { (0i32) } else { self.panic() }) }));
-}
 let mut n: i32 = (if (self.time.get() < 0.1f32) { (0i32) } else { (if (self.time.get() < 0.28f32) { (1i32) } else { (if (self.time.get() < 0.33f32) { (2i32) } else { (if (self.time.get() < hit) { (3i32) } else { (if (self.time.get() < 0.8f32) { (4i32) } else { (if (self.time.get() < 0.88f32) { (3i32) } else { (if (self.time.get() < 0.95f32) { (2i32) } else { (if (self.time.get() < 1.02f32) { (0i32) } else { (-1i32) }) }) }) }) }) }) }) });
 if (n >= (0i32)) {
 let mut hop: f32 = (if (flat && (self.time.get() < 0.55f32)) { ((0.35f32 * ((math::abs_f64(math::sin_f64((((((self.time.get() - hit) / 0.17f32)) as f64) * std::f64::consts::PI)))) as f32)) * (1.0f32 - ((self.time.get() - hit) / 0.17f32))) } else { 0.0f32 });
@@ -2908,20 +2872,16 @@ let mut in_: f32 = ease_out((self.time.get() / 0.25f32));
 let mut c: i32 = (if (hot && ((beat).wrapping_rem((3i32)) != (2i32))) { ((3i32)).wrapping_add((beat).wrapping_rem((2i32))) } else { ((((self.time.get() * 6.0f32)) as i32)).wrapping_rem((3i32)) });
 let _ = self.pic_9(s, out, 0.0f32, (2.55f32 + ((1.0f32 - in_) * 1.2f32)), 0.1f32, (2.3f32 * in_), (2.3f32 * in_), (aura::A_CLOUD).wrapping_add(c), 0.5f32);
 }
-if (self.time.get() < 1.0f32) {
-if (hot && ((beat).wrapping_rem((3i32)) != (2i32))) {
-let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.0f32, BODY, BODY, (aura::K_BONES).wrapping_add((beat).wrapping_rem((2i32))), 0.0f32);
-} else {
-let _ = self.body(s, out, 0.0f32, 0.0f32, (if (self.time.get() < 0.15f32) { (0i32) } else { self.panic() }));
+if hot {
+let _ = self.pic_9(s, out, 0.0f32, (-0.75f32), 0.15f32, 1.9f32, 1.9f32, (aura::K_BOOM).wrapping_add((beat).wrapping_rem((3i32))), 0.5f32);
 }
-} else {
-if Burst::shows(self.time.get(), 2.45f32, 0.25f32) {
-let _ = self.pic_9(s, out, 0.0f32, 0.0f32, 0.0f32, BODY, BODY, (aura::K_ASH).wrapping_add((if (self.time.get() < 1.3f32) { (0i32) } else { (if (self.time.get() < 1.4f32) { (1i32) } else { (if (self.time.get() < 1.75f32) { (2i32) } else { (if (self.time.get() < 1.83f32) { (1i32) } else { (3i32) }) }) }) })), 0.0f32);
-}
+let mut b: i32 = self.step(1.0f32, 0.07f32, (8i32));
+if (b >= (0i32)) {
+let _ = self.pic_9(s, out, 0.0f32, (-1.1f32), 0.25f32, 3.4f32, 3.4f32, (aura::K_BOOM).wrapping_add(b), 0.5f32);
 }
 if hot {
 let mut n: i32 = (beat).wrapping_rem((3i32));
-let _ = self.pic_11(s, out, 0.05f32, 1.35f32, 0.2f32, 1.1f32, 2.1f32, (aura::K_STRIKE).wrapping_add(n), 0.5f32, 0.0f32, ((beat).wrapping_rem((2i32)) == (0i32)));
+let _ = self.pic_11(s, out, 0.05f32, 0.1f32, 0.2f32, 1.65f32, 3.15f32, (aura::K_STRIKE).wrapping_add(n), 0.5f32, 0.0f32, ((beat).wrapping_rem((2i32)) == (0i32)));
 }
 }
 
@@ -2934,11 +2894,6 @@ let mut lit: bool = ((self.time.get() > 0.32f32) && (self.time.get() < 1.35f32))
 if lit {
 let mut w: f32 = (clamp01(((self.time.get() - 0.32f32) / 0.12f32)) * clamp01(((1.35f32 - self.time.get()) / 0.1f32)));
 let _ = self.pic_9(s, out, 0.0f32, 0.0f32, (-0.1f32), (2.3f32 * w), 3.75f32, (aura::A_BEAM).wrapping_add(((((self.time.get() * 10.0f32)) as i32)).wrapping_rem((4i32))), 0.2f32);
-}
-let mut up: f32 = ease(((self.time.get() - 0.42f32) / 0.85f32));
-if (up < 0.98f32) {
-let mut k: f32 = (1.0f32 - ((0.75f32 * up) * up));
-let _ = self.pic_11(s, out, ((0.12f32 * sin((self.time.get() * 9.0f32))) * up), (3.1f32 * up), 0.0f32, (BODY * k), (BODY * k), (aura::K_VICTIM).wrapping_add((if (self.time.get() < 0.3f32) { (0i32) } else { self.panic() })), 0.4f32, ((0.5f32 * sin((self.time.get() * 5.0f32))) * up), false);
 }
 let mut fall: f32 = (self.time.get() - 1.45f32);
 if ((fall > 0.0f32) && Burst::shows(self.time.get(), 2.9f32, 0.3f32)) {
@@ -2959,9 +2914,6 @@ let mut hit: f32 = 0.66f32;
 let mut in_: f32 = ease_out((self.time.get() / 0.18f32));
 let mut gone: f32 = math::max_f32(0.0f32, (self.time.get() - 1.35f32));
 let mut side: f32 = (if (self.time.get() < 0.6f32) { ((0.7f32 * sin((self.time.get() * 11.0f32))) * in_) } else { ((0.7f32 * sin(6.6f32)) * math::max_f32(0.0f32, (1.0f32 - ((self.time.get() - 0.6f32) * 5.0f32)))) });
-if (self.time.get() < hit) {
-let _ = self.body(s, out, (0.06f32 * ((((((self.time.get() * 30.0f32)) as i32)).wrapping_rem((2i32))) as f32)), 0.0f32, (if (self.time.get() < 0.15f32) { (0i32) } else { self.panic() }));
-}
 {
 let mut k: i32 = (0i32);
 let mut first__ = true;
@@ -3011,9 +2963,6 @@ if !((k < (2i32))) { break 'l92; }
 let _ = self.pic_9(s, out, 0.0f32, (4.2f32 * ((k) as f32)), (-0.3f32), w, 4.2f32, (aura::K_RAY).wrapping_add(((((self.time.get() * 6.0f32)) as i32)).wrapping_rem((2i32))), 0.15f32);
 }
 }
-}
-if Burst::shows(self.time.get(), 1.3f32, 0.35f32) {
-let _ = self.body(s, out, 0.0f32, 0.0f32, (if (self.time.get() < 0.12f32) { (0i32) } else { (3i32) }));
 }
 let mut t: f32 = (self.time.get() - 0.2f32);
 if (t > 0.0f32) {
@@ -3088,9 +3037,9 @@ Kind::NUKE => 2.5f32,
 Kind::HELLFIRE => 2.2f32,
 Kind::MANEATER => 2.2f32,
 Kind::TSUNAMI => 1.9f32,
-Kind::COMBO => 2.0f32,
+Kind::COMBO => 1.2f32,
 Kind::BONK => 2.1f32,
-Kind::ZAPPED => 2.5f32,
+Kind::ZAPPED => 2.0f32,
 Kind::ABDUCTED => 2.4f32,
 Kind::HIGHSCORE => 2.1f32,
 Kind::ASCENDED => 2.4f32,
@@ -3136,7 +3085,7 @@ Kind::NUKE => 1.0f32,
 Kind::HELLFIRE => 1.05f32,
 Kind::MANEATER => 0.4f32,
 Kind::TSUNAMI => 0.62f32,
-Kind::COMBO => 0.22f32,
+Kind::COMBO => 0.7f32,
 Kind::BONK => 0.62f32,
 Kind::ZAPPED => 0.4f32,
 Kind::ABDUCTED => 0.8f32,
