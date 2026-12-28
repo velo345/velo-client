@@ -149,6 +149,9 @@ impl InstantPlay {
         if version.ornithe || !VERSIONS.contains(&version.id) {
             return Some(format!("Minecraft {} can't run as a waiting game", version.id));
         }
+        if crate::rust_mode::wanted(&self.env, instance).is_some() {
+            return Some("Rust mode is on for it".into());
+        }
         // A VulkanMod jar the player put in replaces the window code the hidden window hooks into: the game would open its
         // window right away. Vulkan itself is fine - Velo's own renderer (1.21.11) and the game's (26.2+) build the window
         // hidden. A VulkanMod jar this launcher installed earlier doesn't count: it goes when the game starts.
@@ -439,7 +442,7 @@ impl InstantPlay {
                     let boosted = windows::for_playing(taken.process.pid(), true, self.settings().process_boost);
                     let boosted = if boosted.is_empty() { boosted } else { format!(", {boosted}") };
                     log::info(format!("[instant-play] showing the waiting game (pid {}{boosted})", taken.process.pid()));
-                    return Some(LaunchResult { process: taken.process, log_file: taken.log_file, run_id: taken.run_id });
+                    return Some(LaunchResult { process: taken.process, log_file: taken.log_file, run_id: taken.run_id, engine: false, engine_failed: false });
                 }
                 Err(e) => log::warn("[instant-play] could not signal the waiting game", Some(&e)),
             }

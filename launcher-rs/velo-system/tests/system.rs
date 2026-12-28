@@ -204,7 +204,7 @@ fn instance(env: &Env, id: &str, mc: &str) -> Instance {
 
 fn sleeper() -> LaunchResult {
     let child = std::process::Command::new("sleep").arg("600").stdin(std::process::Stdio::piped()).spawn().unwrap();
-    LaunchResult { process: GameProcess::adopt(child), log_file: PathBuf::from("x.log"), run_id: format!("run{}", std::process::id() % 1000 + rand_bit()) }
+    LaunchResult { process: GameProcess::adopt(child), log_file: PathBuf::from("x.log"), run_id: format!("run{}", std::process::id() % 1000 + rand_bit()), engine: false, engine_failed: false }
 }
 
 fn rand_bit() -> u32 {

@@ -38,6 +38,7 @@ pub mod plus_addons;
 pub mod process;
 pub mod properties;
 pub mod running;
+pub mod rust_mode;
 pub mod scrub;
 pub mod server;
 pub mod session;
