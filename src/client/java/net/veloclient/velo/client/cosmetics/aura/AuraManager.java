@@ -28,7 +28,7 @@ public final class AuraManager {
 			"bees", "coaster", "library", "hearts", "bubbles", "reef", "blaze", "snowflakes",
 			"gems", "wyrm", "armory", "monarchs", "imperial", "jukebox", "levelup",
 			"wildfire", "riptide", "overgrowth", "voltage", "spiritfire", "crescent", "cyclone", "shade", "frostbite", "starburst",
-			"blackhole", "planets", "nebula", "nightwing", "jellyfish", "phoenix", "glitch", "sharks", "arcade", "tempest");
+			"blackhole", "planets", "nebula", "nightwing", "jellyfish", "ufo", "glitch", "ghosts", "arcade", "tempest");
 
 	public record AuraType(String id, String name, String description, int price, boolean inStore, int accent) {
 		public String itemId() {
@@ -114,10 +114,10 @@ public final class AuraManager {
 			Map.entry("nebula", new String[] {"Spiral Galaxy", "Tiny spiral galaxies turn round you while comets shoot past."}),
 			Map.entry("nightwing", new String[] {"Bat Swarm", "A swarm of bats flutters round you in both directions."}),
 			Map.entry("jellyfish", new String[] {"Jellyfish", "Glossy jellyfish pulse their way up round you between bubbles."}),
-			Map.entry("phoenix", new String[] {"Phoenix", "Two firebirds chase each other round you and lose embers on the way."}),
+			Map.entry("ufo", new String[] {"UFOs", "Flying saucers hover round you and beam up little cows."}),
 			Map.entry("glitch", new String[] {"Glitch", "Skulls from a broken screen tear, flicker and jump around you."}),
-			Map.entry("sharks", new String[] {"Sharks", "Sharks circle you in both directions, trailing bubbles."}),
-			Map.entry("arcade", new String[] {"Arcade", "Rows of pixel critters march round you and get shot out of line."}),
+			Map.entry("ghosts", new String[] {"Ghosts", "Little pixel ghosts float round you, say boo and fall apart into pixels."}),
+			Map.entry("arcade", new String[] {"Arcade", "Pixel critters march round you while two little ships circle and shoot them down."}),
 			Map.entry("tempest", new String[] {"Thunderstorm", "Thunderclouds gather round your head, pouring rain and flashing."}));
 
 	private static boolean loaded;

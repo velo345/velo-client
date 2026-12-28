@@ -1,5 +1,5 @@
-"""The second round of frame-by-frame auras: three of space (Black Hole, Planets, Spiral Galaxy), then bats, jellyfish, a phoenix,
-sharks, a glitched skull, arcade critters and thunderclouds. Same rules as aura_anim_art.py; a picture may be up to 48 x 48, wide ones
+"""The second round of frame-by-frame auras: three of space (Black Hole, Planets, Spiral Galaxy), then bats, jellyfish, saucers,
+a glitched skull, arcade critters and thunderclouds. Same rules as aura_anim_art.py; a picture may be up to 48 x 48, wide ones
 (48 x 24) fill one cell and get their shape back from the quad. Run it with an output path for a contact sheet.
 """
 import sys
@@ -217,53 +217,59 @@ def jelly(t):
     return px
 
 
-def phoenix(t):
-    """Flying to the right, 48 x 48: tail of flames, two wings beating."""
-    px = blank(BIG, BIG)
-    beat = np.sin(TAU * t)
-    drop = 2.0 * -np.sin(TAU * t + 0.6)
-    y0 = 25 + drop
-    red, orange, gold, pale = 0xC81E14, 0xF2641A, 0xFFB52A, 0xFFF0A8
-
-    def wing(x, y, h, cols):
-        # a broad wing h high (negative: beaten down), feathers fingering out behind
-        for col, part in zip(cols, (1.0, 0.72, 0.42)):
-            tip, rear = (x - 7 * part, y - h * part), (x - 9 * part, y + 1)
-            pts = [(x + 6, y + 1), (x + 5 * part, y - h * 0.55 * part), tip]
-            for k in range(1, 6):
-                mx, my = tip[0] + (rear[0] - tip[0]) * k / 6, tip[1] + (rear[1] - tip[1]) * k / 6
-                out = 7 * part * (1 - k * 0.1)
-                pts += [(mx + 1, my), (mx - out, my + (0.12 * h - 1) * part)]
-            poly(px, pts + [rear], col)
-
-    up = 5 + 15 * beat
-    wing(30, y0 - 1, up * 0.85 + 3, (0x8E1410, 0xA81A10, 0xC8361A))
-    # tail: three streamers waving behind
-    for i, (long, lift, col) in enumerate(((21, 0.28, red), (17, -0.12, red), (23, 0.08, orange))):
-        for k in range(long):
-            y = y0 + 2 + lift * k + np.sin(TAU * (t + k * 0.045) + i * 1.3) * (0.4 + k * 0.1)
-            thick = 2 if k < long * 0.55 else 1
-            for j in range(-thick + 1, thick):
-                dot(px, 20 - k, y + j, gold if j == 0 and k < long * 0.6 else col)
-        eye = 20 - long
-        dot(px, eye, y, pale)
-        dot(px, eye + 1, y, gold)
-    x, y = grid(BIG, BIG)
-    x, y = x + 24 - 26, y + 24 - y0
-    body = np.hypot((x + y * 0.3) / 9, y / 4.4) < 1
-    steps(px, body, 0.5 + (y + 1) / 8, (red, orange, gold))
-    poly(px, [(31, y0 - 2), (37, y0 - 8), (41, y0 - 7), (39, y0 - 3), (33, y0 + 3)], orange)
-    hx, hy = 39, int(round(y0 - 7))
-    xx, yy = np.mgrid[0:BIG, 0:BIG][::-1]
-    fill(px, np.hypot(xx - hx, yy - hy) < 3.2, orange)
-    fill(px, np.hypot(xx - hx - 0.5, yy - hy - 0.8) < 2, gold)
-    for k, (dx, dy) in enumerate(((-2, -4), (-3, -5), (-4, -5), (0, -4), (-1, -5), (-2, -6), (-3, -7))):
-        dot(px, hx + dx, hy + dy, gold if k > 2 else red)
-    for dx, dy in ((3, 0), (4, 0), (5, 1), (3, 1), (4, 1)):
-        dot(px, hx + dx, hy + dy, pale)
-    dot(px, hx + 1, hy - 1, 0x3A0A08)
-    wing(26, y0, up, (red, orange, gold))
+def saucer(f):
+    """Its lamps run round the rim; the pilot blinks once."""
+    px = blank()
+    x, y = grid(N, N)
+    dome = (np.hypot(x / 5.6, (y + 1.5) / 6.6) < 1) & (y < 0)
+    fill(px, dome, 0x1E6FA8)
+    fill(px, np.hypot(x / 3, (y + 2.2) / 3.4) < 1, 0x6CF04A)
+    for side in (9, 13):
+        for k in range(1 if f == 5 else 2):
+            dot(px, side, 10 - k, 0x101018)
+            dot(px, side + 1, 10 - k, 0x101018)
+    for dx, dy in ((8, 5), (7, 6), (7, 7)):
+        dot(px, dx, dy, 0xD8F6FF)
+    hull = np.hypot(x / 11.6, (y - 2.6) / 3.9) < 1
+    steps(px, hull, 0.5 - (y - 2.6) / 6 - x / 40, (0x4A5270, 0x7D87A8, 0xB9C2DA, 0xF2F5FF))
+    fill(px, hull & (np.abs(y - 2.5) < 0.6), 0x343A54)
+    for i, at in enumerate((2, 6, 11, 16, 20)):
+        lit = (i + f) % 3 == 0
+        for j in range(2):
+            dot(px, at + j, 14, 0xFFE23A if lit else 0xC02848)
+            dot(px, at + j, 15, 0xFFE23A if lit else 0x7A1630)
+    fill(px, (np.abs(x) < 4) & (y > 6) & (y < 8), 0x5CFF9A)
     return px
+
+
+def beam(f):
+    """Rings of light running up a widening cone."""
+    px = blank()
+    x, y = grid(N, N)
+    half = 3.5 + (y + 12) * 0.33
+    arc = y - 1.6 * (1 - (x / half) ** 2)
+    on = np.abs(x) < half
+    k = np.floor(arc + 2 * f + 0.5) % 8
+    fill(px, on & (k < 3), 0x5CFF9A)
+    fill(px, on & (k == 0), 0xD6FFE2)
+    fill(px, on & (np.abs(x) > half - 1.1), 0x2FC46C)
+    return px
+
+
+COW = (
+    "..H......H..",
+    "..HKWWWWKH..",
+    ".PKKWWWWKKP.",
+    "..KXWWWWXK..",
+    "..WWWWWWWW..",
+    "..WPPPPPPW..",
+    "..WPXPPXPW..",
+    "...PPPPPP...",
+    "..KWWWWKKK..",
+    "..KKWWWWKK..",
+    "..WW....WW..",
+    "..XX....XX..",
+)
 
 
 SKULL = (
@@ -314,36 +320,57 @@ def glitch(f):
     return px
 
 
-def shark(t):
-    """Swimming to the right, 48 x 24; from the side a beating tail grows and shrinks."""
-    px = blank(BIG, N)
-    beat = np.sin(TAU * t)
-    back, side, belly, dark = 0x3E5C7E, 0x5F86AC, 0xE8F2FA, 0x263C58
-    reach = 7.5 + 2.5 * beat
-    x0 = 10
-    mid = 12.5
-    poly(px, [(x0 + 2, mid - 1), (x0 - reach, mid - 9), (x0 - reach * 0.45, mid - 1), (x0 - reach * 0.8, mid + 6), (x0 + 2, mid + 1)], back)
-    poly(px, [(24, 7), (20.5, 1), (19, 1), (17, 7)], back)
-    poly(px, [(13, 10), (10, 7), (10, 11)], back)
-    for x in range(x0, 46):
-        k = (x - x0) / 36
-        top = mid - 1 - 5.4 * np.sin(min(1, k * 1.5) * np.pi / 2) * (1 if k < 0.66 else 1 - ((k - 0.66) / 0.34) ** 2 * 0.8)
-        low = mid + 0.6 + 4.6 * np.sin(min(1, k * 1.7) * np.pi / 2) * (1 if k < 0.6 else 1 - ((k - 0.6) / 0.4) ** 1.6)
-        for y in range(int(round(top)), int(round(low)) + 1):
-            v = (y - top) / max(1, low - top)
-            dot(px, x, y, back if v < 0.36 else side if v < 0.62 else belly)
-    poly(px, [(30, 16), (23 - 1.5 * beat, 22), (21 - 1.5 * beat, 22), (24, 15)], back)
-    for k in range(3):
-        for j in range(4):
-            dot(px, 31 + k * 2 - (j == 3), 10 + j, dark)
-    dot(px, 40, 10, 0x0A101C)
-    dot(px, 40, 9, 0x0A101C)
-    dot(px, 41, 9, 0xFFFFFF)
-    # the mouth: a dark cut under the snout, teeth in it
-    for k in range(6):
-        dot(px, 37 + k, 15 - k // 3, 0x7A1426)
-        if k % 2 == 0:
-            dot(px, 37 + k, 16 - k // 3, 0xFFFFFF)
+GHOST = (
+    "......WWWWWW......",
+    "....WWWWWWWWWW....",
+    "...WWWWWWWWWWWS...",
+    "..WWWWWWWWWWWWSS..",
+    "..WWWWWWWWWWWWSS..",
+    ".WWWWWWWWWWWWWWSS.",
+    ".WWWWXXWWWWXXWWSS.",
+    ".WWWWXXWWWWXXWWSS.",
+    ".WWWWXXWWWWXXWWSS.",
+    ".WWPPWWWWWWWWPPSS.",
+    ".WWWWWWWXXWWWWWSS.",
+    ".WWWWWWWWWWWWWWSS.",
+)
+# its other face: wide eyes, a big mouth, the tongue out
+BOO = GHOST[:5] + (
+    ".WWWXXXWWWXXXWWSS.",
+    ".WWWXVXWWWXVXWWSS.",
+    ".WWWXXXWWWXXXWWSS.",
+    ".WWWWWWWWWWWWWWSS.",
+    ".WWWWWXXXXXXWWWSS.",
+    ".WWWWWXXTTXXWWWSS.",
+    ".WWWWWWXTTXWWWWSS.",
+)
+
+
+def ghost(f):
+    """Pictures 0-7 float, the hem waving; 8 and 9 say boo; 10-12 fall apart into pixels."""
+    px = blank()
+    art = BOO if f in (8, 9) else GHOST
+    pal = {"W": 0xF4F6FF, "S": 0xB9A8FF, "X": 0x141020, "V": 0xFFFFFF, "P": 0xFF9FB4, "T": 0xF0506A}
+    top = 2
+    px[top:top + 12, 3:21] = rows(art, pal)
+    if f == 5:
+        # a blink
+        px[top + 6:top + 8, 8:10] = px[top + 6:top + 8, 14:16] = px[top + 4, 8]
+    t = (f % 8) / 8
+    for x in range(4, 20):
+        long = 3 + round(1.7 * np.sin(TAU * (x / 5.4 - t)) + 0.2)
+        for k in range(long):
+            dot(px, x, top + 12 + k, 0xB9A8FF if x > 17 or k == long - 1 and k > 0 else 0xF4F6FF)
+    # little arms, thrown up for the boo
+    up = 5 if f in (8, 9) else 0
+    for x, y in ((2, 11), (3, 11), (2, 12), (3, 12), (1, 10)):
+        dot(px, x, top + y - up, 0xF4F6FF)
+        dot(px, 23 - x, top + y - up, 0xB9A8FF)
+    rim(px, 0x6A4CF0)
+    if f >= 10:
+        rng = np.random.default_rng(5)
+        order = np.repeat(np.repeat(rng.random((12, 12)), 2, 0), 2, 1) * 0.7 + 0.3 * (1 - np.arange(N) / N)[:, None]
+        px[order < (0.32, 0.55, 0.78)[f - 10]] = 0
     return px
 
 
@@ -364,12 +391,44 @@ def critters():
             px = blank(12, 12)
             px[1:11] = rows(art, {"A": a, "B": b, "X": 0x101018, "W": 0xFFFFFF})
             out.append(px)
-    pop = ("............", ".A...AA...A.", "..A..AA..A..", "...A....A...", "............", "AAA......AAA", "AAA......AAA", "............", "...A....A...", "..A..AA..A..", ".A...AA...A.", "............")
-    shot = ["....."[:5] + "AA" + "....."] * 8
-    out.append(rows(pop, {"A": 0xFFE23A}))
-    px = blank(12, 12)
-    px[2:10] = rows(shot, {"A": 0xFFFFFF})
-    return out + [px]
+    pops = (
+        ("............", "............", "............", "....A..A....", "...AWWWWA...", "....WWWW....", "....WWWW....", "...AWWWWA...", "....A..A....", "............", "............", "............"),
+        ("............", "..A..AA..A..", "...A.AA.A...", "....AWWA....", ".AAAWWWWAAA.", ".AAWWWWWWAA.", ".AAWWWWWWAA.", ".AAAWWWWAAA.", "....AWWA....", "...A.AA.A...", "..A..AA..A..", "............"),
+        ("A....AA....A", ".A...AA...A.", "..A......A..", "............", "............", "AAA......AAA", "AAA......AAA", "............", "............", "..A......A..", ".A...AA...A.", "A....AA....A"),
+    )
+    out += [rows(art, {"A": 0xFFC21A, "W": 0xFFFFFF}) for art in pops]
+    return out + [rows([".....AA....."] * 2 + [".....WW....."] * 6 + [".....AA....."] * 2 + ["............"] * 2, {"A": 0xFF5A3A, "W": 0xFFFFFF})]
+
+
+SHIP = (
+    ".......WW.......",
+    ".......WW.......",
+    "......WWWG......",
+    "......WCCG......",
+    "......WCCG......",
+    "R....WWCCGG....R",
+    "R....WWWWGG....R",
+    "W...WWWWWGGG...G",
+    "W..WWWRRRRGGG..G",
+    "W.WWWWWRRGGGGG.G",
+    "WWWWWWWRRGGGGGGG",
+    "WWWRRWWWGGGRRGGG",
+    "WW...DDDDDD...GG",
+    "R.....DDDD.....R",
+)
+
+
+def ship(f):
+    """The player's fighter from above, nose up, its engine burning."""
+    px = blank()
+    px[2:16, 4:20] = rows(SHIP, {"W": 0xF4F7FF, "G": 0xA4B0CC, "C": 0x2FB4FF, "R": 0xF03A3A, "D": 0x505A78})
+    long = (5, 7, 4)[f]
+    for k in range(long):
+        half = 2 if k < 2 else 1 if k < long - 1 else 0.5
+        for x in range(N):
+            if abs(x - 11.5) < half:
+                dot(px, x, 16 + k, 0xFFF2A0 if k < 2 else 0xFFA51F if k < 4 else 0xF0461A)
+    return px
 
 
 def cloud(f):
@@ -393,6 +452,38 @@ def cloud(f):
     return np.pad(px, ((12, 12), (0, 0), (0, 0)))
 
 
+def night(col):
+    """What globe() makes of a colour on the dark side."""
+    r, g, b = (int(((col >> k) & 255) * 0.42 + n) for k, n in ((16, 8), (8, 6), (0, 26)))
+    return r << 16 | g << 8 | b
+
+
+# What a chosen colour leaves alone: eyes, white, black, leaves, hulls. "all": the whole picture.
+ALL = "all"
+LAND = (0x1F7A34, 0x3CB44A, 0x84DC5A, 0xF4FBFF, 0xFFF0E4)
+KEEP = {
+    "A_WAVE": (0xF4FCFF,),
+    "A_VINE": ALL,
+    "A_PLANT": (0x2C7024, 0x4CA82F, 0x8FE04F, 0x7ED348, 0xFFE05A, 0xFFF3B0),
+    "A_WISP": (0x0B1A52, 0xE6FDFF),
+    "A_SLASH": (0xFFFFFF,),
+    "A_CRYSTAL": (0xFFFFFF,),
+    "A_JELLY": (0xFFFFFF,),
+    "A_HOLE": (0x07030F, 0xFFFFFF),
+    "A_GLOBE": LAND + tuple(map(night, LAND)),
+    "A_SPIRAL": (0xFFB46A, 0xFFE3A0, 0xFFFFFF),
+    "A_COMET": (0xFFFFFF,),
+    "A_BAT": (0xFF3048, 0xFFFFFF),
+    "A_SAUCER": (0x1E6FA8, 0x101018, 0xD8F6FF, 0x4A5270, 0x7D87A8, 0xB9C2DA, 0xF2F5FF, 0x343A54, 0xFFE23A, 0xC02848, 0x7A1630),
+    "A_COW": ALL,
+    "A_GLITCH": (0x14101E, 0xF4F6FF, 0xA9B0CC),
+    "A_GHOST": (0xF4F6FF, 0x141020, 0xFFFFFF, 0xFF9FB4, 0xF0506A),
+    "A_CRITTER": (0xFFFFFF, 0x101018),
+    "A_SHIP": (0xF4F7FF, 0xA4B0CC, 0x505A78),
+    "A_CLOUD": ALL,
+}
+
+
 def frames():
     earth = lambda t: globe(t, 21, 10.4, (0x123A8C, 0x1E62D0, 0x3F96F4), land=(0x1F7A34, 0x3CB44A, 0x84DC5A), caps=0xF4FBFF)
     mars = lambda t: globe(t, 5, 8.9, (0x8A2A16, 0xC44820, 0xE8703A, 0xF8A468), caps=0xFFF0E4)
@@ -405,10 +496,13 @@ def frames():
         ("A_COMET", [comet(f) for f in range(4)]),
         ("A_BAT", [bat(f) for f in range(6)]),
         ("A_JELLY", [jelly(f / 8) for f in range(8)]),
-        ("A_PHOENIX", [phoenix(f / 8) for f in range(8)]),
+        ("A_SAUCER", [saucer(f) for f in range(6)]),
+        ("A_BEAM", [beam(f) for f in range(4)]),
+        ("A_COW", [rows(COW, {"H": 0xE8DCC0, "K": 0x2A2430, "W": 0xFFFFFF, "P": 0xFF9FB4, "X": 0x101018})]),
         ("A_GLITCH", [glitch(f) for f in range(8)]),
-        ("A_SHARK", [shark(f / 8) for f in range(8)]),
+        ("A_GHOST", [ghost(f) for f in range(13)]),
         ("A_CRITTER", critters()),
+        ("A_SHIP", [ship(f) for f in range(3)]),
         ("A_CLOUD", [cloud(f) for f in range(5)]),
     ]
 

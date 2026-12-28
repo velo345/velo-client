@@ -81,10 +81,10 @@ const FALLBACK: &[(&str, &str, &str)] = &[
     ("nebula", "Spiral Galaxy", "Tiny spiral galaxies turn round you while comets shoot past."),
     ("nightwing", "Bat Swarm", "A swarm of bats flutters round you in both directions."),
     ("jellyfish", "Jellyfish", "Glossy jellyfish pulse their way up round you between bubbles."),
-    ("phoenix", "Phoenix", "Two firebirds chase each other round you and lose embers on the way."),
+    ("ufo", "UFOs", "Flying saucers hover round you and beam up little cows."),
     ("glitch", "Glitch", "Skulls from a broken screen tear, flicker and jump around you."),
-    ("sharks", "Sharks", "Sharks circle you in both directions, trailing bubbles."),
-    ("arcade", "Arcade", "Rows of pixel critters march round you and get shot out of line."),
+    ("ghosts", "Ghosts", "Little pixel ghosts float round you, say boo and fall apart into pixels."),
+    ("arcade", "Arcade", "Pixel critters march round you while two little ships circle and shoot them down."),
     ("tempest", "Thunderstorm", "Thunderclouds gather round your head, pouring rain and flashing."),
 ];
 

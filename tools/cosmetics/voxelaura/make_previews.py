@@ -18,7 +18,7 @@ ROOT = HERE.parents[2]
 JAVA = Path("/usr/lib/jvm/java-25-amazon-corretto/bin")
 IDS = "bees,coaster,library,hearts,bubbles,reef,blaze,snowflakes,gems,wyrm,armory,monarchs,imperial,jukebox,levelup," \
     "wildfire,riptide,overgrowth,voltage,spiritfire,crescent,cyclone,shade,frostbite,starburst,sakura," \
-    "blackhole,planets,nebula,nightwing,jellyfish,phoenix,glitch,sharks,arcade,tempest"
+    "blackhole,planets,nebula,nightwing,jellyfish,ufo,glitch,ghosts,arcade,tempest"
 SIZE = 400
 
 

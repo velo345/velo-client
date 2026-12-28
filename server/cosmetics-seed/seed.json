@@ -59,7 +59,7 @@
 			"id": "kill_effects",
 			"name": "Kill Effects",
 			"tag": "KILL EFFECTS",
-			"description": "Custom kill effects with their own sounds - shatter, orbital strike, black hole, phoenix, soul reaper, glitch, supernova, frostbite, meteor, tornado, R.I.P., thunder god, shadow, katana and jackpot. Played where your kills fall, in your colour."
+			"description": "Custom kill effects with their own sounds - shatter, orbital strike, black hole, ufo, soul reaper, glitch, supernova, frostbite, meteor, tornado, R.I.P., thunder god, shadow, katana and jackpot. Played where your kills fall, in your colour."
 		},
 		{
 			"id": "celestial",
@@ -1168,14 +1168,14 @@
 			"files": {}
 		},
 		{
-			"id": "aura_phoenix",
+			"id": "aura_ufo",
 			"type": "aura",
-			"name": "Phoenix",
-			"description": "Two firebirds chase each other round you and lose embers on the way.",
+			"name": "UFOs",
+			"description": "Flying saucers hover round you and beam up little cows.",
 			"price": 2250,
 			"status": "testing",
 			"collection": "auras",
-			"accent": "#c81e14",
+			"accent": "#5cff9a",
 			"files": {}
 		},
 		{
@@ -1190,21 +1190,21 @@
 			"files": {}
 		},
 		{
-			"id": "aura_sharks",
+			"id": "aura_ghosts",
 			"type": "aura",
-			"name": "Sharks",
-			"description": "Sharks circle you in both directions, trailing bubbles.",
+			"name": "Ghosts",
+			"description": "Little pixel ghosts float round you, say boo and fall apart into pixels.",
 			"price": 2250,
 			"status": "testing",
 			"collection": "auras",
-			"accent": "#3e5c7e",
+			"accent": "#8f7cff",
 			"files": {}
 		},
 		{
 			"id": "aura_arcade",
 			"type": "aura",
 			"name": "Arcade",
-			"description": "Rows of pixel critters march round you and get shot out of line.",
+			"description": "Pixel critters march round you while two little ships circle and shoot them down.",
 			"price": 2250,
 			"status": "testing",
 			"collection": "auras",
@@ -1813,7 +1813,7 @@
 		{
 			"id": "killfx_phoenix",
 			"type": "killfx",
-			"name": "Phoenix",
+			"name": "UFOs",
 			"description": "A column of fire roars up and a phoenix bursts out of it, wings beating, soaring away in sparks.",
 			"price": 1950,
 			"status": "testing",

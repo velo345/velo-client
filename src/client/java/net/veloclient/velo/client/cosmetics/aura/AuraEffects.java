@@ -151,13 +151,13 @@ public final class AuraEffects {
 		NIGHTWING,
 		/** Jellyfish pulsing their way up, bubbles between them. */
 		JELLYFISH,
-		/** Two firebirds chasing each other, losing embers. */
-		PHOENIX,
+		/** Flying saucers beaming up cows. */
+		UFO,
 		/** Skulls on a broken screen, popping in and out. */
 		GLITCH,
-		/** Sharks circling both ways. */
-		SHARKS,
-		/** Critters marching round in steps, shot at from below. */
+		/** Little ghosts floating round, saying boo and falling apart. */
+		GHOSTS,
+		/** Critters marching round in steps, two ships circling below and shooting them down. */
 		ARCADE,
 		/** Thunderclouds raining round you, flashing now and then. */
 		TEMPEST
@@ -281,34 +281,50 @@ public final class AuraEffects {
 	private static final int[][] ITEM_EDGES = {{2244, 1143418, 3233, 1143418, 3393, 1143418, 4225, 1143418, 4449, 1334867, 5217, 1143418, 5505, 1334867, 7233, 1143418, 7585, 1334867, 43073, 1143418, 43425, 1334867, 45153, 1334867, 45441, 1334867, 46209, 1334867, 46433, 1334867, 47270, 1334867, 67812, 1143418, 68770, 1143418, 68962, 1334867, 69761, 1143418, 70049, 1334867, 70753, 1143418, 71105, 1334867, 71745, 1143418, 107585, 1143418, 108641, 1143418, 108993, 1334867, 109697, 1334867, 109985, 1334867, 110754, 1334867, 110946, 1334867, 111844, 1334867}, {2244, 21248, 3233, 21248, 3393, 21248, 4225, 21248, 4449, 11520, 5217, 21248, 5505, 11520, 43105, 21248, 43393, 11520, 44161, 21248, 44385, 11520, 45217, 21248, 45377, 11520, 46276, 11520, 68774, 21248, 69761, 21248, 69985, 21248, 70753, 21248, 71041, 21248, 71745, 21248, 72097, 11520, 107585, 21248, 107937, 11520, 108641, 21248, 108929, 11520, 109697, 11520, 109921, 11520, 110758, 11520}, {2341, 7294891, 3329, 7294891, 4321, 7294891, 5313, 7294891, 6305, 7294891, 7297, 7294891, 8289, 7294891, 9281, 7294891, 39329, 5519754, 40321, 5519754, 41313, 5519754, 42305, 5519754, 43297, 5519754, 44289, 5519754, 45121, 5519754, 45281, 5519754, 46177, 5519754, 46273, 7294891, 47234, 7294891, 67873, 7294891, 67907, 5519754, 68865, 7294891, 69025, 5519754, 69857, 7294891, 70081, 7294891, 70849, 7294891, 71841, 7294891, 72833, 7294891, 73825, 7294891, 74817, 7294891, 103873, 7294891, 104865, 7294891, 105857, 5519754, 106849, 5519754, 107841, 5519754, 108833, 5519754, 109825, 5519754, 110817, 5519754, 111681, 7294891, 111716, 5519754}, {3237, 2171169, 4163, 2171169, 4419, 2171169, 5153, 2171169, 5537, 2171169, 6145, 2171169, 6593, 2171169, 41985, 2171169, 42433, 2171169, 43041, 1118481, 43425, 1118481, 44099, 1118481, 44355, 1118481, 45221, 1118481, 65732, 2171169, 66721, 2171169, 66881, 1118481, 67713, 2171169, 67937, 1118481, 70753, 2171169, 71041, 1118481, 107617, 2171169, 107905, 1118481, 110721, 2171169, 110945, 1118481, 111777, 2171169, 111937, 1118481, 112836, 2171169}, {3237, 2171169, 4163, 2171169, 4419, 2171169, 5153, 2171169, 5537, 2171169, 6145, 2171169, 6593, 2171169, 41985, 2171169, 42433, 2171169, 43041, 1118481, 43425, 1118481, 44099, 1118481, 44355, 1118481, 45221, 1118481, 65732, 2171169, 66721, 2171169, 66881, 1118481, 67713, 2171169, 67937, 1118481, 70753, 2171169, 71041, 1118481, 107617, 2171169, 107905, 1118481, 110721, 2171169, 110945, 1118481, 111777, 2171169, 111937, 1118481, 112836, 2171169}, {3237, 2171169, 4163, 2171169, 4419, 2171169, 5153, 2171169, 5537, 2171169, 6145, 2171169, 6593, 2171169, 41985, 2171169, 42433, 2171169, 43041, 1118481, 43425, 1118481, 44099, 1118481, 44355, 1118481, 45221, 1118481, 65732, 2171169, 66721, 2171169, 66881, 1118481, 67713, 2171169, 67937, 1118481, 70753, 2171169, 71041, 1118481, 107617, 2171169, 107905, 1118481, 110721, 2171169, 110945, 1118481, 111777, 2171169, 111937, 1118481, 112836, 2171169}, {419, 4473924, 1409, 4473924, 2401, 4473924, 3393, 4473924, 4385, 4473924, 5377, 4473924, 6210, 4473924, 6369, 4473924, 7297, 4473924, 7361, 4473924, 8353, 1579032, 11361, 4797973, 11521, 1579032, 12353, 4797973, 12577, 1579032, 13314, 4473924, 35297, 1579032, 36289, 1579032, 37281, 1579032, 38273, 1579032, 39265, 1579032, 40001, 4473924, 40257, 1579032, 41249, 1579032, 42081, 4473924, 42241, 1579032, 44193, 1579032, 45185, 2629131, 45250, 1579032, 46177, 2629131, 46338, 1579032, 48131, 1579032, 65954, 4473924, 66017, 1579032, 67778, 4473924, 67969, 4797973, 68866, 4473924, 68961, 4797973, 69953, 4473924, 71905, 4473924, 72065, 1579032, 72897, 4473924, 73889, 4473924, 74145, 1579032, 74881, 4473924, 75873, 4473924, 76865, 4473924, 77857, 4473924, 78849, 4473924, 100802, 1579032, 101569, 4473924, 101793, 2629131, 102625, 4473924, 102785, 2629131, 105793, 1579032, 106785, 1579032, 106849, 1579032, 107777, 1579032, 107906, 1579032, 108769, 1579032, 109761, 1579032, 110753, 1579032, 111745, 1579032, 112737, 1579032, 113665, 4473924, 113698, 1579032}};
 	private static final int ANIM_CELLS = 140;
 	private static final int A_FLAME = 0;
-	private static final int A_WAVE = 16;
-	private static final int A_DROP = 32;
-	private static final int A_VINE = 33;
-	private static final int A_PLANT = 34;
-	private static final int A_BOLT = 58;
-	private static final int A_SPARK = 76;
-	private static final int A_WISP = 81;
-	private static final int A_PUFF = 90;
-	private static final int A_SLASH = 94;
-	private static final int A_GUST = 142;
-	private static final int A_TENDRIL = 166;
-	private static final int A_EYES = 174;
-	private static final int A_CRYSTAL = 177;
-	private static final int A_BURST = 185;
-	private static final int A_PETAL = 206;
-	private static final int A_HOLE = 207;
-	private static final int A_GLOBE = 215;
-	private static final int A_SPIRAL = 255;
-	private static final int A_COMET = 263;
-	private static final int A_BAT = 267;
-	private static final int A_JELLY = 273;
-	private static final int A_PHOENIX = 281;
-	private static final int A_GLITCH = 289;
-	private static final int A_SHARK = 297;
-	private static final int A_CRITTER = 305;
-	private static final int A_CLOUD = 313;
-	private static final int A_HEART = 318;
-	private static final int A_TWIN = 327;
+	private static final int A_DROP = 16;
+	private static final int A_BOLT = 17;
+	private static final int A_SPARK = 35;
+	private static final int A_PUFF = 40;
+	private static final int A_GUST = 44;
+	private static final int A_TENDRIL = 68;
+	private static final int A_EYES = 76;
+	private static final int A_BURST = 79;
+	private static final int A_PETAL = 100;
+	private static final int A_BEAM = 101;
+	private static final int A_WAVE = 105;
+	private static final int A_PLANT = 121;
+	private static final int A_WISP = 145;
+	private static final int A_SLASH = 154;
+	private static final int A_CRYSTAL = 202;
+	private static final int A_HOLE = 210;
+	private static final int A_GLOBE = 218;
+	private static final int A_SPIRAL = 258;
+	private static final int A_COMET = 266;
+	private static final int A_BAT = 270;
+	private static final int A_JELLY = 276;
+	private static final int A_SAUCER = 284;
+	private static final int A_GLITCH = 290;
+	private static final int A_GHOST = 298;
+	private static final int A_CRITTER = 311;
+	private static final int A_SHIP = 321;
+	private static final int A_HEART = 324;
+	private static final int A_VINE = 333;
+	private static final int A_COW = 334;
+	private static final int A_CLOUD = 335;
+	private static final int A_PART = 105;
+	private static final int A_STILL = 333;
+	private static final int A_TWIN = 340;
+	private static final int A_KEPT = 673;
+	private static final int[] IMPERIAL_SKULL = {901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, -1};
+	private static final int[] IMPERIAL_SNOUT = {912, 913, 914, 915, 916, 917, 918, 919, 920, 921, 922, -1};
+	private static final int[] IMPERIAL_JAW = {923, 924, 925, 926, 927, 928, 929, 927, 930, -1, -1, 931};
+	private static final int[] IMPERIAL_EYE = {-1, 932, 933, -1, 934, 935, -1, 936, 937, -1, 938, -1};
+	private static final int[] IMPERIAL_EYE_L = {-1, 939, 940, -1, 934, 935, -1, 936, 937, -1, 938, -1};
+	private static final int[] WYRM_SKULL = {941, -1, 903, 942, -1, 906, 943, -1, 909, 944, -1, -1};
+	private static final int[] WYRM_SNOUT = {945, -1, 914, 946, -1, 917, 947, -1, 920, 948, -1, -1};
+	private static final int[] WYRM_JAW = {949, -1, 925, 950, -1, 928, 951, -1, 930, -1, -1, 931};
+	private static final int[] WYRM_EYE = {952, 953, 954, 955, 956, 954, 957, 958, 954, 938, -1, -1};
+	private static final int[] WYRM_EYE_L = {959, 960, 954, 955, 956, 954, 957, 958, 954, 938, -1, -1};
 	// mini textures end
 
 	/** Added to a shape: only its ground-plane quad (a ring lying flat) / only its two upright quads (a flame standing up). */
@@ -326,7 +342,7 @@ public final class AuraEffects {
 	/** Atlas layout: {@link #ATLAS_COLUMNS} x {@link #ATLAS_ROWS} cells of {@link #ATLAS_CELL} pixels. */
 	public static final int ATLAS_CELL = 256;
 	public static final int ATLAS_COLUMNS = 8;
-	public static final int ATLAS_ROWS = 13;
+	public static final int ATLAS_ROWS = 14;
 
 	/**
 	 * Cells from here on are pixel-art sub-cells: the atlas as a 16 x 16 grid of {@link #PIXEL_CELL_SIZE} px squares,
@@ -376,7 +392,7 @@ public final class AuraEffects {
 			case LUCKY, PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> true;
 			case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP, SAKURA,
 						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST,
-						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, PHOENIX, GLITCH, SHARKS, ARCADE, TEMPEST -> true;
+						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, UFO, GLITCH, GHOSTS, ARCADE, TEMPEST -> true;
 			default -> false;
 		};
 	}
@@ -654,9 +670,9 @@ public final class AuraEffects {
 			case "nebula" -> Kind.NEBULA;
 			case "nightwing" -> Kind.NIGHTWING;
 			case "jellyfish" -> Kind.JELLYFISH;
-			case "phoenix" -> Kind.PHOENIX;
+			case "ufo" -> Kind.UFO;
 			case "glitch" -> Kind.GLITCH;
-			case "sharks" -> Kind.SHARKS;
+			case "ghosts" -> Kind.GHOSTS;
 			case "arcade" -> Kind.ARCADE;
 			case "tempest" -> Kind.TEMPEST;
 			default -> null;
@@ -735,9 +751,9 @@ public final class AuraEffects {
 			case NEBULA -> new int[] {0x6FB0FF, 0xFF6AD0};
 			case NIGHTWING -> new int[] {0xC49CFF, 0x7440C4};
 			case JELLYFISH -> new int[] {0xFF8CE0, 0x49C8F0};
-			case PHOENIX -> new int[] {0xFFB52A, 0xC81E14};
+			case UFO -> new int[] {0x5CFF9A, 0xB9C2DA};
 			case GLITCH -> new int[] {0x18E8F0, 0xFF2070};
-			case SHARKS -> new int[] {0x5F86AC, 0x3E5C7E};
+			case GHOSTS -> new int[] {0x8F7CFF, 0xF4F6FF};
 			case ARCADE -> new int[] {0x5CFF6A, 0xFF4FD0};
 			case TEMPEST -> new int[] {0x98A4C4, 0x4F9CF0};
 		};
@@ -980,7 +996,7 @@ public final class AuraEffects {
 				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> emitVoxel(t, s, px, py, pz);
 				case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP, SAKURA,
 						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST,
-						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, PHOENIX, GLITCH, SHARKS, ARCADE, TEMPEST -> {
+						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, UFO, GLITCH, GHOSTS, ARCADE, TEMPEST -> {
 					float before = voxelLast;
 					voxelLast = time;
 					emitModels(t, s, before, px, py, pz);
@@ -1442,7 +1458,7 @@ public final class AuraEffects {
 				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> drawVoxel(s, out);
 				case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP, SAKURA,
 						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST,
-						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, PHOENIX, GLITCH, SHARKS, ARCADE, TEMPEST -> drawModels(s, out);
+						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, UFO, GLITCH, GHOSTS, ARCADE, TEMPEST -> drawModels(s, out);
 			}
 			for (P p : particles) {
 				float f = p.age / p.life;
@@ -2269,7 +2285,7 @@ public final class AuraEffects {
 				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> moveVoxel(p, t, px, pz);
 				case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP, SAKURA,
 						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST,
-						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, PHOENIX, GLITCH, SHARKS, ARCADE, TEMPEST -> {
+						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, UFO, GLITCH, GHOSTS, ARCADE, TEMPEST -> {
 					if (p.shape == ROLE_VBIT) {
 						p.vy -= 5.5f * t;
 					} else {
@@ -2383,7 +2399,7 @@ public final class AuraEffects {
 				case PAYDAY, COSMOS, RUNES, TOXIC, STACKER, SATELLITE, DOMINOES, ISLES -> drawVoxelParticle(p, s, x, y, z, f, out);
 				case BEES, COASTER, LIBRARY, HEARTS, BUBBLES, REEF, BLAZE, SNOWFLAKES, GEMS, WYRM, ARMORY, MONARCHS, IMPERIAL, JUKEBOX, LEVELUP, SAKURA,
 						WILDFIRE, RIPTIDE, OVERGROWTH, VOLTAGE, SPIRITFIRE, CRESCENT, CYCLONE, SHADE, FROSTBITE, STARBURST,
-						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, PHOENIX, GLITCH, SHARKS, ARCADE, TEMPEST -> drawModelParticle(p, s, x, y, z, f, out);
+						BLACKHOLE, PLANETS, NEBULA, NIGHTWING, JELLYFISH, UFO, GLITCH, GHOSTS, ARCADE, TEMPEST -> drawModelParticle(p, s, x, y, z, f, out);
 				default -> {
 				}
 			}
@@ -3647,6 +3663,30 @@ public final class AuraEffects {
 			box(out, c[0], c[1], c[2], hx * u, hy * u, hz * u, m[3], m[4], front, right, left, back, top, rgb, 1f);
 		}
 
+		/** A box of a dragon's head: its front, both sides and top, each painted in the hide's, the trim's and its own colours. */
+		private static void mask(Out out, float[] m, float lx, float ly, float lz, float hx, float hy, float hz, int[] tex, int hide, int trim) {
+			float[] c = at(m, lx, ly, lz);
+			float[] o = model(0, 0, 0, m[3], m[4], m[5]);
+			float[] a = at(o, hx, 0, 0);
+			float[] b = at(o, 0, hy, 0);
+			float[] f = at(o, 0, 0, hz);
+			for (int k = 0; k < 3; k++) {
+				int rgb = k == 0 ? hide : k == 1 ? trim : 0xFFFFFF;
+				if (tex[k] >= 0) {
+					face(out, c[0], c[1], c[2], f[0], f[1], f[2], a[0], a[1], a[2], b[0], b[1], b[2], MINI_CELLS + ANIM_CELLS + tex[k], rgb, 1f);
+				}
+				if (tex[3 + k] >= 0) {
+					face(out, c[0], c[1], c[2], a[0], a[1], a[2], -f[0], -f[1], -f[2], b[0], b[1], b[2], MINI_CELLS + ANIM_CELLS + tex[3 + k], rgb, 1f);
+				}
+				if (tex[6 + k] >= 0) {
+					face(out, c[0], c[1], c[2], -a[0], -a[1], -a[2], f[0], f[1], f[2], b[0], b[1], b[2], MINI_CELLS + ANIM_CELLS + tex[6 + k], rgb, 1f);
+				}
+				if (tex[9 + k] >= 0) {
+					face(out, c[0], c[1], c[2], b[0], b[1], b[2], a[0], a[1], a[2], -f[0], -f[1], -f[2], MINI_CELLS + ANIM_CELLS + tex[9 + k], rgb, 1f);
+				}
+			}
+		}
+
 		/** A limb hanging from a joint of a model, swung forward and back by {@code swing}. */
 		private static void limb(Out out, float[] m, float lx, float ly, float lz, float hx, float hy, float hz, float swing, int shape, int rgb) {
 			float[] c = at(m, lx, ly, lz);
@@ -4063,9 +4103,9 @@ public final class AuraEffects {
 				case NEBULA -> drawNebula(s, out);
 				case NIGHTWING -> drawNightwing(s, out);
 				case JELLYFISH -> drawJellyfish(s, out);
-				case PHOENIX -> drawPhoenix(s, out);
+				case UFO -> drawUfo(s, out);
 				case GLITCH -> drawGlitch(s, out);
-				case SHARKS -> drawSharks(s, out);
+				case GHOSTS -> drawGhosts(s, out);
 				case ARCADE -> drawArcade(s, out);
 				case TEMPEST -> drawTempest(s, out);
 				default -> {
@@ -4073,13 +4113,29 @@ public final class AuraEffects {
 			}
 		}
 
-		/** Picture {@code n} of the drawn animations as a sprite shape; in a chosen colour its grey twin. */
+		/** Picture {@code n} of the drawn animations as a sprite shape; in a chosen colour its grey twin, unless it always keeps its own. */
 		private static int shot(Settings s, int n) {
-			return FRAME | (n + (s.color() == 0 ? 0 : A_TWIN)) << 18 | MINI_SHAPES;
+			return plain(s.color() == 0 || n >= A_STILL ? n : n + A_TWIN);
+		}
+
+		private static int plain(int n) {
+			return FRAME | n << 18 | MINI_SHAPES;
+		}
+
+		/** Whether a chosen colour leaves parts of picture {@code n} alone (eyes, white, leaves): {@link #rest} draws those. */
+		private static boolean mixed(Settings s, int n) {
+			return s.color() != 0 && n >= A_PART && n < A_STILL;
+		}
+
+		private static int rest(int n) {
+			return plain(n - A_PART + A_KEPT);
 		}
 
 		private void show(Settings s, Out out, float x, float y, float z, float half, int n, float f, float rot) {
-			out.sprite(x, y, z, half, paint(s, 0xFFFFFF, f, f), 1f, shot(s, n) | FACING, rot);
+			if (mixed(s, n)) {
+				out.sprite(x, y, z, half, 0xFFFFFF, 1f, rest(n) | FACING, rot);
+			}
+			out.sprite(x, y, z, half, n >= A_STILL ? 0xFFFFFF : paint(s, 0xFFFFFF, f, f), 1f, shot(s, n) | FACING, rot);
 		}
 
 		/** One upright picture on the wall of a cylinder round you, its left edge at angle {@code a}, its right at {@code b}. */
@@ -4088,7 +4144,11 @@ public final class AuraEffects {
 			float az = r * sin(a);
 			float bx = r * cos(b);
 			float bz = r * sin(b);
-			out.quad(new float[] {ax, high, az, ax, low, az, bx, low, bz, bx, high, bz}, cell(shot(s, n)), paint(s, 0xFFFFFF, f, f), 1f);
+			float[] at = {ax, high, az, ax, low, az, bx, low, bz, bx, high, bz};
+			if (mixed(s, n)) {
+				out.quad(at, cell(rest(n)), 0xFFFFFF, 1f);
+			}
+			out.quad(at, cell(shot(s, n)), paint(s, 0xFFFFFF, f, f), 1f);
 		}
 
 		private void drawWildfire(Settings s, Out out) {
@@ -4147,7 +4207,7 @@ public final class AuraEffects {
 					float up = 0.06f + 1.5f * (k + 1) / steps;
 					float half = 0.042f * sz;
 					out.quad(new float[] {r * cos(a), y + half, r * sin(a), r * cos(a), y - half, r * sin(a), q * cos(b), up - half, q * sin(b), q * cos(b), up + half, q * sin(b)},
-							cell(shot(s, A_VINE)), paint(s, 0xFFFFFF, 0.8f, 0.2f), 1f);
+							cell(plain(A_VINE)), 0xFFFFFF, 1f);
 					if (k % 2 == 1) {
 						int f = Math.max(0, Math.min(7, (int) (tip - k)));
 						int j = k / 2 + v;
@@ -4218,8 +4278,12 @@ public final class AuraEffects {
 					float b = a + way * 0.7f;
 					float ya = y + lean * sz * sin(k * 0.7f - 2.1f);
 					float yb = y + lean * sz * sin((k + 1) * 0.7f - 2.1f);
-					out.quad(new float[] {r * cos(a), ya + half, r * sin(a), r * cos(a), ya - half, r * sin(a), r * cos(b), yb - half, r * sin(b), r * cos(b), yb + half, r * sin(b)},
-							cell(shot(s, A_SLASH + f * 6 + k)), paint(s, 0xFFFFFF, i / 2f, i / 3f), 1f);
+					int n = A_SLASH + f * 6 + k;
+					float[] at = {r * cos(a), ya + half, r * sin(a), r * cos(a), ya - half, r * sin(a), r * cos(b), yb - half, r * sin(b), r * cos(b), yb + half, r * sin(b)};
+					if (mixed(s, n)) {
+						out.quad(at, cell(rest(n)), 0xFFFFFF, 1f);
+					}
+					out.quad(at, cell(shot(s, n)), paint(s, 0xFFFFFF, i / 2f, i / 3f), 1f);
 				}
 			}
 		}
@@ -4303,8 +4367,11 @@ public final class AuraEffects {
 			float az = r * sin(a + half);
 			float bx = r * cos(a - half);
 			float bz = r * sin(a - half);
-			out.quad(new float[] {ax, y + high - rise, az, ax, y - high - rise, az, bx, y - high + rise, bz, bx, y + high + rise, bz}, cell(shot(s, n)),
-					paint(s, 0xFFFFFF, f, f), 1f);
+			float[] at = {ax, y + high - rise, az, ax, y - high - rise, az, bx, y - high + rise, bz, bx, y + high + rise, bz};
+			if (mixed(s, n)) {
+				out.quad(at, cell(rest(n)), 0xFFFFFF, 1f);
+			}
+			out.quad(at, cell(shot(s, n)), paint(s, 0xFFFFFF, f, f), 1f);
 		}
 
 		private void drawBlackhole(Settings s, Out out) {
@@ -4325,7 +4392,7 @@ public final class AuraEffects {
 					float d = (0.62f - 0.3f * w) * sz;
 					float across = d * cos(b);
 					cube(out, x - sin(a) * across, y + d * sin(b) * 0.42f, z + cos(a) * across, 0.016f * sz * Math.min(1f, w * 6), a, 0, BLOCK,
-							paint(s, k % 3 == 0 ? 0xFFFFFF : k % 3 == 1 ? 0xE040D8 : 0x8A22C8, i / 3f, hash(id, 128)), 1f);
+							k % 3 == 0 ? 0xFFFFFF : paint(s, k % 3 == 1 ? 0xE040D8 : 0x8A22C8, i / 3f, hash(id, 128)), 1f);
 				}
 			}
 		}
@@ -4355,7 +4422,7 @@ public final class AuraEffects {
 				float x = r * cos(a);
 				float y = 0.12f + 1.85f * hash(id, 132);
 				float z = r * sin(a);
-				int c = paint(s, i % 3 == 0 ? 0xFFFFFF : own, hash(id, 133), hash(id, 134));
+				int c = i % 3 == 0 ? 0xFFFFFF : paint(s, own, hash(id, 133), hash(id, 134));
 				if (w > 0.12f && w < 0.88f) {
 					cube(out, x, y, z, half, a, 0, BLOCK, c, 1f);
 				}
@@ -4426,22 +4493,31 @@ public final class AuraEffects {
 			}
 		}
 
-		private void drawPhoenix(Settings s, Out out) {
+		private void drawUfo(Settings s, Out out) {
 			float sz = s.size();
-			for (int i = 0; i < 2; i++) {
-				float a = time * 1.15f + i * TAU / 2;
-				float r = 0.84f * sz;
-				float y = 1.12f + 0.34f * sin(a * 0.5f + i * 2.2f + time * 0.4f);
-				float beat = frac(time * 1.5f + i * 0.4f);
-				swim(s, out, a, 1, r, y - 0.03f * sin(TAU * beat), 0.5f * sz, 0.5f * sz, 0, A_PHOENIX + (int) (beat * 8) % 8, i * 0.5f);
-				for (int k = 0; k < 9; k++) {
-					// embers let go of the tail where it was, sinking
-					float w = frac(time * 0.9f + k / 9f);
-					float b = a - 0.5f - w * 1.25f;
-					float d = r + (hash(k + i * 9, 151) - 0.5f) * 0.14f * sz;
-					show(s, out, d * cos(b), y - 0.08f - 0.22f * w + 0.14f * (hash(k + i * 9, 152) - 0.5f), d * sin(b), 0.075f * sz * (1 - w),
-							A_FLAME + k % 2 * 8 + (int) (time * 14 + k * 3) % 8, w, 0);
+			for (int i = 0; i < 5; i++) {
+				float a = i * TAU / 5 + time * 0.3f + 0.12f * sin(time * 0.9f + i * 2);
+				float r = 0.8f * sz;
+				float x = r * cos(a);
+				float z = r * sin(a);
+				float y = 1.3f + 0.27f * (i * 2 % 5) * 0.8f + 0.03f * sin(time * 2 + i);
+				float half = 0.21f * sz;
+				float w = frac(time * 0.22f + i * 0.382f);
+				if (w > 0.35f && w < 0.9f) {
+					// the beam comes on with a flicker and takes a cow aboard
+					float up = (w - 0.42f) / 0.42f;
+					float long2 = 0.3f * sz;
+					if (w > 0.4f && w < 0.87f || (int) (time * 16) % 2 == 0) {
+						show(s, out, x, y - 0.1f * sz - long2, z, long2, A_BEAM + (int) (time * 9) % 4, i / 5f, 0);
+					}
+					if (up > 0 && up < 1) {
+						// a touch nearer to the eye than the beam: further out
+						float q = r + 0.03f * sz;
+						show(s, out, q * cos(a), y - 0.17f * sz - 0.48f * sz * (1 - up), q * sin(a), 0.1f * sz * Math.min(1f, Math.min(up * 6, (1 - up) * 4)), A_COW, 0.5f,
+								0.5f * sin(time * 4 + i));
+					}
 				}
+				show(s, out, x, y, z, half, A_SAUCER + (int) (time * 7 + i) % 6, i / 5f, 0.12f * sin(time * 1.7f + i * 2));
 			}
 		}
 
@@ -4469,61 +4545,77 @@ public final class AuraEffects {
 					float r = (0.55f + 0.35f * hash(id, 161)) * sz;
 					float half = 0.013f * sz;
 					cube(out, r * cos(a), 0.1f + 1.85f * hash(id, 162), r * sin(a), half * (1 + 3 * hash(id, 163)), half, half, -a - TAU / 4, 0, BLOCK,
-							paint(s, i % 3 == 0 ? 0x18E8F0 : i % 3 == 1 ? 0xFF2070 : 0xF4F6FF, i / 16f, i / 16f), 1f);
+							i % 3 == 2 ? 0xF4F6FF : paint(s, i % 3 == 0 ? 0x18E8F0 : 0xFF2070, i / 16f, i / 16f), 1f);
 				}
 			}
 		}
 
-		private void drawSharks(Settings s, Out out) {
+		private void drawGhosts(Settings s, Out out) {
 			float sz = s.size();
-			for (int i = 0; i < 4; i++) {
-				float way = i % 2 == 0 ? 1 : -1;
-				float a = way * time * (0.95f - 0.12f * i) + i * TAU / 4;
-				float r = (0.78f + 0.05f * i) * sz;
-				float y = 0.42f + 0.42f * i + 0.07f * sin(time * 1.3f + i * 2);
-				float rise = 0.03f * cos(time * 1.3f + i * 2) * sz;
-				float wide = (0.4f - 0.045f * i) * sz;
-				swim(s, out, a, way, r, y, wide, wide / 2, rise, A_SHARK + (int) (time * 10 + i * 3) % 8, i / 4f);
-				for (int k = 0; k < 4; k++) {
-					// bubbles off the fins
-					float w = frac(time * 0.7f + k / 4f + i * 0.13f);
-					float b = a - way * (0.3f + w * 0.6f);
-					out.sprite(r * cos(b), y + 0.05f + 0.3f * w, r * sin(b), (0.018f + 0.012f * hash(i * 4 + k, 164)) * sz, paint(s, 0xFFFFFF, w, i / 4f), 1f,
-							((s.color() == 0 ? M_AIR : M_AIR + 2) + (w > 0.9f ? 1 : 0)) | FACING);
+			for (int i = 0; i < 6; i++) {
+				// each haunts one spot for a while: comes together, floats on, says boo, falls apart
+				float w = time * 0.19f + i * 0.382f;
+				int id = i + ((int) w) % 512 * 7;
+				w = frac(w) * 5.2f;
+				if (w > 4.9f) {
+					continue;
 				}
+				boolean boo = w > 3.3f && w < 4.2f;
+				int f = w < 0.3f ? 12 - (int) (w * 10) : w > 4.6f ? 10 + Math.min(2, (int) ((w - 4.6f) * 10)) : boo ? 8 + (int) (time * 9) % 2 : (int) (time * 8 + i * 3) % 8;
+				float a = i * TAU / 6 + 0.5f * hash(id, 164) + time * 0.28f;
+				float r = (0.74f + 0.12f * hash(id, 174)) * sz;
+				float y = 0.4f + 1.3f * frac(i * 0.382f + 0.2f * hash(id, 175)) + 0.05f * sin(time * 1.8f + i * 2);
+				float jump = boo ? sin(Math.min(1f, (w - 3.3f) * 5) * TAU / 4) * Math.min(1f, (4.2f - w) * 5) : 0;
+				show(s, out, r * cos(a), y + 0.05f * jump, r * sin(a), (0.2f + 0.03f * hash(id, 176)) * (1 + 0.3f * jump) * sz, A_GHOST + f, i / 6f,
+						0.1f * sin(time * 1.4f + i * 2) + (boo ? 0.06f * sin(time * 40) : 0));
 			}
 		}
 
 		private void drawArcade(Settings s, Out out) {
 			float sz = s.size();
-			int step = (int) (time * 2.5f);
-			float r = 0.74f * sz;
+			float r = 0.76f * sz;
 			float half = 0.1f * sz;
-			for (int j = 0; j < 3; j++) {
-				// each row marches in jumps, every other one the other way round
-				float way = j % 2 == 0 ? 1 : -1;
-				for (int i = 0; i < 9; i++) {
-					// one of the row at a time gets hit and comes back later
-					int round = (int) (time / 1.6f + j / 3f);
-					float w = frac(time / 1.6f + j / 3f);
-					int last = (int) (hash(round % 4096 + j * 57, 165) * 9);
-					int gone = (int) (hash((round + 4095) % 4096 + j * 57, 165) * 9);
-					float a = i * TAU / 9 + way * (step % 5040) * 0.1f;
-					float y = 0.62f + 0.44f * j;
-					int look = j * 2 + step % 2;
-					if (i == last && w > 0.5f) {
-						look = w < 0.66f ? 6 : -1;
-					} else if (i == gone && w < 0.5f && (int) (time * 10) % 2 == 0) {
-						look = -1;
+			// The critters march on in jumps. Two ships opposite each other slide along below them from column to column, shoot
+			// each one empty from the bottom up and move on; a column fills up again behind them.
+			float beat = time / 1.7f;
+			int n = (int) beat;
+			float f = beat - n;
+			int step = (int) (time * 2.5f);
+			for (int i = 0; i < 10; i++) {
+				int since = ((n - i) % 5 + 5) % 5;
+				float a = i * TAU / 10 + step * 0.08f;
+				for (int j = 0; j < 3; j++) {
+					float y = 0.74f + 0.42f * j;
+					float fired = 0.04f + 0.17f * j;
+					float hit = fired + 0.06f + 0.05f * j;
+					boolean there = since > 2 || since == 0 && f < hit || since == 2 && f > 0.45f + 0.1f * j && (f > 0.8f || (int) (time * 12) % 2 == 0);
+					if (there) {
+						show(s, out, r * cos(a), y, r * sin(a), half, A_CRITTER + j * 2 + step % 2, j / 3f, 0);
+					} else if (since == 0) {
+						float w = (f - hit) / 0.2f;
+						if (w < 0.6f) {
+							show(s, out, r * cos(a), y, r * sin(a), half * 1.35f, A_CRITTER + 6 + Math.min(2, (int) (w * 5)), 0.5f, 0);
+						}
+						for (int k = 0; k < 8 && w < 1.6f; k++) {
+							// what is left of it, flying off in its own colour
+							float to = TAU * k / 8 + hash(n * 3 % 4096 + k, 172);
+							float far = (0.05f + 0.17f * hash(n * 3 % 4096 + j * 8 + k, 173)) * w * sz;
+							float side = far * cos(to);
+							cube(out, r * cos(a) - side * sin(a), y + far * sin(to) - 0.05f * w * w * sz, r * sin(a) + side * cos(a), 0.017f * sz * (1.7f - w), a, 0, BLOCK,
+									paint(s, j == 0 ? 0x5CFF6A : j == 1 ? 0xFF4FD0 : 0x3FD8FF, j / 3f, k / 8f), 1f);
+						}
 					}
-					if (look >= 0) {
-						show(s, out, r * cos(a), y, r * sin(a), half, A_CRITTER + look, j / 3f, 0);
-					}
-					if (i == last && w > 0.2f && w < 0.5f) {
-						float up = (w - 0.2f) / 0.3f;
-						show(s, out, r * cos(a), y - half - 0.3f * (1 - up), r * sin(a), half * 0.6f, A_CRITTER + 7, 0.5f, 0);
+					if (since == 0 && f > fired && f < hit) {
+						float up = (f - fired) / (hit - fired);
+						show(s, out, r * cos(a), 0.42f + (y - 0.48f) * up, r * sin(a), half, A_CRITTER + 9, 0.5f, 0);
 					}
 				}
+			}
+			float slide = Math.max(0f, Math.min(1f, (f - 0.64f) / 0.36f));
+			float kick = f < 0.55f ? 0.03f * Math.max(0f, 1 - frac((f + 0.13f) / 0.17f) * 3) : 0;
+			for (int i = 0; i < 2; i++) {
+				float a = (n % 10 + ease(slide) + 5 * i) * TAU / 10 + (time * 2.5f - 0.5f) * 0.08f;
+				show(s, out, r * cos(a), 0.3f - kick * sz, r * sin(a), 0.2f * sz, A_SHIP + (int) (time * 14) % 3, i * 0.5f, 0.35f * sin(slide * TAU / 2));
 			}
 		}
 
@@ -4687,8 +4779,7 @@ public final class AuraEffects {
 				// the last two hearts tremble, a pixel up or down each tick
 				float shake = health <= 4 ? (hash((int) (clock * 20) % 512, 70 + i) < 0.5f ? 0f : 1f) / 9f : 0f;
 				float half = 0.085f * sz;
-				out.sprite(0.68f * sz * cos(a), 1.12f + 0.03f * sin(time * 1.6f) + shake * half * 2, 0.68f * sz * sin(a), half, paint(s, 0xFFFFFF, i / 9f, i / 10f), 1f,
-						shot(s, A_HEART + state) | FACING);
+				show(s, out, 0.68f * sz * cos(a), 1.12f + 0.03f * sin(time * 1.6f) + shake * half * 2, 0.68f * sz * sin(a), half, A_HEART + state, i / 9f, 0);
 			}
 		}
 
@@ -4817,15 +4908,27 @@ public final class AuraEffects {
 				float slope = (wyrmY(a + 0.05f) - wyrmY(a - 0.05f)) / (0.1f * r);
 				float[] m = model(r * cos(a), wyrmY(a), r * sin(a), -a, (float) -Math.atan2(slope, 1), 0.0195f * sz);
 				if (k == 0) {
-					part(out, m, 0, 0.4f, 0, 3.2f, 2.8f, 3.2f, M_SCALES, hide);
-					part(out, m, 0, 0f, 5f, 2.3f, 1.2f, 2f, M_SCALES, hide);
-					float jaw = frac(time / 5f) < 0.24f ? 0.55f : 0.1f + 0.08f * sin(time * 3);
-					float[] j = at(m, 0, -1.6f, 2.6f);
-					part(out, model(j[0], j[1], j[2], m[3], m[4] + jaw, m[5]), 0, -0.4f, 2f, 2f, 0.5f, 2.2f, M_SCALES, dark);
+					float[] h = model(m[0], m[1], m[2], m[3], m[4], 0.027f * sz);
+					part(out, h, 0, 0.4f, -0.1f, 3.2f, 2.7f, 2.9f, M_SCALES, dark);
+					mask(out, h, 0, 0.4f, 0, 3.3f, 2.8f, 3f, WYRM_SKULL, hide, glow);
+					part(out, h, 0, -0.1f, 5.4f, 2.3f, 1.3f, 2.5f, BLOCK, dark);
+					mask(out, h, 0, -0.1f, 5.5f, 2.4f, 1.4f, 2.6f, WYRM_SNOUT, hide, glow);
+					float open = frac(time / 5f) < 0.24f ? 0.6f : 0.16f + 0.08f * sin(time * 3);
+					float[] j = at(h, 0, -1.7f, 2.4f);
+					float[] jaw = model(j[0], j[1], j[2], h[3], h[4] + open, h[5]);
+					part(out, jaw, 0, -0.7f, 2.5f, 2f, 0.6f, 2.4f, BLOCK, dark);
+					mask(out, jaw, 0, -0.6f, 2.6f, 2.1f, 0.7f, 2.5f, WYRM_JAW, hide, glow);
 					for (int w = -1; w <= 1; w += 2) {
-						part(out, m, w * 2.9f, 1.3f, 1.7f, 0.5f, 0.6f, 0.9f, BLOCK, glow);
-						part(out, m, w * 1.9f, 3.9f, -1.8f, 0.6f, 0.7f, 1.9f, BLOCK, 0xCFC6DD);
-						part(out, m, w * 1.9f, 4.7f, -4.2f, 0.45f, 0.6f, 1.2f, BLOCK, 0xCFC6DD);
+						part(out, h, w * 1.4f, 1.5f, 7.1f, 0.7f, 0.5f, 0.8f, BLOCK, hide);
+						mask(out, h, w * 2.6f, 2f, 2.5f, 1.2f, 1.1f, 1.2f, w > 0 ? WYRM_EYE : WYRM_EYE_L, hide, glow);
+						part(out, h, w * 2.7f, 3.4f, 2.1f, 1.3f, 0.4f, 1.9f, BLOCK, dark);
+						part(out, h, w * 1.9f, -1.9f, 7.1f, 0.35f, 0.8f, 0.4f, BLOCK, 0xF2ECFA);
+						// horns sweeping back in three steps, spikes on the cheeks
+						part(out, h, w * 2f, 3.9f, -1.6f, 0.8f, 0.8f, 1.7f, BLOCK, 0xCFC6DD);
+						part(out, h, w * 2.3f, 4.7f, -4.2f, 0.6f, 0.6f, 1.6f, BLOCK, 0xCFC6DD);
+						part(out, h, w * 2.4f, 5.8f, -6f, 0.4f, 0.8f, 0.6f, BLOCK, 0xF2ECFA);
+						part(out, h, w * 3.8f, 0.2f, -2.4f, 0.5f, 0.5f, 1.5f, BLOCK, 0xCFC6DD);
+						part(out, h, w * 3.6f, -1.3f, -2.2f, 0.4f, 0.4f, 1.2f, BLOCK, 0xCFC6DD);
 					}
 					continue;
 				}
@@ -4932,35 +5035,44 @@ public final class AuraEffects {
 					part(out, m, wag * 3, -0.9f, -7.4f, 0.5f, 0.9f, 1.4f, BLOCK, mix(red, gold, 0.6f));
 				}
 			}
-			float[] h = onCoil(-0.3f, time, sz, 0.0225f * sz);
+			float[] h = onCoil(-0.5f, time, sz, 0.03f * sz);
 			h[4] += 0.12f * sin(time * 1.7f);
-			part(out, h, 0, 0.6f, 0, 3.2f, 2.7f, 3f, M_SCALES, red);
-			part(out, h, 0, 0.1f, 5f, 2.3f, 1.4f, 2.6f, M_SCALES, red);
-			part(out, h, 0, 1.7f, 7f, 1.7f, 0.7f, 0.9f, BLOCK, gold);
-			float[] j = at(h, 0, -1.6f, 2.2f);
-			float[] jaw = model(j[0], j[1], j[2], h[3], h[4] + 0.28f + 0.16f * sin(time * 2.1f), h[5]);
-			part(out, jaw, 0, -0.4f, 2.4f, 2f, 0.55f, 2.6f, BLOCK, dark);
-			part(out, jaw, 0, -1.9f, 3.4f, 1.1f, 1.2f, 0.9f, BLOCK, gold);
+			int flame = mix(red, gold, 0.6f);
+			part(out, h, 0, 0.6f, -0.1f, 3.3f, 2.9f, 2.9f, M_SCALES, dark);
+			mask(out, h, 0, 0.6f, 0, 3.4f, 3f, 3f, IMPERIAL_SKULL, red, gold);
+			part(out, h, 0, 0.1f, 5.6f, 2.4f, 1.4f, 2.7f, BLOCK, dark);
+			mask(out, h, 0, 0.1f, 5.7f, 2.5f, 1.5f, 2.8f, IMPERIAL_SNOUT, red, gold);
+			float[] j = at(h, 0, -1.7f, 2.4f);
+			float[] jaw = model(j[0], j[1], j[2], h[3], h[4] + 0.34f + 0.14f * sin(time * 2.1f), h[5]);
+			part(out, jaw, 0, -0.7f, 2.7f, 2.1f, 0.6f, 2.6f, BLOCK, dark);
+			mask(out, jaw, 0, -0.6f, 2.8f, 2.2f, 0.7f, 2.7f, IMPERIAL_JAW, red, gold);
+			// the beard: three locks, the middle one longest
+			part(out, jaw, 0, -2.4f, 4.2f, 0.6f, 1.4f, 0.6f, BLOCK, gold);
 			for (int w = -1; w <= 1; w += 2) {
-				part(out, h, w * 2.7f, 1.9f, 2.6f, 0.9f, 0.9f, 0.9f, BLOCK, 0xFFFFFF);
-				part(out, h, w * 3f, 1.9f, 3.1f, 0.75f, 0.5f, 0.6f, BLOCK, 0x1A1416);
-				part(out, h, w * 2.6f, 3.2f, 2.4f, 1f, 0.45f, 1.3f, BLOCK, gold);
-				part(out, h, w * 1.5f, -1.5f, 6.6f, 0.4f, 0.8f, 0.4f, BLOCK, ivory);
-				// antlers sweeping back, each with a branch
-				part(out, h, w * 1.8f, 4.6f, -0.8f, 0.5f, 1.7f, 0.5f, BLOCK, ivory);
-				part(out, h, w * 2.1f, 6.4f, -2.4f, 0.5f, 0.5f, 2f, BLOCK, ivory);
-				part(out, h, w * 2.4f, 7.6f, -4.2f, 0.45f, 1.3f, 0.5f, BLOCK, ivory);
-				part(out, h, w * 2.1f, 7.7f, -1.2f, 0.4f, 1f, 0.4f, BLOCK, ivory);
-				// the mane
-				part(out, h, w * 3.4f, 1.6f, -2.2f, 0.7f, 1.7f, 2f, BLOCK, gold);
-				part(out, h, w * 3.8f, -0.6f, -2.8f, 0.6f, 1.3f, 2.4f, BLOCK, mix(red, gold, 0.6f));
+				part(out, jaw, w * 1.4f, -1.9f, 3.4f, 0.5f, 0.9f, 0.6f, BLOCK, flame);
+				// nostrils flaring, eyes bulging under heavy brows, fangs
+				part(out, h, w * 1.5f, 1.8f, 7.4f, 0.8f, 0.6f, 0.9f, BLOCK, gold);
+				mask(out, h, w * 2.7f, 2.3f, 2.5f, 1.2f, 1.2f, 1.2f, w > 0 ? IMPERIAL_EYE : IMPERIAL_EYE_L, red, gold);
+				part(out, h, w * 2.8f, 3.8f, 2.4f, 1.4f, 0.4f, 1.7f, BLOCK, gold);
+				part(out, h, w * 3.4f, 4.5f, 0.9f, 0.7f, 0.5f, 1.1f, BLOCK, flame);
+				part(out, h, w * 2f, -1.9f, 7.5f, 0.35f, 0.9f, 0.4f, BLOCK, ivory);
+				// antlers sweeping back, each with two branches
+				part(out, h, w * 1.6f, 4.9f, -0.8f, 0.5f, 1.5f, 0.5f, BLOCK, ivory);
+				part(out, h, w * 2f, 6.4f, -2.2f, 0.5f, 0.5f, 1.9f, BLOCK, ivory);
+				part(out, h, w * 2.4f, 7.5f, -4f, 0.45f, 1.3f, 0.5f, BLOCK, ivory);
+				part(out, h, w * 2f, 7.5f, -1.2f, 0.4f, 0.9f, 0.4f, BLOCK, ivory);
+				// ears and the mane, in locks behind the cheeks
+				part(out, h, w * 4.4f, 2.4f, -0.9f, 1.2f, 0.6f, 0.5f, BLOCK, red);
+				part(out, h, w * 3.3f, 2.4f, -3.4f, 0.8f, 1.2f, 1.9f, BLOCK, gold);
+				part(out, h, w * 3.8f, 0.4f, -3.2f, 0.7f, 0.8f, 2.4f, BLOCK, flame);
+				part(out, h, w * 3.4f, -1.5f, -2.8f, 0.7f, 0.9f, 1.9f, BLOCK, gold);
 				// long whiskers, waving
 				for (int q = 0; q < 5; q++) {
 					float wave = sin(time * 3 - q * 0.8f + w);
-					part(out, h, w * (2.5f + q * 0.95f), 0.3f + 0.35f * q * wave, 6.6f - q * 1.7f, 0.32f, 0.32f, 1.05f, BLOCK, gold);
+					part(out, h, w * (2.8f + q * 0.8f), 0.5f + 0.35f * q * wave, 7.4f - q * 1.6f, 0.28f, 0.28f, 1f, BLOCK, gold);
 				}
 			}
-			part(out, h, 0, 3.7f, -2.4f, 1.5f, 1.2f, 1.9f, BLOCK, gold);
+			part(out, h, 0, 4.1f, -2.4f, 1.2f, 0.9f, 1.9f, BLOCK, gold);
 			// The pearl it is after, just out of reach.
 			float[] p = coil(-3f - 0.3f * sin(time * 1.4f), time, sz);
 			float[] m = model(p[1] * cos(p[0]), p[2] + 0.05f * sz, p[1] * sin(p[0]), time * 1.6f, 0, 0.018f * sz);

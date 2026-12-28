@@ -19,7 +19,7 @@ import aura_anim_more
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 JAVA = ROOT / "src/client/java/net/veloclient/velo/client/cosmetics/aura/AuraEffects.java"
 JAR = pathlib.Path.home() / ".gradle/caches/fabric-loom/1.21.11/minecraft-client.jar"
-SIZE, STEP, COLUMNS, TOP, HEIGHT = 48, 50, 40, 2048, 1280
+SIZE, STEP, COLUMNS, TOP, HEIGHT = 48, 50, 40, 2048, 1536
 SHAPES, MOST = 100, 156
 
 
@@ -49,12 +49,21 @@ def grey(px):
     return out
 
 
+def cut(px, mask):
+    """The picture without the masked pixels."""
+    out = px.copy()
+    out[mask] = 0
+    return out
+
+
 def twins(run):
     """A run of frames in grey: its darkest shade a third as bright as its brightest, so the drawing survives any tint."""
     lum = [px[..., :3] @ np.array((0.3, 0.59, 0.11)) for px in run]
     seen = np.concatenate([v[px[..., 3] > 0] for v, px in zip(lum, run)])
     low, high = seen.min(), seen.max()
-    floor = min(0.32, low / max(1, high))
+    # shades that are nearly alike stay alike
+    floor = low / max(1, high)
+    floor = floor if floor > 0.75 else min(0.32, floor)
     out = []
     for px, v in zip(run, lum):
         px = px.copy()
@@ -63,6 +72,38 @@ def twins(run):
         px[..., :3] = np.clip(k * 127 + grey(px)[..., 0] * 0.5, 0, 255).astype(np.uint8)[..., None]
         out.append(px)
     return out
+
+
+# The dragons' heads: 1-4 their hide (tinted), G g d the trim (tinted in a second colour), the rest keeps its colour.
+HIDE = {"1": 1.0, "2": 0.84, "3": 0.66, "4": 0.4}
+TRIM = {"G": 1.0, "g": 0.78, "d": 0.5}
+OWN = {"W": 0xFFF8E4, "w": 0xD8C6A2, "k": 0x150C12, "m": 0x4A0E18, "t": 0xF0566E}
+# side pictures look to the left; top pictures have the nose at the bottom
+DRAGON = {
+    "SKULL": {
+        "side": ["222121212133", "211212121213", "111121212133", "111112121213", "111111111GG3", "1111111GGgg3", "311111Ggg333", "W3111111GGG3", "mW3111Ggggg3", "mm33111133GG",
+                 "33332222gg33", "444433333444"],
+        "front": ["22221GGGG12222", "2221GGddGG1222", "22121GGGG12122", "222121GG121222", "22212gGGg21222", "22221gGGg12222", "3222gGGGGg2223", "33222222222233",
+                  "mm3333333333mm", "mmmmmmmmmmmmmm", "33333333333333", "44444444444444"],
+        "top": ["33332GGGG23333", "32323gGGg32323", "23232GGGG23232", "32323gGGg32323", "23232GGGG23232", "32323gGGg32323", "22222GGGG22222", "21212gGGg21212",
+                "12121GGGG12121", "21212gGGg21212", "11111GGGG11111", "11111gGGg11111"],
+    },
+    "SNOUT": {
+        "side": ["11112323232", "1kk11212121", "11k11121212", "GGGGGGGGGGG", "gWWgWggWgWg", "mWWmWmmWmWm"],
+        "front": ["1122222211", "1111GG1111", "1kk1GG1kk1", "GGGGGGGGGG", "gWWgWWgWWg", "mWWmmmmWWm"],
+        "top": ["32gGGGGg23", "2322222232", "32gGGGGg23", "2322222232", "21gGGGGg12", "1211111121", "11gGGGGg11", "1111111111", "111GGGG111", "1111GG1111", "2111111112"],
+    },
+    "JAW": {
+        "side": ["mWmmWmWmWmm", "11W11111111", "22222233333", "ggggggggggg"],
+        "front": ["mWmmmmmWm", "1W11111W1", "222222222", "ggggggggg"],
+        "top": ["mmmmmmmmm", "Wmmtttmmm", "mmmtttmmW", "Wmmtttmmm", "mmmtttmmW", "Wmmtttmmm", "mmmtttmmW", "Wmmtttmmm", "mmmtttmmW", "WWmtttmWW", "mWWmmmWWm"],
+    },
+    "EYE": {
+        "side": ["dddddd", "dddWWd", "WWkkWd", "WWkkWd", "wWkkwd", "dwwwdd"],
+        "front": ["dddddd", "ddddWW", "dWkkWW", "dWkkWW", "dwkkWw", "ddwwwd"],
+        "top": ["GG", "GG"],
+    },
+}
 
 
 class Sheet:
@@ -220,12 +261,44 @@ def build():
     # the drawn animations: numbered on their own, behind these, each picture again in grey for a chosen colour
     first, pictures, dyed = len(s.cells), [], []
     s.java.append(f"private static final int ANIM_CELLS = {first};")
-    for name, run in aura_anim_art.frames() + aura_anim_more.frames() + [("A_HEART", hearts)]:
+    # first those dyed whole, then those dyed in part (A_PART on: what keeps its colour has a picture of its own), then those never dyed
+    # a heart keeps its shine and the white rim of a hit
+    shine = {int(v) for px in hearts for v in (px[..., :3] @ np.array((65536, 256, 1)))[px[..., :3].min(axis=2) > 200]}
+    assert shine
+    keep = {**aura_anim_more.KEEP, "A_HEART": tuple(shine)}
+    runs = aura_anim_art.frames() + aura_anim_more.frames() + [("A_HEART", hearts)]
+    assert keep.keys() <= {name for name, _ in runs}
+    order = lambda name: 0 if name not in keep else 2 if keep[name] == aura_anim_more.ALL else 1
+    kept, starts = [], {}
+    for name, run in sorted(runs, key=lambda r: order(r[0])):
+        starts.setdefault(order(name), len(pictures))
         s.java.append(f"private static final int {name} = {len(pictures)};")
         pictures += run
-        dyed += twins(run) if name != "A_HEART" else [grey(px) for px in run]
+        if order(name) == 0:
+            dyed += twins(run)
+        elif order(name) == 1:
+            masks = [np.isin(px[..., :3] @ np.array((65536, 256, 1)), keep[name]) & (px[..., 3] > 0) for px in run]
+            assert any(m.any() for m in masks), name
+            kept += [cut(px, ~m) for px, m in zip(run, masks)]
+            dyed += twins([cut(px, m) for px, m in zip(run, masks)]) if name != "A_HEART" else [grey(cut(px, m)) for px, m in zip(run, masks)]
+    s.java.append(f"private static final int A_PART = {starts[1]};")
+    s.java.append(f"private static final int A_STILL = {starts[2]};")
     s.java.append(f"private static final int A_TWIN = {len(pictures)};")
-    s.cells += pictures + dyed
+    s.java.append(f"private static final int A_KEPT = {len(pictures) + len(dyed)};")
+    s.cells += pictures + dyed + kept
+    # the heads, each box as front, right, left, top times hide, trim, own colours (-1: nothing of it there)
+    for beast, change in (("IMPERIAL", {}), ("WYRM", {"G": "2", "g": "3", "d": "4"})):
+        for part, faces in DRAGON.items():
+            for flip in (False, True) if part == "EYE" else (False,):
+                swap = str.maketrans({**change, **({"W": "G", "w": "g", "G": "1"} if part == "EYE" else {})} if change else {})
+                look = {k: [row.translate(swap) for row in rows] for k, rows in faces.items()}
+                turned = [row[::-1] for row in look["side"]]
+                values = []
+                for rows in (look["front"] if not flip else [row[::-1] for row in look["front"]], look["side"], turned, look["top"]):
+                    for pal in ({k: g(v) for k, v in HIDE.items()}, {k: g(v) for k, v in TRIM.items()}, {k: c(v) for k, v in OWN.items()}):
+                        px = art([re.sub(f"[^{''.join(pal)}]", ".", row) for row in rows], pal)
+                        values.append(s.add(px) - SHAPES - first if px[..., 3].any() else -1)
+                s.ints(f"{beast}_{part}" + ("_L" if flip else ""), values)
     assert -(-len(s.cells) // COLUMNS) * STEP <= HEIGHT, len(s.cells)
     return s
 
