@@ -278,6 +278,7 @@ public final class AuraEffects {
 	private static final int[] FISH_FIN_R_1 = {236, -1, -1, 237, -1, -1};
 	private static final int[] FISH_FIN_L_1 = {237, -1, -1, 236, -1, -1};
 	private static final int[] FISH_FIN_T_1 = {-1, 238, 239, -1, -1, -1};
+	private static final int[][] ITEM_DYED = {{24014446, 24014446, 24014446, 24014446, 22501207, 24014446, 22501207, 24014446, 22501207, 24014446, 22501207, 22501207, 22501207, 22501207, 22501207, 22501207, 24014446, 24014446, 22501207, 24014446, 22501207, 24014446, 22501207, 24014446, 24014446, 24014446, 22501207, 22501207, 22501207, 22501207, 22501207, 22501207}, {24935548, 24935548, 24935548, 24935548, 22567000, 24935548, 22567000, 24935548, 22567000, 24935548, 22567000, 24935548, 22567000, 22567000, 24935548, 24935548, 24935548, 24935548, 24935548, 24935548, 22567000, 24935548, 22567000, 24935548, 22567000, 22567000, 22567000, 22567000}, {26580373, 26580373, 26580373, 26580373, 26580373, 26580373, 26580373, 26580373, 24146032, 24146032, 24146032, 24146032, 24146032, 24146032, 24146032, 24146032, 24146032, 26580373, 26580373, 26580373, 24146032, 26580373, 24146032, 26580373, 26580373, 26580373, 26580373, 26580373, 26580373, 26580373, 26580373, 26580373, 24146032, 24146032, 24146032, 24146032, 24146032, 24146032, 26580373, 24146032}, {2171169, 2171169, 2171169, 2171169, 2171169, 2171169, 2171169, 2171169, 2171169, 1118481, 1118481, 1118481, 1118481, 1118481, 2171169, 2171169, 1118481, 2171169, 1118481, 2171169, 1118481, 2171169, 1118481, 2171169, 1118481, 2171169, 1118481, 2171169}, {2171169, 2171169, 2171169, 2171169, 2171169, 2171169, 2171169, 2171169, 2171169, 1118481, 1118481, 1118481, 1118481, 1118481, 2171169, 2171169, 1118481, 2171169, 1118481, 2171169, 1118481, 2171169, 1118481, 2171169, 1118481, 2171169, 1118481, 2171169}, {2171169, 2171169, 2171169, 2171169, 2171169, 2171169, 2171169, 2171169, 2171169, 1118481, 1118481, 1118481, 1118481, 1118481, 2171169, 2171169, 1118481, 2171169, 1118481, 2171169, 1118481, 2171169, 1118481, 2171169, 1118481, 2171169, 1118481, 2171169}, {21185347, 21185347, 21185347, 21185347, 21185347, 21185347, 21185347, 21185347, 21185347, 21185347, 18290455, 4797973, 18290455, 4797973, 18290455, 21185347, 18290455, 18290455, 18290455, 18290455, 18290455, 21185347, 18290455, 18290455, 21185347, 18290455, 18290455, 2629131, 18290455, 2629131, 18290455, 18290455, 21185347, 18290455, 21185347, 4797973, 21185347, 4797973, 21185347, 21185347, 18290455, 21185347, 21185347, 18290455, 21185347, 21185347, 21185347, 21185347, 21185347, 18290455, 21185347, 2629131, 21185347, 2629131, 18290455, 18290455, 18290455, 18290455, 18290455, 18290455, 18290455, 18290455, 18290455, 18290455, 21185347, 18290455}};
 	private static final int[][] ITEM_EDGES = {{2244, 1143418, 3233, 1143418, 3393, 1143418, 4225, 1143418, 4449, 1334867, 5217, 1143418, 5505, 1334867, 7233, 1143418, 7585, 1334867, 43073, 1143418, 43425, 1334867, 45153, 1334867, 45441, 1334867, 46209, 1334867, 46433, 1334867, 47270, 1334867, 67812, 1143418, 68770, 1143418, 68962, 1334867, 69761, 1143418, 70049, 1334867, 70753, 1143418, 71105, 1334867, 71745, 1143418, 107585, 1143418, 108641, 1143418, 108993, 1334867, 109697, 1334867, 109985, 1334867, 110754, 1334867, 110946, 1334867, 111844, 1334867}, {2244, 21248, 3233, 21248, 3393, 21248, 4225, 21248, 4449, 11520, 5217, 21248, 5505, 11520, 43105, 21248, 43393, 11520, 44161, 21248, 44385, 11520, 45217, 21248, 45377, 11520, 46276, 11520, 68774, 21248, 69761, 21248, 69985, 21248, 70753, 21248, 71041, 21248, 71745, 21248, 72097, 11520, 107585, 21248, 107937, 11520, 108641, 21248, 108929, 11520, 109697, 11520, 109921, 11520, 110758, 11520}, {2341, 7294891, 3329, 7294891, 4321, 7294891, 5313, 7294891, 6305, 7294891, 7297, 7294891, 8289, 7294891, 9281, 7294891, 39329, 5519754, 40321, 5519754, 41313, 5519754, 42305, 5519754, 43297, 5519754, 44289, 5519754, 45121, 5519754, 45281, 5519754, 46177, 5519754, 46273, 7294891, 47234, 7294891, 67873, 7294891, 67907, 5519754, 68865, 7294891, 69025, 5519754, 69857, 7294891, 70081, 7294891, 70849, 7294891, 71841, 7294891, 72833, 7294891, 73825, 7294891, 74817, 7294891, 103873, 7294891, 104865, 7294891, 105857, 5519754, 106849, 5519754, 107841, 5519754, 108833, 5519754, 109825, 5519754, 110817, 5519754, 111681, 7294891, 111716, 5519754}, {3237, 2171169, 4163, 2171169, 4419, 2171169, 5153, 2171169, 5537, 2171169, 6145, 2171169, 6593, 2171169, 41985, 2171169, 42433, 2171169, 43041, 1118481, 43425, 1118481, 44099, 1118481, 44355, 1118481, 45221, 1118481, 65732, 2171169, 66721, 2171169, 66881, 1118481, 67713, 2171169, 67937, 1118481, 70753, 2171169, 71041, 1118481, 107617, 2171169, 107905, 1118481, 110721, 2171169, 110945, 1118481, 111777, 2171169, 111937, 1118481, 112836, 2171169}, {3237, 2171169, 4163, 2171169, 4419, 2171169, 5153, 2171169, 5537, 2171169, 6145, 2171169, 6593, 2171169, 41985, 2171169, 42433, 2171169, 43041, 1118481, 43425, 1118481, 44099, 1118481, 44355, 1118481, 45221, 1118481, 65732, 2171169, 66721, 2171169, 66881, 1118481, 67713, 2171169, 67937, 1118481, 70753, 2171169, 71041, 1118481, 107617, 2171169, 107905, 1118481, 110721, 2171169, 110945, 1118481, 111777, 2171169, 111937, 1118481, 112836, 2171169}, {3237, 2171169, 4163, 2171169, 4419, 2171169, 5153, 2171169, 5537, 2171169, 6145, 2171169, 6593, 2171169, 41985, 2171169, 42433, 2171169, 43041, 1118481, 43425, 1118481, 44099, 1118481, 44355, 1118481, 45221, 1118481, 65732, 2171169, 66721, 2171169, 66881, 1118481, 67713, 2171169, 67937, 1118481, 70753, 2171169, 71041, 1118481, 107617, 2171169, 107905, 1118481, 110721, 2171169, 110945, 1118481, 111777, 2171169, 111937, 1118481, 112836, 2171169}, {419, 4473924, 1409, 4473924, 2401, 4473924, 3393, 4473924, 4385, 4473924, 5377, 4473924, 6210, 4473924, 6369, 4473924, 7297, 4473924, 7361, 4473924, 8353, 1579032, 11361, 4797973, 11521, 1579032, 12353, 4797973, 12577, 1579032, 13314, 4473924, 35297, 1579032, 36289, 1579032, 37281, 1579032, 38273, 1579032, 39265, 1579032, 40001, 4473924, 40257, 1579032, 41249, 1579032, 42081, 4473924, 42241, 1579032, 44193, 1579032, 45185, 2629131, 45250, 1579032, 46177, 2629131, 46338, 1579032, 48131, 1579032, 65954, 4473924, 66017, 1579032, 67778, 4473924, 67969, 4797973, 68866, 4473924, 68961, 4797973, 69953, 4473924, 71905, 4473924, 72065, 1579032, 72897, 4473924, 73889, 4473924, 74145, 1579032, 74881, 4473924, 75873, 4473924, 76865, 4473924, 77857, 4473924, 78849, 4473924, 100802, 1579032, 101569, 4473924, 101793, 2629131, 102625, 4473924, 102785, 2629131, 105793, 1579032, 106785, 1579032, 106849, 1579032, 107777, 1579032, 107906, 1579032, 108769, 1579032, 109761, 1579032, 110753, 1579032, 111745, 1579032, 112737, 1579032, 113665, 4473924, 113698, 1579032}};
 	private static final int ANIM_CELLS = 140;
 	private static final int A_FLAME = 0;
@@ -325,6 +326,8 @@ public final class AuraEffects {
 	private static final int[] WYRM_JAW = {949, -1, 925, 950, -1, 928, 951, -1, 930, -1, -1, 931};
 	private static final int[] WYRM_EYE = {952, 953, 954, 955, 956, 954, 957, 958, 954, 938, -1, -1};
 	private static final int[] WYRM_EYE_L = {959, 960, 954, 955, 956, 954, 957, 958, 954, 938, -1, -1};
+	private static final int[] DYED_PART = {-1, -1, 1133, -1, -1, -1, -1, -1, -1, -1, -1, 1111, -1, -1, -1, -1, 1106, 1107, 1108, 1109, 1110, 1128, 1129, 1130, 1131, 1132, -1, -1, 1168, 1170, 1172, 1174, 1176, 1178, 1180, 1169, 1171, 1173, 1175, 1177, 1179, 1181, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1134, 1135, 1136, 1137, 1138, 1139, 1140, 1141, 1142, 1143, 1144, 1145, 1101, 1102, 1103, -1, 1104, 1105, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1118, 1119, 1120, 1121, 1122, 1123, 1124, 1125, 1126, 1127, 1112, 1113, 1114, 1115, 1116, 1117, -1, -1, -1, -1, -1, -1, -1, 1146, 1147, 1148, 1149, 1150, 1151, 1152, 1153, 1154, 1155, 1156, 1157, 1158, 1159, 1160, 1161, 1162, 1163, 1164, 1165, 1154, 1155, 1166, 1167};
+	private static final int[] KEPT_PART = {-1, -1, 1193, -1, -1, -1, -1, -1, -1, -1, -1, 1192, 12, 13, 14, 15, 1187, 1188, 1189, 1190, 1191, -1, -1, -1, -1, -1, 26, 27, 1214, 1216, 1218, 1220, 1220, 1220, 1222, 1215, 1217, 1219, 1221, 1221, 1221, 1223, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1194, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1182, 1183, 1184, 81, 1185, 1186, 84, 85, 86, 87, 88, 89, 90, 91, 92, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 109, 110, 111, 112, 113, 114, 115, -1, 1195, 1196, 1197, 1198, 1198, 1199, 1200, 1201, 1202, -1, -1, 1203, 1204, 1205, 1206, 1207, -1, 1208, 1209, 1210, 1211, 1212, 1213};
 	// mini textures end
 
 	/** Added to a shape: only its ground-plane quad (a ring lying flat) / only its two upright quads (a flame standing up). */
@@ -342,7 +345,7 @@ public final class AuraEffects {
 	/** Atlas layout: {@link #ATLAS_COLUMNS} x {@link #ATLAS_ROWS} cells of {@link #ATLAS_CELL} pixels. */
 	public static final int ATLAS_CELL = 256;
 	public static final int ATLAS_COLUMNS = 8;
-	public static final int ATLAS_ROWS = 14;
+	public static final int ATLAS_ROWS = 15;
 
 	/**
 	 * Cells from here on are pixel-art sub-cells: the atlas as a 16 x 16 grid of {@link #PIXEL_CELL_SIZE} px squares,
@@ -3250,8 +3253,28 @@ public final class AuraEffects {
 			float cx = x + nx;
 			float cy = y + ny;
 			float cz = z + nz;
-			out.quad(new float[] {cx - ux + vx, cy - uy + vy, cz - uz + vz, cx - ux - vx, cy - uy - vy, cz - uz - vz, cx + ux - vx, cy + uy - vy, cz + uz - vz,
-					cx + ux + vx, cy + uy + vy, cz + uz + vz}, cell | ONE_SIDED, mix(0x000000, rgb, light), alpha);
+			dyed(out, new float[] {cx - ux + vx, cy - uy + vy, cz - uz + vz, cx - ux - vx, cy - uy - vy, cz - uz - vz, cx + ux - vx, cy + uy - vy, cz + uz - vz,
+					cx + ux + vx, cy + uy + vy, cz + uz + vz}, cell | ONE_SIDED, rgb, light, alpha);
+		}
+
+		/** A quad of a model; in a chosen colour (white: none) only the parts of its picture made for it are dyed, the others stay as they are. */
+		private static void dyed(Out out, float[] q, int cell, int rgb, float light, float alpha) {
+			int flag = cell & ONE_SIDED;
+			int n = cell - flag - MINI_CELLS;
+			int part = -1;
+			int kept = -1;
+			if (rgb != 0xFFFFFF && n >= 0 && n < DYED_PART.length) {
+				part = DYED_PART[n];
+				kept = KEPT_PART[n];
+			}
+			if (kept >= 0) {
+				out.quad(q, (MINI_CELLS + kept) | flag, mix(0x000000, 0xFFFFFF, light), alpha);
+			}
+			if (part >= 0) {
+				out.quad(q, (MINI_CELLS + part) | flag, mix(0x000000, rgb, light), alpha);
+			} else if (kept < 0) {
+				out.quad(q, cell, mix(0x000000, rgb, light), alpha);
+			}
 		}
 
 		/**
@@ -3302,9 +3325,9 @@ public final class AuraEffects {
 					z + az + bz}, cell(shape), rgb, alpha);
 		}
 
-		/** White (a sprite's own colours) unless a colour was chosen: then a wash of it. */
+		/** White (a sprite's own colours) unless a colour was chosen: then a wash of it, never quite white. */
 		private int wash(Settings s, float f, float hueSeed) {
-			return s.color() == 0 ? 0xFFFFFF : mix(color(kind, s, f, hueSeed, time), 0xFFFFFF, 0.1f);
+			return s.color() == 0 ? 0xFFFFFF : Math.min(0xFFFFFE, mix(color(kind, s, f, hueSeed, time), 0xFFFFFF, 0.1f));
 		}
 
 		private static float frac(float v) {
@@ -3702,7 +3725,7 @@ public final class AuraEffects {
 			float oy = sin(lift) * span;
 			float[] g = at(m, side * lx + ox, ly + oy, lz + chord / 2);
 			float[] h = at(m, side * lx + ox, ly + oy, lz - chord / 2);
-			out.quad(new float[] {f[0], f[1], f[2], b[0], b[1], b[2], h[0], h[1], h[2], g[0], g[1], g[2]}, cell(shape), rgb, alpha);
+			dyed(out, new float[] {f[0], f[1], f[2], b[0], b[1], b[2], h[0], h[1], h[2], g[0], g[1], g[2]}, cell(shape), rgb, 1f, alpha);
 		}
 
 		/**
@@ -3757,7 +3780,7 @@ public final class AuraEffects {
 				int k = i % 3;
 				q[i] = b[k] + b[3 + k] * l[c] + b[6 + k] * l[c + 1] + b[9 + k] * l[c + 2];
 			}
-			int lit = rgb;
+			float light = 1f;
 			if (shade) {
 				float ax = q[6] - q[3];
 				float ay = q[7] - q[4];
@@ -3772,9 +3795,9 @@ public final class AuraEffects {
 				if (len < 1e-12f) {
 					return;
 				}
-				lit = mix(0x000000, rgb, Math.max(0.45f, Math.min(1f, 0.72f + 0.28f * ny / len + 0.12f * nx / len)));
+				light = Math.max(0.45f, Math.min(1f, 0.72f + 0.28f * ny / len + 0.12f * nx / len));
 			}
-			out.quad(q, cell, lit, alpha);
+			dyed(out, q, cell, rgb, light, alpha);
 		}
 
 		/** A box of a model part the way the game builds it, from corner 0 to corner 1; corners swapped show its inside. */
@@ -3811,7 +3834,8 @@ public final class AuraEffects {
 				float line = (edges[i] >> 10) & 31;
 				float from = (edges[i] >> 5) & 31;
 				float to = from + (edges[i] & 31);
-				int c = times(edges[i + 1], rgb);
+				int own = rgb == 0xFFFFFF ? edges[i + 1] : ITEM_DYED[n][i / 2];
+				int c = rgb == 0xFFFFFF || own >> 24 != 0 ? times(own, rgb) : own;
 				if (way == 0) {
 					side(out, b, from - 8, 8 - line, -0.5f, from - 8, 8 - line, 0.5f, to - 8, 8 - line, 0.5f, to - 8, 8 - line, -0.5f, white, c, 1f, true);
 				} else if (way == 1) {
@@ -3850,14 +3874,14 @@ public final class AuraEffects {
 			for (int k = 0; k < 2; k++) {
 				float cx = cos(yaw + k * TAU / 4) * half * 1.27f;
 				float cz = sin(yaw + k * TAU / 4) * half * 1.27f;
-				out.quad(new float[] {x - cx, y + half * 2, z - cz, x - cx, y, z - cz, x + cx, y, z + cz, x + cx, y + half * 2, z + cz}, cell(shape), rgb, 1f);
+				dyed(out, new float[] {x - cx, y + half * 2, z - cz, x - cx, y, z - cz, x + cx, y, z + cz, x + cx, y + half * 2, z + cz}, cell(shape), rgb, 1f, 1f);
 			}
 		}
 
 		/** A piece of a flat band round you between two angles, its texture running along it. */
 		private static void band(Out out, float a, float b, float inner, float outer, float ya, float yb, int shape, int rgb, float alpha) {
-			out.quad(new float[] {inner * cos(b), yb, inner * sin(b), inner * cos(a), ya, inner * sin(a), outer * cos(a), ya, outer * sin(a), outer * cos(b), yb, outer * sin(b)},
-					cell(shape), rgb, alpha);
+			dyed(out, new float[] {inner * cos(b), yb, inner * sin(b), inner * cos(a), ya, inner * sin(a), outer * cos(a), ya, outer * sin(a), outer * cos(b), yb, outer * sin(b)},
+					cell(shape), rgb, 1f, alpha);
 		}
 
 		/** The texture's own colours (or {@code own} for a grey one), unless a colour was chosen. */
@@ -4676,7 +4700,7 @@ public final class AuraEffects {
 		private void drawBees(Settings s, Out out) {
 			float sz = s.size();
 			float up = ease(still);
-			int c = wash(s, 0.2f, 0);
+			int c = wash(s, 0.65f, 0);
 			for (int i = 0; i < 10 && up > 0.02f; i++) {
 				float a = i * TAU / 10 + 0.12f * hash(i, 1);
 				float r = (0.7f + 0.08f * hash(i, 2)) * sz;
@@ -4705,7 +4729,7 @@ public final class AuraEffects {
 		private void drawCoaster(Settings s, Out out) {
 			float sz = s.size();
 			float r = 0.72f * sz;
-			int c = wash(s, 0.3f, 0);
+			int c = wash(s, 0.65f, 0);
 			// Blocks a fifth of their size: rails one block wide and long, carts to match.
 			for (int i = 0; i < 22; i++) {
 				float a = i * TAU / 22;
@@ -4727,7 +4751,7 @@ public final class AuraEffects {
 
 		private void drawLibrary(Settings s, Out out) {
 			float sz = s.size();
-			int c = wash(s, 0.3f, 0);
+			int c = wash(s, 0.65f, 0);
 			float up = ease(still);
 			for (int i = 0; i < 10 && up > 0.02f; i++) {
 				float a = i * TAU / 10;
@@ -4813,7 +4837,7 @@ public final class AuraEffects {
 		private void drawReef(Settings s, Out out) {
 			float sz = s.size();
 			float up = ease(still);
-			int c = wash(s, 0.5f, 0);
+			int c = wash(s, 0.65f, 0);
 			for (int i = 0; i < 9 && up > 0.02f; i++) {
 				float a = i * TAU / 9 + 0.15f * hash(i, 21);
 				float r = (0.68f + 0.1f * hash(i, 22)) * sz;
@@ -4848,7 +4872,7 @@ public final class AuraEffects {
 
 		private void drawBlazes(Settings s, Out out) {
 			float sz = s.size();
-			int c = wash(s, 0.1f, 0f);
+			int c = wash(s, 0.65f, 0);
 			for (int i = 0; i < 3; i++) {
 				float[] f = floating(i, 3, 0.4f, sz);
 				float[] b = frame(model(f[1], f[2] + 0.12f * sz, f[3], TAU / 4 - f[0] + 0.35f * sin(time * 0.9f + i * 2.3f), 0, 0.0205f * sz), 1);
@@ -4892,7 +4916,7 @@ public final class AuraEffects {
 			float sz = s.size();
 			for (int i = 0; i < 6; i++) {
 				float[] f = floating(i, 6, 0.4f, sz);
-				item(out, frame(model(f[1], f[2], f[3], time * 1.1f + i, 0, 0.0185f * sz), 0), i % 3, s.color() == 0 ? 0xFFFFFF : wash(s, (i % 3) / 2f, i / 6f));
+				item(out, frame(model(f[1], f[2], f[3], time * 1.1f + i, 0, 0.0185f * sz), 0), i % 3, s.color() == 0 ? 0xFFFFFF : wash(s, 0.5f + 0.15f * (i % 3), i / 6f));
 			}
 		}
 

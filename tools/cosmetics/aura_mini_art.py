@@ -19,7 +19,7 @@ import aura_anim_more
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 JAVA = ROOT / "src/client/java/net/veloclient/velo/client/cosmetics/aura/AuraEffects.java"
 JAR = pathlib.Path.home() / ".gradle/caches/fabric-loom/1.21.11/minecraft-client.jar"
-SIZE, STEP, COLUMNS, TOP, HEIGHT = 48, 50, 40, 2048, 1536
+SIZE, STEP, COLUMNS, TOP, HEIGHT = 48, 50, 40, 2048, 1792
 SHAPES, MOST = 100, 156
 
 
@@ -110,7 +110,7 @@ class Sheet:
     """Collects the cells (equal pictures once) and the Java constants pointing at them."""
 
     def __init__(self):
-        self.cells, self.known, self.java = [], {}, []
+        self.cells, self.known, self.java, self.dyed = [], {}, [], {}
         self.jar = zipfile.ZipFile(JAR)
 
     def tex(self, name):
@@ -130,6 +130,21 @@ class Sheet:
 
     def ints(self, name, values):
         self.java.append(f"private static final int[] {name} = {{{', '.join(str(v) if v < 4096 else '0x%06X' % v for v in values)}}};")
+
+    def dye(self, shapes, keep=lambda r, g, b: False, bleach=False, deep=1.5):
+        """In a chosen colour these pictures are only dyed where keep(r, g, b) says no; bleach takes the colour out of the rest,
+        deep over 1 darkens the middle shades."""
+        shapes = sorted({n for n in shapes if n >= 0})
+        run = [self.cells[n - SHAPES] for n in shapes]
+        masks = [np.array([[bool(q[3]) and bool(keep(*map(int, q[:3]))) for q in row] for row in px]) for px in run]
+        rest = [cut(px, m) for px, m in zip(run, masks)]
+        full = [k for k, px in enumerate(rest) if px[..., 3].any()]
+        grey_ones = dict(zip(full, twins([rest[k] for k in full]))) if full else {}
+        for px in grey_ones.values():
+            px[..., :3] = np.round((px[..., :3] / 255.0) ** deep * 255).astype(np.uint8)
+        for k, (n, px, m) in enumerate(zip(shapes, run, masks)):
+            own = px if k not in grey_ones and not bleach else cut(px, ~m)
+            self.dyed[n] = grey_ones.get(k), (grey(own) if bleach else own) if m.any() else None
 
     def box(self, px, u, v, dx, dy, dz, only="frlbtu", mirror=False):
         """The faces of a model box as the game unwraps them: front, right (low x), left, back, top, underside; -1 for none."""
@@ -191,7 +206,7 @@ def build():
     s.run("M_WHITE", np.full((1, 1, 4), 255, np.uint8))
     # our own: dragon scales, a butterfly's wings on one side (hinge left, front up), a dragon's wing, all tinted
     s.run("M_SCALES", art(["abababab", "bcbcbcbc", "abacabac", "cbcbcbcb", "abababab", "bcbcbcbc", "acabacab", "cbcbcbcb"], {"a": g(1.0), "b": g(0.82), "c": g(0.64)}))
-    s.run("M_WING", art(["..kkkkkk", ".kaaakwk", "kaaaakak", "kbaaaakk", "kbbaakk.", "kbaaaak.", "kbaaawk.", ".kkkkk.."], {"a": g(1.0), "b": g(0.8), "k": c(0x2A1C18), "w": c(0xFFFFFF)}))
+    s.run("M_WING", art(["..kkkkkk", ".kaaakwk", "kaaaakak", "kbaaaakk", "kbbaakk.", "kbaaaak.", "kbaaawk.", ".kkkkk.."], {"a": g(1.0), "b": g(0.8), "k": c(0x2A1C18), "w": c(0xFFFEFE)}))
     s.run("M_BATWING", art(["kkkkkkkk", "akaakaak", "abaabaab", "abaabaa.", "aabab.a.", "aba.b...", "aa..a...", "a......."], {"a": g(0.9), "b": g(0.62), "k": g(0.5)}))
     # LuckySMP's lucky blocks, the tiers' colours from its website: yellow, white, green, blue, purple, red, black
     s.run("M_LUCKY", *[art(["WLLLLLLLLW", "LccWWWWccL", "LcWWddWWcL", "LcWWdcWWdL", "LccddWWWdL", "LcccWWdddL", "LccccddccL", "LcccWWcccL", "LccccddccL", "WLLLLLLLLW"],
@@ -249,13 +264,46 @@ def build():
     s.ints("BOOK_PAGES_R", s.box(book, 12, 10, 5, 8, 1))
     s.ints("BOOK_FLIP", s.box(book, 24, 10, 5, 8, 0))
     # a clownfish (Kob, orange and white) and a pink and light blue Spotty
+    fish_marks = []
     for n, (pattern, base, mark) in enumerate(((1, 0xF9801D, 0xF9FFFE), (6, 0xF38BAA, 0x3AB3DA))):
-        fish = over(times(s.tex("entity/fish/tropical_a"), base), times(s.tex(f"entity/fish/tropical_a_pattern_{pattern}"), mark))
+        marks = times(s.tex(f"entity/fish/tropical_a_pattern_{pattern}"), mark)
+        fish = over(times(s.tex("entity/fish/tropical_a"), base), marks)
+        own = {tuple(map(int, q[:3])) for q in marks.reshape(-1, 4) if q[3]}
+        fish_marks.append(lambda r, g, b, own=own: (r, g, b) in own)
         s.ints(f"FISH_BODY_{n}", s.box(fish, 0, 0, 2, 3, 6))
         s.ints(f"FISH_TAIL_{n}", s.box(fish, 22, -6, 0, 3, 6))
         s.ints(f"FISH_FIN_R_{n}", s.box(fish, 2, 16, 2, 2, 0))
         s.ints(f"FISH_FIN_L_{n}", s.box(fish, 2, 12, 2, 2, 0))
         s.ints(f"FISH_FIN_T_{n}", s.box(fish, 10, -5, 0, 3, 6))
+    # in a chosen colour: the fur, the petals, the cart, the books, the fire ... take it, everything else stays as it is
+    ints = {k: [int(v) for v in vs.split(",")] for k, vs in re.findall(r"int\[\] (\w+) = \{([^}]*)\}", "\n".join(s.java))}
+    starts = {k: int(v) for k, v in re.findall(r"int (\w+) = (\d+);", "\n".join(s.java))}
+    of = lambda *names: [n for k, vs in ints.items() if k.startswith(names) for n in vs]
+    every = lambda r, g, b: True
+    some = lambda name, n, step=0: [starts[name] + step + i for i in range(n)]
+    s.dye(of("BEE_BODY"), lambda r, g, b: not (r > 0x90 and r > g > b))
+    s.dye(of("BEE_STING", "BEE_FEELER", "BEE_WING", "BEE_LEGS", "BOOK_PAGES", "BOOK_FLIP") + some("M_JUKE", 2) + some("M_BOOKS", 1, 1) + some("M_RAILS", 1) + some("M_KELP", 2), every)
+    for n in some("M_FLOWER", 5):
+        s.dye([n], lambda r, g, b: g > r and g > b and r < 0x70 or n == starts["M_FLOWER"] + 4 and b < 0x60)
+    s.dye(some("M_BOOKS", 1), lambda r, g, b: max(r, g, b) - min(r, g, b) < 12 or r > g > b and (g > 0.7 * r or r < 0x80 and b < 0x20))
+    s.dye(of("BOOK_LID", "BOOK_SEAM"))
+    s.dye(of("CART_"))
+    for n in some("M_CORAL", 5):
+        s.dye([n])
+    s.dye(some("M_WING", 1), lambda r, g, b: (r, g, b) in ((0x2A, 0x1C, 0x18), (255, 254, 254)), deep=1)
+    s.dye(of("BLAZE_"), lambda r, g, b: (r, g, b) in ((255, 255, 255), (0x31, 0x0E, 0x0B)), deep=2.2)
+    for n in (0, 1):
+        s.dye([v for k, vs in ints.items() if k.startswith("FISH_") and k.endswith(f"_{n}") for v in vs], fish_marks[n], bleach=True)
+    for n in range(len(items)):
+        keep = (lambda r, g, b: min(r, g, b) > 200) if n < 3 else (lambda r, g, b: max(r, g, b) - min(r, g, b) < 60) if n < 6 else (lambda r, g, b: r - b > 25)
+        s.dye([starts["M_ITEM"] + n, starts["M_ITEM"] + len(items) + n], keep, deep=0.55 if n == 1 else 1)
+    # the items' edges once more: greys to dye with bit 24 set, the others as they are
+    edges = []
+    for n, px in enumerate(items):
+        twin = s.dyed[starts["M_ITEM"] + n][0]
+        look = {int(a[0]) << 16 | int(a[1]) << 8 | int(a[2]): 1 << 24 | int(b[0]) * 0x10101 for a, b in zip(px.reshape(-1, 4), twin.reshape(-1, 4)) if b[3]}
+        edges.append([look.get(v, v) for v in s.item(px)[1::2]])
+    s.java.append("private static final int[][] ITEM_DYED = {" + ", ".join("{" + ", ".join(map(str, e)) + "}" for e in edges) + "};")
     s.java.append("private static final int[][] ITEM_EDGES = {" + ", ".join("{" + ", ".join(map(str, s.item(px))) + "}" for px in items) + "};")
     assert len(s.cells) <= MOST, len(s.cells)
     # the drawn animations: numbered on their own, behind these, each picture again in grey for a chosen colour
@@ -299,6 +347,15 @@ def build():
                         px = art([re.sub(f"[^{''.join(pal)}]", ".", row) for row in rows], pal)
                         values.append(s.add(px) - SHAPES - first if px[..., 3].any() else -1)
                 s.ints(f"{beast}_{part}" + ("_L" if flip else ""), values)
+    # for each small texture: its grey part to dye and the part that keeps its colours (cells; both -1: dyed as it is)
+    table = []
+    for k in (0, 1):
+        table.append([-1] * first)
+        for n, pair in s.dyed.items():
+            if pair[k] is not None:
+                table[k][n - SHAPES] = s.add(pair[k]) - SHAPES
+    s.ints("DYED_PART", table[0])
+    s.ints("KEPT_PART", table[1])
     assert -(-len(s.cells) // COLUMNS) * STEP <= HEIGHT, len(s.cells)
     return s
 
