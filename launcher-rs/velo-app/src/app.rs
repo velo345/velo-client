@@ -854,6 +854,7 @@ impl App {
         self.show_background(ui);
         let quick = home::quick_icons(self, ui);
         bar.set_quick(ui, &quick);
+        crate::screens::rust_note::refresh_home(ui, target.as_ref().map(|t| &t.instance));
         let Some(target) = target else {
             bar.set_target(
                 ui,

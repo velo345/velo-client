@@ -164,6 +164,8 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
         nav_buttons.push((name.to_string(), button, badge));
     }
     let nav_buttons = Rc::new(nav_buttons);
+    let rust = crate::screens::rust_note::RustNote::new(ui, show_doctor);
+    rust.set(ui, Some(instance));
     // the counts stay live: every list refresh recounts, and a watch catches what changes the folders from elsewhere
     let watched: Vec<(std::path::PathBuf, NodeId, bool)> = {
         let badge = |name: &str| nav_buttons.iter().find(|(n, ..)| n == name).and_then(|(.., b)| *b);
@@ -188,12 +190,14 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
     }
     {
         let stamps: Vec<std::cell::Cell<u64>> = watched.iter().map(|(f, ..)| std::cell::Cell::new(packs::folder_stamp(f))).collect();
+        let (rust, shown) = (rust.clone(), instance.clone());
         let watch = ui.timeline(vec![KeyFrame::new(1000.0, vec![]).with_action(move |ui| {
             for ((folder, badge, pack), last) in watched.iter().zip(&stamps) {
                 let now = packs::folder_stamp(folder);
                 if now == last.replace(now) {
                     continue;
                 }
+                rust.set(ui, Some(&shown));
                 set_count_badge(ui, *badge, if *pack { user_file_count(folder) } else { folder_count(folder) });
                 if *pack {
                     packs::folder_changed(ui, folder, now);
@@ -346,7 +350,7 @@ fn build(ui: &mut Ui, instance: &Instance) -> NodeId {
     // glass for the chrome (name and tabs), a solid sheet for the content
     let chrome = ui.vbox(10.0, &[head, strip]);
     ui.add_class(chrome, "pf-chrome");
-    let body = ui.vbox(12.0, &[note, section_host]);
+    let body = ui.vbox(12.0, &[rust.node, note, section_host]);
     ui.add_class(body, "pf-body");
     ui.set_vgrow(body, Priority::Always);
     let root = ui.vbox(0.0, &[chrome, body]);

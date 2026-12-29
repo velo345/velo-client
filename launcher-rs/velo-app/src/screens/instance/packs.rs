@@ -4,7 +4,7 @@
 use super::install::{self, InstallPlan, Refresh};
 use super::selection::PackSelection;
 use super::{chips, project_detail};
-use crate::screens::kit;
+use crate::screens::{kit, rust_note};
 use crate::screens::parts::{self, Kind as Button};
 use crate::{data, res, skeleton, widgets};
 use super::paging;
@@ -16,6 +16,7 @@ use std::time::Instant;
 use velo_core::data::installed_assets::{self, InstalledAsset, Kind};
 use velo_core::instance::Instance;
 use velo_core::modrinth::{self, ProjectVersion, SearchHit};
+use velo_system::rust_mode::{self, GapKind};
 use velo_ui::prelude::*;
 
 const DISABLED_SUFFIX: &str = ".disabled";
@@ -1034,6 +1035,13 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
         return;
     }
     let known = installed_assets::as_map(installed_assets::load_all(&env, data::id_of(instance), kind));
+    // flagged when the next start of this profile is in Rust mode
+    let rust = match kind {
+        Kind::Mod => Some(GapKind::Mod),
+        Kind::ShaderPack => Some(GapKind::ShaderPack),
+        Kind::ResourcePack => None,
+    }
+    .filter(|_| rust_mode::wanted(&env, instance).is_some());
     let needle = filter_text.trim().to_lowercase();
     type Make = Box<dyn FnOnce(&mut Ui)>;
     let mut rows: Vec<Make> = Vec::new();
@@ -1045,6 +1053,10 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
     for file in files {
         let file_name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let disabled = is_disabled(&file_name);
+        let rust = rust.filter(|k| {
+            let suffix = if *k == GapKind::Mod { ".jar" } else { ".zip" };
+            file_name.ends_with(suffix) && !rust_mode::is_built_in(&file_name)
+        });
         let asset = known.get(&enabled_name(&file_name)).cloned();
         if asset.is_none() {
             unknown_files.push(file.clone());
@@ -1059,7 +1071,7 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
         match asset {
             Some(asset) => rows.push(Box::new(move |ui| {
                 let project = asset.project_id.clone();
-                let (row, holder) = known_row(ui, &pack, &file, disabled, &asset, refresh, &updates, cards.is_some());
+                let (row, holder) = known_row(ui, &pack, &file, disabled, &asset, refresh, &updates, cards.is_some(), rust);
                 let open = project.map(|id| {
                     let pack = pack.clone();
                     Rc::new(move |ui: &mut Ui| open_detail(ui, &pack, id.clone())) as Rc<dyn Fn(&mut Ui)>
@@ -1072,7 +1084,7 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
                 ui.add(cards.unwrap_or(list), row);
             })),
             None => rows.push(Box::new(move |ui| {
-                let (row, holder) = unknown_row(ui, &pack, &file, disabled, refresh, cards.is_some());
+                let (row, holder) = unknown_row(ui, &pack, &file, disabled, refresh, cards.is_some(), rust);
                 let selectable = !is_managed_file(pack.kind, &enabled_name(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
                 if cards.is_some() {
                     selection.decorate_card(ui, row, holder, &file, selectable, None);
@@ -1236,7 +1248,7 @@ fn explain_file_problem(ui: &mut Ui, instance: &Instance, file: &Path, what: &st
 }
 
 #[allow(clippy::too_many_arguments)]
-fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &InstalledAsset, refresh: Refresh, updates: &Rc<Updates>, grid: bool) -> (NodeId, NodeId) {
+fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &InstalledAsset, refresh: Refresh, updates: &Rc<Updates>, grid: bool, rust: Option<GapKind>) -> (NodeId, NodeId) {
     let (kind, instance) = (pack.kind, &pack.instance);
     let title_text = asset.title.clone().unwrap_or_default();
     let icon = icon_view(ui, asset.icon_url.as_deref(), if grid { 56.0 } else { 44.0 });
@@ -1256,8 +1268,11 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
     let author = author_label(ui, file, asset.project_id.as_deref());
     ui.set_min_width(title, 0.0);
     ui.set_text_overrun(title, Overrun::Ellipsis);
-    // under the name and version: what Velo already brings, and the server's rules
+    // under the name and version: Rust mode, what Velo already brings, and the server's rules
     let mut notes = Vec::new();
+    if let Some(kind) = rust {
+        notes.push(rust_note::badge(ui, kind));
+    }
     if let Some(b) = builtin_hint(ui, None, &title_text) {
         ui.set_min_width(b, USE_PREF_SIZE);
         ui.set_max_width(b, USE_PREF_SIZE);
@@ -1350,7 +1365,7 @@ fn known_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, asset: &
     (row, holder)
 }
 
-fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refresh: Refresh, grid: bool) -> (NodeId, NodeId) {
+fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refresh: Refresh, grid: bool, rust: Option<GapKind>) -> (NodeId, NodeId) {
     let kind = pack.kind;
     let name = enabled_name(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
     let (is_velo, is_api, is_addons) = (name.starts_with("velo-client-"), name.starts_with("fabric-api-"), name.starts_with("velo-addons-"));
@@ -1398,6 +1413,10 @@ fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refres
         let source = widgets::label(ui, if protected { "Part of Velo" } else { "Not on Modrinth" }, &["mod-tag"]);
         ui.set_min_width(source, USE_PREF_SIZE);
         let meta = ui.hbox(10.0, &[weight, source]);
+        if let Some(kind) = rust {
+            let flag = rust_note::badge(ui, kind);
+            ui.add(meta, flag);
+        }
         let right: Vec<NodeId> = [managed, remove].into_iter().flatten().collect();
         let (made, foot) = card(ui, Card { icon, title: label, author, toggle: switch, meta, foot_left: vec![version], foot_right: right });
         with_jar_info(ui, file, move |ui, info| {
@@ -1419,6 +1438,10 @@ fn unknown_row(ui: &mut Ui, pack: &Rc<Pack>, file: &Path, disabled: bool, refres
         });
         (made, foot)
     } else {
+        if let Some(kind) = rust {
+            let flag = rust_note::badge(ui, kind);
+            ui.add(size_row, flag);
+        }
         let info = ui.vbox(3.0, &[label, size_row]);
         ui.set_min_width(info, 0.0);
         ui.set_hgrow(info, Priority::Always);

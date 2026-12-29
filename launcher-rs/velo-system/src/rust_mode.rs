@@ -37,6 +37,154 @@ const PREPARE_LIMIT: Duration = Duration::from_secs(300);
 /// Kept beside the Java-only settings, so the settings file stays the Java launcher's.
 const SETTING: &str = "rustMode";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GapKind {
+    /// Not a version the engine covers: Play starts Java, nothing else applies.
+    JavaOnly,
+    /// A 26.4 profile plays 26.4.1.
+    Newer,
+    Mod,
+    ShaderPack,
+    World,
+    Schematic,
+}
+
+impl GapKind {
+    /// What a row of this kind is flagged with.
+    pub fn badge(self) -> &'static str {
+        match self {
+            GapKind::ShaderPack => "No shaders in Rust mode",
+            _ => "Not loaded in Rust mode",
+        }
+    }
+
+    pub fn reason(self) -> &'static str {
+        match self {
+            GapKind::JavaOnly => "Rust mode only runs 26.4 and 26.4.1, so this profile starts in Java.",
+            GapKind::Newer => "Rust mode plays 26.4.1, which can't join servers that are still on 26.4.",
+            GapKind::Mod => "The Rust engine doesn't load third-party mods yet. Velo's own features are built in.",
+            GapKind::ShaderPack => "The Rust engine doesn't support shader packs.",
+            GapKind::World => "The Rust engine can't open singleplayer worlds.",
+            GapKind::Schematic => "The Rust engine can't use schematics.",
+        }
+    }
+
+    fn noun(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            GapKind::JavaOnly | GapKind::Newer => None,
+            GapKind::Mod => Some(("mod", "mods")),
+            GapKind::ShaderPack => Some(("shader pack", "shader packs")),
+            GapKind::World => Some(("world", "worlds")),
+            GapKind::Schematic => Some(("schematic", "schematics")),
+        }
+    }
+}
+
+/// Something in a profile that doesn't work with the engine.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gap {
+    pub kind: GapKind,
+    /// Empty for the two version notes.
+    pub name: String,
+}
+
+/// All gaps of one kind, for a list: "12 mods" and their names.
+pub struct GapGroup {
+    pub kind: GapKind,
+    pub title: String,
+    pub names: Vec<String>,
+}
+
+pub fn grouped(gaps: &[Gap]) -> Vec<GapGroup> {
+    let mut out: Vec<GapGroup> = Vec::new();
+    for gap in gaps {
+        match out.iter_mut().find(|g| g.kind == gap.kind) {
+            Some(group) => group.names.push(gap.name.clone()),
+            None => out.push(GapGroup { kind: gap.kind, title: String::new(), names: vec![gap.name.clone()] }),
+        }
+    }
+    for group in &mut out {
+        group.title = match group.kind.noun() {
+            Some((one, many)) => format!("{} {}", group.names.len(), if group.names.len() == 1 { one } else { many }),
+            None if group.kind == GapKind::Newer => "Plays as 26.4.1".into(),
+            None => "Starts in Java".into(),
+        };
+    }
+    out
+}
+
+/// The short line above a profile: a count, then the names.
+pub fn headline(gaps: &[Gap]) -> Option<(String, String)> {
+    let groups = grouped(gaps);
+    let count: usize = groups.iter().filter(|g| g.kind.noun().is_some()).map(|g| g.names.len()).sum();
+    if count == 0 {
+        let group = groups.first()?;
+        let what = if group.kind == GapKind::Newer { "plays as 26.4.1" } else { "starts in Java" };
+        return Some((format!("Rust mode: {what}"), group.kind.reason().to_string()));
+    }
+    let title = format!("Rust mode: {count} {} won't work", if count == 1 { "item" } else { "items" });
+    let list = groups.iter().filter(|g| g.kind.noun().is_some()).map(|g| format!("{}: {}", g.title, g.names.join(", "))).collect::<Vec<_>>();
+    Some((title, list.join("  \u{b7}  ")))
+}
+
+/// What of this profile won't work, when its next start would be in Rust mode or falls back for its version. Empty
+/// with the switch off or without an engine.
+pub fn gaps(env: &Env, instance: &Instance) -> Vec<Gap> {
+    match instance.id.as_deref() {
+        Some(id) if switched_on(env) => detect(&velo_core::instance::paths::game_dir(env, id), instance.mc_version.as_deref()),
+        _ => Vec::new(),
+    }
+}
+
+/// Velo's own jars (the engine has them built in) and the Fabric API it adds for them and for other mods, which are
+/// listed themselves: nothing the player would miss.
+pub fn is_built_in(file_name: &str) -> bool {
+    ["velo-client-", "velo-addons-", "fabric-api-"].iter().any(|p| file_name.starts_with(p))
+}
+
+fn detect(game_dir: &Path, mc_version: Option<&str>) -> Vec<Gap> {
+    let note = |kind| Gap { kind, name: String::new() };
+    if !mc_version.is_some_and(|v| VERSIONS.contains(&v)) {
+        return vec![note(GapKind::JavaOnly)];
+    }
+    let file_name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let entries = |dir: PathBuf| std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+
+    let mods = velo_core::modinfo::scan(&game_dir.join("mods"))
+        .into_iter()
+        .filter(|m| m.enabled && !is_built_in(&file_name(&m.file)) && !matches!(m.id.as_deref(), Some("velo-client" | "velo-addons" | "fabric-api")))
+        .map(|m| m.display_name())
+        .collect::<Vec<_>>();
+    let shaders = entries(game_dir.join("shaderpacks"))
+        .into_iter()
+        .filter(|p| p.is_dir() || file_name(p).ends_with(".zip"))
+        .map(|p| file_name(&p).trim_end_matches(".zip").to_string())
+        .collect();
+    let worlds = entries(game_dir.join("saves")).into_iter().filter(|p| p.join("level.dat").is_file()).map(|p| file_name(&p)).collect();
+    let mut schematics = Vec::new();
+    let mut folders = vec![game_dir.join("schematics"), game_dir.join("config").join("worldedit").join("schematics")];
+    while let Some(folder) = folders.pop() {
+        for path in entries(folder) {
+            let name = file_name(&path);
+            if path.is_dir() {
+                folders.push(path);
+            } else if [".litematic", ".schem", ".schematic", ".nbt"].iter().any(|e| name.ends_with(e)) {
+                schematics.push(name);
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    for (kind, mut names) in [(GapKind::Mod, mods), (GapKind::ShaderPack, shaders), (GapKind::World, worlds), (GapKind::Schematic, schematics)] {
+        names.sort_by_key(|n: &String| n.to_lowercase());
+        out.extend(names.into_iter().map(|name| Gap { kind, name }));
+    }
+    if mc_version == Some("26.4") {
+        out.push(note(GapKind::Newer));
+    }
+    out
+}
+
 /// Profiles whose next start is Java, after the engine failed them.
 static SKIP: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
@@ -70,8 +218,12 @@ pub fn wanted(env: &Env, instance: &Instance) -> Option<PathBuf> {
     if !instance.mc_version.as_deref().is_some_and(|v| VERSIONS.contains(&v)) {
         return None;
     }
-    let settings = velo_core::store::load_settings(&velo_core::paths::Layout::new(&env.root));
-    enabled(&settings).then(|| binary(env)).flatten()
+    switched_on(env).then(|| binary(env)).flatten()
+}
+
+/// The switch is on and there is an engine it could start.
+pub fn switched_on(env: &Env) -> bool {
+    enabled(&velo_core::store::load_settings(&velo_core::paths::Layout::new(&env.root))) && binary(env).is_some()
 }
 
 /// The next start of this profile is Java.
@@ -403,6 +555,49 @@ mod tests {
         assert_eq!(failure_details(&env, "p", SystemTime::UNIX_EPOCH, &log).as_deref(), Some("boom"));
         let later = SystemTime::now() + Duration::from_secs(60);
         assert!(failure_details(&env, "p", later, &log).unwrap().contains("last line"));
+    }
+
+    #[test]
+    fn everything_the_engine_cannot_use_is_named() {
+        let (_home, env, ..) = setup("");
+        let game = velo_core::instance::paths::game_dir(&env, "p");
+        let put = |path: &str, data: &[u8]| {
+            let path = game.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, data).unwrap();
+        };
+        // not real jars: named by their file
+        for file in ["sodium.jar", "Lithium.jar", "off.jar.disabled", "velo-client-1.0.jar", "velo-addons-1.0.jar", "fabric-api-1.0.jar", "notes.txt"] {
+            put(&format!("mods/{file}"), b"x");
+        }
+        put("shaderpacks/BSL.zip", b"x");
+        put("shaderpacks/BSL.zip.txt", b"x");
+        put("saves/My World/level.dat", b"x");
+        put("saves/leftover/readme", b"x");
+        put("schematics/farms/iron.litematic", b"x");
+        let found = detect(&game, Some("26.4.1"));
+        let names: Vec<_> = found.iter().map(|g| (g.kind, g.name.as_str())).collect();
+        assert_eq!(
+            names,
+            [
+                (GapKind::Mod, "Lithium.jar"),
+                (GapKind::Mod, "sodium.jar"),
+                (GapKind::ShaderPack, "BSL"),
+                (GapKind::World, "My World"),
+                (GapKind::Schematic, "iron.litematic"),
+            ]
+        );
+        let (title, list) = headline(&found).unwrap();
+        assert_eq!(title, "Rust mode: 5 items won't work");
+        assert!(list.starts_with("2 mods: Lithium.jar, sodium.jar"));
+        // 26.4 plays the newer version; another version is Java and lists nothing else
+        assert_eq!(detect(&game, Some("26.4")).last().unwrap().kind, GapKind::Newer);
+        assert_eq!(detect(&game, Some("1.21.11")), [Gap { kind: GapKind::JavaOnly, name: String::new() }]);
+        assert_eq!(headline(&detect(&game, Some("1.21.11"))).unwrap().0, "Rust mode: starts in Java");
+        assert!(headline(&detect(&game.join("empty"), Some("26.4.1"))).is_none());
+        // the switch is off
+        let instance = Instance { id: Some("p".into()), mc_version: Some("26.4.1".into()), ..Default::default() };
+        assert!(gaps(&env, &instance).is_empty());
     }
 
     #[test]

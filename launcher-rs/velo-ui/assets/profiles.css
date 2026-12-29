@@ -28,6 +28,7 @@
 .pf-tabs .snav-active .snav-count { -fx-background-color: -v-text; -fx-text-fill: #161718; }
 .pf-tabs .snav .snav-count.pf-warn { -fx-background-color: rgba(240,161,58,0.2); -fx-background-radius: 9; -fx-text-fill: #ffc56b; -fx-padding: 0 6 0 6; }
 .pf-note { -fx-background-color: rgba(240,161,58,0.13); -fx-background-radius: 9; -fx-padding: 8 10 8 14; }
+.rust-badge { -fx-background-color: rgba(240,161,58,0.16); -fx-background-radius: 6; -fx-text-fill: #ffc56b; -fx-font-size: 11px; -fx-padding: 1 7 1 7; }
 .pf-note-title { -fx-font-family: "Onest SemiBold"; -fx-font-size: 13px; -fx-text-fill: #ffd394; }
 .pf-note-text { -fx-font-size: 13px; -fx-text-fill: -v-mute; }
 .pf-note-show, .pf-note-show:focused { -fx-background-color: rgba(255,255,255,0.10); -fx-border-color: transparent; -fx-background-radius: 7; -fx-text-fill: -v-text; -fx-font-size: 12.5px; -fx-padding: 4 14 4 14; -fx-cursor: hand; }
