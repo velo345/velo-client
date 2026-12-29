@@ -467,6 +467,7 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
             });
         match launched {
             Ok(result) => {
+                let up_at = Instant::now();
                 let running = games.register(instance.clone(), &result, server.as_deref());
                 start.started(running.clone());
                 data::record_quick_launch(&env, &id, server.as_deref());
@@ -520,7 +521,8 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                 // the Doctor and the crash dialog read Java's reports: a failed engine run just goes on in Java
                 if result.engine {
                     if exit != 0 && !stopped {
-                        engine_ended(handle, instance, ran);
+                        // from "it's up", not from the click: the engine's first start takes long by itself
+                        engine_ended(handle, instance, up_at.elapsed());
                     }
                     return;
                 }

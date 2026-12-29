@@ -35,8 +35,14 @@ static SKIP: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// The engine beside this launcher (`resources/engine/`, or `-Dvelo.engine=<file>`), if there is one.
 pub fn binary(env: &Env) -> Option<PathBuf> {
     let name = if cfg!(windows) { "velo-engine.exe" } else { "velo-engine" };
-    let path = flags::get("velo.engine").map(PathBuf::from).unwrap_or_else(|| env.resources.join("engine").join(name));
-    path.is_file().then_some(path)
+    let path = file_flag(flags::get("velo.engine")).unwrap_or_else(|| env.resources.join("engine").join(name));
+    // the start changes the working folder: a relative path has to be resolved before
+    path.is_file().then(|| std::path::absolute(&path).unwrap_or(path))
+}
+
+/// `velo.engine=java|native` picks the launcher itself (`engine.rs`, and the hand-back sets it): not a file for us.
+fn file_flag(flag: Option<String>) -> Option<PathBuf> {
+    flag.filter(|v| !v.is_empty() && crate::engine::parse(v).is_none()).map(PathBuf::from)
 }
 
 pub fn enabled(settings: &Settings) -> bool {
@@ -124,7 +130,10 @@ fn start_within(
     command.arg("--clientJar").arg(client_jar);
     command.arg("--assetsDir").arg(env.assets_root());
     // Stop button: the launcher writes this file
-    command.arg("--closeRequest").arg(env.instance_dir(id).join("velo").join("close-request"));
+    let close_request = env.instance_dir(id).join("velo").join("close-request");
+    // one left over from the last Stop must not close this start
+    let _ = std::fs::remove_file(&close_request);
+    command.arg("--closeRequest").arg(close_request);
     if let Some(address) = quick_play {
         command.args(["--quickPlayMultiplayer", address]);
     }
@@ -238,6 +247,24 @@ mod tests {
         // ends before it is up, and never comes up
         assert!(run(&format!("# {PROTOCOL}\nexit 3")).2.err().unwrap().to_string().contains("exit 3"));
         assert!(run(&format!("# {PROTOCOL}\nexec sleep 20")).2.err().unwrap().to_string().contains("didn't come up"));
+    }
+
+    #[test]
+    fn the_launcher_choice_is_not_an_engine_file() {
+        assert_eq!(file_flag(Some("native".into())), None);
+        assert_eq!(file_flag(Some("Java".into())), None);
+        assert_eq!(file_flag(Some("/opt/velo-engine".into())), Some(PathBuf::from("/opt/velo-engine")));
+    }
+
+    #[test]
+    fn a_stale_close_request_is_removed() {
+        let (_home, env, binary, instance, account) = setup(&format!("echo '{READY}'; sleep 5"));
+        let request = env.instance_dir("p").join("velo").join("close-request");
+        std::fs::create_dir_all(request.parent().unwrap()).unwrap();
+        std::fs::write(&request, "1").unwrap();
+        let result = start_within(&env, &binary, &instance, &account, &Silent, None, Duration::from_secs(3)).unwrap();
+        assert!(!request.exists());
+        result.process.destroy_forcibly();
     }
 
     #[test]

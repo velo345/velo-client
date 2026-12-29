@@ -288,7 +288,8 @@ fn start(
     let id = instance.id.clone().context("profile without id")?;
     let version = GameVersion::by_id(instance.mc_version.as_deref().context("profile without version")?)?;
     let timed = Timed { inner: listener, phase: Mutex::new(("start".into(), Instant::now())) };
-    let already_running = running::count_running(&id) > 0;
+    // alive only: the Java start after a failed velo-engine comes before the dead run is dropped from the list
+    let already_running = running::running().iter().any(|r| r.is_alive() && r.instance.id.as_deref() == Some(id.as_str()));
     if !already_running && velo_core::mods::current_jar(env, version.id)?.is_some() {
         plus_addons::sync(env, server, &env.mods_dir(&id), &version);
     }
