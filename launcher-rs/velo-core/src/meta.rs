@@ -40,13 +40,18 @@ pub fn version_detail(env: &Env, version: &GameVersion) -> Result<Value> {
             get_json(&format!("https://ornithemc.net/mc-versions/gen2/version/manifest/{}.json", version.id))
         });
     }
-    cached(env, &format!("minecraft-{}", version.id), || {
+    vanilla_detail(env, version.id)
+}
+
+/// Mojang's version JSON by id, also for versions the launcher has no profiles for (Rust mode's 26.4.1).
+pub fn vanilla_detail(env: &Env, id: &str) -> Result<Value> {
+    cached(env, &format!("minecraft-{id}"), || {
         let manifest = get_json(MANIFEST)?;
         let url = manifest["versions"]
             .as_array()
-            .and_then(|all| all.iter().find(|v| v["id"] == version.id))
+            .and_then(|all| all.iter().find(|v| v["id"] == id))
             .and_then(|v| v["url"].as_str())
-            .ok_or_else(|| anyhow!("Minecraft version \"{}\" not found in Mojang's version manifest.", version.id))?;
+            .ok_or_else(|| anyhow!("Minecraft version \"{id}\" not found in Mojang's version manifest."))?;
         get_json(url)
     })
 }

@@ -1,4 +1,5 @@
-//! Rust mode (experimental, not in the Java launcher): Minecraft 26.4 in the native client velo-engine instead of Java.
+//! Rust mode (experimental, not in the Java launcher): 26.4 profiles in the native client velo-engine (Minecraft 26.4.1)
+//! instead of Java.
 //!
 //! The hand-over (protocol 1): the engine gets `--launcherSession stdin` and one JSON line
 //! `{"username","uuid","accessToken"}` on stdin, never a token as an argument or variable. Once its window shows a
@@ -16,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use velo_core::env::Env;
+use velo_core::{download, meta};
 use velo_core::instance::Instance;
 use velo_core::launch::Listener;
 use velo_core::settings::Settings;
@@ -24,8 +26,12 @@ pub const PROTOCOL: &str = "velo-engine-launcher-protocol-1";
 /// The engine's line once it is up.
 pub const READY: &str = "velo-engine-launcher-protocol-1 ready";
 pub const VERSIONS: [&str; 2] = ["26.4", "26.4.1"];
+/// The only game the engine plays (network protocol 779; 26.4 itself is 778), whatever the profile says.
+const ENGINE_MC: &str = "26.4.1";
 /// The first start bakes the game's data before the first frame.
 const READY_LIMIT: Duration = Duration::from_secs(90);
+/// While it runs Mojang's data generator (the engine logs `[prepare]`; once per client jar) before any window.
+const PREPARE_LIMIT: Duration = Duration::from_secs(300);
 /// Kept beside the Java-only settings, so the settings file stays the Java launcher's.
 const SETTING: &str = "rustMode";
 
@@ -84,13 +90,31 @@ fn speaks_protocol(binary: &Path) -> Result<bool> {
 fn engine_dir(game_dir: &Path) -> Result<PathBuf> {
     let dir = game_dir.join("velo-engine");
     std::fs::create_dir_all(&dir)?;
-    for file in ["options.txt", "servers.dat"] {
+    std::fs::create_dir_all(dir.join("velo"))?;
+    let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    // the Velo profile marker follows a later change in Java; the other two are the engine's own after the first copy
+    for (file, follows) in [("options.txt", false), ("servers.dat", false), ("velo/active-profile.json", true)] {
         let (from, to) = (game_dir.join(file), dir.join(file));
-        if from.is_file() && !to.exists() {
+        if from.is_file() && (!to.exists() || follows && modified(&from) > modified(&to)) {
             std::fs::copy(from, to)?;
         }
     }
     Ok(dir)
+}
+
+/// The 26.4.1 client jar, downloaded the first time (a 26.4 profile only has its own).
+fn engine_jar(env: &Env, listener: &dyn Listener) -> Result<PathBuf> {
+    let jar = env.client_jar(ENGINE_MC);
+    if jar.is_file() {
+        return Ok(jar);
+    }
+    listener.phase("Downloading Minecraft client...");
+    let detail = meta::vanilla_detail(env, ENGINE_MC)?;
+    let client = &detail["downloads"]["client"];
+    let url = client["url"].as_str().context("version without client url")?;
+    let size = client["size"].as_i64().context("version without client size")?;
+    download::ensure(env, url, &jar, client["sha1"].as_str(), size, &|_| {})?;
+    Ok(jar)
 }
 
 /// Starts the engine and waits until it is up.
@@ -111,11 +135,7 @@ fn start_within(
     if !speaks_protocol(binary)? {
         bail!("this velo-engine build can't take the launcher's sign-in yet");
     }
-    let version = instance.mc_version.as_deref().context("profile without version")?;
-    let client_jar = env.client_jar(version);
-    if !client_jar.is_file() {
-        bail!("Minecraft {version} isn't downloaded yet");
-    }
+    let client_jar = engine_jar(env, listener)?;
     listener.phase("Starting Minecraft...");
     env.ensure_instance_dirs(id)?;
     let game_dir = velo_core::instance::paths::game_dir(env, id);
@@ -127,7 +147,10 @@ fn start_within(
     let mut command = std::process::Command::new(binary);
     velo_core::console::hide(&mut command);
     command.args(["--launcherSession", "stdin"]);
-    command.arg("--gameDir").arg(engine_dir(&game_dir)?);
+    let dir = engine_dir(&game_dir)?;
+    command.arg("--gameDir").arg(&dir);
+    // else it makes a results/ folder in the profile (the working folder)
+    command.arg("--shots").arg(dir.join("screenshots"));
     command.arg("--clientJar").arg(client_jar);
     command.arg("--assetsDir").arg(env.assets_root());
     // Stop button: the launcher writes this file
@@ -135,6 +158,8 @@ fn start_within(
     // one left over from the last Stop must not close this start
     let _ = std::fs::remove_file(&close_request);
     command.arg("--closeRequest").arg(close_request);
+    // the data folder Java gets as -Dvelo.home (the tester build has its own): profiles, modules, cosmetics
+    command.env("VELO_HOME", &env.root);
     if let Some(address) = quick_play {
         command.args(["--quickPlayMultiplayer", address]);
     }
@@ -160,19 +185,23 @@ fn start_within(
 }
 
 fn wait_until_ready(result: &LaunchResult, listener: &dyn Listener, limit: Duration) -> Result<()> {
-    let deadline = Instant::now() + limit;
-    let mut read = 0;
+    let started = Instant::now();
+    let mut deadline = started + limit;
+    let (mut read, mut prepare_read) = (0, 0);
     loop {
         velo_core::launch::go_on(listener)?;
         let alive = result.process.is_alive();
         if alive && game::wait_for_line(result, &[READY], &mut read, Duration::from_millis(500)) {
             return Ok(());
         }
+        if alive && game::wait_for_line(result, &["[prepare]"], &mut prepare_read, Duration::from_millis(1)) {
+            deadline = started + limit.max(PREPARE_LIMIT);
+        }
         if !alive {
             bail!("velo-engine ended while starting (exit {})", result.process.wait());
         }
         if Instant::now() >= deadline {
-            bail!("velo-engine didn't come up in {} s", limit.as_secs());
+            bail!("velo-engine didn't come up in {} s", (deadline - started).as_secs());
         }
     }
 }
@@ -204,7 +233,7 @@ mod tests {
             java_home: home.0.clone(),
             java_feature: 0,
         };
-        let jar = env.client_jar(VERSIONS[0]);
+        let jar = env.client_jar(ENGINE_MC);
         std::fs::create_dir_all(jar.parent().unwrap()).unwrap();
         std::fs::write(jar, "").unwrap();
         let binary = home.0.join("velo-engine");
@@ -269,16 +298,39 @@ mod tests {
     }
 
     #[test]
-    fn the_profiles_own_jar_is_passed() {
-        let (_home, env, binary, mut instance, account) = setup(&format!("printf '%s\\n' \"$@\" > args; echo '{READY}'; sleep 5"));
-        instance.mc_version = Some("26.4.1".into());
-        let jar = env.client_jar("26.4.1");
-        std::fs::create_dir_all(jar.parent().unwrap()).unwrap();
-        std::fs::write(&jar, "").unwrap();
+    fn the_engine_gets_its_jar_and_the_data_folder() {
+        let (_home, env, binary, instance, account) =
+            setup(&format!("printf '%s\\n' \"$@\" > args; printf '%s' \"$VELO_HOME\" > home; echo '{READY}'; sleep 5"));
+        let game = velo_core::instance::paths::game_dir(&env, "p");
+        let marker = game.join("velo").join("active-profile.json");
+        std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        std::fs::write(&marker, r#"{"name":"PvP"}"#).unwrap();
+        // a 26.4 profile: the engine still gets 26.4.1
+        assert_eq!(instance.mc_version.as_deref(), Some("26.4"));
         let result = start_within(&env, &binary, &instance, &account, &Silent, None, Duration::from_secs(3)).unwrap();
-        let args = std::fs::read_to_string(velo_core::instance::paths::game_dir(&env, "p").join("args")).unwrap();
-        assert!(args.contains(&format!("--clientJar\n{}\n", jar.display())));
+        let args = std::fs::read_to_string(game.join("args")).unwrap();
+        assert!(args.contains(&format!("--clientJar\n{}\n", env.client_jar("26.4.1").display())));
+        assert_eq!(std::fs::read_to_string(game.join("home")).unwrap(), env.root.display().to_string());
+        assert!(game.join("velo-engine").join("velo").join("active-profile.json").is_file());
         result.process.destroy_forcibly();
+    }
+
+    /// Against a real engine build (opens its window: run inside `kwin_wayland --virtual`). `VELO_REAL_ENGINE` is the
+    /// binary, `VELO_REAL_HOME` a throwaway data folder with links to gamedata and runtimes and the 26.4.1 jar.
+    #[test]
+    #[ignore]
+    fn real_engine_starts_and_stops() {
+        let (Ok(binary), Ok(root)) = (std::env::var("VELO_REAL_ENGINE"), std::env::var("VELO_REAL_HOME")) else { return };
+        let (_home, mut env, _, instance, mut account) = setup("");
+        (env.root, env.shared_root) = (PathBuf::from(&root), PathBuf::from(&root));
+        account.session = Session { access_token: "0".into(), uuid: String::new(), username: "VeloPlayer".into() };
+        let result = start_within(&env, Path::new(&binary), &instance, &account, &Silent, None, READY_LIMIT).unwrap();
+        std::thread::sleep(Duration::from_secs(5));
+        assert!(result.process.is_alive());
+        let request = env.instance_dir("p").join("velo");
+        std::fs::create_dir_all(&request).unwrap();
+        std::fs::write(request.join("close-request"), "1").unwrap();
+        assert_eq!(result.process.wait(), 0);
     }
 
     #[test]
