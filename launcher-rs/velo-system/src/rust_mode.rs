@@ -9,18 +9,20 @@
 use crate::game::{self, LaunchResult};
 use crate::instant_play::Account;
 use crate::process::GameProcess;
-use crate::{flags, log};
+use crate::update_reports::redact_secrets;
+use crate::{flags, log, session};
 use anyhow::{bail, Context, Result};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use velo_core::env::Env;
-use velo_core::{download, meta};
+use velo_core::{assets, download, libraries, meta, runtime};
 use velo_core::instance::Instance;
 use velo_core::launch::Listener;
 use velo_core::settings::Settings;
+use velo_core::version::GameVersion;
 
 pub const PROTOCOL: &str = "velo-engine-launcher-protocol-1";
 /// The engine's line once it is up.
@@ -119,7 +121,57 @@ fn engine_jar(env: &Env, listener: &dyn Listener) -> Result<PathBuf> {
 
 /// Starts the engine and waits until it is up.
 pub fn start(env: &Env, binary: &Path, instance: &Instance, account: &Account, listener: &dyn Listener, quick_play: Option<&str>) -> Result<LaunchResult> {
-    start_within(env, binary, instance, account, listener, quick_play, READY_LIMIT)
+    // what is there already still starts offline: the engine says itself what it misses
+    let java = game_data(env, instance, listener).inspect_err(|e| log::warn("Couldn't complete the game data for Rust mode", Some(e))).ok();
+    velo_core::launch::go_on(listener)?;
+    start_within(env, binary, instance, account, listener, quick_play, java.as_deref(), READY_LIMIT)
+}
+
+/// What the engine reads of a Java install, for a profile that never started in Java: the libraries (the game's and
+/// Fabric Loader's, for mods), the assets and Mojang's Java. Returns that Java.
+fn game_data(env: &Env, instance: &Instance, listener: &dyn Listener) -> Result<PathBuf> {
+    let id = instance.id.as_deref().context("profile without id")?;
+    let version = GameVersion::by_id(instance.mc_version.as_deref().context("profile without version")?)?;
+    listener.phase("Resolving version info...");
+    let vanilla = meta::vanilla_detail(env, ENGINE_MC)?;
+    let fabric = meta::loader_profile(env, &version, &meta::resolve_loader(env, id, &version, &env.mods_dir(id)))?;
+    let list = |v: &serde_json::Value| v["libraries"].as_array().cloned().unwrap_or_default();
+    listener.phase("Downloading libraries...");
+    download::parallel(&libraries::resolve(env, &[&list(&fabric), &list(&vanilla)]), |lib| {
+        velo_core::launch::go_on(listener)?;
+        download::ensure(env, &lib.url, &lib.path, lib.sha1.as_deref(), lib.size, &|_| {})
+    })?;
+    listener.phase("Downloading assets...");
+    let index = assets::load_index(env, &vanilla)?;
+    assets::download_all(env, &index, &|_| {}, &|| velo_core::launch::go_on(listener))?;
+    // not the launcher's own Java: the engine compiles its data dumps with it
+    let none = Env {
+        app_version: env.app_version.clone(),
+        dev: env.dev,
+        root: env.root.clone(),
+        shared_root: env.shared_root.clone(),
+        resources: env.resources.clone(),
+        java_home: PathBuf::new(),
+        java_feature: 0,
+    };
+    let java = runtime::for_version(&none, &vanilla, listener, true)?;
+    download::save_verified_index(env);
+    Ok(java.binary)
+}
+
+/// What to show for an engine that failed while playing: its crash report of this run, else the end of its log.
+pub fn failure_details(env: &Env, instance_id: &str, since: SystemTime, log_file: &Path) -> Option<String> {
+    let reports = velo_core::instance::paths::game_dir(env, instance_id).join("velo-engine").join("crash-reports");
+    let report = std::fs::read_dir(reports)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .filter(|(modified, _)| *modified >= since)
+        .max()
+        .and_then(|(_, path)| std::fs::read_to_string(path).ok());
+    let text = report.or_else(|| Some(session::log_tail(&session::read(log_file).ok()?, 200, 40_000)))?;
+    Some(redact_secrets(&text))
 }
 
 fn start_within(
@@ -129,6 +181,7 @@ fn start_within(
     account: &Account,
     listener: &dyn Listener,
     quick_play: Option<&str>,
+    java: Option<&Path>,
     limit: Duration,
 ) -> Result<LaunchResult> {
     let id = instance.id.as_deref().context("profile without id")?;
@@ -149,6 +202,11 @@ fn start_within(
     command.args(["--launcherSession", "stdin"]);
     let dir = engine_dir(&game_dir)?;
     command.arg("--gameDir").arg(&dir);
+    // mods, resource packs and screenshots are the ones of the profile Java plays
+    command.arg("--profileDir").arg(&game_dir);
+    if let Some(java) = java {
+        command.env("VE_JAVA", java);
+    }
     // else it makes a results/ folder in the profile (the working folder)
     command.arg("--shots").arg(dir.join("screenshots"));
     command.arg("--clientJar").arg(client_jar);
@@ -246,7 +304,7 @@ mod tests {
 
     fn run(script: &str) -> (Home, Env, Result<LaunchResult>) {
         let (home, env, binary, instance, account) = setup(script);
-        let result = start_within(&env, &binary, &instance, &account, &Silent, Some("example.org"), Duration::from_secs(3));
+        let result = start_within(&env, &binary, &instance, &account, &Silent, Some("example.org"), None, Duration::from_secs(3));
         (home, env, result)
     }
 
@@ -292,7 +350,7 @@ mod tests {
         let request = env.instance_dir("p").join("velo").join("close-request");
         std::fs::create_dir_all(request.parent().unwrap()).unwrap();
         std::fs::write(&request, "1").unwrap();
-        let result = start_within(&env, &binary, &instance, &account, &Silent, None, Duration::from_secs(3)).unwrap();
+        let result = start_within(&env, &binary, &instance, &account, &Silent, None, None, Duration::from_secs(3)).unwrap();
         assert!(!request.exists());
         result.process.destroy_forcibly();
     }
@@ -307,9 +365,10 @@ mod tests {
         std::fs::write(&marker, r#"{"name":"PvP"}"#).unwrap();
         // a 26.4 profile: the engine still gets 26.4.1
         assert_eq!(instance.mc_version.as_deref(), Some("26.4"));
-        let result = start_within(&env, &binary, &instance, &account, &Silent, None, Duration::from_secs(3)).unwrap();
+        let result = start_within(&env, &binary, &instance, &account, &Silent, None, None, Duration::from_secs(3)).unwrap();
         let args = std::fs::read_to_string(game.join("args")).unwrap();
         assert!(args.contains(&format!("--clientJar\n{}\n", env.client_jar("26.4.1").display())));
+        assert!(args.contains(&format!("--profileDir\n{}\n", game.display())));
         assert_eq!(std::fs::read_to_string(game.join("home")).unwrap(), env.root.display().to_string());
         assert!(game.join("velo-engine").join("velo").join("active-profile.json").is_file());
         result.process.destroy_forcibly();
@@ -324,13 +383,26 @@ mod tests {
         let (_home, mut env, _, instance, mut account) = setup("");
         (env.root, env.shared_root) = (PathBuf::from(&root), PathBuf::from(&root));
         account.session = Session { access_token: "0".into(), uuid: String::new(), username: "VeloPlayer".into() };
-        let result = start_within(&env, Path::new(&binary), &instance, &account, &Silent, None, READY_LIMIT).unwrap();
+        let result = start_within(&env, Path::new(&binary), &instance, &account, &Silent, None, None, READY_LIMIT).unwrap();
         std::thread::sleep(Duration::from_secs(5));
         assert!(result.process.is_alive());
         let request = env.instance_dir("p").join("velo");
         std::fs::create_dir_all(&request).unwrap();
         std::fs::write(request.join("close-request"), "1").unwrap();
         assert_eq!(result.process.wait(), 0);
+    }
+
+    #[test]
+    fn a_failure_shows_the_report_of_this_run() {
+        let (_home, env, ..) = setup("");
+        let reports = velo_core::instance::paths::game_dir(&env, "p").join("velo-engine").join("crash-reports");
+        std::fs::create_dir_all(&reports).unwrap();
+        let log = env.root.join("run.log");
+        std::fs::write(&log, "last line\n").unwrap();
+        std::fs::write(reports.join("crash-1.txt"), "boom").unwrap();
+        assert_eq!(failure_details(&env, "p", SystemTime::UNIX_EPOCH, &log).as_deref(), Some("boom"));
+        let later = SystemTime::now() + Duration::from_secs(60);
+        assert!(failure_details(&env, "p", later, &log).unwrap().contains("last line"));
     }
 
     #[test]
