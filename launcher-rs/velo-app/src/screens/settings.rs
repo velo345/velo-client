@@ -320,7 +320,7 @@ fn updates_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
             ui,
             updates,
             "Rust mode (experimental)",
-            Some("Minecraft 26.3 in Velo's own native client instead of Java"),
+            Some("Minecraft 26.4 in Velo's own native client instead of Java"),
             Some("Vanilla only: no mods, shaders or Velo modules, and much is still missing. Other versions start as usual. If it can't start, the game starts in Java. Takes effect from the next game start."),
             &[rust],
         );

@@ -1,4 +1,4 @@
-//! Rust mode (experimental, not in the Java launcher): Minecraft 26.3 in the native client velo-engine instead of Java.
+//! Rust mode (experimental, not in the Java launcher): Minecraft 26.4 in the native client velo-engine instead of Java.
 //!
 //! The hand-over (protocol 1): the engine gets `--launcherSession stdin` and one JSON line
 //! `{"username","uuid","accessToken"}` on stdin, never a token as an argument or variable. Once its window shows a
@@ -23,7 +23,7 @@ use velo_core::settings::Settings;
 pub const PROTOCOL: &str = "velo-engine-launcher-protocol-1";
 /// The engine's line once it is up.
 pub const READY: &str = "velo-engine-launcher-protocol-1 ready";
-pub const VERSION: &str = "26.3";
+pub const VERSIONS: [&str; 2] = ["26.4", "26.4.1"];
 /// The first start bakes the game's data before the first frame.
 const READY_LIMIT: Duration = Duration::from_secs(90);
 /// Kept beside the Java-only settings, so the settings file stays the Java launcher's.
@@ -57,9 +57,9 @@ pub fn set_enabled(settings: &mut Settings, on: bool) {
     }
 }
 
-/// The engine to start this profile with: the switch is on, the profile is 26.3 and the engine is there.
+/// The engine to start this profile with: the switch is on, the profile is 26.4 or 26.4.1 and the engine is there.
 pub fn wanted(env: &Env, instance: &Instance) -> Option<PathBuf> {
-    if instance.mc_version.as_deref() != Some(VERSION) {
+    if !instance.mc_version.as_deref().is_some_and(|v| VERSIONS.contains(&v)) {
         return None;
     }
     let settings = velo_core::store::load_settings(&velo_core::paths::Layout::new(&env.root));
@@ -111,9 +111,10 @@ fn start_within(
     if !speaks_protocol(binary)? {
         bail!("this velo-engine build can't take the launcher's sign-in yet");
     }
-    let client_jar = env.client_jar(VERSION);
+    let version = instance.mc_version.as_deref().context("profile without version")?;
+    let client_jar = env.client_jar(version);
     if !client_jar.is_file() {
-        bail!("Minecraft {VERSION} isn't downloaded yet");
+        bail!("Minecraft {version} isn't downloaded yet");
     }
     listener.phase("Starting Minecraft...");
     env.ensure_instance_dirs(id)?;
@@ -203,13 +204,13 @@ mod tests {
             java_home: home.0.clone(),
             java_feature: 0,
         };
-        let jar = env.client_jar(VERSION);
+        let jar = env.client_jar(VERSIONS[0]);
         std::fs::create_dir_all(jar.parent().unwrap()).unwrap();
         std::fs::write(jar, "").unwrap();
         let binary = home.0.join("velo-engine");
         std::fs::write(&binary, format!("#!/bin/sh\n{script}\n")).unwrap();
         std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let instance = Instance { id: Some("p".into()), mc_version: Some(VERSION.into()), ..Default::default() };
+        let instance = Instance { id: Some("p".into()), mc_version: Some(VERSIONS[0].into()), ..Default::default() };
         let account = Account { session: Session { access_token: TOKEN.into(), uuid: "u".into(), username: "n".into() }, too_short_for_game: false };
         (home, env, binary, instance, account)
     }
@@ -264,6 +265,19 @@ mod tests {
         std::fs::write(&request, "1").unwrap();
         let result = start_within(&env, &binary, &instance, &account, &Silent, None, Duration::from_secs(3)).unwrap();
         assert!(!request.exists());
+        result.process.destroy_forcibly();
+    }
+
+    #[test]
+    fn the_profiles_own_jar_is_passed() {
+        let (_home, env, binary, mut instance, account) = setup(&format!("printf '%s\\n' \"$@\" > args; echo '{READY}'; sleep 5"));
+        instance.mc_version = Some("26.4.1".into());
+        let jar = env.client_jar("26.4.1");
+        std::fs::create_dir_all(jar.parent().unwrap()).unwrap();
+        std::fs::write(&jar, "").unwrap();
+        let result = start_within(&env, &binary, &instance, &account, &Silent, None, Duration::from_secs(3)).unwrap();
+        let args = std::fs::read_to_string(velo_core::instance::paths::game_dir(&env, "p").join("args")).unwrap();
+        assert!(args.contains(&format!("--clientJar\n{}\n", jar.display())));
         result.process.destroy_forcibly();
     }
 
