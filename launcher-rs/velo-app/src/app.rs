@@ -15,6 +15,7 @@ use velo_core::instance::Instance;
 use velo_core::theme::LauncherTheme;
 use velo_net::auth::session::MinecraftSession;
 use velo_net::Net;
+use velo_system::rust_mode;
 use velo_system::game::Games;
 use velo_system::running::{self, RunningInstance};
 use velo_system::update_service::{Release, Updater};
@@ -2073,6 +2074,20 @@ fn finish_startup(app: &Rc<App>, ui: &mut Ui, splash: Splash, first_start: bool)
 /// `LauncherSocial.setTokenRefresher` in `startLauncher`: the launcher stays open for days and the 24 h Minecraft token
 /// runs out (or Mojang refuses it) - the social connection swaps it for a fresh one instead of staying dead.
 fn install_token_refresher(app: &Rc<App>, ui: &mut Ui) {
+    let accounts = app.net.accounts.clone();
+    rust_mode::set_other_accounts(move || {
+        // the engine can't refresh a token while it runs, so stale ones are refreshed here
+        let all = accounts.load_all_accounts().into_iter();
+        let fresh = all.filter_map(|session| {
+            if !session.too_short_for_game() {
+                return Some(session);
+            }
+            let fresh = velo_net::auth::flow::refresh(&session).ok()?;
+            accounts.update(&fresh);
+            Some(fresh)
+        });
+        fresh.map(|s| crate::launch::account(&s).session).collect()
+    });
     let accounts = app.net.accounts.clone();
     let handle = std::sync::Mutex::new(ui.handle());
     app.net.social.set_token_refresher(move |expired| match velo_net::auth::flow::refresh(expired) {

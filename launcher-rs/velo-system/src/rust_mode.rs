@@ -231,6 +231,14 @@ pub fn skip_once(instance_id: &str) {
     SKIP.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).insert(instance_id.into());
 }
 
+/// The other signed-in accounts, ready for a game: the engine can switch to them without a restart.
+type Others = Box<dyn Fn() -> Vec<velo_core::launch::Session> + Send + Sync>;
+static OTHERS: std::sync::OnceLock<Others> = std::sync::OnceLock::new();
+
+pub fn set_other_accounts(others: impl Fn() -> Vec<velo_core::launch::Session> + Send + Sync + 'static) {
+    let _ = OTHERS.set(Box::new(others));
+}
+
 pub fn take_skip(instance_id: &str) -> bool {
     SKIP.lock().unwrap_or_else(|e| e.into_inner()).as_mut().is_some_and(|s| s.remove(instance_id))
 }
@@ -376,11 +384,12 @@ fn start_within(
     command.current_dir(&game_dir).stdin(std::process::Stdio::piped()).stderr(log_out.try_clone()?).stdout(log_out);
     let mut child = command.spawn().context("starting velo-engine")?;
 
-    let session = serde_json::json!({
-        "username": account.session.username,
-        "uuid": account.session.uuid,
-        "accessToken": account.session.access_token,
-    });
+    let line = |s: &velo_core::launch::Session| serde_json::json!({"username": s.username, "uuid": s.uuid, "accessToken": s.access_token});
+    let mut session = line(&account.session);
+    let others: Vec<_> = OTHERS.get().map_or_else(Vec::new, |others| others().iter().map(line).collect());
+    if !others.is_empty() {
+        session["accounts"] = others.into();
+    }
     // closed right after: the engine reads one line. A failed write shows as a start that never gets ready
     let sent = child.stdin.take().map(|mut pipe| writeln!(pipe, "{session}"));
     let result = LaunchResult { process: GameProcess::adopt(child), log_file, run_id, engine: true, engine_failed: false };

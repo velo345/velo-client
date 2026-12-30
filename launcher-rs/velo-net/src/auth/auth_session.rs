@@ -65,6 +65,14 @@ impl AuthSession {
         self.write(&AccountsFile { accounts, active_uuid: Some(session.uuid.clone()) });
     }
 
+    /// New tokens for a saved account; the active one stays active.
+    pub fn update(&self, session: &MinecraftSession) {
+        let mut file = self.load();
+        let Some(saved) = file.accounts.iter_mut().find(|a| a.uuid == session.uuid) else { return };
+        *saved = session.clone();
+        self.write(&file);
+    }
+
     /// Switches the active account to an already saved one, without re-authenticating.
     pub fn switch_to(&self, uuid: &str) -> Option<MinecraftSession> {
         let file = self.load();
