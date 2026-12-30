@@ -44,7 +44,34 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //?}
 
 /** Drives {@code TerrainOcclusion} around Sodium's opaque terrain. Only with Sodium (VeloMixinPlugin). */
-//? if >=26.3 {
+//? if >=26.4 {
+/*// 26.4: drawChunkLayer takes no sampler any more
+@Mixin(targets = "net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer", remap = false)
+public abstract class TurboTerrainOcclusionDrawMixin {
+
+	@Shadow
+	private RenderSectionManager renderSectionManager;
+
+	// 26.3 fills the draw lists here, ahead of drawing, and drawing only reads them: lists dropped any later leave their
+	// whole region out of the frame (Iris stops the game over it).
+	@Inject(method = "prepareChunkRendering", at = @At("HEAD"), require = 0)
+	private void velo$leaveHiddenOut(ChunkRenderMatrices matrices, double x, double y, double z, CallbackInfo ci) {
+		if (TerrainOcclusion.ON && renderSectionManager != null) {
+			TerrainOcclusion.beforeOpaque(renderSectionManager, x, y, z);
+		}
+	}
+
+	// a render pass is open here: the picture is taken by TurboTerrainOcclusionPassMixin
+	@Inject(method = "drawChunkLayer", at = @At("TAIL"), require = 0)
+	private void velo$remember(com.mojang.renderpearl.api.commands.RenderPass pass, ChunkSectionLayerGroup group,
+			ChunkRenderMatrices matrices, double x, double y, double z,
+			net.minecraft.client.renderer.oit.OitStage stage, boolean last, CallbackInfo ci) {
+		if (TerrainOcclusion.ON && group == ChunkSectionLayerGroup.OPAQUE) {
+			TerrainOcclusion.drawn(renderSectionManager, matrices, x, y, z);
+		}
+	}
+}
+*///?} else if >=26.3 {
 /*@Mixin(targets = "net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer", remap = false)
 public abstract class TurboTerrainOcclusionDrawMixin {
 
