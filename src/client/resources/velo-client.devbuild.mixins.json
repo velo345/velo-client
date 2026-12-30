@@ -36,6 +36,7 @@
 		"StudioScreenMixin",
 		"StudioStateMixin",
 		"StudioTickMixin",
+		"SwitchKeyMixin",
 		"TurboGlOutlineSkipMixin",
 		"TurboGlVignetteMixin"
 	],

@@ -119,6 +119,7 @@ public final class AccountSwitcher {
 				}
 			});
 		});
+		SwitchTest.register();
 		if (Boolean.getBoolean("velo.accountTest")) {
 			// self test: the open list on the title screen, a screenshot, quit
 			int[] ticks = {0};
@@ -351,31 +352,42 @@ public final class AccountSwitcher {
 		switching = true;
 		status = "Switching to " + acc.name() + "...";
 		open = false;
+		CompletableFuture<String> token = new CompletableFuture<>();
 		Thread.ofVirtual().name("velo-account-switch").start(() -> {
 			try {
 				JsonObject o = acc.raw();
-				String token = o.has("minecraftAccessToken") ? o.get("minecraftAccessToken").getAsString() : null;
+				String saved = o.has("minecraftAccessToken") ? o.get("minecraftAccessToken").getAsString() : null;
 				long expires = o.has("accessTokenExpiresAtEpochMillis") ? o.get("accessTokenExpiresAtEpochMillis").getAsLong() : 0;
-				if (token == null || System.currentTimeMillis() > expires - 60_000) {
-					token = refresh(acc);
-				}
-				String finalToken = token;
-				MinecraftClient.getInstance().execute(() -> {
-					try {
-						apply(acc, finalToken);
-						status = null;
-					} catch (Exception e) {
-						LOG.warn("Account switch failed", e);
-						status = "Couldn't switch: " + e.getMessage();
-					}
-					switching = false;
-				});
+				token.complete(saved == null || System.currentTimeMillis() > expires - 60_000 ? refresh(acc) : saved);
 			} catch (Exception e) {
 				LOG.warn("Account switch failed", e);
-				status = "Couldn't switch: " + e.getMessage() + " - sign in again in the launcher";
-				switching = false;
+				token.completeExceptionally(e);
 			}
 		});
+		SwitchCompat.Server server = SwitchCompat.server();
+		if (server != null) {
+			// on a server: behind the loading cover, leave, become the other account and join again
+			SwitchCover.start(server, acc.uuid(), acc.name(), token, t -> apply(acc, t), error -> {
+				status = error;
+				switching = false;
+			});
+			return;
+		}
+		token.whenComplete((t, failed) -> MinecraftClient.getInstance().execute(() -> {
+			if (failed != null) {
+				Throwable cause = failed.getCause() != null ? failed.getCause() : failed;
+				status = "Couldn't switch: " + cause.getMessage() + " - sign in again in the launcher";
+			} else {
+				try {
+					apply(acc, t);
+					status = null;
+				} catch (Exception e) {
+					LOG.warn("Account switch failed", e);
+					status = "Couldn't switch: " + e.getMessage();
+				}
+			}
+			switching = false;
+		}));
 	}
 
 	// The game now plays as that account: its User, the services built on its token, chat signing keys, profile.
@@ -405,17 +417,33 @@ public final class AccountSwitcher {
 			}
 		}));
 		var sessions = mc.getApiServices().sessionService();
-		set(mc, "gameProfileFuture", "field_45899", CompletableFuture.supplyAsync(() -> {
+		var profile = CompletableFuture.supplyAsync(() -> {
 			try {
 				return sessions.getClass().getMethod("fetchProfile", UUID.class, boolean.class).invoke(sessions, user.getUuidOrNull(), true);
 			} catch (ReflectiveOperationException e) {
 				return null;
 			}
-		}));
+		});
+		set(mc, "gameProfileFuture", "field_45899", profile);
+		profile.thenRun(() -> MinecraftClient.getInstance().execute(net.veloclient.velo.client.gui.widget.SkinModelPreview::refreshCurrent));
+		try {
+			SwitchCompat.rebuildServices(api, auth, token);
+		} catch (ReflectiveOperationException | RuntimeException e) {
+			LOG.warn("Couldn't rebuild the account's social services", e);
+		}
 		net.veloclient.velo.config.VeloPaths.setAccount(acc.uuid());
+		forgetOldAccount();
 		// (the launcher's own account choice stays as it is: switching in the game is for this session only)
 		LOG.info("Now playing as {}", acc.name());
 		clickSound();
+	}
+
+	// Everything held in memory for the account before: skin, cosmetics, name style, Velo Network sign-in and wallet.
+	private static void forgetOldAccount() {
+		net.veloclient.velo.client.gui.widget.SkinModelPreview.refreshCurrent();
+		net.veloclient.velo.client.network.VeloServerClient.accountChanged();
+		net.veloclient.velo.client.cosmetics.LockerFileSync.accountChanged();
+		net.veloclient.velo.client.namestyle.NameStyles.accountChanged();
 	}
 
 	// by its intermediary name in the real game, its yarn name in dev runs
@@ -686,6 +714,7 @@ public final class AccountSwitcher {
 				}
 			});
 		});
+		SwitchTest.register();
 		if (Boolean.getBoolean("velo.accountTest")) {
 			// self test: the open list on the title screen, a screenshot, quit
 			int[] ticks = {0};
@@ -918,31 +947,42 @@ public final class AccountSwitcher {
 		switching = true;
 		status = "Switching to " + acc.name() + "...";
 		open = false;
+		CompletableFuture<String> token = new CompletableFuture<>();
 		Thread.ofVirtual().name("velo-account-switch").start(() -> {
 			try {
 				JsonObject o = acc.raw();
-				String token = o.has("minecraftAccessToken") ? o.get("minecraftAccessToken").getAsString() : null;
+				String saved = o.has("minecraftAccessToken") ? o.get("minecraftAccessToken").getAsString() : null;
 				long expires = o.has("accessTokenExpiresAtEpochMillis") ? o.get("accessTokenExpiresAtEpochMillis").getAsLong() : 0;
-				if (token == null || System.currentTimeMillis() > expires - 60_000) {
-					token = refresh(acc);
-				}
-				String finalToken = token;
-				Minecraft.getInstance().execute(() -> {
-					try {
-						apply(acc, finalToken);
-						status = null;
-					} catch (Exception e) {
-						LOG.warn("Account switch failed", e);
-						status = "Couldn't switch: " + e.getMessage();
-					}
-					switching = false;
-				});
+				token.complete(saved == null || System.currentTimeMillis() > expires - 60_000 ? refresh(acc) : saved);
 			} catch (Exception e) {
 				LOG.warn("Account switch failed", e);
-				status = "Couldn't switch: " + e.getMessage() + " - sign in again in the launcher";
-				switching = false;
+				token.completeExceptionally(e);
 			}
 		});
+		SwitchCompat.Server server = SwitchCompat.server();
+		if (server != null) {
+			// on a server: behind the loading cover, leave, become the other account and join again
+			SwitchCover.start(server, acc.uuid(), acc.name(), token, t -> apply(acc, t), error -> {
+				status = error;
+				switching = false;
+			});
+			return;
+		}
+		token.whenComplete((t, failed) -> Minecraft.getInstance().execute(() -> {
+			if (failed != null) {
+				Throwable cause = failed.getCause() != null ? failed.getCause() : failed;
+				status = "Couldn't switch: " + cause.getMessage() + " - sign in again in the launcher";
+			} else {
+				try {
+					apply(acc, t);
+					status = null;
+				} catch (Exception e) {
+					LOG.warn("Account switch failed", e);
+					status = "Couldn't switch: " + e.getMessage();
+				}
+			}
+			switching = false;
+		}));
 	}
 
 	// The game now plays as that account: its User, the services built on its token, chat signing keys, profile.
@@ -952,8 +992,14 @@ public final class AccountSwitcher {
 		// authlib 9 (26.2): YggdrasilAuthenticationService; authlib 10 (26.3+): MinecraftServicesDiscoveryService
 		Object auth;
 		try {
-			auth = Class.forName("com.mojang.authlib.services.MinecraftServicesDiscoveryService").getMethod("create", java.net.Proxy.class)
-					.invoke(null, mc.getProxy());
+			Class<?> discovery = Class.forName("com.mojang.authlib.services.MinecraftServicesDiscoveryService");
+			try {
+				auth = discovery.getMethod("create", java.net.Proxy.class).invoke(null, mc.getProxy());
+			} catch (NoSuchMethodException newer) {
+				// authlib 13 (26.4) wants the game version too
+				auth = discovery.getMethod("create", java.net.Proxy.class, String.class).invoke(null, mc.getProxy(),
+						net.minecraft.SharedConstants.getCurrentVersion().id());
+			}
 		} catch (ClassNotFoundException old) {
 			auth = Class.forName("com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService").getConstructor(java.net.Proxy.class)
 					.newInstance(mc.getProxy());
@@ -972,17 +1018,33 @@ public final class AccountSwitcher {
 			}
 		}));
 		var sessions = mc.services().sessionService();
-		set(mc, "profileFuture", CompletableFuture.supplyAsync(() -> {
+		var profile = CompletableFuture.supplyAsync(() -> {
 			try {
 				return sessions.getClass().getMethod("fetchProfile", UUID.class, boolean.class).invoke(sessions, user.getProfileId(), true);
 			} catch (ReflectiveOperationException e) {
 				return null;
 			}
-		}));
+		});
+		set(mc, "profileFuture", profile);
+		profile.thenRun(() -> Minecraft.getInstance().execute(net.veloclient.velo.client.gui.widget.SkinModelPreview::refreshCurrent));
+		try {
+			SwitchCompat.rebuildServices(api, auth, token);
+		} catch (ReflectiveOperationException | RuntimeException e) {
+			LOG.warn("Couldn't rebuild the account's social services", e);
+		}
 		net.veloclient.velo.config.VeloPaths.setAccount(acc.uuid());
+		forgetOldAccount();
 		// (the launcher's own account choice stays as it is: switching in the game is for this session only)
 		LOG.info("Now playing as {}", acc.name());
 		clickSound();
+	}
+
+	// Everything held in memory for the account before: skin, cosmetics, name style, Velo Network sign-in and wallet.
+	private static void forgetOldAccount() {
+		net.veloclient.velo.client.gui.widget.SkinModelPreview.refreshCurrent();
+		net.veloclient.velo.client.network.VeloServerClient.accountChanged();
+		net.veloclient.velo.client.cosmetics.LockerFileSync.accountChanged();
+		net.veloclient.velo.client.namestyle.NameStyles.accountChanged();
 	}
 
 	private static void set(Object target, String field, Object value) throws ReflectiveOperationException {

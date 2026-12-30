@@ -196,7 +196,8 @@ public final class SocialClient {
 			return;
 		}
 		running = true;
-		pollThread = Thread.ofPlatform().daemon().name("velo-social").start(SocialClient::pollLoop);
+		int mine = ++generation;
+		pollThread = Thread.ofPlatform().daemon().name("velo-social").start(() -> pollLoop(mine));
 	}
 
 	static synchronized void stop() {
@@ -211,9 +212,23 @@ public final class SocialClient {
 		lastPresenceFingerprint = null;
 	}
 
-	private static void pollLoop() {
+	/** Another account: nothing of the old one's party or staff rank stays. */
+	static void forget() {
+		party = null;
+		partyInvites = List.of();
+		staffLevel = null;
+		staffTeam = null;
+		staffCheckedAt = 0;
+		lastError = null;
+		lastLoggedError = null;
+	}
+
+	// a restart while the old thread is still in a request must not leave two loops running
+	private static volatile int generation;
+
+	private static void pollLoop(int mine) {
 		long since = 0;
-		while (running) {
+		while (running && mine == generation) {
 			try {
 				if (demo) {
 					Thread.sleep(5000);
