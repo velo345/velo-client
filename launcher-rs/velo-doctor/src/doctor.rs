@@ -52,7 +52,11 @@ fn rust_mode_issues(ctx: &Context, instance: &Instance) -> Vec<Issue> {
             Issue {
                 id: format!("rust-mode-{:?}", g.kind).to_lowercase(),
                 severity: Severity::Tip,
-                title: if listed { format!("Rust mode: {} won't work", g.title) } else { format!("Rust mode: {}", g.title) },
+                title: match g.kind {
+                    rust_mode::GapKind::Mod => format!("Rust mode: starts in Java for {}", g.title),
+                    _ if listed => format!("Rust mode: {} won't work", g.title),
+                    _ => format!("Rust mode: {}", g.title),
+                },
                 detail: if listed { format!("{}\n{}", g.kind.reason(), g.names.join(", ")) } else { g.kind.reason().to_string() },
                 fixes: Vec::new(),
                 tried: Vec::new(),

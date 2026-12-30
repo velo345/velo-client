@@ -21,6 +21,7 @@ use velo_core::env::Env;
 use velo_core::{assets, download, libraries, meta, runtime};
 use velo_core::instance::Instance;
 use velo_core::launch::Listener;
+use velo_core::modinfo::ModInfo;
 use velo_core::settings::Settings;
 use velo_core::version::GameVersion;
 
@@ -54,6 +55,7 @@ impl GapKind {
     pub fn badge(self) -> &'static str {
         match self {
             GapKind::ShaderPack => "No shaders in Rust mode",
+            GapKind::Mod => "Starts in Java",
             _ => "Not loaded in Rust mode",
         }
     }
@@ -62,7 +64,7 @@ impl GapKind {
         match self {
             GapKind::JavaOnly => "Rust mode only runs 26.4 and 26.4.1, so this profile starts in Java.",
             GapKind::Newer => "Rust mode plays 26.4.1, which can't join servers that are still on 26.4.",
-            GapKind::Mod => "The Rust engine doesn't load third-party mods yet. Velo's own features are built in.",
+            GapKind::Mod => "The Rust engine can't load this mod, so the profile starts in Java with all its mods.",
             GapKind::ShaderPack => "The Rust engine doesn't support shader packs.",
             GapKind::World => "The Rust engine can't open singleplayer worlds.",
             GapKind::Schematic => "The Rust engine can't use schematics.",
@@ -122,7 +124,10 @@ pub fn headline(gaps: &[Gap]) -> Option<(String, String)> {
         let what = if group.kind == GapKind::Newer { "plays as 26.4.1" } else { "starts in Java" };
         return Some((format!("Rust mode: {what}"), group.kind.reason().to_string()));
     }
-    let title = format!("Rust mode: {count} {} won't work", if count == 1 { "item" } else { "items" });
+    let title = match groups.iter().find(|g| g.kind == GapKind::Mod) {
+        Some(mods) => format!("Rust mode: starts in Java for {}", mods.title),
+        None => format!("Rust mode: {count} {} won't work", if count == 1 { "item" } else { "items" }),
+    };
     let list = groups.iter().filter(|g| g.kind.noun().is_some()).map(|g| format!("{}: {}", g.title, g.names.join(", "))).collect::<Vec<_>>();
     Some((title, list.join("  \u{b7}  ")))
 }
@@ -142,6 +147,23 @@ pub fn is_built_in(file_name: &str) -> bool {
     ["velo-client-", "velo-addons-", "fabric-api-"].iter().any(|p| file_name.starts_with(p))
 }
 
+/// Mods that only make the game faster: the engine does their work itself, so they don't keep a profile in Java.
+const REPLACED: [&str; 9] = [
+    "sodium", "lithium", "ferritecore", "immediatelyfast", "entityculling", "badoptimizations", "cullleaves", "cull-fewer-leaves",
+    "betterblockentities",
+];
+
+/// Whether this enabled mod keeps its profile in Java: neither Velo's own nor one the engine replaces.
+pub fn keeps_java(m: &ModInfo) -> bool {
+    let file = m.file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    !is_built_in(&file) && !m.id.as_deref().is_some_and(|id| matches!(id, "velo-client" | "velo-addons" | "fabric-api") || REPLACED.contains(&id))
+}
+
+/// A profile with a mod the engine can't stand in for starts in Java, where all of them run.
+pub fn needs_java(env: &Env, instance: &Instance) -> bool {
+    gaps(env, instance).iter().any(|g| g.kind == GapKind::Mod)
+}
+
 fn detect(game_dir: &Path, mc_version: Option<&str>) -> Vec<Gap> {
     let note = |kind| Gap { kind, name: String::new() };
     if !mc_version.is_some_and(|v| VERSIONS.contains(&v)) {
@@ -152,9 +174,15 @@ fn detect(game_dir: &Path, mc_version: Option<&str>) -> Vec<Gap> {
 
     let mods = velo_core::modinfo::scan(&game_dir.join("mods"))
         .into_iter()
-        .filter(|m| m.enabled && !is_built_in(&file_name(&m.file)) && !matches!(m.id.as_deref(), Some("velo-client" | "velo-addons" | "fabric-api")))
+        .filter(|m| m.enabled && keeps_java(m))
         .map(|m| m.display_name())
         .collect::<Vec<_>>();
+    // in Java everything else works too: the mods are all there is to say
+    if !mods.is_empty() {
+        let mut mods = mods;
+        mods.sort_by_key(|n| n.to_lowercase());
+        return mods.into_iter().map(|name| Gap { kind: GapKind::Mod, name }).collect();
+    }
     let shaders = entries(game_dir.join("shaderpacks"))
         .into_iter()
         .filter(|p| p.is_dir() || file_name(p).ends_with(".zip"))
@@ -175,7 +203,7 @@ fn detect(game_dir: &Path, mc_version: Option<&str>) -> Vec<Gap> {
     }
 
     let mut out = Vec::new();
-    for (kind, mut names) in [(GapKind::Mod, mods), (GapKind::ShaderPack, shaders), (GapKind::World, worlds), (GapKind::Schematic, schematics)] {
+    for (kind, mut names) in [(GapKind::ShaderPack, shaders), (GapKind::World, worlds), (GapKind::Schematic, schematics)] {
         names.sort_by_key(|n: &String| n.to_lowercase());
         out.extend(names.into_iter().map(|name| Gap { kind, name }));
     }
@@ -499,6 +527,37 @@ mod tests {
     }
 
     #[test]
+    fn only_mods_the_engine_cant_replace_need_java() {
+        let (home, env, ..) = setup("");
+        let mut settings = Settings::default();
+        set_enabled(&mut settings, true);
+        velo_core::store::save_settings(&velo_core::paths::Layout::new(&env.root), &settings).unwrap();
+        std::fs::create_dir_all(env.resources.join("engine")).unwrap();
+        std::fs::write(env.resources.join("engine").join("velo-engine"), "").unwrap();
+        let instance = Instance { id: Some("p".into()), mc_version: Some("26.4".into()), ..Default::default() };
+        let game = velo_core::instance::paths::game_dir(&env, "p");
+        let mods = game.join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::create_dir_all(game.join("shaderpacks").join("Pretty")).unwrap();
+        let add = |file: &str, id: &str| {
+            let mut jar = zip::ZipWriter::new(std::fs::File::create(mods.join(file)).unwrap());
+            jar.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+            write!(jar, r#"{{"schemaVersion":1,"id":"{id}","version":"1","name":"{id}"}}"#).unwrap();
+            jar.finish().unwrap();
+        };
+        for (i, id) in REPLACED.iter().chain(&["fabric-api", "velo-client"]).enumerate() {
+            add(&format!("{i}.jar"), id);
+        }
+        add("off.jar.disabled", "iris");
+        assert!(!needs_java(&env, &instance));
+        assert_eq!(detect(&game, Some("26.4")).iter().map(|g| g.kind).collect::<Vec<_>>(), [GapKind::ShaderPack, GapKind::Newer]);
+        add("zoom.jar", "zoom");
+        assert!(needs_java(&env, &instance));
+        assert_eq!(detect(&game, Some("26.4")), [Gap { kind: GapKind::Mod, name: "zoom".into() }]);
+        drop(home);
+    }
+
+    #[test]
     fn the_launcher_choice_is_not_an_engine_file() {
         assert_eq!(file_flag(Some("native".into())), None);
         assert_eq!(file_flag(Some("Java".into())), None);
@@ -584,21 +643,20 @@ mod tests {
         put("saves/My World/level.dat", b"x");
         put("saves/leftover/readme", b"x");
         put("schematics/farms/iron.litematic", b"x");
+        // mods come alone: the profile starts in Java, where the rest works
         let found = detect(&game, Some("26.4.1"));
         let names: Vec<_> = found.iter().map(|g| (g.kind, g.name.as_str())).collect();
-        assert_eq!(
-            names,
-            [
-                (GapKind::Mod, "Lithium.jar"),
-                (GapKind::Mod, "sodium.jar"),
-                (GapKind::ShaderPack, "BSL"),
-                (GapKind::World, "My World"),
-                (GapKind::Schematic, "iron.litematic"),
-            ]
-        );
+        assert_eq!(names, [(GapKind::Mod, "Lithium.jar"), (GapKind::Mod, "sodium.jar")]);
         let (title, list) = headline(&found).unwrap();
-        assert_eq!(title, "Rust mode: 5 items won't work");
+        assert_eq!(title, "Rust mode: starts in Java for 2 mods");
         assert!(list.starts_with("2 mods: Lithium.jar, sodium.jar"));
+        for file in ["sodium.jar", "Lithium.jar"] {
+            std::fs::remove_file(game.join("mods").join(file)).unwrap();
+        }
+        let found = detect(&game, Some("26.4.1"));
+        let names: Vec<_> = found.iter().map(|g| (g.kind, g.name.as_str())).collect();
+        assert_eq!(names, [(GapKind::ShaderPack, "BSL"), (GapKind::World, "My World"), (GapKind::Schematic, "iron.litematic")]);
+        assert_eq!(headline(&found).unwrap().0, "Rust mode: 3 items won't work");
         // 26.4 plays the newer version; another version is Java and lists nothing else
         assert_eq!(detect(&game, Some("26.4")).last().unwrap().kind, GapKind::Newer);
         assert_eq!(detect(&game, Some("1.21.11")), [Gap { kind: GapKind::JavaOnly, name: String::new() }]);

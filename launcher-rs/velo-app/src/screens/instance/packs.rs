@@ -1042,6 +1042,8 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
         Kind::ResourcePack => None,
     }
     .filter(|_| rust_mode::wanted(&env, instance).is_some());
+    // a profile that starts in Java anyway has its shaders
+    let rust = rust.filter(|k| *k == GapKind::Mod || !rust_mode::needs_java(&env, instance));
     let needle = filter_text.trim().to_lowercase();
     type Make = Box<dyn FnOnce(&mut Ui)>;
     let mut rows: Vec<Make> = Vec::new();
@@ -1055,7 +1057,7 @@ fn refresh_installed_list(ui: &mut Ui, pack: &Rc<Pack>, list: NodeId, refresh: R
         let disabled = is_disabled(&file_name);
         let rust = rust.filter(|k| {
             let suffix = if *k == GapKind::Mod { ".jar" } else { ".zip" };
-            file_name.ends_with(suffix) && !rust_mode::is_built_in(&file_name)
+            file_name.ends_with(suffix) && (*k != GapKind::Mod || rust_mode::keeps_java(&velo_core::modinfo::read_jar(&file)))
         });
         let asset = known.get(&enabled_name(&file_name)).cloned();
         if asset.is_none() {

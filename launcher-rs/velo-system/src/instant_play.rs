@@ -149,7 +149,7 @@ impl InstantPlay {
         if version.ornithe || !VERSIONS.contains(&version.id) {
             return Some(format!("Minecraft {} can't run as a waiting game", version.id));
         }
-        if crate::rust_mode::wanted(&self.env, instance).is_some() {
+        if crate::rust_mode::wanted(&self.env, instance).is_some() && !crate::rust_mode::needs_java(&self.env, instance) {
             return Some("Rust mode is on for it".into());
         }
         // A VulkanMod jar the player put in replaces the window code the hidden window hooks into: the game would open its

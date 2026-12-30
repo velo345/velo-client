@@ -214,7 +214,7 @@ impl Games {
         let id = instance.id.as_deref().unwrap_or("");
         let mut engine_failed = false;
         let skip = rust_mode::take_skip(id);
-        if let Some(engine) = rust_mode::wanted(&self.env, instance).filter(|_| !skip && !ai_pending(id)) {
+        if let Some(engine) = rust_mode::wanted(&self.env, instance).filter(|_| !skip && !ai_pending(id) && !rust_mode::needs_java(&self.env, instance)) {
             self.instant_play.release(id);
             match rust_mode::start(&self.env, &engine, instance, account, listener, quick_play) {
                 Ok(result) => {
