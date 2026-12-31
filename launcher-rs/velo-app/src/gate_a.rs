@@ -292,7 +292,7 @@ pub(crate) fn act(ui: &mut Ui, win: WindowId, action: &str) {
         let Some(instance) = crate::data::instances(&app.env).into_iter().next() else { return };
         let Ok(child) = std::process::Command::new("sleep").arg("120").spawn() else { return };
         let process = velo_system::process::GameProcess::adopt(child);
-        let result = velo_system::game::LaunchResult { process, log_file: app.env.root.join("fake.log"), run_id: "gate".into() };
+        let result = velo_system::game::LaunchResult { process, log_file: app.env.root.join("fake.log"), run_id: "gate".into(), engine: false, engine_failed: false };
         app.games.register(instance, &result, Some(want).filter(|w| !w.is_empty()));
         return;
     }

@@ -79,11 +79,20 @@ public final class VeloAccountAuth {
 		String activeUuid = root.get("activeUuid").getAsString();
 		JsonArray accounts = root.getAsJsonArray("accounts");
 		JsonObject activeAccount = null;
+		String playing = VeloPaths.account();
 		for (JsonElement element : accounts) {
 			JsonObject account = element.getAsJsonObject();
-			if (account.has("uuid") && activeUuid.equals(account.get("uuid").getAsString())) {
+			if (!account.has("uuid")) {
+				continue;
+			}
+			String uuid = account.get("uuid").getAsString();
+			// the account playing (switched in game), else the launcher's choice
+			if (playing != null && playing.equals(uuid.replace("-", "").toLowerCase(java.util.Locale.ROOT))) {
 				activeAccount = account;
 				break;
+			}
+			if (activeUuid.equals(uuid)) {
+				activeAccount = account;
 			}
 		}
 		if (activeAccount == null || !activeAccount.has("microsoftRefreshToken")
@@ -113,9 +122,12 @@ public final class VeloAccountAuth {
 		activeAccount.addProperty("minecraftAccessToken", mcLogin.accessToken());
 		activeAccount.addProperty("accessTokenExpiresAtEpochMillis", expiresAt);
 		activeAccount.addProperty("microsoftRefreshToken", newRefreshToken);
+		boolean chosen = activeUuid.equals(activeAccount.get("uuid").getAsString());
 		activeAccount.addProperty("uuid", profile.uuid());
 		activeAccount.addProperty("username", profile.name());
-		root.addProperty("activeUuid", profile.uuid());
+		if (chosen) {
+			root.addProperty("activeUuid", profile.uuid());
+		}
 		writeAccountsFile(path, root);
 
 		return new RefreshedSession(mcLogin.accessToken(), profile.uuid(), profile.name());

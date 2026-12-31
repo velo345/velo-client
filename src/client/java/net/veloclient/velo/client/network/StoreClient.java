@@ -531,6 +531,23 @@ public final class StoreClient {
 
 	private static boolean proofFetched;
 
+	/** Another account: its coins, items and membership are asked for again. */
+	static void forget() {
+		balance = -1;
+		owned = Set.of();
+		walletLoaded = false;
+		owner = false;
+		plus = false;
+		plusUntil = 0;
+		welcomeGift = false;
+		welcomeGiftUntil = 0;
+		plusTrialAvailable = false;
+		rewards = null;
+		lastWalletRefresh = 0;
+		lastError = null;
+		proofFetched = false;
+	}
+
 	private static void applyWallet(JsonObject wallet) {
 		balance = wallet.get("balance").getAsInt();
 		owner = wallet.has("owner") && wallet.get("owner").getAsBoolean();

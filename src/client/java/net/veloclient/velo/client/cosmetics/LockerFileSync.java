@@ -101,6 +101,13 @@ public final class LockerFileSync {
 		thread.start();
 	}
 
+	/** Switched accounts in game: read the new one's files now, before anything saves. */
+	public static void accountChanged() {
+		if (started) {
+			check();
+		}
+	}
+
 	private static void check() {
 		String now = VeloPaths.account();
 		if (!started || !java.util.Objects.equals(account, now)) {

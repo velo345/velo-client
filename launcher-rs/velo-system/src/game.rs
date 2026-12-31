@@ -5,7 +5,7 @@
 use crate::instant_play::{Account, InstantPlay};
 use crate::process::GameProcess;
 use crate::server::Server;
-use crate::{flags, log, plus_addons, running, windows};
+use crate::{flags, log, plus_addons, running, rust_mode, windows};
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
@@ -25,6 +25,10 @@ pub struct LaunchResult {
     pub process: Arc<GameProcess>,
     pub log_file: PathBuf,
     pub run_id: String,
+    /// velo-engine instead of Java (`rust_mode`).
+    pub engine: bool,
+    /// Rust mode was asked for and didn't start: this is Java.
+    pub engine_failed: bool,
 }
 
 /// An AI start: open the local API (on `port`, 0 = the first free one from 25620) and maybe hide the window.
@@ -133,8 +137,8 @@ fn extra(flag: &str) -> Vec<String> {
 }
 
 /// Lines a game's log shows around the moment its window appears.
-const WINDOW_MARKERS: [&str; 6] =
-    ["Backend library:", "LWJGL Version:", "Created: ", "Sound engine started", "OpenAL initialized", "Reloading ResourceManager"];
+const WINDOW_MARKERS: [&str; 7] =
+    [crate::rust_mode::READY, "Backend library:", "LWJGL Version:", "Created: ", "Sound engine started", "OpenAL initialized", "Reloading ResourceManager"];
 
 /// `LauncherApp.minimizeWhenGameWindowOpens` without the window: blocks until the game's window is about to be
 /// up (at most 150 s). True: still running - minimize the launcher now.
@@ -208,6 +212,25 @@ impl Games {
         launch::go_on(listener)?;
         self.instant_play.play_starting(); // no second, hidden game while this one is on its way
         let id = instance.id.as_deref().unwrap_or("");
+        let mut engine_failed = false;
+        let skip = rust_mode::take_skip(id);
+        if let Some(engine) = rust_mode::wanted(&self.env, instance).filter(|_| !skip && !ai_pending(id) && !rust_mode::needs_java(&self.env, instance)) {
+            self.instant_play.release(id);
+            match rust_mode::start(&self.env, &engine, instance, account, listener, quick_play) {
+                Ok(result) => {
+                    self.instant_play.play_started();
+                    return Ok(result);
+                }
+                Err(e) => {
+                    if listener.cancelled() {
+                        self.instant_play.play_started();
+                        return Err(e);
+                    }
+                    log::warn("Rust mode didn't start - starting Java", Some(&e));
+                    engine_failed = true;
+                }
+            }
+        }
         let result = match self.instant_play.adopt(instance, account, quick_play, ai_pending(id)) {
             Some(adopted) => {
                 listener.phase("Starting Minecraft...");
@@ -217,7 +240,7 @@ impl Games {
             None => start(&self.env, self.server.as_ref(), instance, account, listener, quick_play, false),
         };
         self.instant_play.play_started();
-        result
+        result.map(|r| LaunchResult { engine_failed, ..r })
     }
 
     /// What a Play does before the Doctor check: the Velo jars are refreshed. A failure is logged and the launch
@@ -265,7 +288,8 @@ fn start(
     let id = instance.id.clone().context("profile without id")?;
     let version = GameVersion::by_id(instance.mc_version.as_deref().context("profile without version")?)?;
     let timed = Timed { inner: listener, phase: Mutex::new(("start".into(), Instant::now())) };
-    let already_running = running::count_running(&id) > 0;
+    // alive only: the Java start after a failed velo-engine comes before the dead run is dropped from the list
+    let already_running = running::running().iter().any(|r| r.is_alive() && r.instance.id.as_deref() == Some(id.as_str()));
     if !already_running && velo_core::mods::current_jar(env, version.id)?.is_some() {
         plus_addons::sync(env, server, &env.mods_dir(&id), &version);
     }
@@ -310,5 +334,5 @@ fn start(
     if !boosted.is_empty() {
         log::info(format!("Game process boosted: {boosted}"));
     }
-    Ok(LaunchResult { process, log_file: command.log_file, run_id: command.run_id })
+    Ok(LaunchResult { process, log_file: command.log_file, run_id: command.run_id, engine: false, engine_failed: false })
 }

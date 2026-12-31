@@ -6,6 +6,7 @@ description = "Velo Doctor: finds, explains and fixes crashes, with the same fin
 
 [dependencies]
 velo-core = { path = "../velo-core" }
+velo-system = { path = "../velo-system" }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

@@ -14,6 +14,7 @@ pub mod skeleton_more;
 pub mod velo_color_picker;
 pub mod bug_report;
 pub mod doctor_panel;
+pub mod rust_note;
 pub mod instance;
 pub mod instance_settings;
 pub mod version_migration;

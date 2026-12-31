@@ -14,7 +14,7 @@ use velo_core::launch::Listener;
 use velo_net::auth::session::MinecraftSession;
 use velo_system::instant_play::Account;
 use velo_system::running::RunningInstance;
-use velo_system::{game, log, running, session};
+use velo_system::{game, log, running, rust_mode, session};
 use velo_ui::prelude::*;
 
 pub fn account(session: &MinecraftSession) -> Account {
@@ -458,6 +458,7 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
     std::thread::spawn(move || {
         let handle = handle;
         let started_at = Instant::now();
+        let since = std::time::SystemTime::now();
         // Java catches Throwable here ("an OutOfMemoryError / missing class used to leave Play pressed for good"): a panic
         // in the launch is the same kind of thing
         let launched = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| games.launch(&instance, &account(&session), &listener, server.as_deref())))
@@ -467,6 +468,7 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
             });
         match launched {
             Ok(result) => {
+                let up_at = Instant::now();
                 let running = games.register(instance.clone(), &result, server.as_deref());
                 start.started(running.clone());
                 data::record_quick_launch(&env, &id, server.as_deref());
@@ -478,6 +480,9 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                     w.busy(ui, false);
                     w.show(ui, false, false);
                     app.refresh_launch_bar(ui);
+                    if started.engine_failed {
+                        toasts::show(ui, app.content(), "info", "#f7c04a", "Rust mode didn't start - playing in Java");
+                    }
                     follow(ui, started, start, place);
                 });
                 if env.dev {
@@ -512,6 +517,15 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                     }
                 });
                 let stopped = running.was_stopped();
+                // the Doctor and the crash dialog read Java's reports: a failed engine run just goes on in Java
+                if result.engine {
+                    if exit != 0 && !stopped {
+                        // from "it's up", not from the click: the engine's first start takes long by itself
+                        let details = rust_mode::failure_details(&env, &id, since, &result.log_file);
+                        engine_ended(handle, instance, up_at.elapsed(), details);
+                    }
+                    return;
+                }
                 let ran_millis = ran.as_millis() as i64;
                 session::ended(&env, &id, &result.run_id, exit, stopped, ran_millis);
                 // a waiting Instant Play game, and its log, began before the click
@@ -559,6 +573,25 @@ fn start_game(app: &Rc<App>, ui: &mut Ui, instance: Instance, server: Option<Str
                     crate::screens::error_dialog::show(ui, &title, &why.message, Some(details), None);
                 });
             }
+        }
+    });
+}
+
+/// velo-engine ended with an error: right after its start the profile starts in Java by itself, later the player
+/// sees what it reported and decides.
+fn engine_ended(handle: UiHandle, instance: Instance, ran: Duration, details: Option<String>) {
+    log::info(format!("[play] {}: velo-engine failed after {} s", data::name_of(&instance), ran.as_secs()));
+    handle.run_later(move |ui| {
+        let app = crate::app::app();
+        let early = ran < Duration::from_secs(60);
+        let text = if early { "Rust mode stopped - starting Java instead" } else { "Rust mode stopped unexpectedly" };
+        toasts::show(ui, app.content(), "info", "#f7c04a", text);
+        if early {
+            rust_mode::skip_once(data::id_of(&instance));
+            relaunch_after_fix(ui, instance);
+        } else if details.is_some() {
+            let message = "Play again, or turn Rust mode off in Settings to play in Java.";
+            crate::screens::error_dialog::show(ui, "Rust mode stopped", message, details, None);
         }
     });
 }

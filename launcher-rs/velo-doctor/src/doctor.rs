@@ -14,6 +14,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use velo_core::instance::Instance;
 use velo_core::{graphics, memory};
+use velo_system::rust_mode;
 
 /// A problem and the fix picked for it.
 #[derive(Clone, Debug)]
@@ -37,7 +38,31 @@ pub fn check(ctx: &Context, instance: &Instance) -> Result<Diagnosis> {
     let snapshot = Snapshot::take(ctx, instance)?;
     let memory = doctor_memory::load(ctx, instance_id(instance));
     let issues = clash_resolver::resolve(ctx, &snapshot, rules::check(ctx, &snapshot));
-    Ok(assemble(&memory, issues, None, None, Vec::new()))
+    let mut diagnosis = assemble(&memory, issues, None, None, Vec::new());
+    diagnosis.issues.extend(rust_mode_issues(ctx, instance));
+    Ok(diagnosis)
+}
+
+/// Not in the Java Doctor: what Rust mode can't use, as tips (nothing to fix - the profile stays as it is for Java).
+fn rust_mode_issues(ctx: &Context, instance: &Instance) -> Vec<Issue> {
+    rust_mode::grouped(&rust_mode::gaps(&ctx.env, instance))
+        .into_iter()
+        .map(|g| {
+            let listed = g.names.iter().any(|n| !n.is_empty());
+            Issue {
+                id: format!("rust-mode-{:?}", g.kind).to_lowercase(),
+                severity: Severity::Tip,
+                title: match g.kind {
+                    rust_mode::GapKind::Mod => format!("Rust mode: starts in Java for {}", g.title),
+                    _ if listed => format!("Rust mode: {} won't work", g.title),
+                    _ => format!("Rust mode: {}", g.title),
+                },
+                detail: if listed { format!("{}\n{}", g.kind.reason(), g.names.join(", ")) } else { g.kind.reason().to_string() },
+                fixes: Vec::new(),
+                tried: Vec::new(),
+            }
+        })
+        .collect()
 }
 
 /// After a crash: what the crash says, what the profile shows, and fixes other players' crashes taught us.

@@ -113,6 +113,15 @@ public final class NameStyles {
 		}
 	}
 
+	/** Switched accounts in game: the next look reads the new account's style and membership. */
+	public static void accountChanged() {
+		own = NameStyle.defaults();
+		ownEnabled = false;
+		fileStamp = -1;
+		nextFileCheck = 0;
+		nextPlusCheck = 0;
+	}
+
 	public static NameStyle own() {
 		refreshOwn();
 		return own;

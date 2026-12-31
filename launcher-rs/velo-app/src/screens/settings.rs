@@ -11,7 +11,7 @@ use std::rc::Rc;
 use velo_core::settings::{GcMode, MemoryMode, Settings};
 use velo_core::theme::{self, LauncherTheme};
 use velo_core::{memory, theme::store as theme_store};
-use velo_system::game;
+use velo_system::{game, rust_mode};
 use velo_ui::prelude::*;
 
 /// `SettingsUi.card`.
@@ -171,6 +171,8 @@ fn reset_all_button(ui: &mut Ui) -> NodeId {
                     unknown: std::mem::take(&mut s.unknown),
                     ..Settings::default()
                 };
+                let mut keep = keep;
+                rust_mode::set_enabled(&mut keep, false);
                 *s = keep;
             });
             let app = crate::app::app();
@@ -311,6 +313,18 @@ fn updates_card(app: &Rc<App>, ui: &mut Ui, settings: &Settings) -> NodeId {
         Some("The game of the profile you played last starts quietly after the launcher opens (and after each game) and rests at its title screen; Play then just shows its window. It uses about 1.5 GB of RAM while it waits, runs at low priority, only starts when plenty of memory is free, and is closed with the launcher. Playing another profile, joining a server straight from the launcher, or changing mods or options starts the game the ordinary way. Minecraft 1.21.1 to 26.2. Off by default."),
         &[instant],
     );
+    // only with the engine beside the launcher
+    if rust_mode::binary(&app.env).is_some() {
+        let rust = toggle(ui, rust_mode::enabled(settings), |_, on| save(|s| rust_mode::set_enabled(s, on)));
+        row(
+            ui,
+            updates,
+            "Rust mode (experimental)",
+            Some("26.4 profiles start in Velo's own native client (Minecraft 26.4.1)"),
+            Some("No shaders or Velo modules yet, and much is still missing. Profiles with mods it can't replace start in Java. Other versions start as usual. If it can't start, the game starts in Java. Takes effect from the next game start."),
+            &[rust],
+        );
+    }
     row(
         ui,
         updates,

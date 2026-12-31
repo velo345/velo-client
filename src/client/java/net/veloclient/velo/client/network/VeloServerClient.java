@@ -196,6 +196,18 @@ public final class VeloServerClient {
 		}
 	}
 
+	/** Switched accounts in game: end the old account's session, forget what it was told, sign in as the new one. */
+	public static synchronized void accountChanged() {
+		boolean running = scheduler != null;
+		stop();
+		SocialClient.forget();
+		StoreClient.forget();
+		VeloUserRegistry.clear();
+		if (running) {
+			start();
+		}
+	}
+
 	/** The configured server's base URL, or null if none - shared with {@code RemoteCapeCache}'s downloads. */
 	public static String serverBaseUrl() {
 		long now = System.currentTimeMillis();
@@ -304,6 +316,10 @@ public final class VeloServerClient {
 		String savedUuid = normalizeUuid(saved.get().uuid());
 		if (gameAccount.isPresent() && !gameAccount.get().uuid().equals(savedUuid)) {
 			return;
+		}
+		String playing = net.veloclient.velo.config.VeloPaths.account();
+		if (playing != null && !playing.equals(savedUuid)) {
+			return; // switched in game: the launcher's account isn't the one playing
 		}
 		ActiveAccountReader.Account account = saved.get();
 		if (!account.tokenLikelyValid()) {

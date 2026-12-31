@@ -105,7 +105,9 @@ pub fn show(app: &Rc<App>, ui: &mut Ui) {
     let footer = widgets::label(ui, &footer_text(app), &["home-footer"]);
     // no version line under the dock; the dock sits a little up (the player's box ends above it: `clear_of_dock`)
     ui.set_shown(footer, false);
-    let play_column = ui.vbox(10.0, &[play_card, footer]);
+    let rust = crate::screens::rust_note::home(ui);
+    ui.set_max_width(rust, 560.0);
+    let play_column = ui.vbox(10.0, &[rust, play_card, footer]);
     ui.set_alignment(play_column, Pos::TopLeft);
     ui.set_max_size(play_column, USE_PREF_SIZE, USE_PREF_SIZE);
     ui.set_child_alignment(play_column, Pos::BottomLeft);
